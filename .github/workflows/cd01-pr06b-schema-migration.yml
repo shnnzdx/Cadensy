@@ -146,10 +146,12 @@ jobs:
           # Plain git in this shell only. source_sha scripts run after ancestry passes.
           [[ "${SOURCE_SHA}" =~ ^[0-9a-f]{40}$ ]]
           [[ "${MIGRATION_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]
+          resolved_sha="$(git rev-parse --verify "${SOURCE_SHA}^{commit}")"
+          test "${resolved_sha}" = "${SOURCE_SHA}"
           actual_sha="$(git rev-parse HEAD)"
           test "${actual_sha}" = "${SOURCE_SHA}"
-          git fetch --no-tags origin main
-          git merge-base --is-ancestor "${SOURCE_SHA}" origin/main
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git merge-base --is-ancestor "${resolved_sha}" refs/remotes/origin/main
           python scripts/cd01/validate_gate_m_dispatch_inputs.py \
             --source-sha "${SOURCE_SHA}" \
             --migration-digest "${MIGRATION_DIGEST}" \
