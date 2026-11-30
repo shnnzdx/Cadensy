@@ -11,21 +11,26 @@ Accepted evidence is:
 - a successful migration job and bounded-migration step in the jobs payload;
 - every env-dump ``SOURCE_SHA`` equal to the commit being released;
 - every env-dump ``MIGRATION_DIGEST`` equal to the schema-verifier digest;
+- every env-dump ``EXPECTED_START`` equal to one dispatched start;
 - exactly one task ARN;
-- CloudWatch whose last Alembic upgrade line is
-  ``Running upgrade b7d3a1e9c642 -> <expected head>``.
+- the ordered CloudWatch upgrade chain for that dispatched start.
+
+Alembic logs one ``Running upgrade A -> B`` line per revision. The last line
+alone is not enough. A normal production start ``c8e1d4a90b27`` requires
+exactly ``c8e1d4a90b27 -> c0a1e8d4b5f2`` then ``c0a1e8d4b5f2 -> c0b2f9e5a6d3``.
+A Rev 1 recovery start ``c0a1e8d4b5f2`` requires exactly
+``c0a1e8d4b5f2 -> c0b2f9e5a6d3``. Any other start or sequence fails closed.
 
 GitHub's step log keeps ``echo "- Git commit: ${SOURCE_SHA}"`` and
 ``echo "- Verified final revision: ${PR06B_ALEMBIC_HEAD}"`` unexpanded. Those
 lines, ``test "${exit_code}" = "0"``, and ``status=verified-pr06b-head`` are
 static script text and are not evidence. The values that do appear are the
-    per-step env dump (timestamp, three spaces, ``KEY: value``) and the task ARN
+per-step env dump (timestamp, three spaces, ``KEY: value``) and the task ARN
 substituted into the summary script.
 
 ``BUILD_ALEMBIC_HEAD``, ``APPROVED_ALEMBIC_HEAD``, and Gate M
-``PR06B_ALEMBIC_HEAD`` stay ``c8e1d4a90b27``. The upgrade predecessor stays
-``b7d3a1e9c642``. Production is already at that head, so a backend release can
-bind only to the existing Gate M run until a later head has its own run.
+``PR06B_ALEMBIC_HEAD`` are ``c0b2f9e5a6d3``. The 2026-11-22 upgrade to
+``c8e1d4a90b27`` does not prove this head.
 """
 
 from __future__ import annotations
@@ -62,7 +67,17 @@ UPGRADE_LINE_RE = re.compile(
 GATE_M_WORKFLOW_PATH = ".github/workflows/cd01-pr06b-schema-migration.yml"
 GATE_M_JOB_NAME = "Execute one approved PR-06B schema migration"
 GATE_M_STEP_NAME = "Run bounded migration and read-only catalog verification"
-UPGRADE_START_REVISION = "b7d3a1e9c642"
+PRODUCTION_START = "c8e1d4a90b27"
+REV1_REVISION = "c0a1e8d4b5f2"
+OPTION_C_HEAD = "c0b2f9e5a6d3"
+# Exact ordered (start, target) pairs for the start Gate M dispatched.
+APPROVED_UPGRADE_CHAINS: dict[str, tuple[tuple[str, str], ...]] = {
+    PRODUCTION_START: (
+        (PRODUCTION_START, REV1_REVISION),
+        (REV1_REVISION, OPTION_C_HEAD),
+    ),
+    REV1_REVISION: ((REV1_REVISION, OPTION_C_HEAD),),
+}
 
 
 class ContractError(ValueError):
@@ -182,12 +197,9 @@ def _require_exact_env_values(
             _fail(mismatch)
 
 
-def _cloudwatch_revision_is_bound(
-    messages: list[str],
-    *,
-    start_revision: str,
-    expected_alembic_head: str,
-) -> None:
+def _upgrade_chain(messages: list[str]) -> tuple[tuple[str, str], ...]:
+    """Return every anchored upgrade pair, in log order."""
+
     upgrades: list[tuple[str, str]] = []
     for raw in messages:
         line = raw.strip()
@@ -199,10 +211,24 @@ def _cloudwatch_revision_is_bound(
         if match is None:
             _fail("Gate M CloudWatch upgrade line is not an anchored Alembic message.")
         upgrades.append((match.group("start"), match.group("target")))
-    if not upgrades:
-        _fail("Gate M CloudWatch evidence is not bound to the expected Alembic revision.")
-    start, target = upgrades[-1]
-    if start != start_revision or target != expected_alembic_head:
+    return tuple(upgrades)
+
+
+def _cloudwatch_revision_is_bound(
+    messages: list[str],
+    *,
+    expected_start: str,
+    expected_alembic_head: str,
+) -> None:
+    actual = _upgrade_chain(messages)
+    expected = APPROVED_UPGRADE_CHAINS.get(expected_start)
+    if expected is None:
+        _fail(
+            "Gate M CloudWatch dispatched start is not an approved Option C upgrade start."
+        )
+    if actual != expected:
+        _fail("Gate M CloudWatch upgrade chain does not match the dispatched start.")
+    if expected[-1][1] != expected_alembic_head:
         _fail("Gate M CloudWatch evidence is not bound to the expected Alembic revision.")
 
 
@@ -255,6 +281,15 @@ def validate_bound_gate_m_evidence(
         "Gate M logs are missing an env-dump MIGRATION_DIGEST.",
         "Gate M logs are not bound to the schema-verifier digest being released.",
     )
+    expected_starts = env_dump_values(github_logs, "EXPECTED_START")
+    if not expected_starts:
+        _fail("Gate M logs are missing an env-dump EXPECTED_START.")
+    dispatched_start = expected_starts[0]
+    if (
+        ALEMBIC_HEAD_RE.fullmatch(dispatched_start) is None
+        or any(value != dispatched_start for value in expected_starts)
+    ):
+        _fail("Gate M logs are not bound to one dispatched expected start.")
 
     jobs_list = jobs.get("jobs") if isinstance(jobs, dict) else None
     if not isinstance(jobs_list, list) or not jobs_list:
@@ -282,7 +317,7 @@ def validate_bound_gate_m_evidence(
     task_arn = migration_task_arn_from_logs(github_logs)
     _cloudwatch_revision_is_bound(
         cloudwatch_messages,
-        start_revision=UPGRADE_START_REVISION,
+        expected_start=dispatched_start,
         expected_alembic_head=expected_alembic_head,
     )
     return task_arn

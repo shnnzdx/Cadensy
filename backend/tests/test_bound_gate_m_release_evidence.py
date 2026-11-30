@@ -7,7 +7,6 @@ task ARN are the GitHub signals. These tests do not call GitHub or AWS.
 
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import json
 import subprocess
@@ -31,7 +30,6 @@ ARCHIVED_GATE_M = (
     / "release-pr06b-schema-migration.yml"
 )
 BUILD_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "artifact-backend-images.yml"
-RESTORED_GATE_M_SHA256 = "bef7a4be9aef3bca102c4ffe904119efa28ca435c62e1cd6d9e75741e4d6db97"
 
 STALE_RUN_HEAD = "05d92ca703fccf6b8a40af24957c60469079479b"
 MIGRATED_SOURCE = "bb4791fcf17a5678b72fea19c42169bbeb75d732"
@@ -48,8 +46,17 @@ OTHER_TASK_ID = "b" * 32
 OTHER_TASK_ARN = (
     "arn:aws:ecs:us-east-1:448678332746:task/tripsync-cluster/" + OTHER_TASK_ID
 )
-APPROVED_HEAD = "c8e1d4a90b27"
-PREDECESSOR = "b7d3a1e9c642"
+APPROVED_HEAD = "c0b2f9e5a6d3"
+REV1 = "c0a1e8d4b5f2"
+PRODUCTION_START = "c8e1d4a90b27"
+OLD_HEAD = "c8e1d4a90b27"
+OLD_PREDECESSOR = "b7d3a1e9c642"
+# Captured from PostgreSQL 16.15, `alembic upgrade c0b2f9e5a6d3`, database
+# already at c8e1d4a90b27. backend/alembic.ini generic formatter.
+CAPTURED_C8E1_TO_C0B2_LINES = [
+    "INFO  [alembic.runtime.migration] Running upgrade c8e1d4a90b27 -> c0a1e8d4b5f2, Option C invite schema, final-plan approval, and itinerary triggers.",
+    "INFO  [alembic.runtime.migration] Running upgrade c0a1e8d4b5f2 -> c0b2f9e5a6d3, Option C invite cleanup and one-active-invite index.",
+]
 
 spec = importlib.util.spec_from_file_location("validate_bound_gate_m_evidence", CHECKER_PATH)
 assert spec and spec.loader
@@ -63,7 +70,11 @@ def _alembic(message: str) -> str:
     return f"{'INFO':<5} [alembic.runtime.migration] {message}"
 
 
-def _upgrade(target: str = APPROVED_HEAD, start: str = PREDECESSOR, detail: str = "activation events") -> str:
+def _upgrade(
+    target: str = APPROVED_HEAD,
+    start: str = REV1,
+    detail: str = "Option C invite cleanup and one-active-invite index.",
+) -> str:
     return _alembic(f"Running upgrade {start} -> {target}, {detail}")
 
 
@@ -81,6 +92,8 @@ def _real_log(
     digest_lines: list[str] | None = None,
     task_lines: list[str] | None = None,
     extra: list[str] | None = None,
+    expected_start: str = PRODUCTION_START,
+    start_lines: list[str] | None = None,
 ) -> str:
     """Minimal lines copied from the shape of job 137281368161."""
 
@@ -101,6 +114,11 @@ def _real_log(
                 "2026-11-22T16:54:28.1055355Z",
             )
         ]
+    if start_lines is None:
+        start_lines = [
+            _env("EXPECTED_START", expected_start, "2026-11-22T16:53:16.2492500Z"),
+            _env("EXPECTED_START", expected_start, "2026-11-22T16:54:28.1101600Z"),
+        ]
     lines = [
         _script(
             '[[ "${SOURCE_SHA}" =~ ^[0-9a-f]{40}$ ]]',
@@ -112,6 +130,7 @@ def _real_log(
         ),
         *source_lines,
         *digest_lines,
+        *start_lines,
         _script('test "${exit_code}" = "0"', "2026-11-22T16:53:22.7706153Z"),
         _script(
             'echo "status=verified-pr06b-head" >> "${GITHUB_OUTPUT}"',
@@ -179,10 +198,7 @@ def _pages(*message_groups: list[str], tokens: list[str] | None = None) -> list[
 
 
 def _messages() -> list[str]:
-    return [
-        _upgrade("9db6f1a1041b", "c2a4b6d8e0f1", "membership"),
-        _upgrade(),
-    ]
+    return list(CAPTURED_C8E1_TO_C0B2_LINES)
 
 
 def _validate(**overrides):
@@ -199,11 +215,52 @@ def _validate(**overrides):
     return checker.validate_bound_gate_m_evidence(**values)
 
 
-def test_real_log_shape_for_run_45046230145_is_accepted():
-    """Env dumps from job 137281368161 bind that run to its migrated source."""
+def test_env_dump_shape_binds_the_option_c_upgrade_chain():
+    """Env dumps from job 137281368161 still bind the release. The upgrade proof is the captured chain."""
 
     assert _validate() == TASK_ARN
-    assert _validate(cloudwatch_messages=[f"Running upgrade {PREDECESSOR} -> {APPROVED_HEAD}, activation events"]) == TASK_ARN
+    bare = [
+        "Running upgrade c8e1d4a90b27 -> c0a1e8d4b5f2, Option C invite schema, final-plan approval, and itinerary triggers.",
+        "Running upgrade c0a1e8d4b5f2 -> c0b2f9e5a6d3, Option C invite cleanup and one-active-invite index.",
+    ]
+    assert _validate(cloudwatch_messages=bare) == TASK_ARN
+    assert _validate(
+        github_logs=_real_log(expected_start=REV1),
+        cloudwatch_messages=[CAPTURED_C8E1_TO_C0B2_LINES[1]],
+    ) == TASK_ARN
+
+
+def test_option_c_upgrade_chain_fails_closed_for_partial_reordered_and_old_heads():
+    """Only the exact chain for the dispatched start is evidence."""
+
+    only_rev1 = [CAPTURED_C8E1_TO_C0B2_LINES[0]]
+    reversed_lines = list(reversed(CAPTURED_C8E1_TO_C0B2_LINES))
+    duplicated = [*CAPTURED_C8E1_TO_C0B2_LINES, CAPTURED_C8E1_TO_C0B2_LINES[1]]
+    old_head = [
+        "INFO  [alembic.runtime.migration] Running upgrade b7d3a1e9c642 -> c8e1d4a90b27, activation events and preference first-submitted time"
+    ]
+    cases = [
+        (PRODUCTION_START, only_rev1, APPROVED_HEAD),
+        (PRODUCTION_START, reversed_lines, APPROVED_HEAD),
+        (PRODUCTION_START, duplicated, APPROVED_HEAD),
+        (REV1, list(CAPTURED_C8E1_TO_C0B2_LINES), APPROVED_HEAD),
+        (PRODUCTION_START, [CAPTURED_C8E1_TO_C0B2_LINES[1]], APPROVED_HEAD),
+        (PRODUCTION_START, old_head, APPROVED_HEAD),
+        (PRODUCTION_START, list(CAPTURED_C8E1_TO_C0B2_LINES), OLD_HEAD),
+        (OLD_PREDECESSOR, list(CAPTURED_C8E1_TO_C0B2_LINES), APPROVED_HEAD),
+    ]
+    for expected_start, messages, head in cases:
+        with pytest.raises(checker.ContractError, match="CloudWatch"):
+            _validate(
+                github_logs=_real_log(expected_start=expected_start),
+                cloudwatch_messages=messages,
+                expected_alembic_head=head,
+            )
+
+
+def test_missing_dispatched_start_fails_closed():
+    with pytest.raises(checker.ContractError, match="EXPECTED_START"):
+        _validate(github_logs=_real_log(start_lines=[]))
 
 
 def test_unexpanded_summary_text_is_not_evidence():
@@ -297,10 +354,10 @@ def test_task_arn_must_be_one_bounded_32_hex_id():
     "messages",
     [
         [_upgrade(APPROVED_HEAD + "ff")],
-        [f"echo Running upgrade {PREDECESSOR} -> {APPROVED_HEAD}, activation events"],
+        [f"echo Running upgrade {PRODUCTION_START} -> {REV1}, Option C invite schema"],
         [_upgrade(), _upgrade("abcdefabcdef", APPROVED_HEAD, "later head")],
-        [_upgrade(), _alembic(f"Running downgrade {APPROVED_HEAD} -> {PREDECESSOR}, rollback")],
-        [_upgrade("c8e1d4a90b27", "9db6f1a1041b", "wrong predecessor")],
+        [_upgrade(), _alembic(f"Running downgrade {APPROVED_HEAD} -> {REV1}, rollback")],
+        [_upgrade(OLD_HEAD, "9db6f1a1041b", "wrong predecessor")],
     ],
 )
 def test_cloudwatch_upgrade_line_is_anchored_and_final(messages):
@@ -436,7 +493,7 @@ def test_release_workflow_pages_cloudwatch_and_bounds_the_task_arn():
         assert forbidden not in script
 
 
-def test_head_pins_stay_coupled_to_the_upgrade_predecessor():
+def test_head_pins_stay_coupled_to_the_option_c_upgrade_chains():
     release = yaml.load(RELEASE_WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     build = yaml.load(BUILD_WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     gate = yaml.load(GATE_M_WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
@@ -444,18 +501,47 @@ def test_head_pins_stay_coupled_to_the_upgrade_predecessor():
     assert approved == build["jobs"]["build-and-push"]["env"]["BUILD_ALEMBIC_HEAD"]
     assert approved == gate["env"]["PR06B_ALEMBIC_HEAD"]
     assert approved == APPROVED_HEAD
-    assert checker.UPGRADE_START_REVISION == gate["env"]["PR06B_CONVERSATION_HEAD"]
-    assert checker.UPGRADE_START_REVISION == PREDECESSOR
-    assert f"Running upgrade {PREDECESSOR} -> {approved}" in (
-        f"Running upgrade {checker.UPGRADE_START_REVISION} -> {approved}"
+    assert checker.APPROVED_UPGRADE_CHAINS == {
+        PRODUCTION_START: (
+            (PRODUCTION_START, REV1),
+            (REV1, APPROVED_HEAD),
+        ),
+        REV1: ((REV1, APPROVED_HEAD),),
+    }
+    assert gate["env"]["OPTION_C_PRODUCTION_START"] == PRODUCTION_START
+    assert gate["env"]["OPTION_C_REV1_HEAD"] == REV1
+    options = gate["on"]["workflow_dispatch"]["inputs"]["expected_start_revision"]["options"]
+    assert options == [
+        "c2a4b6d8e0f1",
+        "9db6f1a1041b",
+        "7a6c8e1d5f04",
+        "b7d3a1e9c642",
+        PRODUCTION_START,
+        REV1,
+    ]
+    build_script = "\n".join(
+        step.get("run", "")
+        for job in build["jobs"].values()
+        for step in job.get("steps", [])
     )
+    gate_script = "\n".join(
+        step.get("run", "")
+        for job in gate["jobs"].values()
+        for step in job.get("steps", [])
+    )
+    for filename in (
+        "c0a1e8d4b5f2_option_c_invite_schema.py",
+        "c0b2f9e5a6d3_option_c_invite_cleanup.py",
+    ):
+        assert filename in build_script
+        assert filename in gate_script
 
 
-def test_restored_gate_m_workflow_stays_manual_and_byte_identical():
+def test_gate_m_workflow_stays_manual_and_cannot_promote_ecs():
     assert GATE_M_WORKFLOW.is_file()
     assert not ARCHIVED_GATE_M.exists()
-    assert hashlib.sha256(GATE_M_WORKFLOW.read_bytes()).hexdigest() == RESTORED_GATE_M_SHA256
     workflow = yaml.load(GATE_M_WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    assert workflow["env"]["PR06B_ALEMBIC_HEAD"] == APPROVED_HEAD
     assert set(workflow["on"]) == {"workflow_dispatch"}
     for automatic in ("push", "pull_request", "schedule", "workflow_run"):
         assert automatic not in workflow["on"]

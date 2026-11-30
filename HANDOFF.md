@@ -19,7 +19,10 @@ This file summarizes the state recorded in the repository. It is not a fresh liv
   `lock_timeout` 2s and `statement_timeout` 60s. Rev 2 includes the
   destructive revoke-in-place cleanup.
 - HMAC key material is not created or injected by this change. Release
-  pipeline pins stay on `c8e1d4a90b27` until a separate PR.
+  pipeline pins (`BUILD_ALEMBIC_HEAD`, `APPROVED_ALEMBIC_HEAD`, and Gate M
+  `PR06B_ALEMBIC_HEAD`) are `c0b2f9e5a6d3`. Production remains at
+  `c8e1d4a90b27` until an Owner-approved Gate M run. That run has not
+  been executed.
 - Final plan approval is `GET /api/trips/{trip_id}/final-plan` and
   `POST /api/trips/{trip_id}/final-plan/approve`. Readiness is a read of
   the active plan, its items, open decision rounds, and pending change
