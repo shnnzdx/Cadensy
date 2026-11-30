@@ -47,6 +47,26 @@ Otherwise return 409 with a distinct machine code `final_plan_not_ready` and a `
 ## 5. Phase B QA focus (real PostgreSQL evidence mandatory for 6–8 and lock/trigger/migration claims)
 1 HMAC cross-device recovery; 2 concurrent ensure/replace never yields >1 active link; 3 replace keeps 180-day deadline; 4 180-day expiry + early all-approve close; 5 approval ↔ itinerary_revision consistency; 6 N-3/N-4/N-5 lock order + deadlock tests; 7 Alembic vs create_all trigger parity; 8 cleanup marker first-apply/re-run/downgrade; 9 invite token absent from access logs; 10 trip isolation, membership authorization, activation funnel regression.
 
-## 6. Boundaries
+## 6. QA follow-up — Rev 1 maintenance window (M-1)
+
+This section overrides rev5.5 §12 and §13 where they say Rev 1 may run while the old application keeps running. The migration SQL is unchanged.
+
+Rev 1 (`c0a1e8d4b5f2`) begins with these hard-coded session settings, then these locks, in this order:
+
+```sql
+SET LOCAL lock_timeout = '2s';
+SET LOCAL statement_timeout = '60s';
+LOCK TABLE trip IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE invite_link IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE plan IN ACCESS EXCLUSIVE MODE;
+```
+
+`lock_timeout` is 2 seconds and bounds lock acquisition only. `statement_timeout` is 60 seconds. ACCESS EXCLUSIVE is held until the transaction commits.
+
+A concurrent old-app `INSERT` into `plan_item` conflicts with these locks and can deadlock with Rev 1. The 2 second `lock_timeout` aborts Rev 1 and rolls the transaction back. It does not leave a partial schema.
+
+Rev 1 therefore requires the maintenance window too: scale the application to zero, or stop writes, before `alembic upgrade`. Rev 2 still requires that same window for the destructive revoke-in-place cleanup.
+
+## 7. Boundaries
 Authorized: branches, implementation, local isolated PostgreSQL tests (synthetic data only), PRs, independent QA.
 NOT authorized: merge, ECR publication, production migration, production cleanup, HMAC secret creation / ECS injection, Gate M production run, any AWS production change, deployment. Escalate only Critical architecture/security/data-integrity issues.

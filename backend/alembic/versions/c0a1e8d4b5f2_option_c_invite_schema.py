@@ -4,10 +4,21 @@ Revision ID: c0a1e8d4b5f2
 Revises: c8e1d4a90b27
 Create Date: 2026-11-24 00:00:00.000000
 
-Rev 1 is safe to commit while the previous application is still running.
-It adds nullable anchors, the approval table, the empty cleanup marker, and
-the itinerary triggers. It does not revoke invites and does not create the
-one-active-invite index.
+Rev 1 requires the maintenance window. Scale the application to zero or
+stop writes before this upgrade. The first statements are hard-coded
+``SET LOCAL lock_timeout = '2s'`` and ``SET LOCAL statement_timeout = '60s'``.
+It then locks, in this order, and holds the locks until commit:
+
+1. ``LOCK TABLE trip IN ACCESS EXCLUSIVE MODE``
+2. ``LOCK TABLE invite_link IN ACCESS EXCLUSIVE MODE``
+3. ``LOCK TABLE plan IN ACCESS EXCLUSIVE MODE``
+
+A concurrent old-app ``plan_item`` INSERT conflicts with these locks and can
+deadlock with Rev 1. The 2 second ``lock_timeout`` aborts Rev 1; the
+transaction rolls back cleanly. Do not run Rev 1 while the old application
+is still writing.
+
+Rev 1 does not revoke invites and does not create the one-active-invite index.
 """
 
 from __future__ import annotations

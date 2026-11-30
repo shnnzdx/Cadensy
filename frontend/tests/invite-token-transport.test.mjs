@@ -7,36 +7,59 @@ import {
   shouldFallbackInviteTokenTransport,
 } from "../../trip/src/final/inviteTokenTransport.js";
 
-test("invite token transport falls back once on 405 and unknown 404", async () => {
+test("invite token transport sends the body route first and keeps the token out of the URL", async () => {
   resetInviteTokenTransport();
-  const calls = [];
-  const missing = Object.assign(new Error("Not Found"), { status: 404 });
+  const token = "secret-token";
+  const urls = [];
   const result = await requestInviteWithTokenFallback({
-    token: "secret-token",
-    pathRequest: () => {
-      calls.push("path");
-      throw missing;
+    token,
+    bodyRequest: (value) => {
+      const url = "/api/invites/preview";
+      urls.push(url);
+      assert.equal(url.includes(value), false);
+      return { ok: true, presented: value };
     },
-    bodyRequest: (token) => {
-      calls.push(`body:${token}`);
-      return { ok: true };
+    pathRequest: (value) => {
+      urls.push(`/api/invites/${value}`);
+      return { path: true };
     },
   });
-  assert.deepEqual(result, { ok: true });
-  assert.deepEqual(calls, ["path", "body:secret-token"]);
+  assert.deepEqual(result, { ok: true, presented: token });
+  assert.deepEqual(urls, ["/api/invites/preview"]);
+  assert.equal(urls.some((url) => url.includes(token)), false);
 
-  await requestInviteWithTokenFallback({
-    token: "secret-token",
-    pathRequest: () => {
-      calls.push("path-again");
-      return { skipped: true };
+  const missing = Object.assign(new Error("Not Found"), { status: 404 });
+  resetInviteTokenTransport();
+  const fallbackUrls = [];
+  const fallback = await requestInviteWithTokenFallback({
+    token,
+    bodyRequest: (value) => {
+      const url = "/api/invites/join";
+      fallbackUrls.push(url);
+      assert.equal(url.includes(value), false);
+      throw missing;
     },
+    pathRequest: (value) => {
+      fallbackUrls.push(`/api/invites/${value}/join`);
+      return { fallback: true };
+    },
+  });
+  assert.deepEqual(fallback, { fallback: true });
+  assert.deepEqual(fallbackUrls, ["/api/invites/join", `/api/invites/${token}/join`]);
+
+  const stickyUrls = [];
+  await requestInviteWithTokenFallback({
+    token,
     bodyRequest: () => {
-      calls.push("body-again");
+      stickyUrls.push("/api/invites/join");
+      return { body: true };
+    },
+    pathRequest: (value) => {
+      stickyUrls.push(`/api/invites/${value}/join`);
       return { sticky: true };
     },
   });
-  assert.deepEqual(calls, ["path", "body:secret-token", "body-again"]);
+  assert.deepEqual(stickyUrls, [`/api/invites/${token}/join`]);
   resetInviteTokenTransport();
 });
 
@@ -58,8 +81,8 @@ test("invite token transport does not fall back on known invite results", async 
     await assert.rejects(
       () => requestInviteWithTokenFallback({
         token: "secret-token",
-        pathRequest: () => { throw error; },
-        bodyRequest: () => ({ used: true }),
+        bodyRequest: () => { throw error; },
+        pathRequest: () => ({ used: true }),
       }),
       (caught) => caught === error,
     );

@@ -90,9 +90,12 @@ def approve_final_plan(
     db: Session, trip_id: str, membership: TripMembership, itinerary_revision: int
 ) -> dict:
     trip = _lock_trip(db, trip_id)
-    if not is_current_participant(membership) or membership.trip_id != trip.id:
+    # The request identity was read before this lock. Re-read it while the
+    # trip lock is held so a removal or quarantine that committed during the
+    # wait is visible. The non-participant error is the same either way.
+    current = _locked_caller(db, trip.id, membership.id)
+    if current is None or not is_current_participant(current):
         raise FinalPlanNotParticipant("Only a current participant can approve the final plan")
-    _lock_memberships(db, trip.id)
     plan = _selected_plan(db, trip.id, lock=True)
     if trip.final_plan_approved_at is not None:
         raise FinalPlanClosed("invite_closed")
@@ -106,7 +109,7 @@ def approve_final_plan(
     statement = pg_insert(FinalPlanApproval).values(
         id=new_id(),
         trip_id=trip.id,
-        membership_id=membership.id,
+        membership_id=current.id,
         approved_at=now,
         bound_itinerary_revision=plan.itinerary_revision,
     )
@@ -266,6 +269,11 @@ def _lock_trip(db: Session, trip_id: str) -> Trip:
     if trip is None:
         raise FinalPlanNotParticipant("Trip not found")
     return trip
+
+
+def _locked_caller(db: Session, trip_id: str, membership_id: str) -> TripMembership | None:
+    locked = _lock_memberships(db, trip_id)
+    return next((row for row in locked if row.id == membership_id), None)
 
 
 def _lock_memberships(db: Session, trip_id: str) -> list[TripMembership]:

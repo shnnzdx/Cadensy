@@ -240,6 +240,26 @@ def test_access_log_filter_removes_the_token(caplog):
     assert token not in captured[0]
     assert "<redacted>" in captured[0]
 
+    hmac_token = "A" * 43
+    for line in (
+        f'127.0.0.1 "GET /api/invites/join/{token} HTTP/1.1"',
+        f'127.0.0.1 "GET /api/invites/preview/{token} HTTP/1.1"',
+        f'127.0.0.1 "GET /api/invites/account-join/{hmac_token}/extra HTTP/1.1"',
+        f'127.0.0.1 "GET /api/invites/{token}/no-such-route HTTP/1.1"',
+        f'127.0.0.1 "GET /api/invites//{hmac_token} HTTP/1.1"',
+        f'127.0.0.1 "GET /api/invites/preview/{token}?token={token} HTTP/1.1"',
+    ):
+        hidden = redact_invite_access_text(line)
+        assert token not in hidden
+        assert hmac_token not in hidden
+        assert "<redacted>" in hidden
+    for plain in (
+        '127.0.0.1 "GET /api/invites/preview HTTP/1.1"',
+        '127.0.0.1 "POST /api/invites/join HTTP/1.1"',
+        '127.0.0.1 "POST /api/invites/account-join HTTP/1.1"',
+    ):
+        assert "<redacted>" not in redact_invite_access_text(plain)
+
 
 def test_ensure_replace_window_and_nostore(client: TestClient, api_session: Session):
     from tests.test_invites import _member_headers, _trip

@@ -13,8 +13,11 @@ This file summarizes the state recorded in the repository. It is not a fresh liv
 - Repository Alembic head for this change is `c0b2f9e5a6d3` (Rev 1
   `c0a1e8d4b5f2`, Rev 2 `c0b2f9e5a6d3`). Production was not migrated.
   Production remains at the previously completed revision `c8e1d4a90b27`
-  until an Owner-approved migration, including the destructive
-  revoke-in-place cleanup in Rev 2.
+  until an Owner-approved migration. Rev 1 and Rev 2 both require the
+  maintenance window (application scaled to zero or writes stopped). Rev 1
+  takes `ACCESS EXCLUSIVE` on `trip`, then `invite_link`, then `plan`, with
+  `lock_timeout` 2s and `statement_timeout` 60s. Rev 2 includes the
+  destructive revoke-in-place cleanup.
 - HMAC key material is not created or injected by this change. Release
   pipeline pins stay on `c8e1d4a90b27` until a separate PR.
 - Final plan approval is `GET /api/trips/{trip_id}/final-plan` and

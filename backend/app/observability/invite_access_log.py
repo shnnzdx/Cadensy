@@ -1,8 +1,9 @@
 """Redact invite tokens from uvicorn access logs.
 
-Path routes stay for already-shipped clients. This filter replaces the token
-segment and any ``token`` query parameter before the line is emitted. It does
-not rewrite ALB or CloudWatch request lines.
+Path routes stay for already-shipped clients. This filter replaces an
+invite-token path segment under ``/api/invites/`` whether or not the URL
+matches a route, and any ``token`` query parameter, before the line is
+emitted. It does not rewrite ALB or CloudWatch request lines.
 """
 
 from __future__ import annotations
@@ -11,24 +12,43 @@ import logging
 import re
 
 
-_TOKEN_PATH = re.compile(
-    r"(/api/invites/)([^/?\s]+)(/join|/account-join)?",
-    re.IGNORECASE,
-)
+_INVITE_PREFIX = re.compile(r"(/api/invites/)([^\s\"']*)", re.IGNORECASE)
 _TOKEN_QUERY = re.compile(r"([?&]token=)[^&\s\"']+", re.IGNORECASE)
+_TOKEN_SHAPED = re.compile(r"^[A-Za-z0-9_-]{20,}$")
 _STATIC_SEGMENTS = frozenset({"preview", "join", "account-join"})
 _INSTALLED = False
 
 
 def redact_invite_access_text(message: str) -> str:
-    def _path(match: re.Match[str]) -> str:
-        segment = match.group(2)
-        suffix = match.group(3) or ""
-        if segment.lower() in _STATIC_SEGMENTS and not suffix:
-            return match.group(0)
-        return f"{match.group(1)}<redacted>{suffix}"
+    """Redact invite tokens in known routes and in unmatched invite URLs.
 
-    redacted = _TOKEN_PATH.sub(_path, message)
+    Static segments ``preview``, ``join``, and ``account-join`` stay visible.
+    Every other first segment is the token position on the shipped routes.
+    Any later segment that looks like an invite token is redacted even when
+    the URL matches no route, including ``/api/invites/join/<token>`` and
+    ``/api/invites/preview/<token>``.
+    """
+
+    def _path(match: re.Match[str]) -> str:
+        path, separator, query = match.group(2).partition("?")
+        segments = path.split("/")
+        rewritten: list[str] = []
+        for index, segment in enumerate(segments):
+            if not segment:
+                rewritten.append(segment)
+                continue
+            static = segment.lower() in _STATIC_SEGMENTS
+            token_shaped = _TOKEN_SHAPED.fullmatch(segment) is not None
+            if token_shaped or (index == 0 and not static):
+                rewritten.append("<redacted>")
+            else:
+                rewritten.append(segment)
+        rebuilt = "/".join(rewritten)
+        if separator:
+            rebuilt = f"{rebuilt}?{query}"
+        return f"{match.group(1)}{rebuilt}"
+
+    redacted = _INVITE_PREFIX.sub(_path, message)
     return _TOKEN_QUERY.sub(r"\1<redacted>", redacted)
 
 

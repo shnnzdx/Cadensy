@@ -1,8 +1,35 @@
 # Option C invite cleanup runbook
 
-This runbook describes Rev 2 (`c0b2f9e5a6d3`). Shipping the revision does not
-authorize executing it. Production migration, including this cleanup, needs
-explicit Owner approval at execution time.
+This runbook describes Rev 1 (`c0a1e8d4b5f2`) and Rev 2 (`c0b2f9e5a6d3`).
+Shipping the revisions does not authorize executing them. Production
+migration, including the Rev 2 cleanup, needs explicit Owner approval at
+execution time.
+
+## Rev 1 window
+
+Rev 1 requires the maintenance window. Scale the application to zero or
+stop writes before the upgrade. Do not run it while the old application is
+still writing.
+
+The first statements are hard-coded:
+
+```sql
+SET LOCAL lock_timeout = '2s';
+SET LOCAL statement_timeout = '60s';
+```
+
+`lock_timeout` bounds lock acquisition. `statement_timeout` bounds statement
+runtime. Then, before any `ALTER`, Rev 1 locks in this order and holds the
+locks until commit:
+
+1. `LOCK TABLE trip IN ACCESS EXCLUSIVE MODE`
+2. `LOCK TABLE invite_link IN ACCESS EXCLUSIVE MODE`
+3. `LOCK TABLE plan IN ACCESS EXCLUSIVE MODE`
+
+A concurrent old-app `plan_item` INSERT conflicts with these locks and can
+deadlock with Rev 1. The 2 second `lock_timeout` aborts Rev 1 and rolls the
+transaction back. Rev 1 does not revoke invites and it does not create the
+one-active-invite index.
 
 ## What Rev 2 does
 

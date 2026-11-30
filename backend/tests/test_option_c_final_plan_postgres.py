@@ -22,6 +22,7 @@ from app.db.models import (
     Base,
     ChangeProposal,
     DecisionRound,
+    FinalPlanApproval,
     Plan,
     PlanChange,
     PlanItem,
@@ -31,6 +32,7 @@ from app.db.models import (
     User,
 )
 from app.domain.preferences.service import PreferenceData, save_mine
+from app.domain.trips.final_plan import FinalPlanNotParticipant, approve_final_plan
 from tests._db_test_harness import quote_ident, require_safe_test_database_name
 
 
@@ -381,6 +383,96 @@ def _wait_for_lock(engine, needle: str) -> str:
             return query
         time.sleep(0.05)
     raise AssertionError(f"no session waited on {needle}; activity={seen}")
+
+
+def _wait_for_trip_row_lock(engine) -> str:
+    """Return the waiting query that locks the trip row, not a membership read."""
+
+    deadline = time.time() + 5
+    seen: list[str] = []
+    while time.time() < deadline:
+        with engine.connect() as connection:
+            rows = connection.execute(
+                text(
+                    "SELECT query FROM pg_stat_activity "
+                    "WHERE wait_event_type = 'Lock' AND pid <> pg_backend_pid()"
+                )
+            ).all()
+            seen = [" ".join((row[0] or "").split())[:180] for row in rows]
+            for row in rows:
+                compact = " ".join((row[0] or "").split()).lower()
+                if "from trip where" in compact and "for update" in compact and "trip_membership" not in compact:
+                    return compact
+        time.sleep(0.05)
+    raise AssertionError(f"approve did not wait on the trip row lock; activity={seen}")
+
+
+def test_approve_waiting_on_the_trip_lock_rejects_a_removed_member(test_engine):
+    """A removal that commits while approve waits must not write an approval."""
+
+    factory = sessionmaker(bind=test_engine, expire_on_commit=False, future=True)
+    with factory.begin() as db:
+        trip, organizer, plan = _seed(db)
+        _item(db, plan)
+        trip_id = trip.id
+        plan_id = plan.id
+        membership_id = organizer.id
+        user_id = trip.created_by_user_id
+        revision = plan.itinerary_revision
+
+    holder = test_engine.connect()
+    transaction = holder.begin()
+    holder.execute(text("SELECT id FROM trip WHERE id = :id FOR UPDATE"), {"id": trip_id})
+    outcome: dict[str, object] = {}
+
+    def _approve() -> None:
+        try:
+            with factory() as db:
+                db.execute(text("SET LOCAL lock_timeout = '8s'"))
+                membership = db.get(TripMembership, membership_id)
+                assert membership is not None
+                assert membership.status == "joined"
+                outcome["result"] = approve_final_plan(db, trip_id, membership, revision)
+                db.commit()
+        except BaseException as exc:  # noqa: BLE001
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=_approve)
+    try:
+        worker.start()
+        waiting = _wait_for_trip_row_lock(test_engine)
+        assert "from trip where" in waiting
+        holder.execute(
+            text("UPDATE trip_membership SET status = 'removed' WHERE id = :id"),
+            {"id": membership_id},
+        )
+        transaction.commit()
+        worker.join(15)
+        assert worker.is_alive() is False
+        assert isinstance(outcome.get("error"), FinalPlanNotParticipant)
+        assert str(outcome["error"]) == "Only a current participant can approve the final plan"
+        assert "result" not in outcome
+        with factory() as db:
+            assert (
+                db.scalar(
+                    select(func.count())
+                    .select_from(FinalPlanApproval)
+                    .where(FinalPlanApproval.membership_id == membership_id)
+                )
+                == 0
+            )
+    finally:
+        if transaction.is_active:
+            transaction.rollback()
+        holder.close()
+        worker.join(15)
+        with test_engine.begin() as connection:
+            connection.execute(text("DELETE FROM final_plan_approval WHERE trip_id = :trip"), {"trip": trip_id})
+            connection.execute(text("DELETE FROM plan_item WHERE plan_id = :plan"), {"plan": plan_id})
+            connection.execute(text("DELETE FROM plan WHERE trip_id = :trip"), {"trip": trip_id})
+            connection.execute(text("DELETE FROM trip_membership WHERE trip_id = :trip"), {"trip": trip_id})
+            connection.execute(text("DELETE FROM trip WHERE id = :trip"), {"trip": trip_id})
+            connection.execute(text("DELETE FROM user_account WHERE id = :user"), {"user": user_id})
 
 
 def test_n3_n4_and_n5a_wait_on_the_trip_lock_without_deadlock(test_engine):
