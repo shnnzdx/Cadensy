@@ -7,6 +7,7 @@ task ARN are the GitHub signals. These tests do not call GitHub or AWS.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import subprocess
@@ -30,6 +31,9 @@ ARCHIVED_GATE_M = (
     / "release-pr06b-schema-migration.yml"
 )
 BUILD_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "artifact-backend-images.yml"
+# Deliberate review gate. This is the sha256 of the Gate M workflow file bytes.
+# Replace it only in the same reviewed change that edits that workflow.
+GATE_M_WORKFLOW_SHA256 = "bf9a7569d21722c9f8dbccaae11bdd8ac8a6f471c339dd033d6dd0327891f1df"
 
 STALE_RUN_HEAD = "05d92ca703fccf6b8a40af24957c60469079479b"
 MIGRATED_SOURCE = "bb4791fcf17a5678b72fea19c42169bbeb75d732"
@@ -329,6 +333,14 @@ def test_digest_uses_only_exact_env_dump_values():
         )
 
 
+def test_env_dump_task_arn_binds_when_the_summary_script_stays_unexpanded():
+    """Shell-variable summaries do not substitute the ARN. The env dump does."""
+
+    arn_line = _env("MIGRATION_TASK", TASK_ARN, "2026-11-22T16:54:28.1102000Z")
+    unexpanded = _script('  echo "- Migration task: ${MIGRATION_TASK}"')
+    assert _validate(github_logs=_real_log(task_lines=[arn_line, unexpanded])) == TASK_ARN
+
+
 def test_task_arn_must_be_one_bounded_32_hex_id():
     with pytest.raises(checker.ContractError, match="exactly one"):
         _validate(
@@ -551,3 +563,17 @@ def test_gate_m_workflow_stays_manual_and_cannot_promote_ecs():
         "github.ref == 'refs/heads/main' && inputs.confirmation == 'EXECUTE_PR06B_SCHEMA_MIGRATION'"
     )
     assert "aws ecs update-service" not in GATE_M_WORKFLOW.read_text(encoding="utf-8")
+
+
+def test_gate_m_workflow_sha256_pin_is_a_deliberate_review_gate():
+    """Byte pin for the Gate M workflow. Semantic checks above stay in force."""
+
+    digest = hashlib.sha256(GATE_M_WORKFLOW.read_bytes()).hexdigest()
+    assert digest == GATE_M_WORKFLOW_SHA256, (
+        "Gate M workflow sha256 pin mismatch for "
+        ".github/workflows/cd01-pr06b-schema-migration.yml. "
+        "This pin is a deliberate review gate: do not update it until the "
+        "workflow diff has been reviewed. Recompute hashlib.sha256 of the "
+        "final file bytes and replace GATE_M_WORKFLOW_SHA256 in this test. "
+        f"Pinned {GATE_M_WORKFLOW_SHA256}; observed {digest}."
+    )
