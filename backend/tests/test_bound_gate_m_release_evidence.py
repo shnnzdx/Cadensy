@@ -33,7 +33,7 @@ ARCHIVED_GATE_M = (
 BUILD_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "artifact-backend-images.yml"
 # Deliberate review gate. This is the sha256 of the Gate M workflow file bytes.
 # Replace it only in the same reviewed change that edits that workflow.
-GATE_M_WORKFLOW_SHA256 = "bf9a7569d21722c9f8dbccaae11bdd8ac8a6f471c339dd033d6dd0327891f1df"
+GATE_M_WORKFLOW_SHA256 = "a70bd68eec9380f0b8fb2a85950432dad71f94bfce268b451aaff5e8a4555409"
 
 STALE_RUN_HEAD = "05d92ca703fccf6b8a40af24957c60469079479b"
 MIGRATED_SOURCE = "bb4791fcf17a5678b72fea19c42169bbeb75d732"

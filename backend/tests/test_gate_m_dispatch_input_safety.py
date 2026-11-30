@@ -148,6 +148,54 @@ def test_free_text_inputs_are_mapped_through_env_and_quoted():
         ]
 
 
+def _run_invokes_checkout_code(script: str) -> bool:
+    """True when a run script starts an interpreter on a checked-out path."""
+
+    for line in script.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith(("python ", "python3 ", "bash ", "sh ", "source ", ". ")):
+            return True
+    return False
+
+
+def test_migrate_ancestry_check_precedes_checkout_code():
+    """source_sha scripts run only after main ancestry, and still before AWS."""
+
+    workflow = _workflow()
+    for job in workflow["jobs"].values():
+        for step in job.get("steps", []):
+            if str(step.get("uses", "")).startswith("actions/checkout@"):
+                assert step["with"]["persist-credentials"] == "false"
+    steps = workflow["jobs"]["migrate"]["steps"]
+    ancestry_index = next(
+        index
+        for index, step in enumerate(steps)
+        if "git merge-base --is-ancestor" in step.get("run", "")
+    )
+    for step in steps[:ancestry_index]:
+        assert not _run_invokes_checkout_code(step.get("run", ""))
+    ancestry_script = steps[ancestry_index]["run"]
+    before_ancestry, _after = ancestry_script.split("git merge-base --is-ancestor", 1)
+    assert not _run_invokes_checkout_code(before_ancestry)
+    assert ancestry_script.index("git merge-base --is-ancestor") < ancestry_script.index(
+        "validate_gate_m_dispatch_inputs.py"
+    )
+    aws_index = next(
+        index
+        for index, step in enumerate(steps)
+        if "configure-aws-credentials" in step.get("uses", "")
+    )
+    validator_index = next(
+        index
+        for index, step in enumerate(steps)
+        if "validate_gate_m_dispatch_inputs.py" in step.get("run", "")
+    )
+    assert ancestry_index < aws_index
+    assert validator_index < aws_index
+
+
 def test_validation_runs_before_aws_and_before_the_environment_api():
     workflow = _workflow()
     approval_steps = workflow["jobs"]["assert-migration-approval"]["steps"]

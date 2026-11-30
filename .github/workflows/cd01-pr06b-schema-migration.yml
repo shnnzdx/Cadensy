@@ -72,6 +72,8 @@ jobs:
     steps:
       - name: Check out the Gate M input validator
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Fail closed unless Main has required reviewers and evidence references are present
         shell: bash
@@ -125,6 +127,7 @@ jobs:
         with:
           ref: ${{ inputs.source_sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Validate immutable Gate M inputs
         id: inputs
@@ -140,6 +143,13 @@ jobs:
           CONFIRMATION: ${{ inputs.confirmation }}
         run: |
           set -euo pipefail
+          # Plain git in this shell only. source_sha scripts run after ancestry passes.
+          [[ "${SOURCE_SHA}" =~ ^[0-9a-f]{40}$ ]]
+          [[ "${MIGRATION_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]
+          actual_sha="$(git rev-parse HEAD)"
+          test "${actual_sha}" = "${SOURCE_SHA}"
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "${SOURCE_SHA}" origin/main
           python scripts/cd01/validate_gate_m_dispatch_inputs.py \
             --source-sha "${SOURCE_SHA}" \
             --migration-digest "${MIGRATION_DIGEST}" \
@@ -149,12 +159,6 @@ jobs:
             --backup-restore-evidence-ref "${BACKUP_EVIDENCE}" \
             --maintenance-window-ref "${WINDOW_EVIDENCE}" \
             --confirmation "${CONFIRMATION}"
-          [[ "${SOURCE_SHA}" =~ ^[0-9a-f]{40}$ ]]
-          [[ "${MIGRATION_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]
-          actual_sha="$(git rev-parse HEAD)"
-          test "${actual_sha}" = "${SOURCE_SHA}"
-          git fetch --no-tags origin main
-          git merge-base --is-ancestor "${SOURCE_SHA}" origin/main
           test -f scripts/cd01/prepare_ecs_task_definition.py
           test -f scripts/cd01/validate_gate_m_dispatch_inputs.py
           test -f backend/scripts/cd01/run_pr06b_schema_migration.py
