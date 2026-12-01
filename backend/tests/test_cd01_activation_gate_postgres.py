@@ -1,4 +1,4 @@
-"""Synthetic PostgreSQL proof for the b7d3 -> c8e1 production migration gate."""
+"""Synthetic PostgreSQL proof that an approved start reaches the pinned head."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from tests._db_test_harness import quote_ident, require_safe_test_database_name
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PARENT_REVISION = "b7d3a1e9c642"
-ACTIVATION_REVISION = "c8e1d4a90b27"
+APPROVED_HEAD = "c0b2f9e5a6d3"
 RUNNER_PATH = BACKEND_ROOT / "scripts" / "cd01" / "run_pr06b_schema_migration.py"
 VERIFIER_PATH = BACKEND_ROOT / "scripts" / "cd01" / "verify_pr06b_schema.py"
 
@@ -112,7 +112,7 @@ def _run_runner(url: URL, *arguments: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_b7d3_start_reaches_c8e1_and_verifier_requires_activation_event():
+def test_b7d3_start_reaches_approved_head_and_verifier_requires_activation_event():
     url = _database_url()
     _recreate_database(url)
     engine = create_engine(url, future=True)
@@ -128,7 +128,7 @@ def test_b7d3_start_reaches_c8e1_and_verifier_requires_activation_event():
             "--expected-start",
             "c2a4b6d8e0f1",
             "--target",
-            ACTIVATION_REVISION,
+            APPROVED_HEAD,
             "--timeout-seconds",
             "120",
         )
@@ -143,23 +143,23 @@ def test_b7d3_start_reaches_c8e1_and_verifier_requires_activation_event():
             "--expected-start",
             PARENT_REVISION,
             "--target",
-            ACTIVATION_REVISION,
+            APPROVED_HEAD,
             "--timeout-seconds",
             "120",
         )
         assert migrated.returncode == 0, f"{migrated.stdout}\n{migrated.stderr}"
-        assert _revision(url) == ACTIVATION_REVISION
-        verifier.verify(engine, expected_head=ACTIVATION_REVISION)
+        assert _revision(url) == APPROVED_HEAD
+        verifier.verify(engine, expected_head=APPROVED_HEAD)
 
         with engine.begin() as connection:
             connection.execute(text("ALTER TABLE activation_event DROP CONSTRAINT uq_activation_event_dedup_key"))
         with pytest.raises(verifier.SchemaVerificationError, match="dedup_key unique index"):
-            verifier.verify(engine, expected_head=ACTIVATION_REVISION)
+            verifier.verify(engine, expected_head=APPROVED_HEAD)
 
         with engine.begin() as connection:
             connection.execute(text("DROP TABLE activation_event"))
         with pytest.raises(verifier.SchemaVerificationError, match="activation_event"):
-            verifier.verify(engine, expected_head=ACTIVATION_REVISION)
+            verifier.verify(engine, expected_head=APPROVED_HEAD)
     finally:
         engine.dispose()
         _drop_database(url)

@@ -12,17 +12,17 @@ on:
         required: true
         type: string
       migration_mode:
-        description: Initial chain from c2, or separately approved recovery from a recorded PR-06B checkpoint including b7d3a1e9c642
+        description: Initial chain from c2, or separately approved recovery from a recorded checkpoint. Normal production start is c8e1d4a90b27. Rev 1 recovery start is c0a1e8d4b5f2. Older checkpoints remain available.
         required: true
         default: initial
         type: choice
         options: [initial, recovery]
       expected_start_revision:
-        description: Exact catalog-verified Alembic revision at which this execution will begin
+        description: Exact catalog-verified Alembic revision at which this execution will begin. c8e1d4a90b27 is the normal production start. c0a1e8d4b5f2 is the Rev 1 recovery start.
         required: true
         default: c2a4b6d8e0f1
         type: choice
-        options: [c2a4b6d8e0f1, 9db6f1a1041b, 7a6c8e1d5f04, b7d3a1e9c642]
+        options: [c2a4b6d8e0f1, 9db6f1a1041b, 7a6c8e1d5f04, b7d3a1e9c642, c8e1d4a90b27, c0a1e8d4b5f2]
       migration_owner:
         description: Named operator accountable for this one execution
         required: true
@@ -59,7 +59,9 @@ env:
   CHECKPOINT_ALEMBIC_HEAD: 9db6f1a1041b
   PR06B_INDEX_HEAD: 7a6c8e1d5f04
   PR06B_CONVERSATION_HEAD: b7d3a1e9c642
-  PR06B_ALEMBIC_HEAD: c8e1d4a90b27
+  OPTION_C_PRODUCTION_START: c8e1d4a90b27
+  OPTION_C_REV1_HEAD: c0a1e8d4b5f2
+  PR06B_ALEMBIC_HEAD: c0b2f9e5a6d3
 
 jobs:
   assert-migration-approval:
@@ -68,6 +70,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Check out the Gate M input validator
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - name: Fail closed unless Main has required reviewers and evidence references are present
         shell: bash
         env:
@@ -77,8 +84,20 @@ jobs:
           WINDOW_EVIDENCE: ${{ inputs.maintenance_window_ref }}
           MODE: ${{ inputs.migration_mode }}
           EXPECTED_START: ${{ inputs.expected_start_revision }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          MIGRATION_DIGEST: ${{ inputs.migration_runner_digest }}
+          CONFIRMATION: ${{ inputs.confirmation }}
         run: |
           set -euo pipefail
+          python scripts/cd01/validate_gate_m_dispatch_inputs.py \
+            --source-sha "${SOURCE_SHA}" \
+            --migration-digest "${MIGRATION_DIGEST}" \
+            --migration-mode "${MODE}" \
+            --expected-start "${EXPECTED_START}" \
+            --migration-owner "${OWNER}" \
+            --backup-restore-evidence-ref "${BACKUP_EVIDENCE}" \
+            --maintenance-window-ref "${WINDOW_EVIDENCE}" \
+            --confirmation "${CONFIRMATION}"
           test -n "${OWNER}"
           test -n "${BACKUP_EVIDENCE}"
           test -n "${WINDOW_EVIDENCE}"
@@ -86,7 +105,7 @@ jobs:
           if [ "${MODE}" = initial ]; then
             test "${EXPECTED_START}" = "${OLD_ALEMBIC_HEAD}"
           else
-            test "${EXPECTED_START}" = "${CHECKPOINT_ALEMBIC_HEAD}" || test "${EXPECTED_START}" = "${PR06B_INDEX_HEAD}" || test "${EXPECTED_START}" = "${PR06B_CONVERSATION_HEAD}"
+            test "${EXPECTED_START}" = "${CHECKPOINT_ALEMBIC_HEAD}" || test "${EXPECTED_START}" = "${PR06B_INDEX_HEAD}" || test "${EXPECTED_START}" = "${PR06B_CONVERSATION_HEAD}" || test "${EXPECTED_START}" = "${OPTION_C_PRODUCTION_START}" || test "${EXPECTED_START}" = "${OPTION_C_REV1_HEAD}"
           fi
           curl --fail --silent --show-error \
             --header "Authorization: Bearer ${GH_TOKEN}" \
@@ -108,6 +127,7 @@ jobs:
         with:
           ref: ${{ inputs.source_sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Validate immutable Gate M inputs
         id: inputs
@@ -117,15 +137,32 @@ jobs:
           MIGRATION_DIGEST: ${{ inputs.migration_runner_digest }}
           MODE: ${{ inputs.migration_mode }}
           EXPECTED_START: ${{ inputs.expected_start_revision }}
+          OWNER: ${{ inputs.migration_owner }}
+          BACKUP_EVIDENCE: ${{ inputs.backup_restore_evidence_ref }}
+          WINDOW_EVIDENCE: ${{ inputs.maintenance_window_ref }}
+          CONFIRMATION: ${{ inputs.confirmation }}
         run: |
           set -euo pipefail
+          # Plain git in this shell only. source_sha scripts run after ancestry passes.
           [[ "${SOURCE_SHA}" =~ ^[0-9a-f]{40}$ ]]
           [[ "${MIGRATION_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]
+          resolved_sha="$(git rev-parse --verify "${SOURCE_SHA}^{commit}")"
+          test "${resolved_sha}" = "${SOURCE_SHA}"
           actual_sha="$(git rev-parse HEAD)"
           test "${actual_sha}" = "${SOURCE_SHA}"
-          git fetch --no-tags origin main
-          git merge-base --is-ancestor "${SOURCE_SHA}" origin/main
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git merge-base --is-ancestor "${resolved_sha}" refs/remotes/origin/main
+          python scripts/cd01/validate_gate_m_dispatch_inputs.py \
+            --source-sha "${SOURCE_SHA}" \
+            --migration-digest "${MIGRATION_DIGEST}" \
+            --migration-mode "${MODE}" \
+            --expected-start "${EXPECTED_START}" \
+            --migration-owner "${OWNER}" \
+            --backup-restore-evidence-ref "${BACKUP_EVIDENCE}" \
+            --maintenance-window-ref "${WINDOW_EVIDENCE}" \
+            --confirmation "${CONFIRMATION}"
           test -f scripts/cd01/prepare_ecs_task_definition.py
+          test -f scripts/cd01/validate_gate_m_dispatch_inputs.py
           test -f backend/scripts/cd01/run_pr06b_schema_migration.py
           test -f backend/scripts/cd01/verify_pr06b_schema.py
           test -f backend/alembic/versions/c2a4b6d8e0f1_pr05b_phase1_trip_ledger_schema.py
@@ -133,9 +170,11 @@ jobs:
           test -f backend/alembic/versions/7a6c8e1d5f04_pr06b1a_active_account_index_cutover.py
           test -f backend/alembic/versions/b7d3a1e9c642_pr06b1b_conversation_schema.py
           test -f backend/alembic/versions/c8e1d4a90b27_activation_event_and_first_submitted.py
+          test -f backend/alembic/versions/c0a1e8d4b5f2_option_c_invite_schema.py
+          test -f backend/alembic/versions/c0b2f9e5a6d3_option_c_invite_cleanup.py
           if [ "${MODE}" = initial ] && [ "${EXPECTED_START}" = "${OLD_ALEMBIC_HEAD}" ]; then
             echo "expected_start=${EXPECTED_START}" >> "${GITHUB_OUTPUT}"
-          elif [ "${MODE}" = recovery ] && { [ "${EXPECTED_START}" = "${CHECKPOINT_ALEMBIC_HEAD}" ] || [ "${EXPECTED_START}" = "${PR06B_INDEX_HEAD}" ] || [ "${EXPECTED_START}" = "${PR06B_CONVERSATION_HEAD}" ]; }; then
+          elif [ "${MODE}" = recovery ] && { [ "${EXPECTED_START}" = "${CHECKPOINT_ALEMBIC_HEAD}" ] || [ "${EXPECTED_START}" = "${PR06B_INDEX_HEAD}" ] || [ "${EXPECTED_START}" = "${PR06B_CONVERSATION_HEAD}" ] || [ "${EXPECTED_START}" = "${OPTION_C_PRODUCTION_START}" ] || [ "${EXPECTED_START}" = "${OPTION_C_REV1_HEAD}" ]; }; then
             echo "expected_start=${EXPECTED_START}" >> "${GITHUB_OUTPUT}"
           else
             echo "::error::unknown migration mode"
@@ -172,8 +211,14 @@ jobs:
         shell: bash
         env:
           MIGRATION_IMAGE: ${{ steps.inputs.outputs.migration_image }}
+          EXPECTED_START: ${{ steps.inputs.outputs.expected_start }}
+          MODE: ${{ inputs.migration_mode }}
         run: |
           set -euo pipefail
+          python scripts/cd01/validate_gate_m_dispatch_inputs.py \
+            --migration-mode "${MODE}" \
+            --expected-start "${EXPECTED_START}" \
+            --migration-image "${MIGRATION_IMAGE}"
           python scripts/cd01/prepare_ecs_task_definition.py \
             --input /tmp/current-task-definition.json \
             --output /tmp/pr06b-migration-task-definition.json \
@@ -181,10 +226,21 @@ jobs:
           migration_task_definition="$(aws ecs register-task-definition --cli-input-json file:///tmp/pr06b-migration-task-definition.json --query 'taskDefinition.taskDefinitionArn' --output text)"
           test -n "${migration_task_definition}" && test "${migration_task_definition}" != "None"
           network_configuration="$(jq -c '{awsvpcConfiguration: .services[0].networkConfiguration.awsvpcConfiguration}' /tmp/service.json)"
-          command="python scripts/cd01/run_pr06b_schema_migration.py --expected-start '${{ steps.inputs.outputs.expected_start }}' --target '${PR06B_ALEMBIC_HEAD}' --timeout-seconds 900 && python scripts/cd01/verify_pr06b_schema.py --expected-head '${PR06B_ALEMBIC_HEAD}'"
-          overrides="$(jq -nc --arg name "${CONTAINER_NAME}" --arg command "${command}" '{containerOverrides: [{name: $name, command: ["sh", "-eu", "-c", $command]}]}')"
+          # The container script is static. expected-start reaches Python as an
+          # argv element expanded from the container environment, not from a
+          # string built around the workflow_dispatch value. The dollars stay
+          # literal on the runner so the container shell expands them.
+          # shellcheck disable=SC2016
+          command='python scripts/cd01/run_pr06b_schema_migration.py --expected-start "$EXPECTED_START" --target "$PR06B_ALEMBIC_HEAD" --timeout-seconds 900 && python scripts/cd01/verify_pr06b_schema.py --expected-head "$PR06B_ALEMBIC_HEAD"'
+          overrides="$(jq -nc \
+            --arg name "${CONTAINER_NAME}" \
+            --arg command "${command}" \
+            --arg expected_start "${EXPECTED_START}" \
+            --arg target "${PR06B_ALEMBIC_HEAD}" \
+            '{containerOverrides: [{name: $name, command: ["sh", "-eu", "-c", $command], environment: [{name: "EXPECTED_START", value: $expected_start}, {name: "PR06B_ALEMBIC_HEAD", value: $target}]}]}')"
           task_arn="$(aws ecs run-task --cluster "${ECS_CLUSTER}" --launch-type FARGATE --platform-version LATEST --task-definition "${migration_task_definition}" --network-configuration "${network_configuration}" --overrides "${overrides}" --query 'tasks[0].taskArn' --output text)"
           test -n "${task_arn}" && test "${task_arn}" != "None"
+          python scripts/cd01/validate_gate_m_dispatch_inputs.py --migration-task "${task_arn}"
           aws ecs wait tasks-stopped --cluster "${ECS_CLUSTER}" --tasks "${task_arn}"
           exit_code="$(aws ecs describe-tasks --cluster "${ECS_CLUSTER}" --tasks "${task_arn}" --query "tasks[0].containers[?name=='${CONTAINER_NAME}'].exitCode | [0]" --output text)"
           test "${exit_code}" = "0"
@@ -196,20 +252,35 @@ jobs:
         env:
           SOURCE_SHA: ${{ inputs.source_sha }}
           MIGRATION_DIGEST: ${{ inputs.migration_runner_digest }}
+          EXPECTED_START: ${{ steps.inputs.outputs.expected_start }}
+          MIGRATION_TASK: ${{ steps.migrate.outputs.task }}
+          MIGRATION_STATUS: ${{ steps.migrate.outputs.status }}
+          OWNER: ${{ inputs.migration_owner }}
+          BACKUP_EVIDENCE: ${{ inputs.backup_restore_evidence_ref }}
+          WINDOW_EVIDENCE: ${{ inputs.maintenance_window_ref }}
         run: |
           set -euo pipefail
+          python scripts/cd01/validate_gate_m_dispatch_inputs.py \
+            --source-sha "${SOURCE_SHA}" \
+            --migration-digest "${MIGRATION_DIGEST}" \
+            --expected-start "${EXPECTED_START}" \
+            --migration-owner "${OWNER}" \
+            --backup-restore-evidence-ref "${BACKUP_EVIDENCE}" \
+            --maintenance-window-ref "${WINDOW_EVIDENCE}" \
+            --migration-task "${MIGRATION_TASK}" \
+            --migration-status "${MIGRATION_STATUS}"
           {
             echo '## CD-01 Gate M — PR-06B production schema migration'
             echo
             echo "- Git commit: ${SOURCE_SHA}"
             echo "- Migration runner: ${APPROVED_AWS_ACCOUNT_ID}.dkr.ecr.${APPROVED_AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}@${MIGRATION_DIGEST}"
-            echo "- Expected start revision: ${{ steps.inputs.outputs.expected_start }}"
+            echo "- Expected start revision: ${EXPECTED_START}"
             echo "- Verified final revision: ${PR06B_ALEMBIC_HEAD}"
-            echo "- Migration task: ${{ steps.migrate.outputs.task }}"
-            echo "- Status: ${{ steps.migrate.outputs.status }}"
-            echo "- Owner: ${{ inputs.migration_owner }}"
-            echo "- Backup/restore evidence reference: ${{ inputs.backup_restore_evidence_ref }}"
-            echo "- Maintenance/interruption reference: ${{ inputs.maintenance_window_ref }}"
+            echo "- Migration task: ${MIGRATION_TASK}"
+            echo "- Status: ${MIGRATION_STATUS}"
+            echo "- Owner: ${OWNER}"
+            echo "- Backup/restore evidence reference: ${BACKUP_EVIDENCE}"
+            echo "- Maintenance/interruption reference: ${WINDOW_EVIDENCE}"
             echo '- Backup/restore references are operator attestations only: this workflow neither inspects a backup nor performs or proves a restore rehearsal.'
             echo '- This workflow does not update ECS service tasks or enable a Runtime/Provider.'
             echo '- Failure requires evidence preservation and a new Gate M approval; no automatic retry, stamp, or downgrade occurs.'
