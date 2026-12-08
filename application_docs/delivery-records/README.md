@@ -24,3 +24,5 @@ For every future delivery record, distinguish at least:
 Do not infer one level from another. Record exact source SHA, PR and workflow run IDs, target environment, verifier, timestamps/time zone, test scope, failures and explicit unknowns. A skipped check is not a passing test.
 
 Keep the original point-in-time report intact when new evidence arrives. Add a follow-up record or update this index rather than silently rewriting the historical conclusion.
+
+- [Option C delivery evidence](option-c-invite/README.md) — original design QA and integrated repository merge; production rollout separate.

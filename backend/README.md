@@ -1,5 +1,7 @@
 # TripSync Backend
 
+For the unified system architecture, read [Cadensy backend architecture](../application_docs/architecture/backend-architecture.md). This guide retains module-level contracts and development commands.
+
 Status: current backend contract
 Last reviewed: 2026-11-11
 

@@ -1,4 +1,6 @@
-# vinext-starter
+# Cadensy Frontend — Local Module Guide
+
+For the unified frontend system (frontend/, trip/, shared/), read the [frontend architecture](../application_docs/architecture/frontend-architecture.md). These starter-derived instructions describe local tooling, not the complete Cadensy architecture.
 
 A clean full-stack starter running on
 [vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and

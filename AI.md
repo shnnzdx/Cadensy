@@ -8,7 +8,7 @@ The authoritative AI engineering record is [`AI_enhanced/README.md`](AI_enhanced
 ## Current references
 
 - [`HANDOFF.md`](HANDOFF.md) — current system and production handoff
-- [`application_docs/HANDOFF_PROMPT_CURRENT.md`](application_docs/HANDOFF_PROMPT_CURRENT.md) — current continuation prompt
+- [`application_docs/handoffs/HANDOFF_PROMPT_CURRENT.md`](application_docs/handoffs/HANDOFF_PROMPT_CURRENT.md) — current continuation prompt
 - [`backend/app/agents/AI_AGENT_SUMMARY.md`](backend/app/agents/AI_AGENT_SUMMARY.md) — implementation map
 - [`backend/README.md`](backend/README.md) and [`backend/LOCAL_DEV.md`](backend/LOCAL_DEV.md) — operation and local validation
 - [`AI_enhanced/PR-09_Pydantic-Production-Migration/README.md`](AI_enhanced/PR-09_Pydantic-Production-Migration/README.md) — Pydantic migration evidence index

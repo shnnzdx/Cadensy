@@ -230,7 +230,7 @@ Still open:
 
 Docs to review, not rewritten here:
 
-- [`navigation-known-wrong-behavior.md`](../navigation-known-wrong-behavior.md),
+- [`navigation-known-wrong-behavior.md`](../known-issues/navigation-known-wrong-behavior.md),
   section "Login and Return Intent" (last verified against source 2026-10-28).
   It says the login page accepts a host-level `next` when it starts with `/`,
   then redirects to `window.location.href = nextPath` after that minimal check,

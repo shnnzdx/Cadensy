@@ -47,6 +47,10 @@ older CD-01/CD-02 Release B workflow is historical activation evidence, not the
 current runtime instruction. CD-03 run `40382252075` did not execute real
 Pydantic provider acceptance.
 
+## Option C invite migration
+
+See the [Option C cleanup runbook](runbooks/option-c-invite/CLEANUP-RUNBOOK.md) for the two revision transaction boundaries and the Owner-gated maintenance requirement. Gate M requires a running backend service; do not scale to zero. This is not authorization to migrate or deploy. Feature design is in [application_docs](../application_docs/designs/option-c-invite/README.md).
+
 ## Active GitHub Actions Workflows
 
 The authoritative workflow inventory and ownership boundaries are in

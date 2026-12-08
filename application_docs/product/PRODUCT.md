@@ -1,7 +1,7 @@
 # Cadensy Product Logic
 
 Status: current product contract
-Last reviewed: 2026-10-28
+Last reviewed: 2026-12-08 (repository behavior; production rollout separate)
 
 Audience:
 
@@ -13,11 +13,11 @@ This file explains product behavior, not low-level implementation.
 
 Related docs:
 
-- [`README.md`](README.md)
-- [`../HANDOFF.md`](../HANDOFF.md)
-- [`../trip/FRONTEND.md`](../trip/FRONTEND.md)
-- [`../trip/BACKEND.md`](../trip/BACKEND.md)
-- Historical proposal: [`_archive/product-history/PROPOSAL_2026-08-13.md`](_archive/product-history/PROPOSAL_2026-08-13.md)
+- [`README.md`](../README.md)
+- [`../HANDOFF.md`](../../HANDOFF.md)
+- [`../trip/FRONTEND.md`](../../trip/FRONTEND.md)
+- [`../trip/BACKEND.md`](../../trip/BACKEND.md)
+- Historical proposal: [`_archive/product-history/PROPOSAL_2026-08-13.md`](../_archive/product-history/PROPOSAL_2026-08-13.md)
 
 ## 1. What The Product Does
 
@@ -78,12 +78,9 @@ An organizer creates a trip with:
 ### Join
 
 Members join through an invite flow and only become members after an explicit join step.
-An organizer reuses one active invite. Opening the invite page does not mint a new
-token. The raw link stays in the organizer's browser for that trip and invite.
-Generating a new link revokes the trip's previous active invites. New invites
-expire after 30 days. Older invites with no expiry keep working until they are
-revoked or replaced. The same guest session joining the same trip again does not
-create another membership.
+In the merged Option C repository, an organizer reuses one active HMAC invite across devices. Opening the invite page does not mint a token. The first successful HMAC invite sets an immutable 180-day window; explicit organizer replacement revokes the old invite and creates a new invite ID and token without changing the Trip ID or expiry. Pre-launch non-HMAC links are retired at cutover; the previous 30-day behavior is historical.
+
+The invitation closes early only when an invite window exists, at least two current participants include a non-organizer, and every current participant approves the same current itinerary revision while the final plan is ready. Closure remains terminal; later itinerary changes do not reopen the invite or create a separate plan lock. See the [Option C specification](../designs/option-c-invite/README.md). The same guest session joining the same trip again does not create another membership. Production rollout is separately authorized; repository merge alone does not activate this behavior in production.
 
 ### Preferences
 
@@ -340,7 +337,7 @@ Functional success looks like this:
 
 Practical product metrics can include:
 
-- share of opened invite links that brought at least one member, invite-member counts, and 72-hour preference completion, defined in [`activation-funnel.md`](activation-funnel.md)
+- share of opened invite links that brought at least one member, invite-member counts, and 72-hour preference completion, defined in [`activation-funnel.md`](../analytics/activation-funnel.md)
 - time to first viable plan
 - share of changes resolved through Notice
 - round/confirm frequency

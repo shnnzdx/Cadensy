@@ -7,9 +7,11 @@ execution time.
 
 ## Rev 1 window
 
-Rev 1 requires the maintenance window. Scale the application to zero or
-stop writes before the upgrade. Do not run it while the old application is
-still writing.
+Rev 1 and Rev 2 require an approved maintenance window. **Do not scale the backend service to zero:** Gate M checks that the service is ACTIVE and has running tasks. The earlier scale-to-zero suggestion is superseded.
+
+Use an Owner-approved maintenance procedure to stop external and background writes while retaining the running service required by Gate M. The reported readiness plan uses an ALB 503 rule and DISABLE_SCHEDULER=1; inspect existing ALB and scheduler state and verify write quiescence before execution. This document does not authorize or verify those controls. Confirm the actual start revision and backup/restore evidence before proceeding. The normal start c8e1d4a90b27 uses recovery mode; intermediate c0a1e8d4b5f2 recovery is separately approved. See the [active workflow inventory](../../../.github/workflows/README.md).
+
+The [original design and addendum](../../../application_docs/designs/option-c-invite/README.md) are historical design evidence, not execution authority.
 
 The first statements are hard-coded:
 
