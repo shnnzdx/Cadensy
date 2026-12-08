@@ -11,7 +11,7 @@ import yaml
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-HELPER_PATH = REPOSITORY_ROOT / "scripts" / "cd01" / "prepare_deepseek_activation_task_definition.py"
+HELPER_PATH = REPOSITORY_ROOT / ".github" / "scripts" / "cd01" / "prepare_deepseek_activation_task_definition.py"
 WORKFLOW_PATH = (
     REPOSITORY_ROOT
     / "AWS"

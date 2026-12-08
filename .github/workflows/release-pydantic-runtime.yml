@@ -115,7 +115,20 @@ jobs:
           git fetch --no-tags origin main
           git merge-base --is-ancestor "${TOOLING_SHA}" origin/main
           git merge-base --is-ancestor "${SOURCE_SHA}" origin/main
-          test -f scripts/cd01/prepare_pydantic_release_task_definition.py
+          # Resolve repository-level release tooling only after the immutable checkout is verified.
+          if [[ -d .github/scripts/cd01 && -d scripts/cd01 ]]; then
+            echo "Ambiguous CD01 tooling directories" >&2
+            exit 1
+          elif [[ -d .github/scripts/cd01 ]]; then
+            CD01_SCRIPT_DIR=.github/scripts/cd01
+          elif [[ -d scripts/cd01 ]]; then
+            CD01_SCRIPT_DIR=scripts/cd01
+          else
+            echo "CD01 tooling directory missing" >&2
+            exit 1
+          fi
+          echo "CD01_SCRIPT_DIR=${CD01_SCRIPT_DIR}" >> "${GITHUB_ENV}"
+          test -f "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py
           # This Runtime-selector release never performs schema mutation.
           git diff --quiet "${SOURCE_SHA}^" "${SOURCE_SHA}" -- backend/alembic backend/app/db/migrations
 
@@ -158,11 +171,11 @@ jobs:
           aws ecs describe-task-definition --task-definition "${current_task_definition}" --output json > /tmp/current-task-definition.json
           aws ecs describe-task-definition --task-definition "${ROLLBACK_TASK_DEFINITION_ARN}" --output json > /tmp/rollback-task-definition.json
           if [[ "${OPERATION}" == "rollback" ]]; then
-            python scripts/cd01/prepare_pydantic_release_task_definition.py --input /tmp/current-task-definition.json --validate-pydantic-profile
+            python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py --input /tmp/current-task-definition.json --validate-pydantic-profile
           else
-            python scripts/cd01/prepare_pydantic_release_task_definition.py --input /tmp/current-task-definition.json --validate-legacy-profile --expected-baseline-arn "${EXPECTED_CURRENT_TASK_DEFINITION_ARN}"
+            python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py --input /tmp/current-task-definition.json --validate-legacy-profile --expected-baseline-arn "${EXPECTED_CURRENT_TASK_DEFINITION_ARN}"
           fi
-          python scripts/cd01/prepare_pydantic_release_task_definition.py --input /tmp/rollback-task-definition.json --validate-legacy-profile --expected-baseline-arn "${ROLLBACK_TASK_DEFINITION_ARN}"
+          python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py --input /tmp/rollback-task-definition.json --validate-legacy-profile --expected-baseline-arn "${ROLLBACK_TASK_DEFINITION_ARN}"
           echo "current_task_definition=${current_task_definition}" >> "${GITHUB_OUTPUT}"
 
       - name: Prepare and validate the Pydantic-only Task Definition transition
@@ -174,13 +187,13 @@ jobs:
         run: |
           set -euo pipefail
           image="${APPROVED_AWS_ACCOUNT_ID}.dkr.ecr.${APPROVED_AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}@${RUNTIME_DIGEST}"
-          python scripts/cd01/prepare_pydantic_release_task_definition.py \
+          python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py \
             --input /tmp/current-task-definition.json \
             --output /tmp/pydantic-task-definition.json \
             --image "${image}" \
             --expected-baseline-arn "${EXPECTED_CURRENT_TASK_DEFINITION_ARN}"
-          python scripts/cd01/prepare_pydantic_release_task_definition.py --input /tmp/pydantic-task-definition.json --validate-pydantic-profile
-          python scripts/cd01/prepare_pydantic_release_task_definition.py \
+          python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py --input /tmp/pydantic-task-definition.json --validate-pydantic-profile
+          python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py \
             --input /tmp/pydantic-task-definition.json \
             --validate-transition-from /tmp/current-task-definition.json \
             --image "${image}"
@@ -225,7 +238,7 @@ jobs:
               done < /tmp/automatic-rollback-target-groups.txt || rollback_failed=1
               curl --fail --silent --show-error --max-time 15 "${PRODUCTION_API_BASE_URL}/api/health" > /tmp/automatic-rollback-health.json || rollback_failed=1
               aws ecs describe-task-definition --task-definition "${ROLLBACK_TASK_DEFINITION_ARN}" --output json > /tmp/automatic-rollback-task-definition.json || rollback_failed=1
-              python scripts/cd01/prepare_pydantic_release_task_definition.py --input /tmp/automatic-rollback-task-definition.json --validate-legacy-profile --expected-baseline-arn "${ROLLBACK_TASK_DEFINITION_ARN}" || rollback_failed=1
+              python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py --input /tmp/automatic-rollback-task-definition.json --validate-legacy-profile --expected-baseline-arn "${ROLLBACK_TASK_DEFINITION_ARN}" || rollback_failed=1
               if [[ "${rollback_failed}" != "0" ]]; then
                 echo '::error::Automatic Legacy rollback could not be fully verified; stop and investigate before any retry.'
                 return 1
@@ -256,7 +269,7 @@ jobs:
            curl --fail --silent --show-error --max-time 15 "${PRODUCTION_API_BASE_URL}/api/health" > /tmp/health.json
            jq -e '.ok == true' /tmp/health.json >/dev/null
            aws ecs describe-task-definition --task-definition "${task_definition}" --output json > /tmp/final-task-definition.json
-           python scripts/cd01/prepare_pydantic_release_task_definition.py --input /tmp/final-task-definition.json --validate-pydantic-profile
+           python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py --input /tmp/final-task-definition.json --validate-pydantic-profile
            image="${APPROVED_AWS_ACCOUNT_ID}.dkr.ecr.${APPROVED_AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}@${RUNTIME_DIGEST}"
            test "$(jq -r --arg name "${CONTAINER_NAME}" '.taskDefinition.containerDefinitions[] | select(.name == $name) | .image' /tmp/final-task-definition.json)" = "${image}"
           echo "task_definition=${task_definition}" >> "${GITHUB_OUTPUT}"
@@ -290,9 +303,9 @@ jobs:
           jq -e '.ok == true' /tmp/health.json >/dev/null
           aws ecs describe-task-definition --task-definition "${expected_task_definition}" --output json > /tmp/final-task-definition.json
           if [[ "${OPERATION}" == "rollback" ]]; then
-            python scripts/cd01/prepare_pydantic_release_task_definition.py --input /tmp/final-task-definition.json --validate-legacy-profile --expected-baseline-arn "${ROLLBACK_TASK_DEFINITION_ARN}"
+            python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py --input /tmp/final-task-definition.json --validate-legacy-profile --expected-baseline-arn "${ROLLBACK_TASK_DEFINITION_ARN}"
           else
-            python scripts/cd01/prepare_pydantic_release_task_definition.py --input /tmp/final-task-definition.json --validate-pydantic-profile
+            python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py --input /tmp/final-task-definition.json --validate-pydantic-profile
             image="${APPROVED_AWS_ACCOUNT_ID}.dkr.ecr.${APPROVED_AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}@${RUNTIME_DIGEST}"
             test "$(jq -r --arg name "${CONTAINER_NAME}" '.taskDefinition.containerDefinitions[] | select(.name == $name) | .image' /tmp/final-task-definition.json)" = "${image}"
           fi

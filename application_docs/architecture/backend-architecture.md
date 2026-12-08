@@ -46,4 +46,4 @@ The [activation funnel](../analytics/activation-funnel.md) owns event definition
 - [AWS operator index](../../AWS/README.md) and [workflow inventory](../../.github/workflows/README.md): CI, artifacts, migration and deployment gates.
 - Tests use a disposable database distinct from runtime. Real PostgreSQL is required for lock/trigger/migration evidence.
 
-Root scripts/cd01 is release tooling, not business code. Preserve its paths consumed by CI. See [frontend architecture](frontend-architecture.md) for client ownership.
+[.github/scripts/cd01](../../.github/scripts/cd01/README.md) contains release tooling, not business code. Backend in-container migration scripts remain under backend/scripts/cd01. See [frontend architecture](frontend-architecture.md) for client ownership.

@@ -14,9 +14,9 @@ import yaml
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-HELPER_PATH = REPOSITORY_ROOT / "scripts" / "cd01" / "prepare_ecs_task_definition.py"
+HELPER_PATH = REPOSITORY_ROOT / ".github" / "scripts" / "cd01" / "prepare_ecs_task_definition.py"
 RELEASE_INPUT_HELPER_PATH = (
-    REPOSITORY_ROOT / "scripts" / "cd01" / "validate_release_evidence.py"
+    REPOSITORY_ROOT / ".github" / "scripts" / "cd01" / "validate_release_evidence.py"
 )
 BUILD_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "artifact-backend-images.yml"
 RELEASE_WORKFLOW = REPOSITORY_ROOT / "AWS" / "archive" / "workflows" / "retired-release" / "release-runtime-off-backend.yml"
