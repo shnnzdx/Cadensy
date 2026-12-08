@@ -7,6 +7,7 @@ Read the [rev5.5 design](DESIGN-INVITE-RETRIEVE-C-rev5.5.md) together with the [
 
 - [Independent design QA](../../delivery-records/option-c-invite/QA-DESIGN-INVITE-C-rev5.5-c4f2cdea.md)
 - [Delivery record](../../delivery-records/option-c-invite/README.md)
+- [Option C Phase C Prepare record (2026-12-08)](OPTION-C-PREPARE-2026-12-08.md)
 - [Current product contract](../../product/PRODUCT.md)
 - [Operational cleanup runbook](../../../AWS/runbooks/option-c-invite/CLEANUP-RUNBOOK.md)
 
