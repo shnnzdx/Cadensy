@@ -19,7 +19,7 @@ import yaml
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-CHECKER_PATH = REPOSITORY_ROOT / "scripts" / "cd01" / "validate_bound_gate_m_evidence.py"
+CHECKER_PATH = REPOSITORY_ROOT / ".github" / "scripts" / "cd01" / "validate_bound_gate_m_evidence.py"
 RELEASE_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "release-pydantic-backend.yml"
 GATE_M_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "cd01-pr06b-schema-migration.yml"
 ARCHIVED_GATE_M = (
@@ -33,7 +33,7 @@ ARCHIVED_GATE_M = (
 BUILD_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "artifact-backend-images.yml"
 # Deliberate review gate. This is the sha256 of the Gate M workflow file bytes.
 # Replace it only in the same reviewed change that edits that workflow.
-GATE_M_WORKFLOW_SHA256 = "5b2601d4ff68dee8cfa0ba5c4f5ec786c0a2155f23d26c2fe416e339090c29a7"
+GATE_M_WORKFLOW_SHA256 = "c276908e2d25dbe3c6eafacb684f44b59dd4968a8b2d94352f34480d92aa01af"
 
 STALE_RUN_HEAD = "05d92ca703fccf6b8a40af24957c60469079479b"
 MIGRATED_SOURCE = "bb4791fcf17a5678b72fea19c42169bbeb75d732"

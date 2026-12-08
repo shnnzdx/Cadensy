@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _load(name: str, filename: str):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / "cd01" / filename)
+    spec = importlib.util.spec_from_file_location(name, ROOT / ".github" / "scripts" / "cd01" / filename)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module

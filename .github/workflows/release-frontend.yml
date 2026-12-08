@@ -76,7 +76,20 @@ jobs:
           test "${actual_sha}" = "${SOURCE_SHA}"
           git fetch --no-tags origin main
           git merge-base --is-ancestor "${SOURCE_SHA}" origin/main
-          test -f scripts/cd01/prepare_frontend_task_definition.py
+          # Resolve repository-level release tooling only after the immutable checkout is verified.
+          if [[ -d .github/scripts/cd01 && -d scripts/cd01 ]]; then
+            echo "Ambiguous CD01 tooling directories" >&2
+            exit 1
+          elif [[ -d .github/scripts/cd01 ]]; then
+            CD01_SCRIPT_DIR=.github/scripts/cd01
+          elif [[ -d scripts/cd01 ]]; then
+            CD01_SCRIPT_DIR=scripts/cd01
+          else
+            echo "CD01 tooling directory missing" >&2
+            exit 1
+          fi
+          echo "CD01_SCRIPT_DIR=${CD01_SCRIPT_DIR}" >> "${GITHUB_ENV}"
+          test -f "${CD01_SCRIPT_DIR}"/prepare_frontend_task_definition.py
           echo "frontend_image=${APPROVED_AWS_ACCOUNT_ID}.dkr.ecr.${APPROVED_AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}@${FRONTEND_DIGEST}" >> "${GITHUB_OUTPUT}"
 
       - name: Configure AWS credentials from the approved Main environment
@@ -114,7 +127,7 @@ jobs:
           FRONTEND_IMAGE: ${{ steps.inputs.outputs.frontend_image }}
         run: |
           set -euo pipefail
-          python scripts/cd01/prepare_frontend_task_definition.py \
+          python "${CD01_SCRIPT_DIR}"/prepare_frontend_task_definition.py \
             --input /tmp/current-task-definition.json \
             --output /tmp/frontend-task-definition.json \
             --image "${FRONTEND_IMAGE}"

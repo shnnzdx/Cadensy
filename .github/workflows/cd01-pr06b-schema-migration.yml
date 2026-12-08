@@ -89,7 +89,7 @@ jobs:
           CONFIRMATION: ${{ inputs.confirmation }}
         run: |
           set -euo pipefail
-          python scripts/cd01/validate_gate_m_dispatch_inputs.py \
+          python .github/scripts/cd01/validate_gate_m_dispatch_inputs.py \
             --source-sha "${SOURCE_SHA}" \
             --migration-digest "${MIGRATION_DIGEST}" \
             --migration-mode "${MODE}" \
@@ -152,7 +152,20 @@ jobs:
           test "${actual_sha}" = "${SOURCE_SHA}"
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           git merge-base --is-ancestor "${resolved_sha}" refs/remotes/origin/main
-          python scripts/cd01/validate_gate_m_dispatch_inputs.py \
+          # Resolve repository-level release tooling only after the immutable checkout is verified.
+          if [[ -d .github/scripts/cd01 && -d scripts/cd01 ]]; then
+            echo "Ambiguous CD01 tooling directories" >&2
+            exit 1
+          elif [[ -d .github/scripts/cd01 ]]; then
+            CD01_SCRIPT_DIR=.github/scripts/cd01
+          elif [[ -d scripts/cd01 ]]; then
+            CD01_SCRIPT_DIR=scripts/cd01
+          else
+            echo "CD01 tooling directory missing" >&2
+            exit 1
+          fi
+          echo "CD01_SCRIPT_DIR=${CD01_SCRIPT_DIR}" >> "${GITHUB_ENV}"
+          python "${CD01_SCRIPT_DIR}"/validate_gate_m_dispatch_inputs.py \
             --source-sha "${SOURCE_SHA}" \
             --migration-digest "${MIGRATION_DIGEST}" \
             --migration-mode "${MODE}" \
@@ -161,8 +174,8 @@ jobs:
             --backup-restore-evidence-ref "${BACKUP_EVIDENCE}" \
             --maintenance-window-ref "${WINDOW_EVIDENCE}" \
             --confirmation "${CONFIRMATION}"
-          test -f scripts/cd01/prepare_ecs_task_definition.py
-          test -f scripts/cd01/validate_gate_m_dispatch_inputs.py
+          test -f "${CD01_SCRIPT_DIR}"/prepare_ecs_task_definition.py
+          test -f "${CD01_SCRIPT_DIR}"/validate_gate_m_dispatch_inputs.py
           test -f backend/scripts/cd01/run_pr06b_schema_migration.py
           test -f backend/scripts/cd01/verify_pr06b_schema.py
           test -f backend/alembic/versions/c2a4b6d8e0f1_pr05b_phase1_trip_ledger_schema.py
@@ -215,11 +228,11 @@ jobs:
           MODE: ${{ inputs.migration_mode }}
         run: |
           set -euo pipefail
-          python scripts/cd01/validate_gate_m_dispatch_inputs.py \
+          python "${CD01_SCRIPT_DIR}"/validate_gate_m_dispatch_inputs.py \
             --migration-mode "${MODE}" \
             --expected-start "${EXPECTED_START}" \
             --migration-image "${MIGRATION_IMAGE}"
-          python scripts/cd01/prepare_ecs_task_definition.py \
+          python "${CD01_SCRIPT_DIR}"/prepare_ecs_task_definition.py \
             --input /tmp/current-task-definition.json \
             --output /tmp/pr06b-migration-task-definition.json \
             --image "${MIGRATION_IMAGE}"
@@ -240,7 +253,7 @@ jobs:
             '{containerOverrides: [{name: $name, command: ["sh", "-eu", "-c", $command], environment: [{name: "EXPECTED_START", value: $expected_start}, {name: "PR06B_ALEMBIC_HEAD", value: $target}]}]}')"
           task_arn="$(aws ecs run-task --cluster "${ECS_CLUSTER}" --launch-type FARGATE --platform-version LATEST --task-definition "${migration_task_definition}" --network-configuration "${network_configuration}" --overrides "${overrides}" --query 'tasks[0].taskArn' --output text)"
           test -n "${task_arn}" && test "${task_arn}" != "None"
-          python scripts/cd01/validate_gate_m_dispatch_inputs.py --migration-task "${task_arn}"
+          python "${CD01_SCRIPT_DIR}"/validate_gate_m_dispatch_inputs.py --migration-task "${task_arn}"
           aws ecs wait tasks-stopped --cluster "${ECS_CLUSTER}" --tasks "${task_arn}"
           exit_code="$(aws ecs describe-tasks --cluster "${ECS_CLUSTER}" --tasks "${task_arn}" --query "tasks[0].containers[?name=='${CONTAINER_NAME}'].exitCode | [0]" --output text)"
           test "${exit_code}" = "0"
@@ -260,7 +273,7 @@ jobs:
           WINDOW_EVIDENCE: ${{ inputs.maintenance_window_ref }}
         run: |
           set -euo pipefail
-          python scripts/cd01/validate_gate_m_dispatch_inputs.py \
+          python "${CD01_SCRIPT_DIR}"/validate_gate_m_dispatch_inputs.py \
             --source-sha "${SOURCE_SHA}" \
             --migration-digest "${MIGRATION_DIGEST}" \
             --expected-start "${EXPECTED_START}" \

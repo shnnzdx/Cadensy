@@ -131,8 +131,21 @@ jobs:
           git fetch --no-tags origin main
           git merge-base --is-ancestor "${TOOLING_SHA}" origin/main
           git merge-base --is-ancestor "${SOURCE_SHA}" origin/main
-          test -f scripts/cd01/prepare_ecs_task_definition.py
-          test -f scripts/cd01/prepare_pydantic_release_task_definition.py
+          # Resolve repository-level release tooling only after the immutable checkout is verified.
+          if [[ -d .github/scripts/cd01 && -d scripts/cd01 ]]; then
+            echo "Ambiguous CD01 tooling directories" >&2
+            exit 1
+          elif [[ -d .github/scripts/cd01 ]]; then
+            CD01_SCRIPT_DIR=.github/scripts/cd01
+          elif [[ -d scripts/cd01 ]]; then
+            CD01_SCRIPT_DIR=scripts/cd01
+          else
+            echo "CD01 tooling directory missing" >&2
+            exit 1
+          fi
+          echo "CD01_SCRIPT_DIR=${CD01_SCRIPT_DIR}" >> "${GITHUB_ENV}"
+          test -f "${CD01_SCRIPT_DIR}"/prepare_ecs_task_definition.py
+          test -f "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py
           test -f backend/scripts/cd01/verify_pr06b_schema.py
           echo "runtime_image=${APPROVED_AWS_ACCOUNT_ID}.dkr.ecr.${APPROVED_AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}@${RUNTIME_DIGEST}" >> "${GITHUB_OUTPUT}"
           echo "schema_verifier_image=${APPROVED_AWS_ACCOUNT_ID}.dkr.ecr.${APPROVED_AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}@${SCHEMA_VERIFIER_DIGEST}" >> "${GITHUB_OUTPUT}"
@@ -168,7 +181,7 @@ jobs:
           current_task_definition="$(jq -r '.services[0].taskDefinition' /tmp/service.json)"
           test "${current_task_definition}" = "${EXPECTED_CURRENT_TASK_DEFINITION_ARN}"
           aws ecs describe-task-definition --task-definition "${current_task_definition}" --output json > /tmp/current-task-definition.json
-          python scripts/cd01/prepare_pydantic_release_task_definition.py --input /tmp/current-task-definition.json --validate-pydantic-profile
+          python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py --input /tmp/current-task-definition.json --validate-pydantic-profile
           jq -r '.services[0].loadBalancers[].targetGroupArn' /tmp/service.json > /tmp/baseline-target-groups.txt
           test -s /tmp/baseline-target-groups.txt
           while read -r target_group; do
@@ -198,7 +211,7 @@ jobs:
           # Bind to env-dump SOURCE_SHA and MIGRATION_DIGEST, one task ARN,
           # and the CloudWatch upgrade to APPROVED_ALEMBIC_HEAD. Summary
           # echoes stay unexpanded in the job log and are not evidence.
-          migration_task_arn="$(python scripts/cd01/validate_bound_gate_m_evidence.py --emit-task-arn --logs-dir /tmp/gate-m-logs)"
+          migration_task_arn="$(python "${CD01_SCRIPT_DIR}"/validate_bound_gate_m_evidence.py --emit-task-arn --logs-dir /tmp/gate-m-logs)"
           migration_task_id="${migration_task_arn##*/}"
           [[ "${migration_task_id}" =~ ^[0-9a-f]{32}$ ]]
           expected_migration_task_arn="arn:aws:ecs:${APPROVED_AWS_REGION}:${APPROVED_AWS_ACCOUNT_ID}:task/${ECS_CLUSTER}/${migration_task_id}"
@@ -236,7 +249,7 @@ jobs:
             token="${next}"
           done
           jq -n --slurpfile pages /tmp/gate-m-cloudwatch-pages.json '{pages: $pages[0]}' > /tmp/gate-m-cloudwatch.json
-          python scripts/cd01/validate_bound_gate_m_evidence.py \
+          python "${CD01_SCRIPT_DIR}"/validate_bound_gate_m_evidence.py \
             --source-sha "${SOURCE_SHA}" \
             --expected-alembic-head "${APPROVED_ALEMBIC_HEAD}" \
             --migration-digest "${SCHEMA_VERIFIER_DIGEST}" \
@@ -257,7 +270,7 @@ jobs:
           SCHEMA_VERIFIER_IMAGE: ${{ steps.inputs.outputs.schema_verifier_image }}
         run: |
           set -euo pipefail
-          python scripts/cd01/prepare_ecs_task_definition.py \
+          python "${CD01_SCRIPT_DIR}"/prepare_ecs_task_definition.py \
             --input /tmp/current-task-definition.json \
             --output /tmp/schema-preflight-task-definition.json \
             --image "${SCHEMA_VERIFIER_IMAGE}"
@@ -282,16 +295,16 @@ jobs:
           EXPECTED_CURRENT_TASK_DEFINITION_ARN: ${{ inputs.expected_current_task_definition_arn }}
         run: |
           set -euo pipefail
-          python scripts/cd01/prepare_pydantic_release_task_definition.py \
+          python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py \
             --input /tmp/current-task-definition.json \
             --output /tmp/pydantic-code-task-definition.json \
             --image "${RUNTIME_IMAGE}" \
             --expected-baseline-arn "${EXPECTED_CURRENT_TASK_DEFINITION_ARN}" \
             --prepare-pydantic-code-refresh
-          python scripts/cd01/prepare_pydantic_release_task_definition.py \
+          python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py \
             --input /tmp/pydantic-code-task-definition.json \
             --validate-pydantic-profile
-          python scripts/cd01/prepare_pydantic_release_task_definition.py \
+          python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py \
             --input /tmp/pydantic-code-task-definition.json \
             --image "${RUNTIME_IMAGE}" \
             --validate-code-refresh-transition-from /tmp/current-task-definition.json
@@ -319,7 +332,7 @@ jobs:
             done < /tmp/rollback-target-groups.txt
             curl --fail --silent --show-error --max-time 15 "${PRODUCTION_API_BASE_URL}/api/health" > /tmp/rollback-health.json
             aws ecs describe-task-definition --task-definition "${ROLLBACK_TASK_DEFINITION_ARN}" --output json > /tmp/rollback-task-definition.json
-            python scripts/cd01/prepare_pydantic_release_task_definition.py --input /tmp/rollback-task-definition.json --validate-pydantic-profile
+            python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py --input /tmp/rollback-task-definition.json --validate-pydantic-profile
           }
           rollback_on_error() {
             if [[ "${deployment_started}" == "1" ]]; then
@@ -349,7 +362,7 @@ jobs:
           curl --fail --silent --show-error --max-time 15 "${PRODUCTION_API_BASE_URL}/api/health" > /tmp/final-health.json
           jq -e '.ok == true' /tmp/final-health.json >/dev/null
           aws ecs describe-task-definition --task-definition "${NEW_TASK_DEFINITION_ARN}" --output json > /tmp/final-task-definition.json
-          python scripts/cd01/prepare_pydantic_release_task_definition.py --input /tmp/final-task-definition.json --validate-pydantic-profile
+          python "${CD01_SCRIPT_DIR}"/prepare_pydantic_release_task_definition.py --input /tmp/final-task-definition.json --validate-pydantic-profile
 
       - name: Write release summary
         shell: bash

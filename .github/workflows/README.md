@@ -36,3 +36,7 @@ Only workflows that remain valid CI, artifact, release, or production-operation 
 Do not add a new top-level workflow for a one-time setup phase. Prefer an existing release/operations entry point, a reviewed script invoked by it, or a dated archived runbook. A new workflow is justified only when it owns a distinct permission, approval, trigger, rollback, or evidence boundary.
 
 The next safe optimization candidate is the artifact layer: backend and frontend builds can eventually share source-selection and provenance helpers. That work should preserve independent image failures and must add path-aware behavior before changing current automatic publication.
+
+## Release tooling
+
+Host-side CD01 helpers live under [`.github/scripts/cd01/`](../scripts/cd01/README.md). Keep them outside the documentation-only AWS/ domain so changes receive code CI. Workflows that check out immutable source/tooling SHAs resolve the legacy root location or the current location only after their existing ancestry checks. The backend image's `backend/scripts/cd01/` is a separate runtime boundary and remains unchanged. Historical release records retain the paths at their original code pins.

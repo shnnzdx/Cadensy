@@ -19,7 +19,7 @@ import yaml
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = REPOSITORY_ROOT / ".github" / "workflows" / "cd01-pr06b-schema-migration.yml"
-VALIDATOR_PATH = REPOSITORY_ROOT / "scripts" / "cd01" / "validate_gate_m_dispatch_inputs.py"
+VALIDATOR_PATH = REPOSITORY_ROOT / ".github" / "scripts" / "cd01" / "validate_gate_m_dispatch_inputs.py"
 
 spec = importlib.util.spec_from_file_location("validate_gate_m_dispatch_inputs", VALIDATOR_PATH)
 assert spec and spec.loader
@@ -241,6 +241,8 @@ def test_pre_ancestry_run_lines_match_exact_allowlist():
 
 def test_pre_ancestry_allowlist_rejects_unlisted_commands():
     rejected = [
+        "python .github/scripts/cd01/validate_gate_m_dispatch_inputs.py",
+        'python "${CD01_SCRIPT_DIR}"/validate_gate_m_dispatch_inputs.py',
         "python scripts/cd01/validate_gate_m_dispatch_inputs.py",
         "python3 scripts/cd01/validate_gate_m_dispatch_inputs.py",
         "bash scripts/cd01/payload.sh",
@@ -446,3 +448,24 @@ def test_cli_accepts_a_legitimate_dispatch_set():
     completed = subprocess.run(arguments, text=True, capture_output=True, check=False)
     assert completed.returncode == 0, completed.stderr
     assert completed.stdout == ""
+
+
+def test_cd01_tooling_location_is_resolved_after_ancestry():
+    """Keep old immutable release commits usable without running unchecked scripts."""
+    for filename in (
+        "cd01-pr06b-schema-migration.yml",
+        "release-pydantic-backend.yml",
+        "release-pydantic-runtime.yml",
+        "release-frontend.yml",
+    ):
+        path = REPOSITORY_ROOT / ".github" / "workflows" / filename
+        workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        scripts = [step.get("run", "") for job in workflow["jobs"].values() for step in job.get("steps", [])]
+        resolver = next(script for script in scripts if "Ambiguous CD01 tooling directories" in script)
+        assert resolver.index("git merge-base --is-ancestor") < resolver.index("Ambiguous CD01 tooling directories")
+        assert "CD01_SCRIPT_DIR=.github/scripts/cd01" in resolver
+        assert "CD01_SCRIPT_DIR=scripts/cd01" in resolver
+        assert "CD01 tooling directory missing" in resolver
+        assert 'echo "CD01_SCRIPT_DIR=${CD01_SCRIPT_DIR}" >> "${GITHUB_ENV}"' in resolver
+        assert not (REPOSITORY_ROOT / "scripts" / "cd01").exists()
+        assert (REPOSITORY_ROOT / ".github" / "scripts" / "cd01").is_dir()
