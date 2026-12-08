@@ -10,11 +10,11 @@ Read these files before substantial work:
 - `INTEGRATION-ROADMAP.md`
 - `HANDOFF.md`
 - `application_docs/README.md`
-- `application_docs/navigation-known-wrong-behavior.md`
+- `application_docs/known-issues/navigation-known-wrong-behavior.md`
 
 If the task is backend cleanup or repo consolidation, also read:
 
-- `application_docs/HANDOFF_PROMPT_BACKEND_REFACTOR_CURRENT.md`
+- `application_docs/handoffs/HANDOFF_PROMPT_BACKEND_REFACTOR_CURRENT.md`
 - `backend/README.md`
 - `backend/LOCAL_DEV.md`
 
@@ -25,6 +25,9 @@ handling, or AI evidence, also read:
 - `backend/app/agents/AI_AGENT_SUMMARY.md`
 
 ## Documentation Lifecycle
+
+- Use the established documentation domains: `application_docs/` for application contracts and evidence, `AI_enhanced/` for AI engineering, and `AWS/` for cloud operations. Do not create a parallel top-level `docs/` tree.
+- Start with `application_docs/README.md` and its unified frontend/backend architecture guides. Keep root application documentation limited to the index and working rules.
 
 - Update current contracts in the same change that makes them stale.
 - Treat `AI_enhanced/PR-*`, `AI_enhanced/00_*`, `application_docs/backend/`, and

@@ -15,3 +15,5 @@ Files here are retained for auditability and context. They must not be used as c
 | Archive root | Original proposal/business-case source artifacts retained from the earlier archive |
 
 For current documentation, start at [`../README.md`](../README.md). Do not edit an archived file to make it appear current; update the current contract and, when useful, add a new dated evidence record.
+
+The [Backend history](../backend/README.md) and [Frontend history](../frontend/README.md) are also archived in place to preserve original references. They are not current architecture guides.

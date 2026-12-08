@@ -1,7 +1,7 @@
 # Activation Funnel
 
 Status: current contract
-Last reviewed: 2026-11-30
+Last reviewed: 2026-12-08 (repository contract)
 
 This is the P0 measurement contract for trip creation, invites, joins, first
 preferences, the first generated plan, settled group decisions, and notice
@@ -154,12 +154,7 @@ numerator and denominator are the plain counts:
 
 ## Invite reuse
 
-Opening the invite page reads `GET /api/trips/{trip_id}/invite` and does not
-create a token. The response has no raw token. The organizer's browser stores
-the raw link under `cadensy.inviteLink.v1`, keyed by trip id and invite id,
-and clears it on revoke and logout. `生成新链接` creates one invite, sets a
-30-day `expires_at`, and revokes every previous unrevoked invite for that trip.
-Invites that already have a null `expires_at` keep working until then.
+In the merged Option C repository, opening the invite page reads `GET /api/trips/{trip_id}/invite` and never mints a token. An authorized organizer can recover the same active HMAC token; explicit create establishes the immutable 180-day window, and explicit replace creates a new invite ID and token without extending it. Revocation preserves historical invite IDs and events. Non-HMAC links are retired at cutover. These lifecycle changes do not redefine the event or metric dedup keys. See the [Option C design and addendum](../designs/option-c-invite/README.md). The earlier 30-day random-token flow is historical.
 
 Public lookup failures are distinct and contain no trip details:
 `invite_invalid` (404), `invite_revoked` (410), and `invite_expired` (410).
@@ -184,15 +179,14 @@ separate owner-gated operations:
 - `.github/workflows/release-pydantic-backend.yml` (`APPROVED_ALEMBIC_HEAD`, currently `c0b2f9e5a6d3`) promotes a backend image only when the Gate M env dump recorded that release's `source_sha`, schema-verifier digest, and dispatched `EXPECTED_START`, and CloudWatch shows the ordered upgrade chain for that start. A normal production start `c8e1d4a90b27` requires `Running upgrade c8e1d4a90b27 -> c0a1e8d4b5f2` followed by `Running upgrade c0a1e8d4b5f2 -> c0b2f9e5a6d3`. A Rev 1 recovery start `c0a1e8d4b5f2` requires only the second line. The 2026-11-22 run for source `bb4791fcf17a5678b72fea19c42169bbeb75d732` remains evidence of `b7d3a1e9c642 -> c8e1d4a90b27`. It does not authorize a release at `c0b2f9e5a6d3`.
 - `.github/workflows/artifact-backend-images.yml` (`BUILD_ALEMBIC_HEAD`, currently `c0b2f9e5a6d3`) publishes the immutable candidate images. `BUILD_ALEMBIC_HEAD`, `APPROVED_ALEMBIC_HEAD`, and Gate M `PR06B_ALEMBIC_HEAD` are the same revision.
 
-A production rollout still needs the existing backup and maintenance-window
-evidence and a separate owner-gated execution, in this order:
+The completed November 22 activation rollout used the following sequence (historical evidence, not the next Option C migration instructions):
 
 1. Migrate the production database from `b7d3a1e9c642` to `c8e1d4a90b27`. Gate M recovery mode accepts start revision `b7d3a1e9c642` and upgrades only to `c8e1d4a90b27`. Release evidence requires `Running upgrade b7d3a1e9c642 -> c8e1d4a90b27`.
 2. Deploy the backend that writes `activation_event` and
    `preference.first_submitted_at`.
 3. Deploy the frontend that reports clipboard and WeChat-template copies.
 
-Those three steps are the completed activation rollout. The repository pins now name `c0b2f9e5a6d3`. Production is still at `c8e1d4a90b27`. Moving it there is a separate owner-gated Gate M run and has not been executed.
+Those three steps are the completed activation rollout. The repository pins now name `c0b2f9e5a6d3`. The last recorded production revision is `c8e1d4a90b27`; current live state has not been independently rechecked here. Moving to the new head requires separate owner-gated Gate M execution.
 
 Deploying the backend before the migration will fail those writes. The funnel
 SQL is a manual read. It is not an admin endpoint and it does not add a

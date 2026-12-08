@@ -7,9 +7,11 @@ The files in this directory are dated design and implementation handoffs. They r
 
 Use these current sources instead:
 
+- [Unified frontend architecture](../architecture/frontend-architecture.md)
+
 - [`../../README.md`](../../README.md) — repository architecture and run instructions
 - [`../../INTEGRATION-ROADMAP.md`](../../INTEGRATION-ROADMAP.md) — integration status
-- [`../navigation-known-wrong-behavior.md`](../navigation-known-wrong-behavior.md) — active navigation limitations
+- [`../known-issues/navigation-known-wrong-behavior.md`](../known-issues/navigation-known-wrong-behavior.md) — active navigation limitations
 - [`../../frontend/`](../../frontend/) and [`../../trip/`](../../trip/) — implementation source of truth
 - [`../../shared/trip-navigation-policy/`](../../shared/trip-navigation-policy/) — destination and restoration policy
 

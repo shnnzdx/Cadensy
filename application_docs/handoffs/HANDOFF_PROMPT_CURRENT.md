@@ -5,7 +5,7 @@ Last reviewed: 2026-11-04
 
 Use this prompt when handing the repository to another engineering agent:
 
-> Work in the Cadensy repository. Read `AGENTS.md`, `README.md`, `HANDOFF.md`, `INTEGRATION-ROADMAP.md`, `application_docs/README.md`, and `application_docs/navigation-known-wrong-behavior.md` before substantial work. For backend cleanup also read `application_docs/HANDOFF_PROMPT_BACKEND_REFACTOR_CURRENT.md`, `backend/README.md`, and `backend/LOCAL_DEV.md`.
+> Work in the Cadensy repository. Read `AGENTS.md`, `README.md`, `HANDOFF.md`, `INTEGRATION-ROADMAP.md`, `application_docs/README.md`, and `application_docs/known-issues/navigation-known-wrong-behavior.md` before substantial work. For backend cleanup also read `application_docs/handoffs/HANDOFF_PROMPT_BACKEND_REFACTOR_CURRENT.md`, `backend/README.md`, and `backend/LOCAL_DEV.md`.
 >
 > Treat `frontend/`, `trip/`, `backend/`, `shared/`, and `application_docs/` as source. Do not treat generated `dist` files or `frontend/public/trip-app/assets/` as primary source. Preserve the frozen navigation-policy, session-runtime, and PlanFeature boundaries described in `AGENTS.md`.
 >

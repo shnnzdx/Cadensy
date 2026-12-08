@@ -56,7 +56,7 @@ Core decision paths:
 | Reopened round | A settled decision is being changed | A stronger group decision is required |
 | Confirm | A booking or hard requirement is affected | Every affected member must approve |
 
-For detailed behavior, read [application_docs/PRODUCT.md](./application_docs/PRODUCT.md).
+For detailed behavior, read [application_docs/product/PRODUCT.md](./application_docs/product/PRODUCT.md).
 
 ## Tech Stack
 
@@ -221,6 +221,8 @@ dated engineering evidence.
 
 ### Frontend
 
+See the [unified frontend architecture](./application_docs/architecture/frontend-architecture.md) for frontend/, trip/ and shared/ ownership.
+
 - `frontend/app/` renders the public product pages and the `/trip` shell.
 - `trip/src/final/FinalApp.jsx` owns workspace routing and screen composition.
 - `trip/src/final/TripAppState.jsx` owns trip hydration, polling, API coordination, session state, and action dispatch.
@@ -229,6 +231,8 @@ dated engineering evidence.
 - `trip/src/final/plan-feature/useAssistantChangeRequestFlow.js` owns the Cadensy drawer conversation and change-request flow.
 
 ### Backend
+
+See the [unified backend architecture](./application_docs/architecture/backend-architecture.md) for domains, persistence and transaction boundaries.
 
 - `backend/app/api/main.py` exposes the HTTP API.
 - `backend/app/domain/constraints/` classifies hard constraints and decision paths.
@@ -488,6 +492,6 @@ The capstone documentation records the current testing evidence in detail. The c
 - [backend/LOCAL_DEV.md](./backend/LOCAL_DEV.md)
 - [frontend/README.md](./frontend/README.md)
 - [trip/README.md](./trip/README.md)
-- [application_docs/PRODUCT.md](./application_docs/PRODUCT.md)
-- [application_docs/HANDOFF_PROMPT_CURRENT.md](./application_docs/HANDOFF_PROMPT_CURRENT.md)
+- [application_docs/product/PRODUCT.md](./application_docs/product/PRODUCT.md)
+- [application_docs/handoffs/HANDOFF_PROMPT_CURRENT.md](./application_docs/handoffs/HANDOFF_PROMPT_CURRENT.md)
 - [AWS/README.md](./AWS/README.md)

@@ -8,6 +8,13 @@ This file summarizes the state recorded in the repository. It is not a fresh liv
 
 ## Contribution log
 
+### 2026-12-08 — Option C repository merge and documentation map
+
+- PR #66 merged at `ed2fbd282b5b1d6c3a24e2e443a0fd96f4d4fca5`; the tree matches the reviewed RC. PRs #63–#65 are closed as superseded. See [delivery evidence](application_docs/delivery-records/option-c-invite/README.md).
+- Repository head is c0b2f9e5a6d3. This documentation update does not establish current production database, artifact or deployment status.
+- **Do not scale to zero for Gate M.** The earlier suggestion below is superseded. Both revisions require an approved maintenance window that stops writes while retaining the required active running backend. See the [cleanup runbook](AWS/runbooks/option-c-invite/CLEANUP-RUNBOOK.md).
+- Use [application documentation](application_docs/README.md) for the consolidated architecture and product map. Existing release evidence remains bound to its original reviewed source and image digests.
+
 ### 2026-11-24 — Option C invite repository head
 
 - Repository Alembic head for this change is `c0b2f9e5a6d3` (Rev 1
@@ -35,7 +42,7 @@ This file summarizes the state recorded in the repository. It is not a fresh liv
 - The current source now records privacy-safe activation events, reusable
   organizer invite links, and the first-preference flow. The active contract
   and metric definitions are in
-  [`application_docs/activation-funnel.md`](application_docs/activation-funnel.md).
+  [`application_docs/analytics/activation-funnel.md`](application_docs/analytics/activation-funnel.md).
 - Release and migration gates are pinned to Alembic revision `c8e1d4a90b27`.
   The protected schema-migration gate completed on 2026-11-22 from
   `b7d3a1e9c642` to `c8e1d4a90b27`. It did not deploy either ECS service.
@@ -113,7 +120,7 @@ If `trip/` changes and the embedded `/trip` experience must reflect it, run `cd 
   frontend promotion remain separate owner-gated operations; source or image
   evidence alone is not deployment evidence.
 
-The first two items are tracked in [`application_docs/navigation-known-wrong-behavior.md`](application_docs/navigation-known-wrong-behavior.md).
+The first two items are tracked in [`application_docs/known-issues/navigation-known-wrong-behavior.md`](application_docs/known-issues/navigation-known-wrong-behavior.md).
 
 ## Safe continuation workflow
 
