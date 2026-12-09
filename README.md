@@ -39,6 +39,8 @@ Cadensy currently supports:
 
 ## Product Rules
 
+The following decision paths describe the existing repository. The next product direction is [Collaboration V2](application_docs/tasks/governed-realtime-collaboration/README.md): ordinary direct edits, majority approval protection, Organizer changes with notification, and realtime sync. It is not yet implemented.
+
 The product has a few non-negotiable rules:
 
 - One shared plan is the source of truth.

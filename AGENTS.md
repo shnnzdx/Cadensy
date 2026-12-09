@@ -24,6 +24,12 @@ handling, or AI evidence, also read:
 - `AI_enhanced/README.md`
 - `backend/app/agents/AI_AGENT_SUMMARY.md`
 
+## Small-team development default (Owner, 2026-12-09)
+
+Cadensy is a small pre-launch project with no real users. Prefer the smallest correct working feature over enterprise architecture/process. Reuse completed investigations; implement and test in one meaningful scope, without extra design gates, duplicate QA, speculative scale or long legacy compatibility for confirmed disposable data. Keep required CI, authorization, Trip isolation, privacy, basic transaction/data correctness and truthful evidence. Prefer coordinated releases; only Owner may authorize destructive cleanup, spending, merge or production operations. Escalate genuine material risks, not routine implementation choices. Revisit when real users arrive.
+
+For the active collaboration task use [its living README](application_docs/tasks/governed-realtime-collaboration/README.md); it owns V2 target rules and delivery. Do not repeat A0 or use legacy planning/refactor guidance as an extra prerequisite.
+
 ## Documentation Lifecycle
 
 - Use the established documentation domains: `application_docs/` for application contracts and evidence, `AI_enhanced/` for AI engineering, and `AWS/` for cloud operations. Do not create a parallel top-level `docs/` tree.
@@ -124,9 +130,4 @@ Use locality, leverage, testability, migration risk, and the deletion test.
 
 ## Backend Default
 
-If no newer instruction overrides this, the safest next architecture step is:
-
-- backend architecture assessment first
-- implementation second
-
-Do not start by rewriting backend modules before identifying the real seam.
+For a new broad backend refactor, assess the actual seam first. For an already assessed feature, proceed with the smallest scoped implementation and focused tests; do not repeat architecture assessment or impose a separate design gate.

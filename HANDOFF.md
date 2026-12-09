@@ -6,6 +6,10 @@ Release evidence baseline: Cadensy v0.3.0
 
 This file summarizes the state recorded in the repository. It is not a fresh live-AWS inspection. For documentation ownership and evidence rules, start at [`application_docs/README.md`](application_docs/README.md).
 
+## Active development direction (2026-12-09)
+
+Small pre-launch team, no real users (Owner-confirmed). [Collaboration V2 task home](application_docs/tasks/governed-realtime-collaboration/README.md) is the current feature handoff: A0 accepted, A1 next; ChatGPT leads backend and Codex implementation, Frontend Section owns UI. PM-reviewed rules and lean delivery live there. Earlier recorded release evidence remains historical; [Option C closeout](application_docs/delivery-records/option-c-invite/OPTION-C-CLOSEOUT-2026-12-08.md) is the newer release record, not a live inspection. No new deployment is implied.
+
 ## Contribution log
 
 ### 2026-12-08 — Option C repository merge and documentation map

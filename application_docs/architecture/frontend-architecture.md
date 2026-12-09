@@ -6,6 +6,8 @@ Last reviewed: 2026-12-08
 
 This is the unified architecture entry point for the three existing frontend source directories. It describes repository behavior, not proof that a particular build is running in production.
 
+The [Collaboration V2 task home](../tasks/governed-realtime-collaboration/README.md) owns planned direct-edit, approval/protection and SSE contracts. Frontend visual design can proceed while the backend API is finalized per slice; old decision outcomes below describe current implementation, not mandatory V2 flows.
+
 ## 1. System ownership
 
 | Source area | Responsibility |

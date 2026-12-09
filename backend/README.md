@@ -2,6 +2,8 @@
 
 For the unified system architecture, read [Cadensy backend architecture](../application_docs/architecture/backend-architecture.md). This guide retains module-level contracts and development commands.
 
+For active [Collaboration V2](../application_docs/tasks/governed-realtime-collaboration/README.md), use its task-specific API and lean delivery plan; existing module contracts below remain current until implementation changes them.
+
 Status: current backend contract
 Last reviewed: 2026-11-11
 

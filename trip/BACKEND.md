@@ -8,6 +8,8 @@ Code lives in `../backend/`. Runtime and setup details live in:
 - `../backend/LOCAL_DEV.md`
 - `../HANDOFF.md`
 
+The [Collaboration V2 task home](../application_docs/tasks/governed-realtime-collaboration/README.md) owns the planned new write, approval and protection contract. This file describes existing behavior until code changes; update affected sections with implementation, rather than enforcing old decision routing on V2.
+
 ## Core Rule
 
 Decision policy is backend-owned.

@@ -6,6 +6,10 @@ Unlike a simple itinerary generator, Cadensy focuses on the decision process beh
 
 The system combines a React trip workspace, a FastAPI backend, PostgreSQL persistence, provider-backed place data, and AI-assisted planning/chat flows. AI helps explain, generate, and repair plans, while deterministic backend rules decide whether a proposed change should be applied directly, sent to a vote, reopened for discussion, or confirmed by affected members.
 
+## Planned V2 direction
+
+[Collaboration V2](../tasks/governed-realtime-collaboration/README.md) targets shared direct editing, item-level majority consensus, private hard-constraint protection and audited Organizer changes. The description below and legacy decision examples above describe existing behavior, not a claim that V2 is deployed. External positioning remains Owner's decision.
+
 ## Short Description
 
 Cadensy is an AI-powered group travel coordination system that helps travelers build, discuss, and adapt one shared trip plan.

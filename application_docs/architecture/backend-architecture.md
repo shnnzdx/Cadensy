@@ -22,7 +22,7 @@ Dependency direction is API to domain to persistence. Keep business policy out o
 
 ## 2. Product rules and integrity
 
-The planned collaboration V2 contract, concurrency work, A0 findings and SSE roadmap live in the [single task home](../tasks/governed-realtime-collaboration/README.md). V2 is not yet implemented; the current repository behavior below remains the existing architecture.
+The planned collaboration V2 contract, concurrency work, A0 findings and SSE roadmap live in the [single task home](../tasks/governed-realtime-collaboration/README.md). V2 is not yet implemented; the current repository behavior below remains the existing architecture. A0 is accepted; use the smallest A1 mutation seam, not another broad architecture review or enterprise transaction migration.
 
 The [product contract](../product/PRODUCT.md) defines one living Current Plan. Deterministic classification and decision orchestration own Notice, Round, Reopened Round and Confirm. AI proposes and explains; validated changes go through authoritative decision paths.
 
