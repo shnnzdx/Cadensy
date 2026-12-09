@@ -1,7 +1,7 @@
 # Cadensy Application Documentation
 
 Status: current documentation index  
-Last reviewed: 2026-12-08
+Last reviewed: 2026-12-09
 
 Application product and engineering documentation has one home: this directory. AI-agent engineering evidence belongs in [AI_enhanced](../AI_enhanced/README.md); infrastructure and operations belong in [AWS](../AWS/README.md). Do not create a parallel top-level documentation tree.
 
@@ -17,6 +17,7 @@ Application product and engineering documentation has one home: this directory. 
 | Unified frontend (frontend, trip, shared) | [Frontend architecture](architecture/frontend-architecture.md) |
 | Backend | [Backend architecture](architecture/backend-architecture.md) |
 | Trip context | [Trip-independent X-Trip-Id](architecture/trip-independent-x-trip-id.md) |
+| Active task — governed realtime collaboration V2 | [Task home (product, API, A0, roadmap, evidence)](tasks/governed-realtime-collaboration/README.md) |
 | Feature designs | [Option C invite](designs/option-c-invite/README.md) |
 | Analytics and privacy | [Activation funnel](analytics/activation-funnel.md) |
 | Known limitations | [Navigation](known-issues/navigation-known-wrong-behavior.md) |
@@ -30,6 +31,7 @@ Application product and engineering documentation has one home: this directory. 
 
 - **product/**: current behavior and product definitions.
 - **architecture/**: current application architecture, module boundaries and cross-cutting contracts.
+- **tasks/**: one living home per active cross-functional feature task; consolidate task-specific product direction, API, decisions, milestones and evidence here. Link shared contracts and historical evidence instead of duplicating them.
 - **designs/**: feature design and implementation specifications; identify baseline, addenda and supersession.
 - **analytics/**: event definitions, deduplication, metrics and privacy.
 - **known-issues/**: current known limitations, not desired policy.

@@ -1,7 +1,7 @@
 # Architecture and Product Decisions
 
 Status: current index
-Last reviewed: 2026-11-23
+Last reviewed: 2026-12-09
 
 This directory preserves meaningful product, architecture, security, cost and operating decisions: why a direction was selected, which alternatives were considered, what trade-offs were accepted, what remains unresolved, and what evidence should trigger reconsideration.
 
@@ -11,7 +11,9 @@ Decision records are point-in-time history. They are not implementation specific
 
 | Record | Scope | State recorded |
 | --- | --- | --- |
-| [2026-11-23 — Governed Real-Time Collaboration](2026-11-23-governed-realtime-collaboration-decision-log.md) | Business rationale for governed shared editing; SSE vs polling/WebSocket/managed services; PostgreSQL LISTEN/NOTIFY vs Redis; concurrency, privacy, cost and rollout trade-offs | Design direction selected for investigation; not implemented or production-authorized |
+| [2026-11-23 — Governed Real-Time Collaboration (history)](../tasks/governed-realtime-collaboration/DECISION-HISTORY-2026-11-23.md) | Business rationale for governed shared editing; SSE vs polling/WebSocket/managed services; PostgreSQL LISTEN/NOTIFY vs Redis; concurrency, privacy, cost and rollout trade-offs | Design direction selected for investigation; not implemented or production-authorized |
+
+For new decisions on this initiative use the [V2 task home](../tasks/governed-realtime-collaboration/README.md). The old decision URL remains a redirect document, not a second source of truth.
 
 ## Record a new decision
 
