@@ -137,6 +137,15 @@ PHASE6_RUNTIME_SECRETS_PLAN.md
 cross-reference. Its completed setup workflows are archived under
 `AWS/archive/workflows/completed-setup/`.
 
+
+## ChatGPT Advisory Conversation Archive (2026-12-09)
+
+The detailed reconstruction of the initial TripSync AWS deployment advisory conversation, including IAM/MFA/Budget walkthroughs, Phase 1–9 approvals, the actual Phase 2 Docker `--rm` / old-run failure, Vinext hosting proof, database safety decisions, the two-round Phase 5 provisioning review, all recorded CI run IDs, cost estimates, the Phase 10 pause and the later Aliyun HTTPS chronology is preserved here:
+
+[**TripSync AWS advisory session historical archive**](archive/TRIPSYNC_AWS_ADVISORY_SESSION_HISTORY_2026-12-09.md).
+
+This is a **historical evidence document**, not a deployment workflow or permission grant. Do not mistake the original conversation's Phase 10 pause for the current live domain state; consult `CUSTOM_DOMAIN_HTTPS_RESULT.md` for the later manually completed Aliyun + ACM HTTPS setup.
+
 ## Archived Completed Phases
 
 Completed Phase 3-9 planning and result documents are stored in:
