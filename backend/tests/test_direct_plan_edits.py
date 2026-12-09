@@ -1481,3 +1481,52 @@ def test_title_only_replacement_does_not_keep_stale_place_address(test_engine):
     assert stored["place"] == "Hidden Noodle Bar"
     assert stored["lat"] is None and stored["lng"] is None and stored["price"] is None
 
+
+def test_constraint_create_and_update_ignore_removed_direct_edit_items(test_engine):
+    seed = _seed(test_engine)
+    with _client(test_engine, seed.membership_id) as client:
+        deleted = _direct(
+            client, seed, "delete-before-constraint",
+            [{"action": "delete", "item_id": seed.item_id}],
+        )
+        assert deleted.status_code == 200, deleted.text
+
+        created = client.post(
+            f"/api/trips/{seed.trip_id}/constraints",
+            json={"kind": "time_window", "params": {"earliest_hour": 15.0}},
+        )
+        assert created.status_code == 200, created.text
+        payload = created.json()
+        assert [conflict["item_id"] for conflict in payload["conflicts"]] == [
+            seed.second_item_id
+        ]
+
+        updated = client.patch(
+            f"/api/constraints/{payload['id']}",
+            json={"params": {"earliest_hour": 12.0}},
+        )
+        assert updated.status_code == 200, updated.text
+        assert updated.json()["conflicts"] == []
+
+    with _factory(test_engine)() as db:
+        assert db.get(PlanItem, seed.item_id).settledness == "removed"
+
+
+def test_trip_level_constraint_scan_after_removing_all_items(test_engine):
+    seed = _seed(test_engine)
+    with _client(test_engine, seed.membership_id) as client:
+        deleted = _direct(
+            client, seed, "delete-all-before-budget-constraint",
+            [
+                {"action": "delete", "item_id": seed.item_id},
+                {"action": "delete", "item_id": seed.second_item_id},
+            ],
+        )
+        assert deleted.status_code == 200, deleted.text
+
+        created = client.post(
+            f"/api/trips/{seed.trip_id}/constraints",
+            json={"kind": "budget_ceiling", "params": {"max_total_per_person": 100.0}},
+        )
+        assert created.status_code == 200, created.text
+        assert created.json()["conflicts"] == []
