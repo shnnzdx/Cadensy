@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -57,6 +57,7 @@ from ..domain.preview_apply import (
     StalePreview,
 )
 from ..domain.decisions import organizer as org_actions
+from ..domain.plans import direct_edits
 from ..domain.plans import generator as plan_generator
 from ..domain.plans import generator_commit as protected_generator_commit
 from ..domain.plans import manual_items
@@ -639,6 +640,69 @@ class AddPlanItemRequest(BaseModel):
     start_hour: float | None = Field(default=None, ge=0, le=24)
 
 
+class DirectItemPatch(BaseModel):
+    """Typed fields a V2 client may change without an AI conversation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    local_title: str | None = Field(default=None, max_length=300)
+    place: str | None = Field(default=None, min_length=1, max_length=500)
+    start_hour: float | None = Field(default=None, ge=0, le=24)
+    day_date: date | None = None
+    duration_min: int | None = Field(default=None, gt=0)
+    price_per_person: float | None = Field(default=None, ge=0)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
+    photo_url: str | None = Field(default=None, max_length=1000)
+    tags: list[str] | None = None
+
+    def patch(self) -> dict[str, object]:
+        clearable = {"local_title"}
+        return {
+            key: value
+            for key, value in self.model_dump().items()
+            if value is not None or key in clearable and key in self.model_fields_set
+        }
+
+
+class DirectEditOperationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: str = Field(pattern="^(update|add|delete)$")
+    item_id: str | None = Field(default=None, min_length=1, max_length=32)
+    patch: DirectItemPatch | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    after_item_id: str | None = Field(default=None, min_length=1, max_length=32)
+    before_item_id: str | None = Field(default=None, min_length=1, max_length=32)
+    start_hour: float | None = Field(default=None, ge=0, le=24)
+
+    @model_validator(mode="after")
+    def validate_action_shape(self):
+        if self.action == "update":
+            if not self.item_id or self.patch is None or not self.patch.patch():
+                raise ValueError("A direct update needs an item_id and a non-empty patch")
+            if any(value is not None for value in (self.title, self.after_item_id, self.before_item_id, self.start_hour)):
+                raise ValueError("A direct update cannot include manual-add fields")
+        elif self.action == "delete":
+            if not self.item_id:
+                raise ValueError("A direct delete needs an item_id")
+            if self.patch is not None or any(value is not None for value in (self.title, self.after_item_id, self.before_item_id, self.start_hour)):
+                raise ValueError("A direct delete cannot include update or manual-add fields")
+        else:
+            if not self.title or not self.after_item_id or not self.before_item_id:
+                raise ValueError("A direct add needs title, after_item_id, and before_item_id")
+            if self.item_id is not None or self.patch is not None:
+                raise ValueError("A direct add cannot include item update fields")
+        return self
+
+
+class DirectEditRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operations: list[DirectEditOperationRequest] = Field(min_length=1, max_length=20)
+
+
 class DecisionRequest(BaseModel):
     status: str = Field(pattern="^(accepted|declined)$")
 
@@ -851,6 +915,7 @@ def _plan_out(db: Session, trip_id: str) -> dict:
         days.setdefault(item.day_index, []).append(_item_out(item))
     return {
         "plan_id": plan.id,
+        "plan_revision": plan.revision,
         "status": plan.status,
         "blocked_reason": plan.blocked_reason,
         "needs_refresh": plan.needs_refresh,
@@ -864,6 +929,36 @@ def _plan_out(db: Session, trip_id: str) -> dict:
             for d, v in sorted(days.items())
         ],
     }
+
+
+def _parse_expected_plan_revision(value: str | None) -> int:
+    if value is None:
+        raise HTTPException(428, "Direct edits require X-Expected-Plan-Revision")
+    try:
+        revision = int(value)
+    except ValueError as exc:
+        raise HTTPException(422, "Expected Plan revision must be an integer") from exc
+    if revision < 0:
+        raise HTTPException(422, "Expected Plan revision must be non-negative")
+    return revision
+
+
+def _raise_direct_edit_error(exc: direct_edits.DirectEditError) -> None:
+    if isinstance(exc, direct_edits.DirectEditNotFound):
+        raise HTTPException(404, "Plan or Plan item not found") from exc
+    if isinstance(exc, direct_edits.DirectEditStaleRevision):
+        raise HTTPException(
+            409,
+            {
+                "code": "stale_plan_revision",
+                "current_plan_revision": exc.current,
+            },
+        ) from exc
+    if isinstance(exc, direct_edits.DirectEditBlocked):
+        raise HTTPException(409, {"code": exc.code, "message": exc.message}) from exc
+    if isinstance(exc, direct_edits.DirectEditIdempotencyConflict):
+        raise HTTPException(409, {"code": "idempotency_key_conflict"}) from exc
+    raise HTTPException(422, {"code": "invalid_direct_edit", "message": str(exc)}) from exc
 
 
 def _canonical_day_date(trip: Trip | None, day_index: int, items: list[dict]) -> str | None:
@@ -1369,49 +1464,40 @@ def get_current_plan(
 def add_plan_item(
     plan_id: str,
     body: AddPlanItemRequest,
+    response: Response,
     db: Session = Depends(get_session),
     me: TripMembership = Depends(current_membership),
-    authorization: str | None = Header(default=None),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     expected_plan_revision: str | None = Header(default=None, alias="X-Expected-Plan-Revision"),
 ) -> dict:
-    """Insert a manually named stop between two adjacent current-plan items."""
-    if _b2c_manual_item_gate_requested() and os.getenv("APP_ENV", "development").strip().lower() in PRODUCTION_ENVIRONMENTS:
-        raise HTTPException(503, "Protected manual-item writes are not available in production")
-    if _b2c_manual_item_gate_enabled():
-        return _protected_manual_plan_item_add(
-            plan_id=plan_id,
-            body=body,
-            membership=me,
-            authorization=authorization,
-            idempotency_key=idempotency_key,
-            expected_plan_revision=expected_plan_revision,
-        )
-    if not body.title.strip():
-        raise HTTPException(422, "A stop name is required")
+    """Insert a manual stop through the same governed direct-edit transaction."""
+    if not idempotency_key:
+        raise HTTPException(428, "Direct edits require Idempotency-Key")
     try:
-        plan = for_membership(db, me).require_plan(plan_id)
-    except ScopedResourceNotFound as exc:
-        raise HTTPException(404, "Plan not found") from exc
-    try:
-        inserted = manual_items.add_manual_plan_item(
+        result = direct_edits.execute_direct_edits(
             db,
-            plan,
-            manual_items.ManualPlanItemCommand(
-                title=body.title,
-                after_item_id=body.after_item_id,
-                before_item_id=body.before_item_id,
-                start_hour=body.start_hour,
+            direct_edits.DirectEditCommand(
+                plan_id=plan_id,
+                actor_membership_id=me.id,
+                expected_plan_revision=_parse_expected_plan_revision(expected_plan_revision),
+                idempotency_key=idempotency_key,
+                operations=(
+                    direct_edits.DirectEditOperation(
+                        action="add",
+                        title=body.title,
+                        after_item_id=body.after_item_id,
+                        before_item_id=body.before_item_id,
+                        start_hour=body.start_hour,
+                    ),
+                ),
             ),
-            lock_children=False,
         )
-    except manual_items.ManualPlanItemInvalid as exc:
-        raise HTTPException(422, str(exc)) from exc
-    except manual_items.ManualPlanItemConflict as exc:
-        raise HTTPException(409, str(exc)) from exc
-    db.commit()
-    db.refresh(inserted)
-    return _item_out(inserted)
+        db.commit()
+    except direct_edits.DirectEditError as exc:
+        db.rollback()
+        _raise_direct_edit_error(exc)
+    response.headers["X-Plan-Revision"] = str(result.plan_revision)
+    return result.payload
 
 
 def _protected_manual_plan_item_add(
@@ -2790,8 +2876,55 @@ def submit_change(
         raise HTTPException(422, str(exc)) from exc
     except orch.AlreadyPending as exc:
         raise HTTPException(409, str(exc)) from exc
+    if outcome.applied:
+        # The legacy notice path still backs the existing AI change UI.  Keep
+        # its concrete PlanItem mutation visible to the new direct-edit
+        # optimistic-concurrency token without moving the route to a new
+        # writer protocol.
+        item.plan.revision += 1
     db.commit()
     return _outcome_out(outcome)
+
+
+@app.post("/api/plans/{plan_id}/direct-edits")
+def submit_direct_edits(
+    plan_id: str,
+    body: DirectEditRequest,
+    db: Session = Depends(get_session),
+    me: TripMembership = Depends(current_membership),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    expected_plan_revision: str | None = Header(default=None, alias="X-Expected-Plan-Revision"),
+) -> dict:
+    """Apply ordinary typed item edits without AI or a legacy vote workflow."""
+    if not idempotency_key:
+        raise HTTPException(428, "Direct edits require Idempotency-Key")
+    try:
+        result = direct_edits.execute_direct_edits(
+            db,
+            direct_edits.DirectEditCommand(
+                plan_id=plan_id,
+                actor_membership_id=me.id,
+                expected_plan_revision=_parse_expected_plan_revision(expected_plan_revision),
+                idempotency_key=idempotency_key,
+                operations=tuple(
+                    direct_edits.DirectEditOperation(
+                        action=operation.action,
+                        item_id=operation.item_id,
+                        patch=operation.patch.patch() if operation.patch is not None else {},
+                        title=operation.title,
+                        after_item_id=operation.after_item_id,
+                        before_item_id=operation.before_item_id,
+                        start_hour=operation.start_hour,
+                    )
+                    for operation in body.operations
+                ),
+            ),
+        )
+        db.commit()
+    except direct_edits.DirectEditError as exc:
+        db.rollback()
+        _raise_direct_edit_error(exc)
+    return result.payload
 
 
 def _protected_submit_change(
@@ -2940,10 +3073,16 @@ def set_item_booking(
             expected_plan_revision=expected_plan_revision,
         )
     item = _require_scoped_plan_item(db, me, item_id)
+    before_settledness = item.settledness
     try:
         updated = orch.set_booking_status(db, item, me, body.booked)
     except orch.WrongTrip as exc:
         raise HTTPException(403, str(exc)) from exc
+    if updated.settledness != before_settledness:
+        # Booking is an active legacy PlanItem writer.  Advancing the same
+        # token keeps a browser's direct-edit snapshot from overwriting this
+        # real-world state without requiring Booking to adopt A1 headers.
+        updated.plan.revision += 1
     db.commit()
     db.refresh(updated)
     return _item_out(updated)

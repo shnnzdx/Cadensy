@@ -63,7 +63,95 @@ Use existing FastAPI, SQLAlchemy, PostgreSQL, React/Vite Trip workspace/Vinext h
 | Request / return summary (A2) | Reuse existing comment/history models where sufficient; scoped request, pending/handled status, last-seen/count and acknowledge semantics. No new messaging platform. |
 | Errors | Existing HTTP conventions; distinguish permission/protection, stale version (409), required conflict, invalid patch and pending decision. Preserve draft on conflict and refresh; no blind retry on new version. |
 
-Confirm actual endpoints/schema with frontend before integrating; do not invent unnecessary new endpoints. `Plan.revision` protects conditional writes, `Plan.itinerary_revision` is the Option C approval epoch, item content version scopes endorsements. Keep these semantics separate. Ensure relevant AI/booking/manual/decision/settlement writers cannot bypass protection or stale checks; last-majority vote vs edit must serialize correctly. Reuse protected kernel/ledger if suitable; adapter currently requires `CADENSY_B2C_HMAC_KEY`. Do not just enable old B2C/B3 gates or reuse invite signing key; choose a small safe alternative if existing adapter is excessive. No preselected migration, new secret or generic framework. Ignore stale client refresh responses, including previous Trip and late 404.
+Confirm actual endpoints/schema with frontend before integrating; do not invent unnecessary new endpoints. `Plan.revision` protects conditional writes, `Plan.itinerary_revision` is the Option C approval epoch, item content version scopes endorsements. Keep these semantics separate. A1 moves ordinary direct and Manual Add writes to this protected contract; AI, booking, decision, and settlement writer cutover remains an explicit later scope. Reuse protected kernel/ledger if suitable; adapter currently requires `CADENSY_B2C_HMAC_KEY`. Do not just enable old B2C/B3 gates or reuse invite signing key; choose a small safe alternative if existing adapter is excessive. No preselected migration, new secret or generic framework. Ignore stale client refresh responses, including previous Trip and late 404.
+
+### A1 implemented API contract — local branch `codex/a1-direct-editing`
+
+**EXECUTED-PASS (local PostgreSQL, 2026-12-09):** the direct-edit API below is implemented from Main base `e583f9f5f181559e58af4b8244afe90ed0a9e351`. The focused A1 follow-up also passed for final-state batch scheduling, modified-content constraint inputs, and the active legacy AI/Booking writers listed below. It is local code/test evidence only: no PR, merge, deployment, production feature gate, AWS operation, or production migration occurred.
+
+- `GET /api/trips/{trip_id}/plans/current` now returns `plan_revision`. This is the conditional-write token; it is distinct from `itinerary_revision`, which remains the Option C final-approval epoch.
+- `POST /api/plans/{plan_id}/direct-edits` is the authoritative A1 endpoint for ordinary typed edits. It requires `Idempotency-Key` and `X-Expected-Plan-Revision`; all operations commit or roll back together.
+- `POST /api/plans/{plan_id}/items` remains for the existing Manual Add caller, but now delegates to the same direct-edit transaction and requires the same two headers. The previous header-free legacy insertion path is no longer reachable from this route.
+- Ordinary editable items write `PlanChange(origin="direct_edit")` without an AI conversation, provider call, Notice, Round, or Confirm. Booked/settled items, hard constraints, schedule conflicts, and incompatible pending decisions are rejected without mutation. Membership and Trip ownership are checked under the write transaction; Organizer, Participant, and Guest are all eligible for ordinary edits.
+- The implementation uses the existing `Plan.revision`, `MutationIdempotency`, `PlanItem` triggers, constraint classifier, pending-decision guard, and manual-gap validator. Its SHA-256 request fingerprint is a retry-consistency value, not a credential or new secret. No schema migration is added or required for this local implementation.
+
+#### A1 focused follow-up: batch and constraint semantics
+
+- A multi-item `update`/`delete` batch preflights pending-decision, protected-item, and hard-constraint policy against the requested final values, then checks scheduling once over the final active itinerary. Therefore two ordinary activities may exchange times and several may rotate times even when the request-order intermediate state overlaps. A real final overlap returns `409 schedule_conflict`; the route rolls back every operation and does not advance `plan_revision`.
+- Budget is checked from the final batch when every surviving active item has a known `price_per_person`: the writer sums those prices and supplies that value to `classify_change`; a successful direct price/add/delete change also keeps `Plan.estimated_total_per_person` aligned with that known/unknown result. If any surviving item price is unknown, including a Manual Add with no price input, the final total is explicitly unknown and no stale `Plan.estimated_total_per_person` is substituted as proof.
+- Time, duration, date, and `tags` use the direct patch's actual post-edit values. Persisted `date_range` constraint JSON is converted to dates before classification; direct `avoid_tag` changes are therefore checked correctly. The direct patch does not accept `is_meal` or `dietary_tags`, and title/place text is not a reliable source of those facts, so replacement cannot infer a new dietary classification.
+- No route-distance engine is introduced. Direct edits pass walking distance as unknown (`None`), rather than treating the old `0.0` default as a measurement; required `walk_limit` remains **UNKNOWN/DEFERRED** until a trusted per-day route total exists.
+
+#### Frontend handoff
+
+Use the existing session runtime for bearer and Trip identity headers; the frontend must add only the two mutation headers below and must not assemble auth/session headers itself.
+
+```http
+POST /api/plans/{plan_id}/direct-edits
+Idempotency-Key: ui-generated-unique-request-key
+X-Expected-Plan-Revision: 7
+Content-Type: application/json
+```
+
+```json
+{
+  "operations": [
+    {
+      "action": "update",
+      "item_id": "plan_item_id",
+      "patch": {
+        "start_hour": 11.5,
+        "duration_min": 120,
+        "day_date": "2026-08-16"
+      }
+    },
+    {
+      "action": "update",
+      "item_id": "another_plan_item_id",
+      "patch": {
+        "title": "Field Museum",
+        "place": "Museum Campus"
+      }
+    }
+  ]
+}
+```
+
+The accepted operations are:
+
+| Action | Required fields | Effect |
+| --- | --- | --- |
+| `update` | `item_id`, nonempty `patch` | Change time, duration, date, title/place replacement, price, map facts, or tags. Time/day positioning defines agenda order. |
+| `add` | `title`, `after_item_id`, `before_item_id`; optional `start_hour` | Insert a manual activity into a valid adjacent gap. |
+| `delete` | `item_id` | Remove an ordinary editable item. |
+
+All listed operations form one transaction. For a batch of existing-item updates/deletes, the final active itinerary, rather than request-order transient placement, decides schedule validity; Manual Add retains its explicit adjacent-gap validation. A frontend drag that needs more than one field/activity adjustment should submit one `operations` array; preserve the user draft on any `409`, refresh the authoritative Plan, and never blind-retry with its new revision.
+
+```json
+{
+  "plan_id": "plan_id",
+  "plan_revision": 8,
+  "items": [{"id": "plan_item_id", "start_hour": 11.5}],
+  "deleted_item_ids": []
+}
+```
+
+Relevant errors are `428` for a missing protocol header, `422` with `invalid_direct_edit` for an invalid patch/date, and `409` with one of `stale_plan_revision` (including `current_plan_revision`), `idempotency_key_conflict`, `pending_decision`, `protected_item`, `hard_constraint`, or `schedule_conflict`. Repeating the exact request with the same idempotency key replays the original success response without another write.
+
+Frontend implementation needs to retain `plan_revision` from the current-plan response, generate one retry-stable key per user mutation, and send those headers through its existing action/request seam. In the checked current client, `TripAppState.refreshPlan` does not retain `plan_revision`, and its existing Manual Add call sends neither required header; Frontend Section must add both before exposing that route again.
+
+A direct-edit success payload is a mutation acknowledgement, not a replacement Current Plan snapshot. An idempotency replay intentionally returns its original `plan_revision`, which can be older than a later AI or Booking write. Do not replace `days` from that response. Refresh `GET /api/trips/{trip_id}/plans/current` after a successful mutation and discard any late/current-plan response whose revision is older than the retained revision. Existing legacy AI notice applies (`POST /api/plans/items/{item_id}/changes`) and Booking state changes (`PATCH /api/plans/items/{item_id}/booking`) remain header-free for compatibility, but now advance `Plan.revision` when they actually change the item so a subsequently submitted direct edit receives stale `409` instead of silently applying to an old snapshot. No broader legacy-writer migration is included.
+
+#### A1 evidence and remaining scope
+
+| Evidence | Status |
+| --- | --- |
+| Ordinary time edit, revision read/advance, retry replay, stale `409`, add/delete, date/duration/replacement, manual-add cutover, hard constraints, pending decisions, booked/settled protection, rollback, Organizer/Participant/Guest scope, cross-Trip denial, PostgreSQL concurrent writers, and direct-edit Option C revision trigger | **EXECUTED-PASS** — 23 tests in `backend/tests/test_direct_plan_edits.py` on disposable local PostgreSQL. This includes final-state two-item exchange, three-item rotation, final-conflict rollback, final-known-price budget rejection, stored date-range and tag checks, legacy AI change/Booking revision advances, and historical idempotency replay. |
+| Existing protected manual writer and Option C final-plan PostgreSQL regression | **EXECUTED-PASS** — 15 tests in `backend/tests/test_protected_manual_plan_item.py` and `backend/tests/test_option_c_final_plan_postgres.py`. |
+| Full backend suite, browser interaction, AI provider behavior, AWS/live database/deployment verification | **NOT RUN**. |
+| A2 item approvals/consensus protection, Organizer protected override, direct booking writer migration, legacy AI/decision writer cutover, frontend late-response handling, and SSE | **DEFERRED** to their assigned scopes. Existing AI and Booking routes remain available and now make their successful legacy item mutations visible through `Plan.revision`, but they are not migrated to the A1 request protocol. |
+
+**A1 backend implementation: COMPLETE; frontend integration: PENDING.** The frontend should integrate the headers and direct typed calls before exposing its new controls; its current assistant flow remains a separate legacy path until its assigned cutover work.
 
 ### Realtime (B)
 
@@ -90,7 +178,7 @@ A0 accepted; no need to repeat whole assessment. V2 requires narrow incremental 
 | Task | Status | Scope / acceptance |
 | --- | --- | --- |
 | A0 | ACCEPTED | Existing assessment above, no repeat. |
-| A1 — Direct editing | NEXT | Define minimum API in first slice; ordinary direct time edit then add/reorder/day/duration/delete/replace; fix Manual Add bypass; effective Plan revision and idempotency, relevant writer checks, audit, existing protections and stale response handling. Frontend integrates incrementally; use polling. |
+| A1 — Direct editing | BACKEND COMPLETE — FRONTEND INTEGRATION PENDING | Direct typed API, Manual Add cutover, Plan revision/idempotency, audit, final-state batch scheduling, modified-content constraint checks, and focused PostgreSQL evidence are recorded above. Frontend integration must retain the revision and implement the documented stale-response guard; use polling. |
 | A2 — Approval + protection | PLANNED | Confirm remaining product defaults while A1 develops; implement versioned likes, majority protection, Organizer reset/Booked retention and notification, request modification, offline summary; freeze old flow creation, retain completion for kept pending data. |
 | B — Realtime | PLANNED | SSE + PG NOTIFY after safe writes; frontend client/recovery. |
 | C — Integration & release | PLANNED | One focused integrated smoke, required CI and existing authorized release path; no mandatory separate A3 or per-task release. |
