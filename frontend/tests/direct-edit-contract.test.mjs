@@ -758,6 +758,14 @@ test('a new Plan does not inherit another Plan acknowledgement floor', () => {
   assert.equal(ignoredAck.epoch.acknowledgedRevision, null)
 })
 
+test('blank Manual Add start time does not become midnight', () => {
+  assert.equal(manualAddRequestBody({ title: 'X', dayDate: '2026-08-15', startHour: '', durationMin: 30 }), null)
+  assert.equal(manualAddRequestBody({ title: 'X', dayDate: '2026-08-15', startHour: '   ', durationMin: 30 }), null)
+  assert.equal(manualAddRequestBody({ title: 'X', dayDate: '2026-08-15', durationMin: 30 }), null)
+  assert.equal(manualAddRequestBody({ title: 'Midnight Cafe', dayDate: '2026-08-15', startHour: '00:00', durationMin: 30 }).start_hour, 0)
+  assert.equal(manualAddRequestBody({ title: 'Midnight Cafe', dayDate: '2026-08-15', startHour: 0, durationMin: 30 }).start_hour, 0)
+})
+
 test('TripAppState exposes Current Plan refresh and keeps unresolved writes in source', async () => {
   const source = await readFile(new URL('../../trip/src/final/TripAppState.jsx', import.meta.url), 'utf8')
   assert.match(source, /refreshPlan,/)

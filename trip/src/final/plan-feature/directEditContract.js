@@ -140,9 +140,18 @@ export function suggestedAddStartHour({
   return 10
 }
 
+function parseManualAddStartHour(startHour) {
+  if (typeof startHour === 'string') {
+    const text = startHour.trim()
+    if (!text) return null
+    return hourFromTimeInput(text) ?? canonicalHour(text)
+  }
+  return canonicalHour(startHour)
+}
+
 export function manualAddRequestBody({ title, dayDate, startHour, durationMin } = {}) {
   const trimmed = String(title || '').trim()
-  const hour = hourFromTimeInput(startHour) ?? canonicalHour(startHour)
+  const hour = parseManualAddStartHour(startHour)
   const duration = durationMin == null ? DEFAULT_ADD_DURATION_MIN : Math.round(Number(durationMin))
   if (!trimmed || trimmed.length > 300) return null
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dayDate || '')) return null
