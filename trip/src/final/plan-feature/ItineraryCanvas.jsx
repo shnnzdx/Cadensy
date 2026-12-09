@@ -5,6 +5,7 @@ import {
   replacementPatch,
   replaceOperation,
   seedWorkspaceAttempt,
+  syncLocalAttemptWithPending,
   timeInputFromHour,
 } from './directEditContract.js'
 
@@ -117,7 +118,10 @@ function ReplacePopover({ item, app, onClose }) {
       setError(pendingItemId && pendingItemId !== item.id
         ? 'Finish or retry the current edit first.'
         : 'The plan did not confirm this replacement. Retry sends the same request.')
+      return
     }
+    setAttempt(current => syncLocalAttemptWithPending(pending, current, { tripId: app.activeTripId, planId: app.planId }))
+    setError(current => current.includes('Retry sends the same request') || current === 'Finish or retry the current edit first.' ? '' : current)
   }, [app.activeTripId, app.pendingA1Write, app.planId, item.id])
 
   const apply = async () => {
@@ -324,6 +328,9 @@ export default function ItineraryCanvas({ view, actions, canvas, renderRounds })
         <button type="button" onClick={canvas.discardConflict}>Discard</button>
         {canvas.conflict.reviewed && canvas.recovery?.type !== 'refresh' && !canvas.reapplyDecision.ok && canvas.reapplyDecision.reason === 'refresh_required' && (
           <button type="button" onClick={canvas.refreshItinerary}>Refresh itinerary</button>
+        )}
+        {canvas.reapplyDecision.reason === 'revision_changed' && (
+          <button type="button" onClick={canvas.reviewConflict}>Review again</button>
         )}
         {canvas.conflict.reviewed && !canvas.conflict.confirming && (
           <button type="button" onClick={canvas.requestReapply} disabled={!canvas.reapplyDecision.ok}>Reapply</button>

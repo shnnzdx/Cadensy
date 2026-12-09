@@ -9,13 +9,17 @@ import {
   canSubmitAgainstSnapshot,
   canvasRecoveryAction,
   classifyAcknowledgement,
+  conflictAfterSnapshotAdvance,
+  conflictFromStaleAttempt,
   createIdempotencyKey,
   createWriteAttempt,
   describeDrop,
   hourFromDragDelta,
   interpretDirectEditError,
   isIdempotencyKey,
+  localAttemptAfterWrite,
   pendingWriteForWorkspace,
+  reapplyExpectedRevision,
   recordAcknowledgement,
   replacementPatch,
   replaceOperation,
@@ -23,6 +27,7 @@ import {
   reviewConflictState,
   reuseOrCreateAttempt,
   seedWorkspaceAttempt,
+  syncLocalAttemptWithPending,
   shouldApplyPlanSnapshot,
   snapshotPending,
   summarizeOperations,
@@ -424,8 +429,9 @@ test('Review keeps proposed operations; Discard is explicit; Reapply needs a fre
     reviewed: false,
     refreshFailed: true,
   }
-  const reviewed = reviewConflictState(conflict)
+  const reviewed = reviewConflictState(conflict, 9)
   assert.equal(reviewed.reviewed, true)
+  assert.equal(reviewed.reviewedRevision, 9)
   assert.equal(reviewed.operations, operations)
   assert.match(reviewed.summary, /11:15 AM|11:15/)
   assert.equal(summarizeOperations(operations).includes('time'), true)
@@ -454,6 +460,7 @@ test('Review keeps proposed operations; Discard is explicit; Reapply needs a fre
     planId: 'plan-1',
   })
   assert.equal(ready.ok, true)
+  assert.equal(reapplyExpectedRevision(reviewed), 9)
   const blockedByUnknown = canReapplyIntent({
     conflict: { ...reviewed, refreshFailed: false },
     pending: { status: 'unknown' },
@@ -464,6 +471,161 @@ test('Review keeps proposed operations; Discard is explicit; Reapply needs a fre
   })
   assert.equal(blockedByUnknown.ok, false)
   assert.equal(blockedByUnknown.reason, 'unresolved')
+})
+
+test('unknown retry that the backend rejects settles local attempts and unblocks a new edit', () => {
+  const workspace = { tripId: 'trip-1', planId: 'plan-1' }
+  const operations = [{ action: 'update', item_id: 'a', patch: { start_hour: 11.25 } }]
+  const attempt = createWriteAttempt({
+    kind: 'direct_edit',
+    ...workspace,
+    expectedRevision: 4,
+    payload: operations,
+  })
+  const pendingUnknown = resolvePendingAfterWrite({
+    attempt,
+    outcome: 'unknown',
+    currentTripId: workspace.tripId,
+    currentPlanId: workspace.planId,
+  })
+  assert.equal(pendingUnknown.status, 'unknown')
+  assert.equal(pendingUnknown.done, false)
+
+  const staleResult = {
+    outcome: 'rejected',
+    failure: {
+      kind: 'stale',
+      retrySameKey: false,
+      message: 'The plan changed.',
+      refreshFailed: false,
+    },
+  }
+  const afterStale = localAttemptAfterWrite(attempt, staleResult)
+  assert.equal(afterStale.done, true)
+  assert.equal(resolvePendingAfterWrite({
+    attempt,
+    outcome: 'rejected',
+    currentTripId: workspace.tripId,
+    currentPlanId: workspace.planId,
+  }), null)
+  const staleConflict = conflictFromStaleAttempt(attempt, staleResult.failure)
+  assert.equal(staleConflict.reviewed, false)
+  assert.equal(staleConflict.reviewedRevision, null)
+  assert.deepEqual(staleConflict.operations, operations)
+  const reviewedStale = reviewConflictState(staleConflict, 5)
+  assert.equal(reviewedStale.reviewedRevision, 5)
+  assert.equal(reapplyExpectedRevision(reviewedStale), 5)
+  assert.equal(canReapplyIntent({
+    conflict: { ...reviewedStale, refreshFailed: false },
+    pending: null,
+    planSnapshotPending: false,
+    appliedRevision: 5,
+    ...workspace,
+  }).ok, true)
+
+  const overlap = localAttemptAfterWrite(attempt, {
+    outcome: 'rejected',
+    failure: { kind: 'schedule_conflict', retrySameKey: false, message: 'That time overlaps another stop.' },
+  })
+  assert.equal(overlap.done, true)
+  const settled = syncLocalAttemptWithPending(null, attempt, workspace)
+  assert.equal(settled.done, true)
+  const nextEdit = seedWorkspaceAttempt(null, settled, {
+    kind: 'direct_edit',
+    ...workspace,
+    expectedRevision: 5,
+    payload: [{ action: 'update', item_id: 'a', patch: { start_hour: 12 } }],
+  })
+  assert.equal(nextEdit.blocked, false)
+  assert.notEqual(nextEdit.attempt.idempotencyKey, attempt.idempotencyKey)
+
+  const addAttempt = createWriteAttempt({
+    kind: 'manual_add',
+    ...workspace,
+    expectedRevision: 4,
+    payload: { title: 'Cafe stop', afterItemId: 'a', beforeItemId: 'b', startHour: 10.5 },
+  })
+  assert.equal(conflictFromStaleAttempt(addAttempt, { kind: 'stale', retrySameKey: false }), null)
+  const addSettled = syncLocalAttemptWithPending(null, addAttempt, workspace)
+  assert.equal(addSettled.done, true)
+  const nextAdd = seedWorkspaceAttempt(null, addSettled, {
+    kind: 'manual_add',
+    ...workspace,
+    expectedRevision: 5,
+    payload: { title: 'Cafe stop', afterItemId: 'a', beforeItemId: 'b', startHour: 11 },
+  })
+  assert.equal(nextAdd.blocked, false)
+
+  const replaceAttempt = createWriteAttempt({
+    kind: 'replace',
+    ...workspace,
+    expectedRevision: 4,
+    payload: [{ action: 'update', item_id: 'a', patch: { title: 'Art Institute' } }],
+  })
+  const replaceSettled = localAttemptAfterWrite(replaceAttempt, {
+    outcome: 'rejected',
+    failure: { kind: 'protected_item', retrySameKey: false },
+  })
+  assert.equal(replaceSettled.done, true)
+  const nextReplace = seedWorkspaceAttempt(null, replaceSettled, {
+    kind: 'replace',
+    ...workspace,
+    expectedRevision: 5,
+    payload: [{ action: 'update', item_id: 'a', patch: { title: 'Cloud Gate' } }],
+  })
+  assert.equal(nextReplace.blocked, false)
+})
+
+test('polling cannot silently replace the reviewed revision used for Reapply', () => {
+  const operations = [{ action: 'update', item_id: 'a', patch: { duration_min: 90 } }]
+  const conflict = conflictFromStaleAttempt({
+    payload: operations,
+    tripId: 'trip-1',
+    planId: 'plan-1',
+  }, { kind: 'stale', message: 'The plan changed.' })
+  const reviewed = reviewConflictState(conflict, 9)
+  assert.equal(reviewed.reviewedRevision, 9)
+  assert.equal(reapplyExpectedRevision(reviewed), 9)
+  const advanced = conflictAfterSnapshotAdvance(reviewed, 10)
+  assert.equal(advanced.reviewed, false)
+  assert.equal(advanced.confirming, false)
+  assert.equal(reapplyExpectedRevision(advanced), 9)
+  assert.equal(canReapplyIntent({
+    conflict: advanced,
+    pending: null,
+    planSnapshotPending: false,
+    appliedRevision: 10,
+    tripId: 'trip-1',
+    planId: 'plan-1',
+  }).reason, 'review_required')
+  assert.equal(canReapplyIntent({
+    conflict: { ...reviewed, confirming: true },
+    pending: null,
+    planSnapshotPending: false,
+    appliedRevision: 10,
+    tripId: 'trip-1',
+    planId: 'plan-1',
+  }).reason, 'revision_changed')
+  const rereviewed = reviewConflictState(advanced, 10)
+  assert.equal(rereviewed.reviewedRevision, 10)
+  assert.equal(reapplyExpectedRevision(rereviewed), 10)
+  assert.notEqual(reapplyExpectedRevision(reviewed), reapplyExpectedRevision(rereviewed))
+})
+
+test('canvas retry reuses mutation handling and pins Reapply to the reviewed revision', async () => {
+  const canvas = await readFile(new URL('../../trip/src/final/plan-feature/useItineraryCanvas.js', import.meta.url), 'utf8')
+  assert.match(canvas, /applyWriteResult/)
+  assert.match(canvas, /submitOperations\(pending\.payload, pending\)/)
+  assert.match(canvas, /return applyWriteResult\(pending, result\)/)
+  assert.match(canvas, /reviewConflictState\(current, appRef\.current\.planRevision\)/)
+  assert.match(canvas, /conflictAfterSnapshotAdvance\(current, app\.planRevision\)/)
+  assert.match(canvas, /const expectedRevision = reapplyExpectedRevision\(conflict\)/)
+  assert.match(canvas, /expectedRevision,/)
+  assert.doesNotMatch(canvas, /expectedRevision:\s*live\.planRevision/)
+  const add = await readFile(new URL('../../trip/src/final/plan-feature/PlanFeature.jsx', import.meta.url), 'utf8')
+  assert.match(add, /syncLocalAttemptWithPending/)
+  const replace = await readFile(new URL('../../trip/src/final/plan-feature/ItineraryCanvas.jsx', import.meta.url), 'utf8')
+  assert.match(replace, /syncLocalAttemptWithPending/)
 })
 
 test('a new Plan does not inherit another Plan acknowledgement floor', () => {

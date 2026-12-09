@@ -465,13 +465,68 @@ export function summarizeOperations(operations) {
   }).join('; ')
 }
 
-export function reviewConflictState(conflict) {
+export function reviewConflictState(conflict, appliedRevision) {
   if (!conflict?.operations?.length) return conflict
+  const revision = Number(appliedRevision)
   return {
     ...conflict,
     reviewed: true,
+    confirming: false,
+    reviewedRevision: Number.isFinite(revision) ? revision : conflict.reviewedRevision ?? null,
     summary: conflict.summary || summarizeOperations(conflict.operations),
   }
+}
+
+export function conflictFromStaleAttempt(attempt, failure) {
+  const operations = Array.isArray(attempt?.payload) ? attempt.payload : null
+  if (!operations?.length) return null
+  return {
+    message: failure?.refreshFailed
+      ? `${failure.message} Refresh the latest itinerary before reapplying.`
+      : (failure?.message || 'The plan changed. Review the latest itinerary, then reapply this edit if you still want it.'),
+    operations,
+    summary: summarizeOperations(operations),
+    tripId: attempt.tripId,
+    planId: attempt.planId,
+    reviewed: false,
+    reviewedRevision: null,
+    confirming: false,
+    refreshFailed: Boolean(failure?.refreshFailed),
+  }
+}
+
+export function conflictAfterSnapshotAdvance(conflict, appliedRevision) {
+  if (!conflict?.reviewedRevision) return conflict
+  if (Number(conflict.reviewedRevision) === Number(appliedRevision)) return conflict
+  return {
+    ...conflict,
+    reviewed: false,
+    confirming: false,
+    message: 'The itinerary changed again. Review the latest itinerary, then reapply if you still want this.',
+  }
+}
+
+export function reapplyExpectedRevision(conflict) {
+  const revision = Number(conflict?.reviewedRevision)
+  return Number.isFinite(revision) ? revision : null
+}
+
+export function syncLocalAttemptWithPending(pending, localAttempt, workspace) {
+  const workspacePending = pendingWriteForWorkspace(pending, workspace)
+  if (workspacePending?.status === 'unknown') return workspacePending
+  if (!localAttempt || localAttempt.done) return localAttempt
+  return { ...localAttempt, done: true }
+}
+
+export function localAttemptAfterWrite(attempt, result) {
+  if (!attempt) return null
+  if (result?.outcome === 'unknown' || result?.failure?.retrySameKey) {
+    return { ...attempt, done: false, status: 'unknown' }
+  }
+  if ((result?.outcome === 'committed' || result?.outcome === 'replayed') && (result.refresh === 'failed' || result.refresh === 'pending')) {
+    return { ...attempt, done: true, status: 'refresh_pending' }
+  }
+  return { ...attempt, done: true }
 }
 
 export function canReapplyIntent({
@@ -491,6 +546,10 @@ export function canReapplyIntent({
     return { ok: false, reason: 'refresh_required' }
   }
   if (appliedRevision == null) return { ok: false, reason: 'loading' }
+  if (conflict.reviewedRevision == null) return { ok: false, reason: 'review_required' }
+  if (Number(appliedRevision) !== Number(conflict.reviewedRevision)) {
+    return { ok: false, reason: 'revision_changed' }
+  }
   return { ok: true }
 }
 

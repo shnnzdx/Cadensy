@@ -16,16 +16,19 @@ import {
   canReapplyIntent,
   canvasRecoveryAction,
   canonicalHour,
+  conflictAfterSnapshotAdvance,
+  conflictFromStaleAttempt,
   createWriteAttempt,
   describeDrop,
   dragModeFor,
   dragSources,
   hourFromDragDelta,
   hourFromTimeInput,
+  localAttemptAfterWrite,
+  reapplyExpectedRevision,
   rectsIntersect,
   reviewConflictState,
   seedWorkspaceAttempt,
-  summarizeOperations,
   snapQuarterHour,
 } from './directEditContract.js'
 
@@ -168,17 +171,44 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     workspaceRef.current = { tripId: app.activeTripId, planId: app.planId }
   }, [app.activeTripId, app.planId, resetEditingSurfaces])
 
-  const finishAttempt = (outcome, failure) => {
-    if (!attemptRef.current) return
-    if (outcome === 'unknown' || failure?.retrySameKey) return
-    attemptRef.current = { ...attemptRef.current, done: true }
-  }
-
   const outcomeBelongsHere = attempt => (
     attempt
     && attempt.tripId === appRef.current.activeTripId
     && attempt.planId === appRef.current.planId
   )
+
+  const applyWriteResult = useCallback((attempt, result) => {
+    if (!outcomeBelongsHere(attempt)) return result
+    attemptRef.current = localAttemptAfterWrite(attempt, result)
+    if (!result || result.outcome === 'ignored') {
+      setFeedback(null)
+      return result
+    }
+    if (result.outcome === 'committed' || result.outcome === 'replayed') {
+      setConflict(null)
+      if (result.refresh === 'failed' || result.refresh === 'pending') {
+        setFeedback({
+          tone: 'refresh',
+          text: 'Saved. Refresh the itinerary to see it.',
+        })
+        return result
+      }
+      setFeedback({
+        tone: 'committed',
+        text: result.outcome === 'replayed' ? 'Already saved. Showing the latest plan.' : 'Saved.',
+      })
+      window.setTimeout(() => setFeedback(currentFeedback => currentFeedback?.tone === 'committed' ? null : currentFeedback), 1600)
+      return result
+    }
+    if (result.outcome === 'unknown') {
+      setFeedback({ tone: 'retry', text: result.failure?.message || 'The plan did not confirm this edit.' })
+      return result
+    }
+    const staleConflict = result.failure?.kind === 'stale' ? conflictFromStaleAttempt(attempt, result.failure) : null
+    setConflict(staleConflict)
+    setFeedback({ tone: 'rejected', text: result.failure?.message || 'The plan was not changed.' })
+    return result
+  }, [])
 
   const submitOperations = useCallback(async (operations, attemptSeed = {}) => {
     if (!operations?.length || submittingRef.current) return null
@@ -222,56 +252,11 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
         planId: attempt.planId,
         kind: attempt.kind,
       })
-      if (!outcomeBelongsHere(attempt)) return result
-      if (!result || result.outcome === 'ignored') {
-        setFeedback(null)
-        return result
-      }
-      if (result.outcome === 'committed' || result.outcome === 'replayed') {
-        finishAttempt(result.outcome)
-        setConflict(null)
-        if (result.refresh === 'failed' || result.refresh === 'pending') {
-          attemptRef.current = { ...attempt, done: true, status: 'refresh_pending' }
-          setFeedback({
-            tone: 'refresh',
-            text: 'Saved. Refresh the itinerary to see it.',
-          })
-          return result
-        }
-        attemptRef.current = { ...attempt, done: true }
-        setFeedback({
-          tone: 'committed',
-          text: result.outcome === 'replayed' ? 'Already saved. Showing the latest plan.' : 'Saved.',
-        })
-        window.setTimeout(() => setFeedback(currentFeedback => currentFeedback?.tone === 'committed' ? null : currentFeedback), 1600)
-        return result
-      }
-      if (result.outcome === 'unknown') {
-        setFeedback({ tone: 'retry', text: result.failure?.message || 'The plan did not confirm this edit.' })
-        return result
-      }
-      finishAttempt(result.outcome, result.failure)
-      if (result.failure?.kind === 'stale') {
-        setConflict({
-          message: result.failure.refreshFailed
-            ? `${result.failure.message} Refresh the latest itinerary before reapplying.`
-            : result.failure.message,
-          operations: attempt.payload,
-          summary: summarizeOperations(attempt.payload),
-          tripId: attempt.tripId,
-          planId: attempt.planId,
-          reviewed: false,
-          refreshFailed: Boolean(result.failure.refreshFailed),
-        })
-      } else {
-        setConflict(null)
-      }
-      setFeedback({ tone: 'rejected', text: result.failure?.message || 'The plan was not changed.' })
-      return result
+      return applyWriteResult(attempt, result)
     } finally {
       submittingRef.current = false
     }
-  }, [])
+  }, [applyWriteResult])
 
   const autoScroll = useCallback(() => {
     const y = pointerRef.current.y
@@ -463,15 +448,13 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       if (finish.kind === 'stale') {
         setDrag(null)
         if (finish.operations?.length) {
-          setConflict({
-            message: 'The plan changed while you were dragging. Review the latest itinerary, then reapply this edit if you still want it.',
-            operations: finish.operations,
-            summary: summarizeOperations(finish.operations),
+          setConflict(conflictFromStaleAttempt({
+            payload: finish.operations,
             tripId: gesture.frozen?.identity?.tripId || identityRef.current.tripId,
             planId: gesture.frozen?.identity?.planId || identityRef.current.planId,
-            reviewed: false,
-            refreshFailed: false,
-          })
+          }, {
+            message: 'The plan changed while you were dragging. Review the latest itinerary, then reapply this edit if you still want it.',
+          }))
         }
         setFeedback({ tone: 'rejected', text: 'The plan changed. Review, then reapply if you still want this.' })
         return
@@ -650,46 +633,40 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     }
     const pending = live.pendingA1Write
     if (pending?.status === 'unknown') {
+      if (Array.isArray(pending.payload)) return submitOperations(pending.payload, pending)
       submittingRef.current = true
       setFeedback({ tone: 'submitting', text: 'Saving… This change is not on the plan yet.' })
       try {
         const result = await live.retryPendingA1Write()
-        if (!outcomeBelongsHere(pending)) return result
-        if (result?.outcome === 'unknown') {
-          setFeedback({ tone: 'retry', text: result.failure?.message || 'The plan did not confirm this edit.' })
-          return result
-        }
-        if (result?.outcome === 'committed' || result?.outcome === 'replayed') {
-          attemptRef.current = { ...pending, done: true }
-          if (result.refresh === 'failed' || result.refresh === 'pending' || live.pendingA1Write?.status === 'refresh_pending') {
-            setFeedback({ tone: 'refresh', text: 'Saved. Refresh the itinerary to see it.' })
-            return result
-          }
-          setFeedback({ tone: 'committed', text: 'Saved.' })
-          window.setTimeout(() => setFeedback(currentFeedback => currentFeedback?.tone === 'committed' ? null : currentFeedback), 1600)
-          return result
-        }
-        setFeedback({ tone: 'rejected', text: result?.failure?.message || 'The plan was not changed.' })
-        return result
+        return applyWriteResult(pending, result)
       } finally {
         submittingRef.current = false
       }
     }
     const attempt = attemptRef.current
-    if (!attempt?.payload) return
+    if (!Array.isArray(attempt?.payload)) return
     return submitOperations(attempt.payload, attempt)
-  }, [conflict, feedback, refreshItinerary, submitOperations])
+  }, [applyWriteResult, conflict, feedback, refreshItinerary, submitOperations])
 
   const reviewConflict = useCallback(() => {
-    setConflict(current => reviewConflictState(current))
+    setConflict(current => reviewConflictState(current, appRef.current.planRevision))
   }, [])
 
   const discardConflict = useCallback(() => {
     setConflict(null)
   }, [])
 
+  useEffect(() => {
+    setConflict(current => conflictAfterSnapshotAdvance(current, app.planRevision))
+  }, [app.planRevision])
+
   const requestReapply = useCallback(() => {
     const live = appRef.current
+    const advanced = conflictAfterSnapshotAdvance(conflict, live.planRevision)
+    if (advanced !== conflict) {
+      setConflict(advanced)
+      return
+    }
     const decision = canReapplyIntent({
       conflict,
       pending: live.pendingA1Write,
@@ -702,6 +679,8 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       if (decision.reason === 'refresh_required') refreshItinerary()
       else if (decision.reason === 'unresolved') {
         setFeedback({ tone: 'rejected', text: 'Finish or retry the current edit first.' })
+      } else if (decision.reason === 'revision_changed') {
+        setConflict(current => conflictAfterSnapshotAdvance(current, live.planRevision))
       }
       return
     }
@@ -711,6 +690,12 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   const confirmReapply = useCallback(() => {
     if (!conflict?.operations || !conflict.confirming) return
     const live = appRef.current
+    const advanced = conflictAfterSnapshotAdvance(conflict, live.planRevision)
+    if (advanced !== conflict) {
+      setConflict(advanced)
+      return
+    }
+    const expectedRevision = reapplyExpectedRevision(conflict)
     const decision = canReapplyIntent({
       conflict,
       pending: live.pendingA1Write,
@@ -719,16 +704,19 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       tripId: live.activeTripId,
       planId: live.planId,
     })
-    if (!decision.ok) {
-      setConflict(current => current ? { ...current, confirming: false, refreshFailed: decision.reason === 'refresh_required' } : current)
+    if (!decision.ok || expectedRevision == null) {
+      setConflict(current => current ? {
+        ...conflictAfterSnapshotAdvance(current, live.planRevision),
+        refreshFailed: decision.reason === 'refresh_required',
+      } : current)
       if (decision.reason === 'refresh_required') refreshItinerary()
       return
     }
     submitOperations(conflict.operations, {
       kind: 'direct_edit',
-      tripId: live.activeTripId,
-      planId: live.planId,
-      expectedRevision: live.planRevision,
+      tripId: conflict.tripId || live.activeTripId,
+      planId: conflict.planId || live.planId,
+      expectedRevision,
     })
   }, [conflict, refreshItinerary, submitOperations])
 

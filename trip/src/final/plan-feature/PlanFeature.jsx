@@ -9,7 +9,7 @@ import { useAssistantChangeRequestFlow } from './useAssistantChangeRequestFlow.j
 import { usePlanInteractionRuntime } from './usePlanInteractionRuntime.js'
 import FinalPlanApprovalPanel from './FinalPlanApprovalPanel.jsx'
 import ItineraryCanvas from './ItineraryCanvas.jsx'
-import { pendingWriteForWorkspace, replacementPatch, replaceOperation, seedWorkspaceAttempt } from './directEditContract.js'
+import { pendingWriteForWorkspace, replacementPatch, replaceOperation, seedWorkspaceAttempt, syncLocalAttemptWithPending } from './directEditContract.js'
 import './itinerary-canvas.css'
 import { addStopWarningText, extendRoundFailureNotice, generateItineraryErrorText } from '../tripContextClientError.js'
 import { selectDisplayedTrip } from '../route-trip-selection.js'
@@ -176,6 +176,14 @@ function AddStopDialog({ context, app, onClose }) {
       setWarning('The plan did not confirm this add. Retry sends the same request.')
       return
     }
+    setAttempt(current => syncLocalAttemptWithPending(pending, current, { tripId: app.activeTripId, planId: app.planId }))
+    setWarning(current => current.includes('Retry sends the same request') ? '' : current)
+  }, [app.activeTripId, app.pendingA1Write, app.planId, context])
+
+  useEffect(() => {
+    if (!context) return
+    const pending = pendingWriteForWorkspace(app.pendingA1Write, { tripId: app.activeTripId, planId: app.planId })
+    if (pending?.kind === 'manual_add' && pending.status === 'unknown') return
     const currentWindow = addStopWindow(context)
     const preferred = roundToQuarter((currentWindow.earliest + currentWindow.latest) / 2)
     const defaultHour = currentWindow.options.includes(preferred)
@@ -183,7 +191,7 @@ function AddStopDialog({ context, app, onClose }) {
       : currentWindow.options[Math.floor(currentWindow.options.length / 2)]
     setStartHour(defaultHour === undefined ? '' : String(defaultHour))
     setWarning('')
-  }, [app.activeTripId, app.pendingA1Write, app.planId, context])
+  }, [context?.afterItem?.id, context?.beforeItem?.id])
 
   if (!context) return null
 
@@ -746,7 +754,10 @@ function ReplacePlacePanel({ item, onCommand, onResolvedOutcome }) {
       setError(pendingItemId && pendingItemId !== item.id
         ? 'Finish or retry the current edit first.'
         : 'The plan did not confirm this replacement. Retry sends the same request.')
+      return
     }
+    setAttempt(current => syncLocalAttemptWithPending(pending, current, { tripId: app.activeTripId, planId: app.planId }))
+    setError(current => current.includes('Retry sends the same request') || current === 'Finish or retry the current edit first.' ? '' : current)
   }, [app.activeTripId, app.pendingA1Write, app.planId, item.id])
 
   const applyReplacement = async () => {
