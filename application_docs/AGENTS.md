@@ -14,6 +14,8 @@ The root AGENTS.md is authoritative. Follow the [application documentation index
 
 ## Placement and lifecycle
 
+- Follow the root small-team default: one living task README, concise actual evidence and necessary contract updates; no extra review packet or repeated assessment for routine work.
+
 - Current product, architecture, analytics, known issues and handoff guidance go in their named directories.
 - For active cross-functional feature tasks, use one living home in tasks/ for product direction, API contract, tasks, decisions and evidence. Link shared contracts in their established directories; preserve historical pins. The [governed realtime task](tasks/governed-realtime-collaboration/README.md) is the first such home.
 - Standalone feature specifications and addenda go in designs/; standalone point-in-time decisions go in decisions/.

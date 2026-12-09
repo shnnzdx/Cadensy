@@ -10,6 +10,8 @@ Read this before changing Trip UI structure, especially around:
 - assistant drawer behavior
 - activity history
 
+For planned [Collaboration V2](../application_docs/tasks/governed-realtime-collaboration/README.md), use backend-provided permission/protection state and the shared API contract. The existing UI rules below describe today's code; V2 does not require ordinary edits to open the AI drawer or formal decision flow.
+
 ## Frontend Rule
 
 The Trip frontend is not the source of truth for decision policy.

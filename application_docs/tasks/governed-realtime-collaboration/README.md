@@ -1,92 +1,73 @@
 # Cadensy — Governed Real-Time Collaboration (V2)
 
-**Single task home / 共同治理与实时协作统一工作文档**  
-Last updated: 2026-12-09 (America/Chicago)  
-Product status: Owner-directed V2 principles; **PM review pending for edge cases**.  
-Engineering status: A0 accepted — **READY AFTER BOUNDED CORRECTNESS FIX**; V2 implementation not started.  
-Repository baseline for this consolidation: `23ebbf9de44114ce6d02b18c8404709efeececb2`. A0 inspected `62d7886fb3fb71ace48cab10d5ef2faddbc1122c`; comparison shows one subsequent commit, only AWS documentation changes.  
-Scope: documentation consolidation only; no code, schema, runtime configuration or live AWS mutation. No merge, migration, artifact publication or deployment authorization follows from this record.
+**Single living task home / 共同治理与实时协作**  
+Updated: 2026-12-09 (America/Chicago).  
+Status: Owner-directed V2, PM review received; A0 accepted; implementation not started.  
+**Current development context: small pre-launch team, zero real users (Owner-confirmed 2026-12-09).**  
+Next: A1 direct editing. A1 contract design is the first part of implementation, not a separate approval stage.
 
-## 0. How to use this task home
+## 0. Development policy — small team first
 
-This README is the sole living feature-level entry for the product, engineering, contract, task status and acceptance of this initiative. PM, Backend Lead, Frontend Section and Codex use it rather than starting parallel proposals, task packets or handoffs. Append decisions, implementation evidence and task status here as work progresses; use separate immutable evidence only if genuinely needed (link it here). Keep cross-cutting system contracts in their original locations; link them rather than copy them. Update current product/API/architecture contracts in the same code change that changes behavior.
+Owner direction: build the simplest working product now. Do not design for enterprise scale, hypothetical users or hypothetical migration requirements. This overrides heavier procedural wording in earlier collaboration plans; it does not waive basic correctness or existing repository/production permissions.
 
-The [historical decision log](DECISION-HISTORY-2026-11-23.md) preserves the November decision, alternatives, costs, risks and Dec 9 lean addendum. It is **historical**, not the new product specification. Its conflicting Notice/Round/Reopened/Confirm routing, old DD ownership and old roadmap are superseded as **V2 target direction**, not as statements about currently running code. Until implementation, the [current product contract](../../product/PRODUCT.md) still describes existing behavior. The older A1 time-only prompt is withdrawn; use the task plan below after PM review and contract confirmation.
+- Prefer one useful vertical slice, then extend it. Codex may choose routine implementation details, make necessary local changes and run focused tests within assigned scope; no extra design packet, review committee, repeated A0, separate QA agent or approval for each routine step. One short report in this README per meaningful increment. Independent review only when a material risk actually warrants it; required CI stays.
+- Keep server authorization, Trip isolation, private constraints, truthful booking status, basic atomicity, stale-write/retry safety and real committed state. These are product correctness, not enterprise extras. Use existing PostgreSQL/FastAPI and simple short transactions, version checks and deduplication; choose the smallest adequate mechanism rather than migrating every legacy writer into a new framework. Test relevant writers, not the whole repository repeatedly.
+- No real-user migration continuity requirement. Prefer a coordinated backend/frontend cutover over parallel versions, feature-gate matrices or long compatibility bridges. If old data is confirmed disposable, Owner may authorize a scoped reset or simple migration instead of complex backfill/drain tooling. Never assume all data is disposable or delete it without permission. Retain existing pending decision completion if its data is kept. Preserve Option C contracts, not every obsolete test fixture.
+- No mandatory separate A1 deployment, staging environment, load ladder, DR drill, new analytics stack, duplicate reviews or real-user metric threshold. Local integration and existing CI plus a small representative smoke are sufficient unless actual failure or risk calls for more. Do not add paid services by default.
+- Human Owner retains merge, spend and production authorization. A bounded assignment covers routine work; no inference of permission to change AWS, publish artifacts, enable protected gates, migrate or delete production data. Revisit these lightweight assumptions when real users, sensitive data or revenue arrive.
 
-## 1. Product contract — V2 target (PM review copy)
+Use this README as the sole active feature plan; link shared contracts, keep [decision history](DECISION-HISTORY-2026-11-23.md) immutable, and update actual product/API contracts alongside code. Old decision routing and DD ownership in history are not V2 requirements. [PR #73](https://github.com/shnnzdx/Cadensy/pull/73) established this home; PM review of Dec 9 and Owner's small-team direction are incorporated here. Earlier detailed review draft is [pinned at fba3353](https://github.com/shnnzdx/Cadensy/blob/fba33536a9d482295e8c5191271084ea02abcfbd/application_docs/tasks/governed-realtime-collaboration/README.md). V2 is planned, not current implementation or deployment evidence.
+
+## 1. Product contract — V2 target
 
 **Edit freely. Approve easily. Sync instantly. Protect consensus.**  
 **AI proposes, rules protect, humans decide.**
 
-目标：从每次调整都需要协商的 AI 旅行决策系统，发展为默认自由编辑、轻量认可、共识保护的共享旅行工作空间。让成员把时间花在旅行，而非管理决策。
+One authoritative Current Plan. All valid Organizer, Participant and Guest members can directly add, reorder/drag, change date/time/duration, replace and remove ordinary activities. No AI call, formal vote or extra alert for ordinary edits. Backend validates actual impacts (including neighboring activities), membership, constraints and protection, commits, records history, and syncs the result. Soft preferences, comments, browsing and partial approval do not alone block edits.
 
-### Owner-directed core decisions (2026-12-09)
+### Approval, protection and Organizer edits (Owner + PM)
 
-- One authoritative Current Plan per Trip. All active authorized members (Organizer, Participant, Guest) can directly add, move/reorder, change start time/date/duration, replace and delete ordinary unprotected activities, without AI or approval dialogs. Server checks permissions, actual effects, hard constraints, conflicts and concurrent writes; valid edits commit, are audited and synchronize. No extra group alert for ordinary edits.
-- Item-level approval: one explicit thumbs-up per current member, including Organizer with equal voting weight. Absence of approval is not a negative vote. No mandatory Voting page. A vote is an endorsement of specific activity content, not a final-plan approval. Material changes invalidate old endorsements for that activity only; never automatically transfer them to changed content.
-- Strict majority of **all current eligible members**, not only voters: required = floor(N / 2) + 1. For four members, 0–2 approvals remain editable; 3/4 and 4/4 receive consensus protection. Examples: 2 members → 2 votes; 3 → 2; 5 → 3; 6 → 4; 8 → 5.
-- Majority consensus, unanimous consensus and Booked use the **same edit-protection policy**. 4/4 means the same protection as booked, not proof of an actual external reservation. Keep truthful booking status separate from approval/lock semantics (engineering recommendation; PM to confirm). No payments or booking-provider integration here.
-- Protected activity: only Organizer may make a material edit; other members get a private, safe explanation and can communicate with the group/Organizer. No automatic new Round or forced re-vote for a valid Organizer edit. The Organizer has additional edit authority, not additional votes or the power to impersonate other members.
-- Successful Organizer edit of a protected activity creates an auditable, durable group-visible notification (including offline members on return), plus normal realtime sync. Show what changed; never include private constraint wording or identities. A rejected operation leaves Current Plan unchanged and creates no committed-change broadcast. External bookings are not changed by editing Cadensy.
-- Nobody, including Organizer, may directly violate enforceable hard constraints, bypass access checks or silently overwrite incompatible active decisions. The server evaluates **all actual affected activities**, including neighboring time changes induced by dragging/reordering/new stops. Soft preferences, comments, browsing and partial approval do not alone block an ordinary edit. AI can suggest alternatives but cannot grant write permission.
-- Keep Option C Final Plan Approval separate. Activity approvals do not count as final-plan approvals or automatically close invites. Honor the existing itinerary revision trigger, readiness and current-participant rules. An early-closed invite stays terminal; final approval never introduces a permanent full-plan lock.
+- One thumbs-up per eligible member per activity version, equal weight including Organizer; no vote is not opposition. Material change invalidates that item's previous votes only. Strict majority = floor(N/2)+1 of all current eligible members (not just voters). For four members, 0–2 approvals remain editable, 3/4 and 4/4 are consensus protected. 2 members need 2 votes, 3 need 2, 5 need 3.
+- Majority and unanimous consensus, and Booked, share the same edit permission. Show a lock with distinct “已共识” vs “已预订” wording, not an ordinary like control. Approval is not evidence of actual purchase. Keep real booking status independent; no external booking integration.
+- Only Organizer edits protected items, without mandatory re-vote. On successful **material** edit, clear old item votes and consensus; return to Editable for fresh approval, **unless Booked protection remains**. Notify all current members through a durable group-visible update of before/after; do not change any external reservation or imply that it was changed.
+- A member denied a protected edit can submit a lightweight request to Organizer; reuse comments/@Organizer if sufficient, with Organizer able to see pending and handle requests. No new formal voting workflow; request does not authorize an edit.
+- Offline return: one noninterruptive “你离开后有 N 处变动” summary from committed changes since last seen; no push/email. Prefer simple per-member per-trip last-seen boundary and count of change records; handle acknowledgement without losing unseen changes. Exact frontend presentation belongs to Frontend Section.
+- Hard constraints, access control and incompatible pending decisions still apply to Organizer. Return privacy-safe errors to the actor only. Do not broadcast rejected or rolled-back edits. AI suggests, never grants permission.
+- Freeze creation of new routine Notice/Round/Reopened Round/Confirm flows at V2 cutover, across manual/AI entrypoints; keep necessary old lifecycle to finish retained pending matters. No new routine legacy Confirm on hard conflict; reject direct writes and allow members to discuss/amend their own requirements. Passive audit and protected edit notifications are not old interactive Notice. No wholesale deletion/refactor of Decision Engine required.
 
-| Action | Ordinary/unprotected | Majority / unanimous / booked |
-| --- | --- | --- |
-| Participant/Guest direct edit | Allowed if safe | Deny; explain to actor |
-| Organizer direct edit | Allowed if safe | Allowed if safe; durable group notice |
-| Item approval | One vote per eligible member | One vote per eligible member; no extra Organizer weight |
-| Successful change | Audit + realtime sync | Audit + realtime sync + all-member notification |
-| Required constraint violation / incompatible active decision | Block direct write | Block direct write, even for Organizer |
+| State | Member edit | Organizer edit | Successful edit |
+| --- | --- | --- | --- |
+| Editable | Yes | Yes | Audit + sync, no extra alert; invalidate affected old votes |
+| Consensus protected (including unanimous) | No | Yes | Reset votes/consensus, editable again; audit + notify all + sync |
+| Booked (with or without consensus) | No | Yes | Reset affected old votes/consensus, retain booking protection; audit + notify all + sync |
+| Hard conflict / incompatible pending decision | No | No | Reject without mutation |
 
-No frontend visual requirement is frozen by this document. Drag-and-drop is a target experience; first prove safe writes using minimal controls and integrate the drag UI with those APIs. Reuse existing comments/AI/discussion affordances rather than force formal voting on ordinary edits.
+Option C stays independent: item votes do not count as final-plan approval or close invites. Honor itinerary revision, readiness and current member rules; terminal invite closure never reopens. Final approval is not a permanent full-plan lock. Option C COMPLETE per [closeout](../../delivery-records/option-c-invite/OPTION-C-CLOSEOUT-2026-12-08.md); reported R9 PASS, not independently reproduced; current live AWS unknown. Do not repeat full acceptance.
 
-### PM review — unresolved edge rules (recommendations, not approved implementation)
+### Remaining A2 decisions — settle while A1 proceeds
 
-| Decision | Proposed default / reason |
+The following are engineering defaults proposed for one brief PM/Owner confirmation before A2 (not additional A1 gates): allow own approval withdrawal before consensus; lock approval interaction after consensus and require Organizer to reopen via a material change; no automatic unlock due to join/leave; recompute denominator for unprotected items using eligible current members, clarify whether departure alone establishes consensus; solo trip self-like does not create group consensus; Organizer manages actual booking flag; avoid separate unlock action unless needed. Preserve existing actual bookings/settled commitments if kept, without fabricating votes; if only disposable fixtures are involved, choose simple authorized cleanup. Material date/time/place/duration/removal/actual reorder effects invalidate only affected votes; no-op/metadata do not. Clarify booking removal and existing pending decision mapping when implementing. These defaults are proposals, not changes to confirmed PM rules. Owner resolves only material product disagreements; routine mechanics are Codex's discretion. Existing join-during-decision 409 is deferred unless it concretely blocks the new behavior.
+
+## 2. Technical direction and shared API
+
+Use existing FastAPI, SQLAlchemy, PostgreSQL, React/Vite Trip workspace/Vinext host, ECS Fargate/ALB/RDS. REST authoritative. Reuse constraint engine, audit and suitable transaction/idempotency primitives; no parallel decision framework. Keep frozen navigation, session and PlanFeature boundaries. Backend owns policy; Frontend Section owns visuals, dragging and integration, no duplicate majority or permission policy. Coordinate shared files; separate branches/worktrees only if concurrent changes would collide.
+
+### Minimal API contract (draft; finalize during A1 first slice)
+
+| Operation | Server contract |
 | --- | --- |
-| Withdrawal | Allow withdrawing one's own approval. Do not automatically unlock already-established consensus (avoid bypass). |
-| Material Organizer edit | Old approvals invalidated; protection stays latched, not falsely shown as current majority approval. |
-| Join/leave | Recompute eligibility and denominator for unprotected items; existing protection not auto-unlocked. Confirm whether departure alone can establish protection. |
-| Organizer-only Trip | No group consensus from a single self-approval; editable unless actually booked or otherwise protected. |
-| Explicit unlock | Organizer only, with notice/audit; cannot remove actual booking/required protections as a side effect. |
-| Booked transitions | Organizer owns marking/unmarking true booking; clarify status when a protected booked activity is moved/deleted. |
-| Legacy settled / active decisions | Preserve existing commitments and unresolved matters; define migration/mapping without inventing approvals or granting bypass. |
-| Material vs metadata changes | Date, time, place, duration, removal and real schedule effects are material; agree on metadata/no-op treatment and reorder semantics. |
-| Protected edit UX | Recommend lightweight indication that group will be notified; Frontend Section decides interaction. |
-| Hard constraint resolution | Direct writes reject. Decide how existing explicit Confirm/constraint amendment paths remain available without silently overriding needs. |
+| Current Plan | Coherent identity/content/version snapshot. A2 adds approval count, eligible count, threshold, own approval, protection/reason, can_edit, can_approve and truthful booked flag. |
+| Edit/add/reorder/delete | Prefer existing structured APIs; expected Plan revision, safe retry key, scoped typed patch, validate actual affected activities, atomic audit + result. No LLM. |
+| Approve/unapprove (A2) | Explicit desired state bound to item content version; one vote per eligible actor; atomic majority transition. |
+| Protected Organizer edit (A2) | Same policy seam; invalidate old votes and consensus, preserve booked flag and persist group notification atomically. |
+| Request / return summary (A2) | Reuse existing comment/history models where sufficient; scoped request, pending/handled status, last-seen/count and acknowledge semantics. No new messaging platform. |
+| Errors | Existing HTTP conventions; distinguish permission/protection, stale version (409), required conflict, invalid patch and pending decision. Preserve draft on conflict and refresh; no blind retry on new version. |
 
-PM must review these decisions; Owner resolves material disagreements. Do not turn recommended latch/unlock or booking semantics into production rules before confirmation. Existing active-decision join restriction (409) remains deferred, not changed opportunistically.
+Confirm actual endpoints/schema with frontend before integrating; do not invent unnecessary new endpoints. `Plan.revision` protects conditional writes, `Plan.itinerary_revision` is the Option C approval epoch, item content version scopes endorsements. Keep these semantics separate. Ensure relevant AI/booking/manual/decision/settlement writers cannot bypass protection or stale checks; last-majority vote vs edit must serialize correctly. Reuse protected kernel/ledger if suitable; adapter currently requires `CADENSY_B2C_HMAC_KEY`. Do not just enable old B2C/B3 gates or reuse invite signing key; choose a small safe alternative if existing adapter is excessive. No preselected migration, new secret or generic framework. Ignore stale client refresh responses, including previous Trip and late 404.
 
-## 2. Technical direction and cross-section contract
+### Realtime (B)
 
-### Architecture
-
-Reuse FastAPI + SQLAlchemy + PostgreSQL, React/Vite Trip workspace embedded by Vinext host, existing ECS Fargate / ALB / private RDS. Keep REST authoritative for writes/reads. No LLM on direct edit or approval path. Reuse the existing constraint engine, audit/decision and transaction primitives where safe; do not create a parallel policy engine. Keep legacy Round/Reopened/Confirm for explicit conflict resolution/transition needs until evidence supports bounded cleanup; do not route routine V2 edits through them automatically.
-
-SSE + PostgreSQL LISTEN/NOTIFY is the selected V1 transport direction, not yet implemented. One dedicated PG listener per serving process, not per browser; authenticated fetch-streaming with existing session headers; trip-scoped bounded/coalesced invalidations; fetch authoritative REST after subscribe/reconnect, revalidate authorization including guest revocation, close on logout/trip switch, use polling fallback. No bearer in URL, raw private facts, unbounded queues or held request DB transaction. Only committed changes broadcast; NOTIFY is ephemeral, not a durable notification queue. Durable group notification is persisted in the same transaction as a protected edit; SSE is its delivery hint. Compare trigger vs app notification against actual writers before selecting. No Redis, WebSocket/AppSync, CRDT/OT, presence, durable replay or new paid service unless concrete evidence and Owner approval warrant it.
-
-### API contract — draft, to freeze before parallel implementation
-
-Do not choose final endpoints/schema until Codex verifies existing callers and data models. Prefer extending Current Plan and existing scoped structured change APIs; avoid a new duplicate mutation service. For FE mock design, server-owned semantics:
-
-| Read/command | Contract requirements |
-| --- | --- |
-| Current Plan/item read | Coherent snapshot; item/plan identity, content/version, approval count, eligible count, threshold, approved_by_me, protection status/reason(s), can_edit, can_approve, truthful booked flag. Server derives policy. |
-| Approve/unapprove | Explicit desired state (not blind toggle); current actor from auth; expected item content version; safe replay; authoritative count/protection response. |
-| Direct edit/add/reorder/delete | Structured typed change; expected version tied to actual snapshot; idempotency or equivalent safe retry; evaluate all impacted activities; return authoritative result. |
-| Protected Organizer mutation | Same authoritative write policy; previous/new state, audit and group notice atomically; no false approvals or booking claims. |
-| Error responses | Stable machine-readable distinctions for unauthorized/scope, protected edit denied, stale version, invalid fields, required conflict and incompatible pending decision. Use existing HTTP/error conventions; preserve draft and re-preview; no silent retry with new revision. |
-| Real-time | Small scoped invalidation/event identifiers only; current state through REST; reconnect/revalidation and fallback. |
-
-Final API examples, actual endpoint names, version source, schema/migration, error codes and compatibility strategy must be added to this section after bounded investigation. Frontend must not implement independent majority/permission policy or raw identity-header assembly. Separate worktrees/branches; Backend Lead owns server contracts; Frontend Section owns visuals, drag gesture and API integration; coordinate shared files explicitly.
-
-### Data integrity
-
-- Treat `Plan.revision` (legacy/protected write token), `Plan.itinerary_revision` (Option C approval epoch), and the proposed item content version as distinct semantics. Item approval must bind to content, not a Trip-wide revision that invalidates unrelated votes. Determine smallest adequate data model; no preselected table or migration.
-- Fresh authorization, version/state check, classification/validation, actual writes, approvals/protection, audit, notice and idempotency must be atomic. Last approval vs edit, Organizer vs ordinary edit, membership/booking/settlement/scheduler changes and AI apply must obey compatible rules wherever material. A lock on one endpoint is not global correctness. Verify coherent GET snapshot and reject stale responses (including 404 and previous Trip). Do not silently overwrite or auto-retry with a fresh version.
-- Reuse existing protected kernel/ledger where appropriate. Existing adapter requires `CADENSY_B2C_HMAC_KEY`; do not just remove production restrictions or enable B2C/B3 gates, or reuse Option C invite signing key. Report real release/configuration/migration need and rollout compatibility; no production changes authorized.
-- Do not expose raw constraints or secrets; keep navigation/session/Plan boundaries frozen. Protect all actual relevant writers, not just UI controls. Avoid broad transaction migration unrelated to V2.
+FastAPI SSE + PostgreSQL LISTEN/NOTIFY, one PG listener per serving process, authenticated fetch-stream with existing session headers, scoped/coalesced invalidation then authoritative REST read. Committed changes only; reconnect/revalidate, logout/trip switch cleanup, bounded queues, polling fallback. No query-string bearer, raw private payload, long-held request DB transaction or per-browser listener. NOTIFY is ephemeral; durable notification stays in DB. Choose app vs trigger based on simplest complete writer coverage. No Redis, WebSocket/AppSync, CRDT/OT, presence, durable replay or new service unless actual need. Aim for commit-to-visible P95 ≤ 1s; measure, not SLA.
 
 ## 3. A0 — current-state assessment (accepted)
 
@@ -104,40 +85,50 @@ Baseline inspected: `62d7886fb3fb71ace48cab10d5ef2faddbc1122c` (PR [#71](https:/
 
 A0 accepted; no need to repeat whole assessment. V2 requires narrow incremental inspection of item approvals, membership policy, existing Vote/DecisionRound/settledness, constraints, all materially affected writers, current API and release compatibility. Real PG concurrency, authorization/guest/cross-trip, privacy, Option C and frontend flows remain NOT RUN for V2.
 
-## 4. Task-based delivery plan
+## 4. Task-based delivery
 
-| Task | Owner | Status | Deliverable and exit |
-| --- | --- | --- | --- |
-| A0 — Baseline assessment | Codex + ChatGPT | ACCEPTED | Evidence above; ready after bounded correctness fix. |
-| A0.1 — V2 product + API contract | PM + Backend Lead, FE consulted | PM REVIEW PENDING | Resolve §1 edge rules; bounded source inspection; smallest safe state model and concrete API/error/rollout contract (§2); no code implementation yet. Frontend visual exploration can proceed. |
-| A1 — Approval + protection + safe mutation vertical slice | Codex / Backend Lead; FE mock parallel | PLANNED | One working ordinary time edit + item approval/protection + Organizer override/notice; atomic governance, revision, membership and replay behavior; real PG tests. Include necessary relevant-writer prerequisites, not entire backend rewrite. |
-| A2 — Remaining direct edit API + integration | Backend + Frontend sections | PLANNED | Governed manual add, reorder/move/day/duration/replace/delete, booking handling and compatible AI/legacy writers; no exposed legacy bypass; minimal UI integration including stale poll guards; test each increment. |
-| A3 — Compatibility + phase A acceptance | Backend + Frontend sections | PLANNED | Verify integrated ordinary/protected cases, notifications, Option C, privacy and required CI; polling still usable. A1/A2/A3 are work units, not mandatory separate PRs. |
-| B — SSE + recovery | Backend SSE server / Frontend client | PLANNED | Two backend processes + two clients with isolated real PG, trip scope, commit-only delivery, reconnect, revocation, fallback and bounded resources. |
-| C — Integrated acceptance + release | Backend Lead + Frontend Section + Owner | PLANNED | Representative user journey, latency/resource checks, required CI, release implications and Owner-controlled merge/artifact/migration/deployment. |
+| Task | Status | Scope / acceptance |
+| --- | --- | --- |
+| A0 | ACCEPTED | Existing assessment above, no repeat. |
+| A1 — Direct editing | NEXT | Define minimum API in first slice; ordinary direct time edit then add/reorder/day/duration/delete/replace; fix Manual Add bypass; effective Plan revision and idempotency, relevant writer checks, audit, existing protections and stale response handling. Frontend integrates incrementally; use polling. |
+| A2 — Approval + protection | PLANNED | Confirm remaining product defaults while A1 develops; implement versioned likes, majority protection, Organizer reset/Booked retention and notification, request modification, offline summary; freeze old flow creation, retain completion for kept pending data. |
+| B — Realtime | PLANNED | SSE + PG NOTIFY after safe writes; frontend client/recovery. |
+| C — Integration & release | PLANNED | One focused integrated smoke, required CI and existing authorized release path; no mandatory separate A3 or per-task release. |
+| P0-V — Activation verification (parallel) | OPEN | One controlled-account funnel smoke and persistence/dedup check; not a blocker to local A1/A2. |
 
-Contract-first, not backend-complete-then-frontend: frontend design now, shared concrete API before parallel implementation, integrate each functional slice; use mock responses while backend is built. SSE starts after safe write foundation is demonstrated. Keep PM/engineering status and actual evidence in this document; no separate weekly status or unnecessary review packets.
+A1 can ship independently only if useful: preserve existing settled/booked/pending protections until A2, no exposed bypass. Prefer one coordinated V2 release if it avoids extra transitional code/testing; there are no real users awaiting A1. A1 alone uses polling, not instant cross-client sync. No forced separate A0.1, A3, design or QA PR; merge tasks or PRs when simpler. Use contract-first collaboration: frontend design/mock now, actual API as each slice lands.
 
-### Essential verification / acceptance
+### Essential checks (focused, not exhaustive)
 
-- Ordinary edit without AI/forced voting; audit; approved protected edit creates one durable notification, non-Organizer denied, no mutation on denied/stale/invalid requests. Correct threshold (including 2/4 vs 3/4 and 4/4); one vote/member; guests equivalent; no cross-trip access. Private constraint conflict is sanitized even for Organizer.
-- Real PostgreSQL independent sessions: conflicting same-version edit vs edit, final-majority vote vs edit, duplicate retry, relevant legacy/AI/booking/settlement/membership changes, rollback; no silent loss, stale endorsement, duplicate audit/notification or protection bypass. Validate actual impacted neighbors for reorder/add/remove.
-- Item vs final approval: unrelated item approvals unaffected; actual content change stales appropriate final approvals; pending actions respect readiness; terminal invite never reopens. No repeat full Option C acceptance.
-- Frontend: correct backend permissions/approval/protection state, ordinary drag/edit, protected error, Organizer notice, preserved draft on conflict; delayed GET/404 or wrong Trip cannot clobber accepted state. No durable AI conversation for direct edit. Follow embedded `cd frontend && npm run build:trip-preview` when Trip changes.
-- SSE: online users see committed edit/approval/notice; no rolled-back change or private/cross-trip event; missed event converges after reconnect/listener restart, revocation removes access, fallback works. One-second commit-to-visible P95 is a UX target, not SLA or observed measurement.
-- Before release, verify current ALB idle timeout/streaming, serving process count, RDS connection headroom and representative CPU/memory/latency. Modest test (two active editors + idle streams) unless measured problems justify more. No compulsory 10/50/100/200 matrix, new staging or standalone DR rehearsal. If migration needed, backup/recoverable authorized plan. Address known HTTP/token-log exposure before real users, not unrelated refactor by default.
+- A1: ordinary edit without AI; denied hard conflict, unauthorized/cross-Trip and protected/pending edits leave state intact; Manual Add follows policy; real PostgreSQL two-session same-version conflict and retry/rollback; relevant mixed-writer case; stale UI response; affected Option C revision/terminal closure.
+- A2: 2/4 vs 3/4 vs 4/4, guest/member/Organizer permissions; concurrent majority vote vs edit, duplicate vote; Organizer material change resets old votes and consensus, booked remains protected, one group notification; requests/return summary scoped; kept pending legacy decision can finish, no new routine flow; final approval separate.
+- B/C: two clients on separate backend processes using isolated real PG, committed changes sync, cross-trip/revoked access denied, missed event recovered, polling fallback; representative latency and basic resource sanity. Before release check actual ALB streaming/idle timeout and RDS connection headroom when relevant. Run required CI and applicable embedded `cd frontend && npm run build:trip-preview`. Use a recoverable migration/reset plan only if needed and authorized. Known material HTTP/token-log exposure must be addressed before real users, not bundled into every edit PR.
 
-## 5. Ownership, execution and evidence
+Use existing tests where possible; only expand on observed risk. No repeat full Option C/AI/provider/production suites for unrelated code. Evidence is local, CI, artifact, deployment or live observation; keep distinct.
 
-Human Owner: final product decisions, major architecture/spending, merge, production migrations/deployments and release authorization. PM: product review and acceptance. ChatGPT: Backend Engineering Lead, direct planning, API/database/policy/realtime design, Codex task delegation and evidence review; no Grok DD intermediary. Frontend Section: independent visual/interaction and frontend implementation, coordinated contract and integrated tests. Codex: scoped implementation, local tests and evidence. One targeted independent review of material governance/auth/concurrency risk; no mandatory duplicate agent audits.
+### P0-V — activation funnel
 
-Use lean principles from [orchestration skill](https://github.com/shnnzdx/Skills/blob/main/skills/grok-multi-agent-orchestration/SKILL.md) (its DD role mapping is superseded for this task) and [GitHub evidence harness](https://github.com/shnnzdx/Skills/blob/main/skills/github-evidence-harness/SKILL.md). Quick for visual-only, Standard for bounded integration, Critical for actual authorization/governance/data integrity/production consequences. Authorization is bounded: G0 read, G1 local changes/tests, G2 push/PR, G3 merge, G4 artifact, G5 production. No standing grant from this document. No new paid service or broad refactor without concrete need/approval. Preserve unrelated working files; do not stash/reset/delete owner work.
+[PR #54](https://github.com/shnnzdx/Cadensy/pull/54) and [Dec 8 closeout](../../delivery-records/P0-ACTIVATION-FUNNEL-CLOSEOUT-2026-12-08.md): implemented/released per records; dedicated controlled-account smoke NOT RUN, production persistence NOT VERIFIED, R9 copy/share success only REPORTED. Do one bounded invite → join → preferences → plan smoke and verify expected event rows/dedup/privacy with test accounts; use disposable local PG first, authorized scoped production smoke/read only if needed for deployed proof. Keep this as a small release check before real users; do not demand historical QA reruns, separate data pipeline, extended observation or a real-user baseline that cannot exist. Real-user baseline = NOT AVAILABLE (Owner confirms no real users). Do not count synthetic tests as adoption. Record actual gaps; production evidence still NOT RUN here.
 
-Record actual changed files/commit/PR, tests/commands/results, risk and next task here at each meaningful checkpoint. VERIFIED = inspected evidence; REPORTED = not independently reproduced; EXECUTED-PASS = actual test run passed; NOT RUN; UNKNOWN; DEFERRED. Do not infer live production from merge. Option C COMPLETE per [closeout](../../delivery-records/option-c-invite/OPTION-C-CLOSEOUT-2026-12-08.md): three release workflows recorded success, R9 reported PASS (not independently executed); current live AWS UNKNOWN. Do not reopen it. 
+### Success metrics (PM direction, measure when relevant)
 
-### Current handoff to Codex (not execution authorization)
+| Metric | Minimal definition |
+| --- | --- |
+| Non-AI edits | Successful non-AI user edits / all successful user edits |
+| Approval participation | Eligible members who ever approve / eligible members in cohort |
+| Time to majority protected | Creation to first nonempty plan with >50% active items protected |
+| Organizer reopening | Unique protected items materially edited by Organizer / protected items at risk in window; distinguish booked |
+| Requests | Unique submitted count, handled/submitted rate |
+| 409 conflicts | Stale/concurrent write conflicts / eligible mutation attempts |
+| Sync latency | Commit to visible authoritative state, p50/p95 |
 
-After PM/Owner confirms §1, complete A0.1 only: verify current main and dirty state; reuse A0; inspect only relevant models, actual mutation/classification/approval/booking/settlement and current clients; recommend minimal coherent policy/version/schema, compatibility and release plan. Fill in §2 exact draft API and affected writer list; specify targeted A1 tests. No further broad assessment or SSE. Report concrete blocker if existing commitments, privacy, or concurrency cannot be preserved. Implement A1 only under bounded local authorization; one vertical slice, report evidence in §4/§5, no push/merge/production unless separately authorized.
+Use existing audit/events if sufficient, privacy-safe aggregates and clear windows; no new analytics stack or compulsory metric instrumentation for all fields before development/release. Preserve original activation definitions (including first_decision_completed); never silently relabel V2 approvals as legacy decisions. No real adoption results yet. Defer optional approval deadlines/reminders/full-plan convergence and external positioning to future Owner decisions. PM referenced TripRiot as inspiration, not independently verified competitive evidence.
+
+## 5. Ownership and execution
+
+Human Owner: product direction, material spending/architecture, merge/production. ChatGPT: Backend Engineering Lead and direct Codex coordination, no Grok DD intermediary. PM: product review. Frontend Section: UX/UI and client integration. Codex: scoped implementation/tests, routine choices. Follow lean [orchestration skill](https://github.com/shnnzdx/Skills/blob/main/skills/grok-multi-agent-orchestration/SKILL.md) and [evidence harness](https://github.com/shnnzdx/Skills/blob/main/skills/github-evidence-harness/SKILL.md) where compatible with Owner's current role/small-team instruction. Existing G0–G5 permission boundaries remain; one authorization per meaningful scope, no repetitive ceremony.
+
+Next Codex assignment: A1 once authorized locally. Reuse A0; inspect the actual seam, choose the simplest revision/idempotency approach, provide frontend API and implement one working direct-time slice; extend related edits and manual-add with focused tests. Do not pause for a separate architecture packet or A2 policy closure. Ask only if a concrete material blocker, external expense or destructive operation needs an Owner decision. Update this README with affected files/commit/PR, actual tests, risks and next step; VERIFIED / REPORTED / EXECUTED-PASS / NOT RUN / UNKNOWN / DEFERRED. No source or database change made by this document update.
 
 ## 6. Required reading and reference map (no duplicate copies)
 

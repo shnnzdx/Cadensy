@@ -29,6 +29,8 @@ This roadmap records what is integrated now and what remains. The original 2026-
 
 ## Remaining work
 
+Active feature: [Collaboration V2](application_docs/tasks/governed-realtime-collaboration/README.md). Its single task home owns milestones; do not duplicate them here. The following are existing integration backlog items, not mandatory prerequisites to A1.
+
 ### 1. Complete structured return intent
 
 Product login and signup currently preserve only a simple, safe-normalized internal `next` destination. They do not carry the full workspace intent needed for precise restoration after authentication. Any fix must extend the shared navigation/session boundaries rather than insert destination policy into pages.
