@@ -2,9 +2,9 @@
 
 **Single living task home / 共同治理与实时协作**  
 Updated: 2026-12-09 (America/Chicago).  
-Status: Owner-directed V2, PM review received; A0 accepted; implementation not started.  
+Status: Owner-directed V2, PM review received; A0 accepted; Backend A1 local implementation REPORTED, Frontend A1 local development authorized by Owner handoff; integration not yet verified.  
 **Current development context: small pre-launch team, zero real users (Owner-confirmed 2026-12-09).**  
-Next: A1 direct editing. A1 contract design is the first part of implementation, not a separate approval stage.
+Next: A1 frontend direct editing + local API integration; backend completes focused batch/constraint checks.
 
 ## 0. Development policy — small team first
 
@@ -292,6 +292,13 @@ A0 accepted; no need to repeat whole assessment. V2 requires narrow incremental 
 
 A1 can ship independently only if useful: preserve existing settled/booked/pending protections until A2, no exposed bypass. Prefer one coordinated V2 release if it avoids extra transitional code/testing; there are no real users awaiting A1. A1 alone uses polling, not instant cross-client sync. No forced separate A0.1, A3, design or QA PR; merge tasks or PRs when simpler. Use contract-first collaboration: frontend design/mock now, actual API as each slice lands.
 
+
+### Frontend design and A1 handoff (2026-12-09)
+
+See [Frontend Design Record — Interactive Itinerary Canvas](FRONTEND-DESIGN-RECORD.md) for Owner-confirmed independent Time/Activity manipulation, combined selection, visible actions, isolated Day scrolling, meaningful approval visuals, and the Airbnb + Wanderlog + Modern Travel Workspace visual direction. This companion is design guidance, not another delivery roadmap or approval gate. Exact visual tokens are candidates; broad restyle follows functional A1.
+
+Owner handoff (REPORTED): Backend A1 is locally implemented on `codex/a1-direct-editing`, not pushed at handoff; Codex reported 29 relevant PostgreSQL tests passed, with additional batch swap/constraint validation ongoing. Frontend A1 is authorized to begin local implementation and real integration, not mock-only. Read the actual local backend README and API implementation for POST /api/plans/{plan_id}/direct-edits, Current Plan plan_revision, Idempotency-Key and X-Expected-Plan-Revision; do not infer payloads from remote main. Atomic coupled edits only, preserve draft on conflict, reject stale polling responses, continue polling. Coordinate local file ownership and do not overwrite uncommitted backend changes. A2/B business logic remains out of scope. No independent execution or deployment verification from this documentation change.
+
 ### Essential checks (focused, not exhaustive)
 
 - A1: ordinary edit without AI; denied hard conflict, unauthorized/cross-Trip and protected/pending edits leave state intact; Manual Add follows policy; real PostgreSQL two-session same-version conflict and retry/rollback; relevant mixed-writer case; stale UI response; affected Option C revision/terminal closure.
@@ -322,7 +329,7 @@ Use existing audit/events if sufficient, privacy-safe aggregates and clear windo
 
 Human Owner: product direction, material spending/architecture, merge/production. ChatGPT: Backend Engineering Lead and direct Codex coordination, no Grok DD intermediary. PM: product review. Frontend Section: UX/UI and client integration. Codex: scoped implementation/tests, routine choices. Follow lean [orchestration skill](https://github.com/shnnzdx/Skills/blob/main/skills/grok-multi-agent-orchestration/SKILL.md) and [evidence harness](https://github.com/shnnzdx/Skills/blob/main/skills/github-evidence-harness/SKILL.md) where compatible with Owner's current role/small-team instruction. Existing G0–G5 permission boundaries remain; one authorization per meaningful scope, no repetitive ceremony.
 
-Next Codex assignment: A1 once authorized locally. Reuse A0; inspect the actual seam, choose the simplest revision/idempotency approach, provide frontend API and implement one working direct-time slice; extend related edits and manual-add with focused tests. Do not pause for a separate architecture packet or A2 policy closure. Ask only if a concrete material blocker, external expense or destructive operation needs an Owner decision. Update this README with affected files/commit/PR, actual tests, risks and next step; VERIFIED / REPORTED / EXECUTED-PASS / NOT RUN / UNKNOWN / DEFERRED. No source or database change made by this document update.
+Original A1 backend assignment (retained for context; current frontend handoff above): Reuse A0; inspect the actual seam, choose the simplest revision/idempotency approach, provide frontend API and implement one working direct-time slice; extend related edits and manual-add with focused tests. Do not pause for a separate architecture packet or A2 policy closure. Ask only if a concrete material blocker, external expense or destructive operation needs an Owner decision. Update this README with affected files/commit/PR, actual tests, risks and next step; VERIFIED / REPORTED / EXECUTED-PASS / NOT RUN / UNKNOWN / DEFERRED. No source or database change made by this document update.
 
 ## 6. Required reading and reference map (no duplicate copies)
 
