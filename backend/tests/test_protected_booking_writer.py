@@ -277,7 +277,11 @@ def test_booking_feature_off_retains_legacy_route_without_protocol_headers(test_
             api.app.dependency_overrides.clear()
     assert response.status_code == 200
     with factory() as db:
-        assert db.get(Plan, seed.plan_id).revision == 0
+        # A1 advances Plan.revision on legacy booking changes so concurrent
+        # direct edits cannot overwrite booking state, while the feature-off
+        # route still runs header-free without writing a B2C idempotency row.
+        assert db.get(Plan, seed.plan_id).revision == 1
+        assert db.query(MutationIdempotency).filter(MutationIdempotency.trip_id == seed.trip_id).count() == 0
 
 
 @pytest.mark.parametrize(

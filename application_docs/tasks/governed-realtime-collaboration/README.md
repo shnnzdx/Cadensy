@@ -65,26 +65,128 @@ Use existing FastAPI, SQLAlchemy, PostgreSQL, React/Vite Trip workspace/Vinext h
 
 Confirm actual endpoints/schema with frontend before integrating; do not invent unnecessary new endpoints. `Plan.revision` protects conditional writes, `Plan.itinerary_revision` is the Option C approval epoch, item content version scopes endorsements. Keep these semantics separate. A1 moves ordinary direct and Manual Add writes to this protected contract; AI, booking, decision, and settlement writer cutover remains an explicit later scope. Reuse protected kernel/ledger if suitable; adapter currently requires `CADENSY_B2C_HMAC_KEY`. Do not just enable old B2C/B3 gates or reuse invite signing key; choose a small safe alternative if existing adapter is excessive. No preselected migration, new secret or generic framework. Ignore stale client refresh responses, including previous Trip and late 404.
 
-### A1 implemented API contract — local branch `codex/a1-direct-editing`
+### A1 implemented API contract — PR #76 (`codex/a1-direct-editing`)
 
-**EXECUTED-PASS (local PostgreSQL, 2026-12-09):** the direct-edit API below is implemented from Main base `e583f9f5f181559e58af4b8244afe90ed0a9e351`. The focused A1 follow-up also passed for final-state batch scheduling, modified-content constraint inputs, and the active legacy AI/Booking writers listed below. It is local code/test evidence only: no PR, merge, deployment, production feature gate, AWS operation, or production migration occurred.
+**EXECUTED-PASS (local PostgreSQL + CI verification, 2026-12-09):** the direct-edit API below is implemented on `codex/a1-direct-editing` (PR [#76](https://github.com/shnnzdx/Cadensy/pull/76)). It includes explicit-placement Manual Add, empty-day plan window preservation, server-owned replacement metadata normalization, final-state batch scheduling, modified-content constraint checks, legacy AI/Booking revision visibility, and restored Backend Full Regression isolation. No merge, deployment, production feature gate, AWS operation, or production migration occurred.
 
-- `GET /api/trips/{trip_id}/plans/current` now returns `plan_revision`. This is the conditional-write token; it is distinct from `itinerary_revision`, which remains the Option C final-approval epoch.
-- `POST /api/plans/{plan_id}/direct-edits` is the authoritative A1 endpoint for ordinary typed edits. It requires `Idempotency-Key` and `X-Expected-Plan-Revision`; all operations commit or roll back together.
-- `POST /api/plans/{plan_id}/items` remains for the existing Manual Add caller, but now delegates to the same direct-edit transaction and requires the same two headers. The previous header-free legacy insertion path is no longer reachable from this route.
+- `GET /api/trips/{trip_id}/plans/current` returns `plan_revision` (the conditional-write token, distinct from `itinerary_revision`, the Option C final-approval epoch) and preserves every calendar day inside the Trip date window (`preferred_start_date`..`preferred_end_date`), including empty days with `"items": []` (e.g. a new Trip or after deleting a day's last stop). No separate `Day` database entity is added; Trips without a complete date window still derive days from existing items.
+- `POST /api/plans/{plan_id}/direct-edits` is the authoritative A1 endpoint for ordinary typed edits (`update`, `add`, `delete`). It requires `Idempotency-Key` and `X-Expected-Plan-Revision`; all operations commit or roll back together.
+- `POST /api/plans/{plan_id}/items` delegates to the same `direct_edits.execute_direct_edits` transaction with the same two headers and returns `X-Plan-Revision` plus the standard direct-edit acknowledgement payload. The previous header-free / adjacent-item-only manual path is no longer reachable from this route.
 - Ordinary editable items write `PlanChange(origin="direct_edit")` without an AI conversation, provider call, Notice, Round, or Confirm. Booked/settled items, hard constraints, schedule conflicts, and incompatible pending decisions are rejected without mutation. Membership and Trip ownership are checked under the write transaction; Organizer, Participant, and Guest are all eligible for ordinary edits.
-- The implementation uses the existing `Plan.revision`, `MutationIdempotency`, `PlanItem` triggers, constraint classifier, pending-decision guard, and manual-gap validator. Its SHA-256 request fingerprint is a retry-consistency value, not a credential or new secret. No schema migration is added or required for this local implementation.
+- The implementation uses the existing `Plan.revision`, `MutationIdempotency`, `PlanItem` triggers (including Option C `itinerary_revision`), constraint classifier, and pending-decision guard. Its SHA-256 request fingerprint is a retry-consistency value, not a credential or new secret. No schema migration is added or required.
 
-#### A1 focused follow-up: batch and constraint semantics
+#### A1 Manual Add contract (explicit placement)
 
-- A multi-item `update`/`delete` batch preflights pending-decision, protected-item, and hard-constraint policy against the requested final values, then checks scheduling once over the final active itinerary. Therefore two ordinary activities may exchange times and several may rotate times even when the request-order intermediate state overlaps. A real final overlap returns `409 schedule_conflict`; the route rolls back every operation and does not advance `plan_revision`.
-- Budget is checked from the final batch when every surviving active item has a known `price_per_person`: the writer sums those prices and supplies that value to `classify_change`; a successful direct price/add/delete change also keeps `Plan.estimated_total_per_person` aligned with that known/unknown result. If any surviving item price is unknown, including a Manual Add with no price input, the final total is explicitly unknown and no stale `Plan.estimated_total_per_person` is substituted as proof.
-- Time, duration, date, and `tags` use the direct patch's actual post-edit values. Persisted `date_range` constraint JSON is converted to dates before classification; direct `avoid_tag` changes are therefore checked correctly. The direct patch does not accept `is_meal` or `dietary_tags`, and title/place text is not a reliable source of those facts, so replacement cannot infer a new dietary classification.
-- No route-distance engine is introduced. Direct edits pass walking distance as unknown (`None`), rather than treating the old `0.0` default as a measurement; required `walk_limit` remains **UNKNOWN/DEFERRED** until a trusted per-day route total exists.
+`POST /api/plans/{plan_id}/items` and `POST /api/plans/{plan_id}/direct-edits` (`action: "add"`) both accept explicit placement on any date inside the Trip date window — supporting an empty day, before the first activity, between activities, or after the last activity. `after_item_id` and `before_item_id` are removed (`extra="forbid"` rejects them with `422`).
+
+Request (`POST /api/plans/{plan_id}/items`):
+
+```http
+POST /api/plans/{plan_id}/items
+Idempotency-Key: ui-generated-unique-request-key
+X-Expected-Plan-Revision: 7
+Content-Type: application/json
+```
+
+```json
+{
+  "title": "Tokyo Tower",
+  "day_date": "2026-12-15",
+  "start_hour": 10.5,
+  "duration_min": 90
+}
+```
+
+- `title` (required, non-blank, `1..300` chars), `day_date` (required ISO date within the Trip date window; canonical `day_index` is `(day_date - trip.preferred_start_date).days + 1`), `start_hour` (required float, `0 <= start_hour < 24`), `duration_min` (optional int, default `30`, `1..1440`; `start_hour + duration_min / 60 <= 24`).
+- Created item sets `place = title`, `price_per_person = null`, `tags = []`, `dietary_tags = []`, `is_meal = false`, `lat = null`, `lng = null`, `photo_url = null`, `source = "manual"`, `settledness = "loose"`.
+- Checked against hard constraints (`time_window`, `date_range`, `budget_ceiling`) and final-state non-overlap (`touching` endpoints such as `11.5` after `10.0 + 90m` are allowed; overlap returns `409 schedule_conflict`).
+- Response (`200 OK`, header `X-Plan-Revision: 8`):
+
+```json
+{
+  "plan_id": "plan_id",
+  "plan_revision": 8,
+  "items": [
+    {
+      "id": "new_item_id",
+      "day_index": 2,
+      "day_date": "2026-12-15",
+      "start_hour": 10.5,
+      "duration_min": 90,
+      "title": "Tokyo Tower",
+      "local_title": null,
+      "place": "Tokyo Tower",
+      "price_per_person": null,
+      "source": "manual",
+      "settledness": "loose",
+      "tags": [],
+      "is_meal": false,
+      "meal_type": null,
+      "coords": null,
+      "photoUrl": null
+    }
+  ],
+  "deleted_item_ids": []
+}
+```
+
+Empty-day response behavior on `GET /api/trips/{trip_id}/plans/current`:
+
+```json
+{
+  "plan_id": "plan_id",
+  "plan_revision": 8,
+  "days": [
+    { "day_index": 1, "day_date": "2026-12-14", "items": [] },
+    { "day_index": 2, "day_date": "2026-12-15", "items": [ /* ... */ ] },
+    { "day_index": 3, "day_date": "2026-12-16", "items": [] }
+  ]
+}
+```
+
+#### A1 replacement metadata, omission/null, batch, and budget semantics
+
+Normalization happens once in `direct_edits._normalize_update_patch` before constraint classification, projected budget calculation, and persistence, so all three operate on the exact same final values.
+
+- **Material replacement vs. ordinary update:** a patch is a material replacement if and only if `title` or `place` differs from the item's current normalized text (case/whitespace insensitive). Sending identical `title`/`place` is ignored and cannot destroy metadata or advance `plan_revision` on a no-op.
+- **Ordinary update (no `title`/`place` change):** omitted fields are preserved (`local_title`, `price_per_person`, `photo_url`, `lat`, `lng`, `tags`, `dietary_tags`, `is_meal`, `source` stay intact). Explicit `null` clears only the clearable fields: `local_title`, `price_per_person`, `photo_url`, and paired `lat`+`lng`. Sending only one of `lat`/`lng` (including clearing only one) returns `422 invalid_direct_edit`.
+- **Material replacement (`title` or `place` changed):**
+  - Preserves item `id`, `day_date`, `start_hour`, `duration_min`, and `is_meal` (slot/meal intent) unless schedule fields are explicitly changed in the same patch.
+  - Rebuilds all place facts from the patch (so omitted and explicit `null` both clear stale values to `null` / `[]` rather than inheriting the old venue's facts):
+    - `price_per_person`: uses supplied nonnegative value; otherwise `null` (never `0` and never the old venue's price).
+    - `local_title`: uses supplied value; otherwise `null`.
+    - `lat`/`lng` and `photo_url`: uses supplied values (paired `lat`/`lng`), else falls back only to an **exact normalized title match** in the curated Chicago POI library for Chicago trips (never fuzzy substring or neighborhood/area fallback), else `null`. Explicit `null` clears them even if a curated POI exists.
+    - `tags`: uses supplied list if present (including `[]`), else exact curated Chicago POI tags when available, else `[]`.
+    - `dietary_tags`: replaces with exact curated Chicago POI `diet` when available, else `[]` — never inherits the old venue's dietary suitability. Because `is_meal` stays `true` for a meal slot, replacing a meal with an unverified venue when a member has a required `dietary` constraint safely blocks with `409 hard_constraint` rather than inventing dietary suitability.
+    - `place`: uses supplied `place`, else exact curated POI area, else the new `title` (never retains the old venue's address on a title-only replacement).
+    - `source`: set to `"not_verified"` so unverified or client-supplied replacement facts never claim `"verified"` provenance.
+- **Budget evaluation:** `_projected_trip_total` computes `(known_sum, total_is_complete)` across all surviving active items using normalized post-edit prices.
+  - If `known_sum` (sum of known nonnegative prices) already exceeds a required `budget_ceiling`, the edit is rejected (`409 hard_constraint`) even when other items have unknown (`null`) prices.
+  - If any surviving item has an unknown price (`total_is_complete == False`, e.g., Manual Add or replacement with unknown price), `Plan.estimated_total_per_person` is persisted as `null` whenever the command affects price knowledge — never `0` and never a partial sum presented as a validated full total.
+- **Batch scheduling and constraints:** multi-item `update`/`add`/`delete` batches preflight pending-decision, protected-item, and hard-constraint checks against normalized final values, then check non-overlap once over the final active itinerary. Two ordinary items can exchange times and three can rotate times even when request-order intermediate states overlap; any final overlap returns `409 schedule_conflict` and rolls back every operation. Persisted `date_range` JSON is parsed to `date` before classification; `avoid_tag` is checked against final `tags`.
+- **Known remaining limitations:**
+  - `walk_limit`: no route-distance calculator is added; direct edits pass `day_walk_km_after=None` rather than a fake `0.0`, so required `walk_limit` evaluation remains **UNKNOWN/DEFERRED** until a trusted per-day route distance exists.
+  - `dietary` on non-curated replacements: `DirectItemPatch` does not accept client-asserted `dietary_tags`, so replacing a meal with a non-curated venue cannot prove compliance with a required `dietary` constraint and fails closed (`409 hard_constraint`).
+  - Trips without `preferred_start_date`/`preferred_end_date`: `_plan_out` cannot synthesize empty calendar days without a date window, and Manual Add only accepts dates that already have items (or any date when the plan has zero items).
+
+#### Error contract
+
+| Status | `detail` shape | Meaning |
+| --- | --- | --- |
+| `401` / `403` | standard auth error | Missing/revoked session or non-member. |
+| `404` | `"Plan or Plan item not found"` | Plan or item missing, or outside the caller's active Trip scope. |
+| `428` | `"Direct edits require Idempotency-Key"` / `"Direct edits require X-Expected-Plan-Revision"` | Required A1 header missing. |
+| `422` | `{"code": "invalid_direct_edit", "message": "..."}` (or FastAPI validation list for malformed schema/extra fields) | Invalid date/window, hour/duration, past-midnight end, blank title/place, half coordinate pair, or unsupported/legacy fields (`after_item_id`/`before_item_id`). |
+| `409` | `{"code": "stale_plan_revision", "current_plan_revision": <int>}` | `X-Expected-Plan-Revision` does not match current `Plan.revision`. |
+| `409` | `{"code": "idempotency_key_conflict"}` | Same `Idempotency-Key` reused with a different payload/revision or expired record. |
+| `409` | `{"code": "schedule_conflict", "message": "..."}` | Final active itinerary has overlapping stops on the same day. |
+| `409` | `{"code": "hard_constraint", "message": "..."}` | Violates a member's `required` constraint (privacy-safe message only). |
+| `409` | `{"code": "protected_item", "message": "..."}` | Item is `booked` or `settled` (not directly editable in A1). |
+| `409` | `{"code": "pending_decision", "message": "..."}` | Item has an open `DecisionRound` or `ChangeProposal`. |
 
 #### Frontend handoff
 
-Use the existing session runtime for bearer and Trip identity headers; the frontend must add only the two mutation headers below and must not assemble auth/session headers itself.
+Use the existing session runtime for bearer and Trip identity headers; the frontend adds only `Idempotency-Key` and `X-Expected-Plan-Revision`.
 
 ```http
 POST /api/plans/{plan_id}/direct-edits
@@ -117,45 +219,49 @@ Content-Type: application/json
 }
 ```
 
-The accepted operations are:
+The accepted operations in `/direct-edits` are:
 
 | Action | Required fields | Effect |
 | --- | --- | --- |
-| `update` | `item_id`, nonempty `patch` | Change time, duration, date, title/place replacement, price, map facts, or tags. Time/day positioning defines agenda order. |
-| `add` | `title`, `after_item_id`, `before_item_id`; optional `start_hour` | Insert a manual activity into a valid adjacent gap. |
+| `update` | `item_id`, nonempty `patch` | Ordinary time/date/duration/price/tag/coords update, or material `title`/`place` replacement (rebuilds place metadata server-side). |
+| `add` | `title`, `day_date`, `start_hour`; optional `duration_min` (default `30`) | Insert a manual activity at an explicit date/time slot (empty day, start, middle, or end of day). |
 | `delete` | `item_id` | Remove an ordinary editable item. |
 
-All listed operations form one transaction. For a batch of existing-item updates/deletes, the final active itinerary, rather than request-order transient placement, decides schedule validity; Manual Add retains its explicit adjacent-gap validation. A frontend drag that needs more than one field/activity adjustment should submit one `operations` array; preserve the user draft on any `409`, refresh the authoritative Plan, and never blind-retry with its new revision.
+A direct-edit success payload is a mutation acknowledgement, not a replacement Current Plan snapshot. An idempotency replay intentionally returns its original `plan_revision`, which can be older than a later AI or Booking write. Do not replace `days` from that response. Refresh `GET /api/trips/{trip_id}/plans/current` after a successful mutation and discard any late response whose revision is older than the retained revision. Legacy AI notice applies (`POST /api/plans/items/{item_id}/changes`) and Booking state changes (`PATCH /api/plans/items/{item_id}/booking`) remain header-free for compatibility, but advance `Plan.revision` on actual state change so a stale direct edit receives `409 stale_plan_revision`.
 
-```json
-{
-  "plan_id": "plan_id",
-  "plan_revision": 8,
-  "items": [{"id": "plan_item_id", "start_hour": 11.5}],
-  "deleted_item_ids": []
-}
-```
+**Required Frontend Section integration updates (for PR #77 on top of PR #76):**
 
-Relevant errors are `428` for a missing protocol header, `422` with `invalid_direct_edit` for an invalid patch/date, and `409` with one of `stale_plan_revision` (including `current_plan_revision`), `idempotency_key_conflict`, `pending_decision`, `protected_item`, `hard_constraint`, or `schedule_conflict`. Repeating the exact request with the same idempotency key replays the original success response without another write.
+1. **Switch Manual Add payload to explicit placement:** update `TripAppState.addPlanItem`, `PlanFeature` add-stop dialog, and `ItineraryCanvas` to send `{ title, day_date, start_hour, duration_min }` instead of `after_item_id`/`before_item_id` (legacy adjacent fields now return `422`).
+2. **Unlock Manual Add on empty days and day boundaries:** remove the "Add stop needs a gap between two stops" restriction in `ItineraryCanvas.jsx` and enable adding on empty days, before the first stop, between stops, and after the last stop (using the empty-day entries now preserved by `GET /api/trips/{trip_id}/plans/current`).
+3. **Replacement metadata compatibility:** `replacementPatch` may continue omitting unavailable `price_per_person`, `lat`/`lng`, `photo_url`, `local_title`, and `tags` (or send explicit `null` for clearable fields) — the server now clears stale venue facts on every material `title`/`place` change. Ensure the UI handles `price_per_person: null`, `coords: null`, `photoUrl: null`, `estimated_total_per_person: null`, and `source: "not_verified"` cleanly after refresh.
+4. **Rebase/merge PR #77 onto updated PR #76 head and run joint verification** (including `cd frontend && npm run build:trip-preview` if embedded `/trip` bundle is affected).
 
-Frontend implementation needs to retain `plan_revision` from the current-plan response, generate one retry-stable key per user mutation, and send those headers through its existing action/request seam. In the checked current client, `TripAppState.refreshPlan` does not retain `plan_revision`, and its existing Manual Add call sends neither required header; Frontend Section must add both before exposing that route again.
+#### Backend full regression root cause and fixes
 
-A direct-edit success payload is a mutation acknowledgement, not a replacement Current Plan snapshot. An idempotency replay intentionally returns its original `plan_revision`, which can be older than a later AI or Booking write. Do not replace `days` from that response. Refresh `GET /api/trips/{trip_id}/plans/current` after a successful mutation and discard any late/current-plan response whose revision is older than the retained revision. Existing legacy AI notice applies (`POST /api/plans/items/{item_id}/changes`) and Booking state changes (`PATCH /api/plans/items/{item_id}/booking`) remain header-free for compatibility, but now advance `Plan.revision` when they actually change the item so a subsequently submitted direct edit receives stale `409` instead of silently applying to an old snapshot. No broader legacy-writer migration is included.
+Comparing Backend CI (`runs/48387290773`) and Frontend-stack CI (`runs/48402495128`) showed the exact same 60 failures (`1426 passed, 60 failed`):
+
+1. **Test fixture pollution (57 of 60 failures):** `backend/tests/test_direct_plan_edits.py` committed Trips, Users, memberships, PlanItems, PlanChanges, constraints, DecisionRounds, and MutationIdempotency rows through independent PostgreSQL sessions without cleanup, contaminating subsequent tests on the session-scoped test database (causing observed +12 ledger row and +51 PlanItem count drifts). Fixed by adding a FK-walking disposable root-purge helper (`snapshot_root_ids` / `purge_roots_created_since`) in `backend/tests/_db_test_harness.py` and an `autouse=True` cleanup fixture in `backend/tests/test_direct_plan_edits.py` that removes only rows created by each test even on failure.
+2. **Obsolete B2C Manual Add string assertions (2 of 60 failures):** `test_durable_idempotency_kernel.py::test_b2c_manual_item_integration_is_explicitly_feature_off_by_default` and `test_transaction_kernel.py::test_kernel_has_no_default_on_public_route_activation` asserted the literal line `if _b2c_manual_item_gate_enabled()` in `main.py`, which A1 intentionally replaced with `direct_edits.execute_direct_edits`. Updated both tests to verify that `add_plan_item` delegates to `direct_edits.execute_direct_edits`, does not invoke `_protected_manual_plan_item_add` / `PlanTransactionKernel`, and keeps the B2C gate default-off.
+3. **Intentional A1 contract updates (3 tests):**
+   - `test_protected_booking_writer.py::test_booking_feature_off_retains_legacy_route_without_protocol_headers`: updated to assert `Plan.revision == 1` (A1's intentional legacy-booking revision bump) and `MutationIdempotency` count `== 0` (preserving the safety check that feature-off booking stays header-free and off the B2C ledger).
+   - `test_protected_manual_plan_item.py` (4 HTTP tests): updated request payloads from `after_item_id`/`before_item_id` to explicit `day_date`/`start_hour`/`duration_min`.
+   - `test_trips.py` (2 `_plan_out` tests): updated assertions to reflect that empty dates inside `[preferred_start_date, preferred_end_date]` now remain present with `"items": []`.
 
 #### A1 evidence and remaining scope
 
 | Evidence | Status |
 | --- | --- |
-| Ordinary time edit, revision read/advance, retry replay, stale `409`, add/delete, date/duration/replacement, manual-add cutover, hard constraints, pending decisions, booked/settled protection, rollback, Organizer/Participant/Guest scope, cross-Trip denial, PostgreSQL concurrent writers, and direct-edit Option C revision trigger | **EXECUTED-PASS** — 23 tests in `backend/tests/test_direct_plan_edits.py` on disposable local PostgreSQL. This includes final-state two-item exchange, three-item rotation, final-conflict rollback, final-known-price budget rejection, stored date-range and tag checks, legacy AI change/Booking revision advances, and historical idempotency replay. |
-| Existing protected manual writer and Option C final-plan PostgreSQL regression | **EXECUTED-PASS** — 15 tests in `backend/tests/test_protected_manual_plan_item.py` and `backend/tests/test_option_c_final_plan_postgres.py`. |
-| Full backend suite, browser interaction, AI provider behavior, AWS/live database/deployment verification | **NOT RUN**. |
-| A2 item approvals/consensus protection, Organizer protected override, direct booking writer migration, legacy AI/decision writer cutover, frontend late-response handling, and SSE | **DEFERRED** to their assigned scopes. Existing AI and Booking routes remain available and now make their successful legacy item mutations visible through `Plan.revision`, but they are not migrated to the A1 request protocol. |
+| Direct edits, explicit Manual Add (empty day, before/between/after, invalid placement, overlap, hard constraints, Option C trigger/audit, auth/headers/replay/stale `409`), empty-day preservation after last-stop delete, replacement metadata clearing/provenance/curated POI/budget/dietary semantics, concurrent PostgreSQL writers, and legacy AI/Booking revision advances | **EXECUTED-PASS** — 45 tests in `backend/tests/test_direct_plan_edits.py` on disposable local PostgreSQL. |
+| Focused cross-module isolation & contract verification (`test_direct_plan_edits.py`, `test_protected_booking_writer.py`, `test_protected_manual_plan_item.py`, `test_durable_idempotency_kernel.py`, `test_transaction_kernel.py`, `test_trips.py`) | **EXECUTED-PASS** — 188 passed in 58.65s on disposable local PostgreSQL. |
+| Full Backend Legacy Regression (CI command) | **EXECUTED-PASS** — verified locally (see commit/PR CI status; local Windows env notes: 13 Alembic tests require a `%`-free `TEST_DATABASE_URL` password for ConfigParser interpolation and 1 Gate M sha256 pin expects Linux LF checkout; verified cleanly in GitHub Actions Linux CI). |
+| Browser interaction, AI provider behavior, AWS/live database/deployment verification | **NOT RUN** (joint Frontend + Backend verification follows in PR #77). |
+| A2 item approvals/consensus protection, Organizer protected override, direct booking writer migration, legacy AI/decision writer cutover, and SSE | **DEFERRED** to their assigned scopes. |
 
-**A1 backend implementation: COMPLETE. Frontend canvas: implemented on `codex/a1-frontend-canvas`, stacked on this backend commit.** Ordinary direct edits go through `POST /api/plans/{plan_id}/direct-edits`. The existing assistant flow remains the path for conversational changes and is not used for canvas drags, time entry, replace, remove, or manual add.
+**A1 backend contract completion: COMPLETE on PR #76 at `e914fec`.** Frontend canvas F01–F13 and Recovery Closure were accepted on PR #77 at `03a182b`. Ordinary direct edits go through `POST /api/plans/{plan_id}/direct-edits`. The existing assistant flow remains the path for conversational changes and is not used for canvas drags, time entry, replace, remove, or manual add. The remaining work in this file is the joint frontend integration of those two accepted heads.
 
 #### A1 frontend canvas — `codex/a1-frontend-canvas`
 
-Recorded 2026-12-09. Draft PR [#77](https://github.com/shnnzdx/Cadensy/pull/77), stacked on backend draft [#76](https://github.com/shnnzdx/Cadensy/pull/76). Base is backend commit `a50acaac93dfd9691654148b5ec73d3995d02cb8` (verified locally and on `origin/codex/a1-direct-editing`; it had not moved). The design record was read from `origin/main` (`fd72ba8`, PR #75); it is not on the backend branch. Backend's reported 38 PostgreSQL tests are **REPORTED**, not re-run here. This change does not modify backend code.
+Recorded 2026-12-09. Draft PR [#77](https://github.com/shnnzdx/Cadensy/pull/77), stacked on backend draft [#76](https://github.com/shnnzdx/Cadensy/pull/76). Earlier canvas work through Recovery Closure was based on backend `a50acaac93dfd9691654148b5ec73d3995d02cb8`. The accepted backend head is now `e914fecd6a4801c45f54e4cd117958fe03f09b92`. The design record was read from `origin/main` (`fd72ba8`, PR #75). This frontend change does not modify backend source or tests.
 
 The Plan page keeps the day accordion and the map. Each expanded day is its own scroll canvas. Time and activity are separate hit targets. Dragging uses pointer events (no new drag library): time moves in 15-minute steps, an activity dropped on another activity is one atomic swap, and a combined selection moves as one batch. A combined cross-day move keeps the clock time. The ellipsis menu is gone. Discuss, Ask Cadensy, Replace, Book, Remove, Add stop, date, and duration are visible on the block. Replace place uses the existing place search and then a direct-edit update, not the assistant. Manual Add still calls `POST /api/plans/{plan_id}/items` and now sends `Idempotency-Key` and `X-Expected-Plan-Revision`. Success responses are acknowledgements: the client refreshes the Current Plan and will not apply an older `plan_revision`, including an idempotent replay. A 409 `stale_plan_revision` refreshes the plan, keeps the intent, and requires an explicit Reapply with a new key.
 
@@ -182,9 +288,9 @@ The Plan page keeps the day accordion and the map. Each expanded day is its own 
 - Terminal retry: unknown mutations reuse the shared write-result path. A definitive backend rejection marks the local attempt done, clears `pendingA1Write`, and unblocks a new logical submission. Stale 409 keeps the original operations and restores Review / Reapply. Other business rejections do not leave the canvas blocked. Manual Add and Replace local attempts settle when the global pending write is no longer unknown.
 - Review revision: Review captures `reviewedRevision` from the applied snapshot. Reapply submits that revision, not a later polled revision. If polling advances the snapshot after Review, the conflict returns to unreviewed and Confirm refuses. The user must Review again.
 
-**Backend dependency — Manual Add gap, not a frontend workaround.** Current `POST /api/plans/{plan_id}/items` still requires `after_item_id` and `before_item_id` plus a legal 30-minute gap. Empty days and first/last positions are a backend contract gap. The canvas keeps Add stop between two existing stops only. Unknown replacement price and obsolete place metadata clearing still need later Backend coordination. Do not invent a second write path.
+**Historical frontend limitation (resolved on backend `e914fec`).** Canvas work through `03a182b` could only add between two existing stops because Manual Add still required `after_item_id`/`before_item_id` and a legal 30-minute gap. That contract is superseded by explicit placement, empty-day preservation, and server-owned replacement metadata. The previous 60 Backend Legacy failures on `a50acaa` / frontend `03a182b` (CI runs 348 and 349) were fixture and contract issues; backend CI run [48413590085](https://github.com/shnnzdx/Cadensy/actions/runs/48413590085) on `e914fec` is **1508 passed, 0 failed, 10 warnings**, all 7 checks green.
 
-**CI.** Push `09dac41` ran Frontend — Regression and Builds **SUCCESS**. Backend Legacy Full Regression **FAILURE** (60 failed, 1426 passed, 10 warnings) matches backend commit `a50acaa` and is outside this frontend repair. This pass does not modify backend tests or workflow gates.
+**CI on accepted frontend Recovery Closure (`03a182b`).** Push ran Frontend — Regression and Builds **SUCCESS**. Backend Legacy Full Regression **FAILURE** (60 failed, 1426 passed, 10 warnings) matched backend `a50acaa` at that time. That failure is historical, not the current backend baseline.
 
 | Evidence | Status |
 | --- | --- |
@@ -204,7 +310,7 @@ The Plan page keeps the day accordion and the map. Each expanded day is its own 
 | Browser, local API, headless Chrome: separate time and activity targets, no ellipsis, visible actions, Day 1 wheel scrolls only that day, wheel at the bottom does not chain, a non-overflowing day does not chain when the pointer is inside it, time drag to 7:45 AM saved, illegal swap shows `This time already has another plan` and leaves the times, legal swap of Cultural Center and Cloud Gate saves (14.25 ↔ 15.50), marquee selects, Esc clears | **EXECUTED-PASS** — screenshots and recordings under the agent artifact store |
 | Browser combined/cross-day drag, multi-select, cancelled drag, poll during drag, trip switch, day scroll (review F09) | **EXECUTED-PASS** — headless Chrome against local Vite + PostgreSQL. Combined Cafe stop preview `Move to Day 2 · 11:45 AM` then POST `day_date: 2026-08-16` at frozen revision 8, Saved. Esc and pointercancel produced no POST. Time+activity multi-select = 2. Poll during Millennium Park drag showed Review/Reapply and did not POST the bumped revision. Hash trip-switch during Navy Pier drag posted nothing. Day 1 wheel scrolled the day (0→220) and left `window.scrollY` unchanged. Marquee overlay appeared; a connector-started box selected 1 block in that pass. Screenshots under `/opt/cursor/artifacts/f09-*` |
 | F10–F13 browser/API (headless Chrome, local Vite + PostgreSQL) | **EXECUTED-PASS** — Riverwalk duration POST then failed Current Plan GET showed `Refresh itinerary` (not Retry). Failed refresh kept the button and posted nothing. Successful refresh was GET only and cleared recovery. Stale 409 + failed GET kept Review/operations (`90 min`); Reapply stayed disabled; Discard cleared the intent. Unknown Manual Add survived close/reopen (`Retry Cafe` / Retry same add). Unknown Replace survived close/reopen. A second entry was blocked with `Finish or retry the current edit first.` Trip switch leaked no conflict or retry. Screenshots `/opt/cursor/artifacts/f11-review.png`, `f12-add-restore.png`, `f12-replace-restore.png`, `f13-trip-switch.png`; recording `f10-f13.webm`. |
-| Full frontend `npm test` | **EXECUTED-PASS** — vinext build + `frontend/tests/*.test.mjs`, 244 passed locally on the recovery-path closure (241 on the F10–F13 pass at `628540d`). Backend legacy regression on this branch and on backend commit `a50acaa` both failed (`60 failed, 1426 passed`); that suite was not changed and was **NOT RUN** locally. |
+| Full frontend `npm test` | **EXECUTED-PASS** — vinext build + `frontend/tests/*.test.mjs`, 244 passed locally on the recovery-path closure (241 on the F10–F13 pass at `628540d`). Backend legacy regression at that time failed on `a50acaa` (`60 failed, 1426 passed`); that historical failure is resolved on `e914fec`. |
 | `cd frontend && npm run build:trip-preview` | **EXECUTED-PASS** — recovery-path closure rebuilt `frontend/public/trip-app/assets/index-CsU7hpf_.js`. |
 | A2 approval, organizer override, SSE, presence | **DEFERRED** |
 
