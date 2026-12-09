@@ -96,12 +96,18 @@
 .canvasFeedback.is-committed{color:#22624a}
 .canvasFeedback.is-rejected,
 .canvasFeedback.is-retry,
+.canvasFeedback.is-refresh,
 .canvasConflict{color:#8a4b12}
 .canvasConflict{
   display:flex;
   flex-wrap:wrap;
   gap:8px;
   align-items:center;
+}
+.canvasConflictSummary{
+  font-style:normal;
+  font-weight:600;
+  color:#202F35;
 }
 .canvasDay.accordionDay{
   border:1px solid #E1E5DF!important;

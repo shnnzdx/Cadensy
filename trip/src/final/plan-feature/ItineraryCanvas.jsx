@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  pendingWriteForWorkspace,
   replacementPatch,
   replaceOperation,
-  reuseOrCreateAttempt,
+  seedWorkspaceAttempt,
   timeInputFromHour,
 } from './directEditContract.js'
 
@@ -108,6 +109,17 @@ function ReplacePopover({ item, app, onClose }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id])
 
+  useEffect(() => {
+    const pending = pendingWriteForWorkspace(app.pendingA1Write, { tripId: app.activeTripId, planId: app.planId })
+    if (pending?.kind === 'replace' && pending.status === 'unknown') {
+      setAttempt(pending)
+      const pendingItemId = pending.payload?.[0]?.item_id
+      setError(pendingItemId && pendingItemId !== item.id
+        ? 'Finish or retry the current edit first.'
+        : 'The plan did not confirm this replacement. Retry sends the same request.')
+    }
+  }, [app.activeTripId, app.pendingA1Write, app.planId, item.id])
+
   const apply = async () => {
     if (!selected) return
     const patch = replacementPatch(selected)
@@ -116,7 +128,7 @@ function ReplacePopover({ item, app, onClose }) {
       setError('Choose a place with a name and location.')
       return
     }
-    const decision = reuseOrCreateAttempt(attempt, {
+    const decision = seedWorkspaceAttempt(app.pendingA1Write, attempt, {
       kind: 'replace',
       tripId: attempt && !attempt.done ? attempt.tripId : app.activeTripId,
       planId: attempt && !attempt.done ? attempt.planId : app.planId,
@@ -124,7 +136,9 @@ function ReplacePopover({ item, app, onClose }) {
       payload: [operation],
     })
     if (decision.blocked) {
-      setError('Wait for the current edit to finish.')
+      setError(decision.reason === 'snapshot_pending'
+        ? 'Refresh the itinerary before replacing this place.'
+        : 'Finish or retry the current edit first.')
       return
     }
     const nextAttempt = decision.attempt
@@ -136,6 +150,7 @@ function ReplacePopover({ item, app, onClose }) {
       expectedRevision: nextAttempt.expectedRevision,
       tripId: nextAttempt.tripId,
       planId: nextAttempt.planId,
+      kind: nextAttempt.kind,
     })
     if (result?.outcome === 'committed' || result?.outcome === 'replayed') {
       app.notify?.('Place replaced')
@@ -166,7 +181,7 @@ function ReplacePopover({ item, app, onClose }) {
       </button>)}
       {!loading && candidates.length === 0 && <p>No places found. Try a broader word.</p>}
     </div>
-    <button type="button" className="canvasPrimary" disabled={!selected} onClick={apply}>Replace place</button>
+    <button type="button" className="canvasPrimary" disabled={!selected} onClick={apply}>{attempt && !attempt.done ? 'Retry same replacement' : 'Replace place'}</button>
   </div>
 }
 
@@ -300,8 +315,27 @@ export default function ItineraryCanvas({ view, actions, canvas, renderRounds })
     <div className="canvasStatus" role="status" aria-live="polite">
       {selectionCount > 0 && <span>{selectionCount} selected · Esc clears</span>}
       {canvas.feedback && <span className={`canvasFeedback is-${canvas.feedback.tone}`}>{canvas.feedback.text}</span>}
-      {canvas.feedback?.tone === 'retry' && <button type="button" onClick={canvas.retry}>Retry same edit</button>}
-      {canvas.conflict && <span className="canvasConflict">{canvas.conflict.message}<button type="button" onClick={canvas.dismissConflict}>Review</button><button type="button" onClick={canvas.reapply}>Reapply</button></span>}
+      {canvas.recovery?.type === 'refresh' && <button type="button" onClick={canvas.refreshItinerary}>{canvas.recovery.label}</button>}
+      {canvas.recovery?.type === 'retry' && <button type="button" onClick={canvas.retry}>{canvas.recovery.label}</button>}
+      {canvas.conflict && <span className="canvasConflict">
+        <span>{canvas.conflict.message}</span>
+        {canvas.conflict.reviewed && canvas.conflict.summary && <em className="canvasConflictSummary">{canvas.conflict.summary}</em>}
+        {!canvas.conflict.reviewed && <button type="button" onClick={canvas.reviewConflict}>Review</button>}
+        <button type="button" onClick={canvas.discardConflict}>Discard</button>
+        {canvas.conflict.reviewed && canvas.recovery?.type !== 'refresh' && !canvas.reapplyDecision.ok && canvas.reapplyDecision.reason === 'refresh_required' && (
+          <button type="button" onClick={canvas.refreshItinerary}>Refresh itinerary</button>
+        )}
+        {canvas.conflict.reviewed && !canvas.conflict.confirming && (
+          <button type="button" onClick={canvas.requestReapply} disabled={!canvas.reapplyDecision.ok}>Reapply</button>
+        )}
+        {canvas.conflict.confirming && (
+          <>
+            <span>Apply this change to the latest itinerary?</span>
+            <button type="button" onClick={canvas.confirmReapply}>Confirm reapply</button>
+            <button type="button" onClick={canvas.cancelReapply}>Cancel</button>
+          </>
+        )}
+      </span>}
     </div>
     {view.days.map(day => {
       const open = view.openDays.includes(day.id)

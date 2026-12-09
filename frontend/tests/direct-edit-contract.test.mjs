@@ -5,7 +5,9 @@ import {
   MAX_DIRECT_EDIT_OPERATIONS,
   appliedSnapshotEpoch,
   buildTimeOperation,
+  canReapplyIntent,
   canSubmitAgainstSnapshot,
+  canvasRecoveryAction,
   classifyAcknowledgement,
   createIdempotencyKey,
   createWriteAttempt,
@@ -13,12 +15,17 @@ import {
   hourFromDragDelta,
   interpretDirectEditError,
   isIdempotencyKey,
+  pendingWriteForWorkspace,
   recordAcknowledgement,
   replacementPatch,
   replaceOperation,
+  resolvePendingAfterWrite,
+  reviewConflictState,
   reuseOrCreateAttempt,
+  seedWorkspaceAttempt,
   shouldApplyPlanSnapshot,
   snapshotPending,
+  summarizeOperations,
   swapOperations,
 } from '../../trip/src/final/plan-feature/directEditContract.js'
 
@@ -333,4 +340,158 @@ test('a late GET from another trip cannot apply after ACK', () => {
     retained: epoch,
     incoming: { planId: 'plan-1', revision: 9 },
   }), false)
+})
+
+test('ACK then failed GET is refresh-only recovery, not retry of the same POST', () => {
+  const attempt = createWriteAttempt({
+    kind: 'direct_edit',
+    tripId: 'trip-1',
+    planId: 'plan-1',
+    expectedRevision: 8,
+    payload: [{ action: 'update', item_id: 'a', patch: { start_hour: 11 } }],
+  })
+  const pending = resolvePendingAfterWrite({
+    attempt,
+    outcome: 'committed',
+    refresh: 'failed',
+    currentTripId: 'trip-1',
+    currentPlanId: 'plan-1',
+  })
+  assert.equal(pending.status, 'refresh_pending')
+  assert.equal(canvasRecoveryAction({ pending }).type, 'refresh')
+  assert.equal(canvasRecoveryAction({ pending }).label, 'Refresh itinerary')
+  const retry = seedWorkspaceAttempt(pending, pending, {
+    kind: 'direct_edit',
+    tripId: 'trip-1',
+    planId: 'plan-1',
+    expectedRevision: 8,
+    payload: attempt.payload,
+  })
+  assert.equal(retry.blocked, true)
+  assert.equal(retry.reason, 'snapshot_pending')
+})
+
+test('unknown write stays pending and blocks a different editing entry', () => {
+  const add = {
+    ...createWriteAttempt({
+      kind: 'manual_add',
+      tripId: 'trip-1',
+      planId: 'plan-1',
+      expectedRevision: 4,
+      payload: { title: 'Cafe', afterItemId: 'a', beforeItemId: 'b', startHour: 11 },
+    }),
+    status: 'unknown',
+  }
+  const unknown = resolvePendingAfterWrite({
+    attempt: add,
+    outcome: 'unknown',
+    currentTripId: 'trip-1',
+    currentPlanId: 'plan-1',
+  })
+  assert.equal(unknown.status, 'unknown')
+  assert.equal(unknown.done, false)
+  assert.equal(unknown.idempotencyKey, add.idempotencyKey)
+  assert.equal(pendingWriteForWorkspace(unknown, { tripId: 'trip-1', planId: 'plan-1' }).payload.title, 'Cafe')
+  assert.equal(pendingWriteForWorkspace(unknown, { tripId: 'trip-1', planId: 'plan-2' }), null)
+  assert.equal(pendingWriteForWorkspace(unknown, { tripId: 'trip-2', planId: 'plan-1' }), null)
+  const other = seedWorkspaceAttempt(unknown, null, {
+    kind: 'replace',
+    tripId: 'trip-1',
+    planId: 'plan-1',
+    expectedRevision: 4,
+    payload: [{ action: 'update', item_id: 'a', patch: { title: 'Art Institute' } }],
+  })
+  assert.equal(other.blocked, true)
+  assert.equal(other.attempt.idempotencyKey, add.idempotencyKey)
+  const same = seedWorkspaceAttempt(unknown, null, {
+    kind: 'manual_add',
+    tripId: 'trip-1',
+    planId: 'plan-1',
+    expectedRevision: 4,
+    payload: add.payload,
+  })
+  assert.equal(same.reused, true)
+  assert.equal(same.attempt.idempotencyKey, add.idempotencyKey)
+})
+
+test('Review keeps proposed operations; Discard is explicit; Reapply needs a fresh snapshot', () => {
+  const operations = [{ action: 'update', item_id: 'a', patch: { start_hour: 11.25 } }]
+  const conflict = {
+    message: 'The plan changed.',
+    operations,
+    tripId: 'trip-1',
+    planId: 'plan-1',
+    reviewed: false,
+    refreshFailed: true,
+  }
+  const reviewed = reviewConflictState(conflict)
+  assert.equal(reviewed.reviewed, true)
+  assert.equal(reviewed.operations, operations)
+  assert.match(reviewed.summary, /11:15 AM|11:15/)
+  assert.equal(summarizeOperations(operations).includes('time'), true)
+  assert.equal(canReapplyIntent({
+    conflict: reviewed,
+    pending: null,
+    planSnapshotPending: false,
+    appliedRevision: 9,
+    tripId: 'trip-1',
+    planId: 'plan-1',
+  }).ok, false)
+  assert.equal(canReapplyIntent({
+    conflict: reviewed,
+    pending: null,
+    planSnapshotPending: false,
+    appliedRevision: 9,
+    tripId: 'trip-1',
+    planId: 'plan-1',
+  }).reason, 'refresh_required')
+  const ready = canReapplyIntent({
+    conflict: { ...reviewed, refreshFailed: false },
+    pending: null,
+    planSnapshotPending: false,
+    appliedRevision: 9,
+    tripId: 'trip-1',
+    planId: 'plan-1',
+  })
+  assert.equal(ready.ok, true)
+  const blockedByUnknown = canReapplyIntent({
+    conflict: { ...reviewed, refreshFailed: false },
+    pending: { status: 'unknown' },
+    planSnapshotPending: false,
+    appliedRevision: 9,
+    tripId: 'trip-1',
+    planId: 'plan-1',
+  })
+  assert.equal(blockedByUnknown.ok, false)
+  assert.equal(blockedByUnknown.reason, 'unresolved')
+})
+
+test('a new Plan does not inherit another Plan acknowledgement floor', () => {
+  const old = { tripId: 'trip-1', planId: 'plan-old', revision: 14, acknowledgedRevision: 15 }
+  assert.equal(shouldApplyPlanSnapshot({
+    requestTripId: 'trip-1',
+    currentTripId: 'trip-1',
+    requestSeq: 8,
+    latestSeq: 8,
+    retained: old,
+    incoming: { planId: 'plan-new', revision: 1 },
+  }), true)
+  const applied = appliedSnapshotEpoch(old, { planId: 'plan-new', revision: 1 }, 'trip-1')
+  assert.equal(applied.planId, 'plan-new')
+  assert.equal(applied.revision, 1)
+  assert.equal(applied.acknowledgedRevision, null)
+  assert.equal(snapshotPending(applied), false)
+  const ignoredAck = recordAcknowledgement(applied, { plan_id: 'plan-old', plan_revision: 16 }, 'plan-old', 'trip-1')
+  assert.equal(ignoredAck.kind, 'ignored')
+  assert.equal(ignoredAck.epoch.acknowledgedRevision, null)
+})
+
+test('TripAppState exposes Current Plan refresh and keeps unresolved writes in source', async () => {
+  const source = await readFile(new URL('../../trip/src/final/TripAppState.jsx', import.meta.url), 'utf8')
+  assert.match(source, /refreshPlan,/)
+  assert.match(source, /refreshPlanRecovery,/)
+  assert.match(source, /pendingA1Write/)
+  assert.match(source, /retryPendingA1Write/)
+  assert.match(source, /nextPending\?\.status !== 'unknown'/)
+  assert.doesNotMatch(source, /appRef\.current\.refreshPlan/)
 })

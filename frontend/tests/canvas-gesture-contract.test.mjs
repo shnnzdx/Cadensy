@@ -3,8 +3,10 @@ import test from 'node:test'
 import {
   freezeGestureContext,
   pointerEndAction,
+  resetWorkspaceEditingState,
   resolveGestureFinish,
   resolveTargetDay,
+  workspaceIdentityChanged,
 } from '../../trip/src/final/plan-feature/canvasGestureContract.js'
 import { describeDrop } from '../../trip/src/final/plan-feature/directEditContract.js'
 
@@ -143,6 +145,29 @@ test('a trip switch discards the old gesture instead of writing into the new wor
   })
   assert.equal(finish.submit, false)
   assert.equal(finish.kind, 'abandoned')
+})
+
+test('trip switch and same-trip plan replacement clear editing state', () => {
+  assert.equal(workspaceIdentityChanged(
+    { tripId: 'trip-1', planId: 'plan-1' },
+    { tripId: 'trip-2', planId: 'plan-1' },
+  ), true)
+  assert.equal(workspaceIdentityChanged(
+    { tripId: 'trip-1', planId: 'plan-1' },
+    { tripId: 'trip-1', planId: 'plan-2' },
+  ), true)
+  assert.equal(workspaceIdentityChanged(
+    { tripId: 'trip-1', planId: 'plan-1' },
+    { tripId: 'trip-1', planId: 'plan-1' },
+  ), false)
+  const cleared = resetWorkspaceEditingState()
+  assert.deepEqual(cleared.selection, { times: [], activities: [] })
+  assert.equal(cleared.feedback, null)
+  assert.equal(cleared.conflict, null)
+  assert.equal(cleared.replaceItemId, null)
+  assert.equal(cleared.confirmRemoveId, null)
+  assert.equal(cleared.addStopContext, null)
+  assert.equal(cleared.attempt, null)
 })
 
 test('day identity comes from the day, not from the first item', () => {

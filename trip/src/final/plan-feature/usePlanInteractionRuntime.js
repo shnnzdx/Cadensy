@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useTripApp } from '../TripAppState.jsx'
+import { workspaceIdentityChanged } from './canvasGestureContract.js'
 import { useItineraryCanvas } from './useItineraryCanvas.js'
 
 const groupCommentsByItem = rows => (rows || []).reduce((grouped, comment) => {
@@ -36,7 +37,7 @@ export function usePlanInteractionRuntime({ currentTrip }) {
   const [addStopContext, setAddStopContext] = useState(null)
   const openDaysTouched = useRef(false)
   const openedForTrip = useRef(null)
-  const tripRef = useRef(app.activeTripId)
+  const workspaceRef = useRef({ tripId: app.activeTripId, planId: app.planId })
 
   const patched = item => app.appliedPatches[item.id] ? { ...item, ...app.appliedPatches[item.id], status: 'Updated' } : item
   const days = useMemo(() => (app.days || []).map(day => ({ ...day, items: day.items.map(patched) })), [app.appliedPatches, app.days])
@@ -191,15 +192,27 @@ export function usePlanInteractionRuntime({ currentTrip }) {
   const canvas = useItineraryCanvas({ app, days, openDays, setOpenDays, selectPlanItem })
 
   useEffect(() => {
-    if (tripRef.current !== app.activeTripId) {
-      tripRef.current = app.activeTripId
-      openDaysTouched.current = false
-      openedForTrip.current = null
+    const previous = workspaceRef.current
+    const next = { tripId: app.activeTripId, planId: app.planId }
+    if (workspaceIdentityChanged(previous, next)) {
+      setAddStopContext(null)
+      setDrawerItem(null)
+      setDrawerMode('ask')
+      setSelectedTripItemId(null)
+      setHighlightedItemId(null)
+      setCommenting(null)
+      setCommentDraft('')
+      setHistoryOpen(null)
+      if (previous.tripId !== next.tripId) {
+        openDaysTouched.current = false
+        openedForTrip.current = null
+      }
     }
+    workspaceRef.current = next
     if (!days.length || openDaysTouched.current || openedForTrip.current === app.activeTripId) return
     openedForTrip.current = app.activeTripId
     setOpenDays([days[0].id])
-  }, [app.activeTripId, days])
+  }, [app.activeTripId, app.planId, days])
 
   return {
     view: {

@@ -9,7 +9,7 @@ import { useAssistantChangeRequestFlow } from './useAssistantChangeRequestFlow.j
 import { usePlanInteractionRuntime } from './usePlanInteractionRuntime.js'
 import FinalPlanApprovalPanel from './FinalPlanApprovalPanel.jsx'
 import ItineraryCanvas from './ItineraryCanvas.jsx'
-import { replacementPatch, replaceOperation, reuseOrCreateAttempt } from './directEditContract.js'
+import { pendingWriteForWorkspace, replacementPatch, replaceOperation, seedWorkspaceAttempt } from './directEditContract.js'
 import './itinerary-canvas.css'
 import { addStopWarningText, extendRoundFailureNotice, generateItineraryErrorText } from '../tripContextClientError.js'
 import { selectDisplayedTrip } from '../route-trip-selection.js'
@@ -168,6 +168,14 @@ function AddStopDialog({ context, app, onClose }) {
 
   useEffect(() => {
     if (!context) return
+    const pending = pendingWriteForWorkspace(app.pendingA1Write, { tripId: app.activeTripId, planId: app.planId })
+    if (pending?.kind === 'manual_add' && pending.status === 'unknown') {
+      setAttempt(pending)
+      setTitle(pending.payload.title || '')
+      setStartHour(pending.payload.startHour == null ? '' : String(pending.payload.startHour))
+      setWarning('The plan did not confirm this add. Retry sends the same request.')
+      return
+    }
     const currentWindow = addStopWindow(context)
     const preferred = roundToQuarter((currentWindow.earliest + currentWindow.latest) / 2)
     const defaultHour = currentWindow.options.includes(preferred)
@@ -175,7 +183,7 @@ function AddStopDialog({ context, app, onClose }) {
       : currentWindow.options[Math.floor(currentWindow.options.length / 2)]
     setStartHour(defaultHour === undefined ? '' : String(defaultHour))
     setWarning('')
-  }, [context?.afterItem?.id, context?.beforeItem?.id])
+  }, [app.activeTripId, app.pendingA1Write, app.planId, context])
 
   if (!context) return null
 
@@ -191,7 +199,7 @@ function AddStopDialog({ context, app, onClose }) {
       beforeItemId: context.beforeItem.id,
       startHour: Number(startHour),
     }
-    const decision = reuseOrCreateAttempt(attempt, {
+    const decision = seedWorkspaceAttempt(app.pendingA1Write, attempt, {
       kind: 'manual_add',
       tripId: attempt && !attempt.done ? attempt.tripId : app.activeTripId,
       planId: attempt && !attempt.done ? attempt.planId : app.planId,
@@ -200,7 +208,9 @@ function AddStopDialog({ context, app, onClose }) {
     })
     if (decision.blocked) {
       setSaving(false)
-      setWarning('Wait for the current edit to finish.')
+      setWarning(decision.reason === 'snapshot_pending'
+        ? 'Refresh the itinerary before adding another stop.'
+        : 'Finish or retry the current edit first.')
       return
     }
     const nextAttempt = decision.attempt
@@ -228,16 +238,16 @@ function AddStopDialog({ context, app, onClose }) {
   return <div className="addStopOverlay" role="presentation" onMouseDown={event => event.target === event.currentTarget && onClose()}>
     <form className="addStopDialog" onSubmit={add} role="dialog" aria-modal="true" aria-labelledby="add-stop-title" aria-describedby="add-stop-helper">
       <div className="addStopDialogHead"><div><span className="eyebrow">Add to itinerary</span><h2 id="add-stop-title">Add a stop</h2><p id="add-stop-helper">Add a place or activity between these two stops.</p></div><button type="button" className="addStopClose" aria-label="Close" onClick={onClose}>×</button></div>
-      <label className="addStopField">What would you like to add?<input autoFocus value={title} onChange={event => { setTitle(event.target.value); setWarning('') }} placeholder="Search for a place or enter an activity" /></label>
+      <label className="addStopField">What would you like to add?<input autoFocus value={title} disabled={Boolean(attempt && !attempt.done)} onChange={event => { setTitle(event.target.value); setWarning('') }} placeholder="Search for a place or enter an activity" /></label>
       <label className="addStopField addStopTimeField">Start time
-        <select value={startHour} disabled={!canChooseTime} onChange={event => { setStartHour(event.target.value); setWarning('') }}>
+        <select value={startHour} disabled={!canChooseTime || Boolean(attempt && !attempt.done)} onChange={event => { setStartHour(event.target.value); setWarning('') }}>
           {timeWindow.options.map(hour => <option key={hour} value={hour}>{formatPlanHour(hour)}</option>)}
         </select>
       </label>
       <div className="addStopPosition"><span>Between</span><strong>{context.afterItem.time}</strong><i>→</i><strong>{context.beforeItem.time}</strong><small>{context.day.label}</small></div>
       <p className="addStopTimeHint">{canChooseTime ? `Available times keep a ${addStopDurationMin}-minute stop inside this gap.` : `There is not enough open time for a ${addStopDurationMin}-minute stop here.`}</p>
       {warning && <p className="addStopWarning" role="alert">{warning}</p>}
-      <div className="addStopActions"><button type="button" className="btn btnGhost" onClick={onClose}>Cancel</button><button type="submit" className="btn" disabled={!title.trim() || !canChooseTime || startHour === '' || saving}>{saving ? 'Adding...' : 'Add to plan'}</button></div>
+      <div className="addStopActions"><button type="button" className="btn btnGhost" onClick={onClose}>Cancel</button><button type="submit" className="btn" disabled={!title.trim() || !canChooseTime || startHour === '' || saving}>{saving ? 'Adding...' : (attempt && !attempt.done ? 'Retry same add' : 'Add to plan')}</button></div>
     </form>
   </div>
 }
@@ -728,6 +738,17 @@ function ReplacePlacePanel({ item, onCommand, onResolvedOutcome }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id])
 
+  useEffect(() => {
+    const pending = pendingWriteForWorkspace(app.pendingA1Write, { tripId: app.activeTripId, planId: app.planId })
+    if (pending?.kind === 'replace' && pending.status === 'unknown') {
+      setAttempt(pending)
+      const pendingItemId = pending.payload?.[0]?.item_id
+      setError(pendingItemId && pendingItemId !== item.id
+        ? 'Finish or retry the current edit first.'
+        : 'The plan did not confirm this replacement. Retry sends the same request.')
+    }
+  }, [app.activeTripId, app.pendingA1Write, app.planId, item.id])
+
   const applyReplacement = async () => {
     if (!selected || applying) return
     const patch = replacementPatch(selected)
@@ -736,7 +757,7 @@ function ReplacePlacePanel({ item, onCommand, onResolvedOutcome }) {
       setError('Choose a place with a name and location.')
       return
     }
-    const decision = reuseOrCreateAttempt(attempt, {
+    const decision = seedWorkspaceAttempt(app.pendingA1Write, attempt, {
       kind: 'replace',
       tripId: attempt && !attempt.done ? attempt.tripId : app.activeTripId,
       planId: attempt && !attempt.done ? attempt.planId : app.planId,
@@ -744,7 +765,9 @@ function ReplacePlacePanel({ item, onCommand, onResolvedOutcome }) {
       payload: [operation],
     })
     if (decision.blocked) {
-      setError('Wait for the current edit to finish.')
+      setError(decision.reason === 'snapshot_pending'
+        ? 'Refresh the itinerary before replacing this place.'
+        : 'Finish or retry the current edit first.')
       return
     }
     const nextAttempt = decision.attempt
@@ -758,6 +781,7 @@ function ReplacePlacePanel({ item, onCommand, onResolvedOutcome }) {
         expectedRevision: nextAttempt.expectedRevision,
         tripId: nextAttempt.tripId,
         planId: nextAttempt.planId,
+        kind: nextAttempt.kind,
       })
       if (result?.outcome === 'committed' || result?.outcome === 'replayed') {
         setAttempt({ ...nextAttempt, done: true })

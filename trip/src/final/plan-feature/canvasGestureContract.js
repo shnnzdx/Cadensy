@@ -29,6 +29,26 @@ export function identitiesMatch(left, right) {
   )
 }
 
+export function workspaceIdentityChanged(previous, next) {
+  return Boolean(
+    previous
+    && next
+    && (previous.tripId !== next.tripId || previous.planId !== next.planId),
+  )
+}
+
+export function resetWorkspaceEditingState() {
+  return {
+    selection: { times: [], activities: [] },
+    feedback: null,
+    conflict: null,
+    replaceItemId: null,
+    confirmRemoveId: null,
+    addStopContext: null,
+    attempt: null,
+  }
+}
+
 export function freezeGestureContext({ tripId, planId, planRevision, selection, itemsById, days }) {
   const frozenDays = {}
   for (const day of days || []) {

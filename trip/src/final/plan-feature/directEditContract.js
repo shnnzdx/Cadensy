@@ -302,6 +302,7 @@ export function recordAcknowledgement(epoch, acknowledgement, submittedPlanId, c
     return { epoch, kind: 'ignored' }
   }
   if (!epoch || epoch.tripId !== currentTripId) return { epoch, kind: 'ignored' }
+  if (epoch.planId && epoch.planId !== submittedPlanId) return { epoch, kind: 'ignored' }
   const ackRevision = Number(acknowledgement?.plan_revision)
   const kind = classifyAcknowledgement(epoch.revision, ackRevision)
   if (kind === 'advance') {
@@ -319,7 +320,16 @@ export function recordAcknowledgement(epoch, acknowledgement, submittedPlanId, c
 
 export function appliedSnapshotEpoch(epoch, incoming, requestTripId) {
   const incomingRevision = Number(incoming?.revision)
-  const acknowledged = Number.isFinite(epoch?.acknowledgedRevision) ? epoch.acknowledgedRevision : null
+  const samePlan = Boolean(
+    epoch
+    && epoch.tripId === requestTripId
+    && epoch.planId
+    && incoming?.planId
+    && epoch.planId === incoming.planId,
+  )
+  const acknowledged = samePlan && Number.isFinite(epoch?.acknowledgedRevision)
+    ? epoch.acknowledgedRevision
+    : null
   const nextAcknowledged = Number.isFinite(incomingRevision) && acknowledged != null && incomingRevision >= acknowledged
     ? null
     : acknowledged
@@ -408,6 +418,90 @@ export function reuseOrCreateAttempt(current, next) {
     reused: false,
     blocked: false,
   }
+}
+
+export function pendingWriteForWorkspace(pending, { tripId, planId } = {}) {
+  if (!pending || pending.tripId !== tripId || pending.planId !== planId) return null
+  return pending
+}
+
+export function seedWorkspaceAttempt(pending, localAttempt, next) {
+  const workspacePending = pendingWriteForWorkspace(pending, next)
+  if (workspacePending?.status === 'refresh_pending') {
+    return { attempt: workspacePending, reused: false, blocked: true, reason: 'snapshot_pending' }
+  }
+  if (workspacePending?.status === 'unknown') {
+    return reuseOrCreateAttempt(workspacePending, next)
+  }
+  if (pending?.status === 'unknown' && pending.tripId && pending.planId && (pending.tripId !== next.tripId || pending.planId !== next.planId)) {
+    return { attempt: pending, reused: false, blocked: true, reason: 'workspace_changed' }
+  }
+  return reuseOrCreateAttempt(localAttempt, next)
+}
+
+export function resolvePendingAfterWrite({ attempt, outcome, refresh, currentTripId, currentPlanId }) {
+  if (!attempt) return null
+  if (attempt.tripId !== currentTripId || attempt.planId !== currentPlanId) return null
+  if (outcome === 'unknown') return { ...attempt, status: 'unknown', done: false }
+  if ((outcome === 'committed' || outcome === 'replayed') && (refresh === 'failed' || refresh === 'pending')) {
+    return { ...attempt, status: 'refresh_pending', done: true }
+  }
+  return null
+}
+
+export function summarizeOperations(operations) {
+  if (!operations?.length) return 'No change'
+  return operations.map(operation => {
+    if (operation.action === 'delete') return 'Remove a stop'
+    if (operation.action === 'add') return `Add ${operation.title || 'a stop'}`
+    const patch = operation.patch || {}
+    const bits = []
+    if (patch.start_hour != null) bits.push(`time ${formatClock(patch.start_hour)}`)
+    if (patch.day_date) bits.push(`date ${patch.day_date}`)
+    if (patch.title) bits.push(patch.title)
+    if (patch.duration_min) bits.push(`${patch.duration_min} min`)
+    if (patch.place && !patch.title) bits.push(patch.place)
+    return bits.length ? bits.join(' · ') : 'Update a stop'
+  }).join('; ')
+}
+
+export function reviewConflictState(conflict) {
+  if (!conflict?.operations?.length) return conflict
+  return {
+    ...conflict,
+    reviewed: true,
+    summary: conflict.summary || summarizeOperations(conflict.operations),
+  }
+}
+
+export function canReapplyIntent({
+  conflict,
+  pending,
+  planSnapshotPending,
+  appliedRevision,
+  tripId,
+  planId,
+}) {
+  if (!conflict?.operations?.length) return { ok: false, reason: 'none' }
+  if (!conflict.reviewed) return { ok: false, reason: 'review_required' }
+  if (pending?.status === 'unknown') return { ok: false, reason: 'unresolved' }
+  if (conflict.tripId && conflict.tripId !== tripId) return { ok: false, reason: 'trip_changed' }
+  if (conflict.planId && conflict.planId !== planId) return { ok: false, reason: 'plan_changed' }
+  if (pending?.status === 'refresh_pending' || planSnapshotPending || conflict.refreshFailed) {
+    return { ok: false, reason: 'refresh_required' }
+  }
+  if (appliedRevision == null) return { ok: false, reason: 'loading' }
+  return { ok: true }
+}
+
+export function canvasRecoveryAction({ pending, feedback, conflict }) {
+  if (pending?.status === 'refresh_pending' || feedback?.tone === 'refresh' || conflict?.refreshFailed) {
+    return { type: 'refresh', label: 'Refresh itinerary' }
+  }
+  if (pending?.status === 'unknown' || feedback?.tone === 'retry') {
+    return { type: 'retry', label: 'Retry same edit' }
+  }
+  return null
 }
 
 export function shouldApplyPlanSnapshot({ requestTripId, currentTripId, requestSeq, latestSeq, retained, incoming }) {
