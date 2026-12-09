@@ -247,7 +247,7 @@ def test_guest_manual_route_uses_real_auth_replay_revocation_and_membership(test
     monkeypatch.setattr(api, "SessionLocal", factory)
     monkeypatch.setattr(db_session, "SessionLocal", factory)
     headers = {"Authorization": f"Bearer {seed.guest_token}", "X-Trip-Id": seed.trip_id, "Idempotency-Key": "guest-manual", "X-Expected-Plan-Revision": "0"}
-    body = {"title": "Guest manual", "after_item_id": seed.after_id, "before_item_id": seed.before_id}
+    body = {"title": "Guest manual", "day_date": "2026-10-08", "start_hour": 11.5, "duration_min": 30}
     with TestClient(api.app) as client:
         first = client.post(f"/api/plans/{seed.plan_id}/items", headers=headers, json=body)
         replay = client.post(f"/api/plans/{seed.plan_id}/items", headers=headers, json=body)
@@ -276,7 +276,7 @@ def test_manual_route_requires_direct_edit_headers(test_engine):
             with TestClient(api.app) as client:
                 response = client.post(
                     f"/api/plans/{seed.plan_id}/items",
-                    json={"title": "Legacy manual stop", "after_item_id": seed.after_id, "before_item_id": seed.before_id},
+                    json={"title": "Legacy manual stop", "day_date": "2026-10-08", "start_hour": 11.5, "duration_min": 30},
                 )
         finally:
             api.app.dependency_overrides.clear()
@@ -297,7 +297,7 @@ def test_manual_route_rejects_an_invalid_direct_edit_revision(test_engine):
                 response = client.post(
                     f"/api/plans/{seed.plan_id}/items",
                     headers={"Idempotency-Key": "manual-invalid-revision", "X-Expected-Plan-Revision": "not-an-integer"},
-                    json={"title": "Legacy malformed header", "after_item_id": seed.after_id, "before_item_id": seed.before_id},
+                    json={"title": "Legacy malformed header", "day_date": "2026-10-08", "start_hour": 11.5, "duration_min": 30},
                 )
         finally:
             api.app.dependency_overrides.clear()
@@ -321,12 +321,12 @@ def test_manual_route_replays_a_direct_add(test_engine, monkeypatch):
                 first = client.post(
                     f"/api/plans/{seed.plan_id}/items",
                     headers=headers,
-                    json={"title": "Protected route stop", "after_item_id": seed.after_id, "before_item_id": seed.before_id},
+                    json={"title": "Protected route stop", "day_date": "2026-10-08", "start_hour": 11.5, "duration_min": 30},
                 )
                 replay = client.post(
                     f"/api/plans/{seed.plan_id}/items",
                     headers=headers,
-                    json={"title": "Protected route stop", "after_item_id": seed.after_id, "before_item_id": seed.before_id},
+                    json={"title": "Protected route stop", "day_date": "2026-10-08", "start_hour": 11.5, "duration_min": 30},
                 )
         finally:
             api.app.dependency_overrides.clear()
@@ -348,7 +348,7 @@ def test_manual_route_fails_closed_without_direct_edit_headers(test_engine, monk
             with TestClient(api.app) as client:
                 response = client.post(
                     f"/api/plans/{seed.plan_id}/items",
-                    json={"title": "Must not fall back", "after_item_id": seed.after_id, "before_item_id": seed.before_id},
+                    json={"title": "Must not fall back", "day_date": "2026-10-08", "start_hour": 11.5, "duration_min": 30},
                 )
         finally:
             api.app.dependency_overrides.clear()

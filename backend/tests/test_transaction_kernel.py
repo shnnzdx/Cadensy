@@ -805,7 +805,16 @@ def test_kernel_has_no_default_on_public_route_activation():
     assert "PlanTransactionKernel" not in text
     assert 'CADENSY_B2C_PROTECTED_MANUAL_ITEM_WRITES' in text
     assert 'os.getenv(_B2C_MANUAL_ITEM_GATE, "0")' in text
-    assert 'if _b2c_manual_item_gate_enabled()' in text
+    # The public Manual Add route is the governed direct-edit writer (A1); it
+    # must not activate the kernel-backed B2C adapter, whose gate stays off.
+    import inspect
+
+    from app.api import main as api
+
+    route_source = inspect.getsource(api.add_plan_item)
+    assert "direct_edits.execute_direct_edits" in route_source
+    assert "_protected_manual_plan_item_add" not in route_source
+    assert "PlanTransactionKernel" not in route_source
 
 
 @pytest.mark.parametrize(

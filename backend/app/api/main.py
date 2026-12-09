@@ -634,10 +634,14 @@ class BookingRequest(BaseModel):
 
 
 class AddPlanItemRequest(BaseModel):
+    """Explicit placement for a manual stop; no neighbouring item is required."""
+
+    model_config = ConfigDict(extra="forbid")
+
     title: str = Field(min_length=1, max_length=300)
-    after_item_id: str = Field(min_length=1, max_length=32)
-    before_item_id: str = Field(min_length=1, max_length=32)
-    start_hour: float | None = Field(default=None, ge=0, le=24)
+    day_date: date
+    start_hour: float = Field(ge=0, lt=24)
+    duration_min: int = Field(default=direct_edits.DEFAULT_ADD_DURATION_MIN, gt=0, le=24 * 60)
 
 
 class DirectItemPatch(BaseModel):
@@ -658,7 +662,9 @@ class DirectItemPatch(BaseModel):
     tags: list[str] | None = None
 
     def patch(self) -> dict[str, object]:
-        clearable = {"local_title"}
+        # An explicit null clears these; omission preserves them.  A material
+        # title/place replacement rebuilds them regardless (see direct_edits).
+        clearable = {"local_title", "price_per_person", "photo_url", "lat", "lng"}
         return {
             key: value
             for key, value in self.model_dump().items()
@@ -673,25 +679,26 @@ class DirectEditOperationRequest(BaseModel):
     item_id: str | None = Field(default=None, min_length=1, max_length=32)
     patch: DirectItemPatch | None = None
     title: str | None = Field(default=None, min_length=1, max_length=300)
-    after_item_id: str | None = Field(default=None, min_length=1, max_length=32)
-    before_item_id: str | None = Field(default=None, min_length=1, max_length=32)
-    start_hour: float | None = Field(default=None, ge=0, le=24)
+    day_date: date | None = None
+    start_hour: float | None = Field(default=None, ge=0, lt=24)
+    duration_min: int | None = Field(default=None, gt=0, le=24 * 60)
 
     @model_validator(mode="after")
     def validate_action_shape(self):
+        add_fields = (self.title, self.day_date, self.start_hour, self.duration_min)
         if self.action == "update":
             if not self.item_id or self.patch is None or not self.patch.patch():
                 raise ValueError("A direct update needs an item_id and a non-empty patch")
-            if any(value is not None for value in (self.title, self.after_item_id, self.before_item_id, self.start_hour)):
+            if any(value is not None for value in add_fields):
                 raise ValueError("A direct update cannot include manual-add fields")
         elif self.action == "delete":
             if not self.item_id:
                 raise ValueError("A direct delete needs an item_id")
-            if self.patch is not None or any(value is not None for value in (self.title, self.after_item_id, self.before_item_id, self.start_hour)):
+            if self.patch is not None or any(value is not None for value in add_fields):
                 raise ValueError("A direct delete cannot include update or manual-add fields")
         else:
-            if not self.title or not self.after_item_id or not self.before_item_id:
-                raise ValueError("A direct add needs title, after_item_id, and before_item_id")
+            if not self.title or self.day_date is None or self.start_hour is None:
+                raise ValueError("A direct add needs title, day_date, and start_hour")
             if self.item_id is not None or self.patch is not None:
                 raise ValueError("A direct add cannot include item update fields")
         return self
@@ -913,6 +920,10 @@ def _plan_out(db: Session, trip_id: str) -> dict:
     days: dict[int, list] = {}
     for item in items:
         days.setdefault(item.day_index, []).append(_item_out(item))
+    # Every date inside the Trip window stays addressable, even with no stops
+    # (a new Trip, or the last stop of a day was deleted).  No Day row exists.
+    for day_index in _empty_trip_day_indexes(trip):
+        days.setdefault(day_index, [])
     return {
         "plan_id": plan.id,
         "plan_revision": plan.revision,
@@ -929,6 +940,20 @@ def _plan_out(db: Session, trip_id: str) -> dict:
             for d, v in sorted(days.items())
         ],
     }
+
+
+_MAX_EMPTY_DAYS = 366
+
+
+def _empty_trip_day_indexes(trip: Trip | None) -> range:
+    """Day indexes covered by a fully dated Trip window, else none."""
+
+    if trip is None or not trip.preferred_start_date or not trip.preferred_end_date:
+        return range(0)
+    span = (trip.preferred_end_date - trip.preferred_start_date).days + 1
+    if not 1 <= span <= _MAX_EMPTY_DAYS:
+        return range(0)
+    return range(1, span + 1)
 
 
 def _parse_expected_plan_revision(value: str | None) -> int:
@@ -1485,9 +1510,9 @@ def add_plan_item(
                     direct_edits.DirectEditOperation(
                         action="add",
                         title=body.title,
-                        after_item_id=body.after_item_id,
-                        before_item_id=body.before_item_id,
+                        day_date=body.day_date,
                         start_hour=body.start_hour,
+                        duration_min=body.duration_min,
                     ),
                 ),
             ),
@@ -2912,9 +2937,9 @@ def submit_direct_edits(
                         item_id=operation.item_id,
                         patch=operation.patch.patch() if operation.patch is not None else {},
                         title=operation.title,
-                        after_item_id=operation.after_item_id,
-                        before_item_id=operation.before_item_id,
+                        day_date=operation.day_date,
                         start_hour=operation.start_hour,
+                        duration_min=operation.duration_min,
                     )
                     for operation in body.operations
                 ),
