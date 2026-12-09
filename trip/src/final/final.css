@@ -3548,6 +3548,15 @@ body,
 .addStopTimeField{
   margin-top:14px;
 }
+.addStopFacts{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:10px;
+  margin-top:14px;
+}
+@media(max-width:600px){
+  .addStopFacts{grid-template-columns:1fr}
+}
 .addStopTimeHint{
   margin:8px 0 0;
   color:var(--carto-muted);

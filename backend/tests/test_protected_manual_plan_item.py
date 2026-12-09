@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import main as api
 from app.db import session as db_session
-from app.db.models import AuthSession, GuestSession, MutationIdempotency, Plan, PlanItem, Trip, TripMembership, User
+from app.db.models import AuthSession, GuestSession, MutationIdempotency, Plan, PlanChange, PlanItem, Trip, TripMembership, User
 from app.domain import auth as auth_service
 from app.domain.transactions import (
     CredentialProof,
@@ -114,6 +114,7 @@ def _cleanup_seeded_rows(test_engine):
     with _factory(test_engine).begin() as db:
         db.query(MutationIdempotency).filter(MutationIdempotency.trip_id.in_(trip_ids)).delete(synchronize_session=False)
         db.query(GuestSession).filter(GuestSession.trip_id.in_(trip_ids)).delete(synchronize_session=False)
+        db.query(PlanChange).filter(PlanChange.plan_id.in_(select(Plan.id).where(Plan.trip_id.in_(trip_ids)))).delete(synchronize_session=False)
         db.query(PlanItem).filter(PlanItem.plan_id.in_(select(Plan.id).where(Plan.trip_id.in_(trip_ids)))).delete(synchronize_session=False)
         db.query(Plan).filter(Plan.trip_id.in_(trip_ids)).delete(synchronize_session=False)
         db.query(TripMembership).filter(TripMembership.trip_id.in_(trip_ids)).delete(synchronize_session=False)
@@ -245,10 +246,8 @@ def test_guest_manual_route_uses_real_auth_replay_revocation_and_membership(test
     seed, factory = _seed(test_engine), _factory(test_engine)
     monkeypatch.setattr(api, "SessionLocal", factory)
     monkeypatch.setattr(db_session, "SessionLocal", factory)
-    monkeypatch.setenv("CADENSY_B2C_PROTECTED_MANUAL_ITEM_WRITES", "1")
-    monkeypatch.setenv("CADENSY_B2C_HMAC_KEY", "manual-route-test-key")
     headers = {"Authorization": f"Bearer {seed.guest_token}", "X-Trip-Id": seed.trip_id, "Idempotency-Key": "guest-manual", "X-Expected-Plan-Revision": "0"}
-    body = {"title": "Guest manual", "after_item_id": seed.after_id, "before_item_id": seed.before_id}
+    body = {"title": "Guest manual", "day_date": "2026-10-08", "start_hour": 11.5, "duration_min": 30}
     with TestClient(api.app) as client:
         first = client.post(f"/api/plans/{seed.plan_id}/items", headers=headers, json=body)
         replay = client.post(f"/api/plans/{seed.plan_id}/items", headers=headers, json=body)
@@ -266,115 +265,52 @@ def test_guest_manual_route_uses_real_auth_replay_revocation_and_membership(test
     assert removed.status_code in {401, 403}
 
 
-@pytest.mark.parametrize(
-    ("failure", "status"),
-    [
-        (LockUnavailable("secret-db-detail"), 503),
-        (RetriableDeadlock("secret-db-detail"), 503),
-        (MissingPlan("secret-db-detail"), 404),
-        (DuplicatePlans("secret-db-detail"), 409),
-        (UnknownHmacKeyVersion("secret-db-detail"), 409),
-        (UnsupportedOutcomeContract("secret-db-detail"), 409),
-        (PlanRevisionOverflow("secret-db-detail"), 409),
-        (UnsafeDurableOutcome("secret-db-detail"), 409),
-        (TransactionDatabaseFailure("secret-db-detail"), 503),
-    ],
-)
-def test_manual_route_maps_typed_kernel_errors_without_diagnostics(test_engine, monkeypatch, failure, status):
-    seed, factory = _seed(test_engine), _factory(test_engine)
-    with factory() as request_db:
-        membership = request_db.get(TripMembership, seed.membership_id)
-        api.app.dependency_overrides[api.get_session] = lambda: request_db
-        api.app.dependency_overrides[api.current_membership] = lambda: membership
-        monkeypatch.setenv("CADENSY_B2C_PROTECTED_MANUAL_ITEM_WRITES", "1")
-        monkeypatch.setenv("CADENSY_B2C_HMAC_KEY", "manual-route-test-key")
-        monkeypatch.setattr(protected_manual_items, "execute_protected_manual_plan_item_add", lambda **_kwargs: (_ for _ in ()).throw(failure))
-        try:
-            with TestClient(api.app) as client:
-                response = client.post(
-                    f"/api/plans/{seed.plan_id}/items",
-                    headers={"Authorization": f"Bearer {seed.token}", "Idempotency-Key": "typed-route", "X-Expected-Plan-Revision": "0"},
-                    json={"title": "Typed route", "after_item_id": seed.after_id, "before_item_id": seed.before_id},
-                )
-        finally:
-            api.app.dependency_overrides.clear()
-    assert response.status_code == status
-    assert "secret-db-detail" not in response.text
-
-
-def test_feature_off_route_retains_existing_header_free_behavior(test_engine, monkeypatch):
+def test_manual_route_requires_direct_edit_headers(test_engine):
     seed = _seed(test_engine)
     factory = _factory(test_engine)
     with factory() as request_db:
         membership = request_db.get(TripMembership, seed.membership_id)
         api.app.dependency_overrides[api.get_session] = lambda: request_db
         api.app.dependency_overrides[api.current_membership] = lambda: membership
-        monkeypatch.delenv("CADENSY_B2C_PROTECTED_MANUAL_ITEM_WRITES", raising=False)
         try:
             with TestClient(api.app) as client:
                 response = client.post(
                     f"/api/plans/{seed.plan_id}/items",
-                    json={"title": "Legacy manual stop", "after_item_id": seed.after_id, "before_item_id": seed.before_id},
+                    json={"title": "Legacy manual stop", "day_date": "2026-10-08", "start_hour": 11.5, "duration_min": 30},
                 )
         finally:
             api.app.dependency_overrides.clear()
-    assert response.status_code == 200
+    assert response.status_code == 428
     with factory() as db:
         assert db.get(Plan, seed.plan_id).revision == 0
 
 
-def test_feature_off_route_ignores_malformed_optional_revision_header(test_engine, monkeypatch):
+def test_manual_route_rejects_an_invalid_direct_edit_revision(test_engine):
     seed = _seed(test_engine)
     factory = _factory(test_engine)
     with factory() as request_db:
         membership = request_db.get(TripMembership, seed.membership_id)
         api.app.dependency_overrides[api.get_session] = lambda: request_db
         api.app.dependency_overrides[api.current_membership] = lambda: membership
-        monkeypatch.delenv("CADENSY_B2C_PROTECTED_MANUAL_ITEM_WRITES", raising=False)
         try:
             with TestClient(api.app) as client:
                 response = client.post(
                     f"/api/plans/{seed.plan_id}/items",
-                    headers={"X-Expected-Plan-Revision": "not-an-integer"},
-                    json={"title": "Legacy malformed header", "after_item_id": seed.after_id, "before_item_id": seed.before_id},
+                    headers={"Idempotency-Key": "manual-invalid-revision", "X-Expected-Plan-Revision": "not-an-integer"},
+                    json={"title": "Legacy malformed header", "day_date": "2026-10-08", "start_hour": 11.5, "duration_min": 30},
                 )
         finally:
             api.app.dependency_overrides.clear()
-    assert response.status_code == 200
+    assert response.status_code == 422
 
 
-def test_production_rejects_requested_protected_manual_item_gate(test_engine, monkeypatch):
+def test_manual_route_replays_a_direct_add(test_engine, monkeypatch):
     seed = _seed(test_engine)
     factory = _factory(test_engine)
     with factory() as request_db:
         membership = request_db.get(TripMembership, seed.membership_id)
         api.app.dependency_overrides[api.get_session] = lambda: request_db
         api.app.dependency_overrides[api.current_membership] = lambda: membership
-        monkeypatch.setenv("CADENSY_B2C_PROTECTED_MANUAL_ITEM_WRITES", "1")
-        monkeypatch.setenv("APP_ENV", "production")
-        try:
-            with TestClient(api.app) as client:
-                response = client.post(
-                    f"/api/plans/{seed.plan_id}/items",
-                    headers={"Idempotency-Key": "prod-rejected", "X-Expected-Plan-Revision": "0"},
-                    json={"title": "Must not activate", "after_item_id": seed.after_id, "before_item_id": seed.before_id},
-                )
-        finally:
-            api.app.dependency_overrides.clear()
-    assert response.status_code == 503
-    assert response.json()["detail"] == "Protected manual-item writes are not available in production"
-
-
-def test_feature_gated_route_uses_actual_protected_writer(test_engine, monkeypatch):
-    seed = _seed(test_engine)
-    factory = _factory(test_engine)
-    with factory() as request_db:
-        membership = request_db.get(TripMembership, seed.membership_id)
-        api.app.dependency_overrides[api.get_session] = lambda: request_db
-        api.app.dependency_overrides[api.current_membership] = lambda: membership
-        monkeypatch.setattr(api, "SessionLocal", factory)
-        monkeypatch.setenv("CADENSY_B2C_PROTECTED_MANUAL_ITEM_WRITES", "1")
-        monkeypatch.setenv("CADENSY_B2C_HMAC_KEY", "isolated-test-key")
         headers = {
             "Authorization": f"Bearer {seed.token}",
             "Idempotency-Key": "route-protected-key",
@@ -385,12 +321,12 @@ def test_feature_gated_route_uses_actual_protected_writer(test_engine, monkeypat
                 first = client.post(
                     f"/api/plans/{seed.plan_id}/items",
                     headers=headers,
-                    json={"title": "Protected route stop", "after_item_id": seed.after_id, "before_item_id": seed.before_id},
+                    json={"title": "Protected route stop", "day_date": "2026-10-08", "start_hour": 11.5, "duration_min": 30},
                 )
                 replay = client.post(
                     f"/api/plans/{seed.plan_id}/items",
                     headers=headers,
-                    json={"title": "Protected route stop", "after_item_id": seed.after_id, "before_item_id": seed.before_id},
+                    json={"title": "Protected route stop", "day_date": "2026-10-08", "start_hour": 11.5, "duration_min": 30},
                 )
         finally:
             api.app.dependency_overrides.clear()
@@ -401,19 +337,18 @@ def test_feature_gated_route_uses_actual_protected_writer(test_engine, monkeypat
         assert db.query(MutationIdempotency).filter(MutationIdempotency.trip_id == seed.trip_id).count() == 1
 
 
-def test_feature_gated_route_fails_closed_without_new_protocol_inputs(test_engine, monkeypatch):
+def test_manual_route_fails_closed_without_direct_edit_headers(test_engine, monkeypatch):
     seed = _seed(test_engine)
     factory = _factory(test_engine)
     with factory() as request_db:
         membership = request_db.get(TripMembership, seed.membership_id)
         api.app.dependency_overrides[api.get_session] = lambda: request_db
         api.app.dependency_overrides[api.current_membership] = lambda: membership
-        monkeypatch.setenv("CADENSY_B2C_PROTECTED_MANUAL_ITEM_WRITES", "1")
         try:
             with TestClient(api.app) as client:
                 response = client.post(
                     f"/api/plans/{seed.plan_id}/items",
-                    json={"title": "Must not fall back", "after_item_id": seed.after_id, "before_item_id": seed.before_id},
+                    json={"title": "Must not fall back", "day_date": "2026-10-08", "start_hour": 11.5, "duration_min": 30},
                 )
         finally:
             api.app.dependency_overrides.clear()

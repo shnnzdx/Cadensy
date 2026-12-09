@@ -132,10 +132,22 @@ def _load_constraints(db: Session, trip_id: str) -> list[Constraint]:
             membership_id=row.trip_membership_id,
             kind=ConstraintKind(row.kind),
             importance=Importance(row.importance),
-            params=row.params or {},
+            params=_constraint_params(row),
         )
         for row in rows
     ]
+
+
+def _constraint_params(row: MemberConstraint) -> dict:
+    """Convert the JSON storage shape into the engine's typed date values."""
+
+    params = dict(row.params or {})
+    if row.kind == ConstraintKind.DATE_RANGE.value:
+        for key in ("start", "end"):
+            value = params.get(key)
+            if isinstance(value, str):
+                params[key] = date.fromisoformat(value)
+    return params
 
 
 def _member_count(db: Session, trip_id: str) -> int:
@@ -427,6 +439,7 @@ def require_no_pending_decision(db: Session, item: PlanItem) -> None:
 # treats a missing one as 90 minutes, so overlap detection uses the same
 # assumption instead of silently skipping the block it cannot measure.
 DEFAULT_BLOCK_MINUTES = 90
+_AUTO_TRIP_TOTAL = object()
 
 
 def _changed_item_window(item: PlanItem, patch: dict) -> tuple[date, float, float]:
@@ -551,8 +564,10 @@ def classify_change(
     item: PlanItem,
     patch: dict,
     actor_membership_id: str,
-    trip_total_after: float | None = None,
-    day_walk_km_after: float = 0.0,
+    trip_total_after: float | None | object = _AUTO_TRIP_TOTAL,
+    day_walk_km_after: float | None = 0.0,
+    *,
+    check_schedule: bool = True,
 ) -> Classification:
     """Only classify a proposed patch.
 
@@ -568,15 +583,16 @@ def classify_change(
         day_walk_km_after=day_walk_km_after,
         trip_total_after=(
             trip_total_after
-            if trip_total_after is not None
+            if trip_total_after is not _AUTO_TRIP_TOTAL
             else plan.estimated_total_per_person
         ),
         requested_by_membership_id=actor_membership_id,
     )
     verdict = classify(change, _load_constraints(db, trip.id))
-    conflict = _schedule_conflict_item(db, item, patch)
-    if conflict is not None:
-        return _schedule_conflict_classification(conflict)
+    if check_schedule:
+        conflict = _schedule_conflict_item(db, item, patch)
+        if conflict is not None:
+            return _schedule_conflict_classification(conflict)
     return verdict
 
 

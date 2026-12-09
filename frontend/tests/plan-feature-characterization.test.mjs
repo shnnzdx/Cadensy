@@ -101,7 +101,6 @@ test("phase 3 interaction runtime comment composer currently toggles inline per-
 
   assert.match(source, /const toggleCommentComposer = useCallback\(itemId => \{/);
   assert.match(source, /setCommenting\(current => current === itemId \? null : itemId\)/);
-  assert.match(source, /setMenuOpen\(null\)/);
   assert.match(source, /if \(!commentDraft\.trim\(\)\) return/);
   assert.match(source, /const saved = await app\.addComment\(id, commentDraft\.trim\(\)\)/);
   assert.match(source, /setComments\(current => \(\{\s*\.\.\.current,\s*\[id\]: \[\.\.\.\(current\[id\] \|\| \[\]\)\.filter\(comment => comment\.id !== saved\.id\), saved\],\s*\}\)\)/s);
@@ -112,17 +111,14 @@ test("phase 3 interaction runtime comment composer currently toggles inline per-
   assert.match(source, /const cancelCommentComposer = useCallback\(\(\) => \{/);
 });
 
-test("phase 3 interaction runtime currently owns item menu behavior and booking toggles locally", async () => {
+test("phase 3 interaction runtime coordinates the itinerary canvas and booking without an overflow menu", async () => {
   const source = await loadInteractionRuntimeSource();
 
-  assert.match(source, /const \[menuOpen, setMenuOpen\] = useState\(null\)/);
-  assert.match(source, /if \(!menuOpen\) return/);
-  assert.match(source, /if \(!event\.target\.closest\('\.moreWrap'\)\) setMenuOpen\(null\)/);
-  assert.match(source, /const toggleMenu = useCallback\(itemId => \{/);
-  assert.match(source, /setMenuOpen\(current => current === itemId \? null : itemId\)/);
+  assert.match(source, /useItineraryCanvas/);
+  assert.doesNotMatch(source, /moreWrap/);
+  assert.doesNotMatch(source, /toggleMenu/);
   assert.match(source, /const openDrawer = useCallback\(\(item, mode, day\) => \{/);
   assert.match(source, /setDrawerMode\(mode\)/);
-  assert.match(source, /setMenuOpen\(null\)/);
   assert.match(source, /const toggleBooked = useCallback\(async item => \{/);
   assert.match(source, /const nextBooked = item\.settledness !== 'booked'/);
   assert.match(source, /await app\.setItemBooked\(item\.id, nextBooked\)/);

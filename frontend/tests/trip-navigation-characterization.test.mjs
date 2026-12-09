@@ -52,7 +52,9 @@ test("characterizes current restored-trip session behavior in TripAppState", asy
   assert.match(tripAppState, /const \[activeTripId, setActiveTripId\] = useState\(\(\) => bootstrapSession\.activeTripId\)/);
   assert.match(tripAppState, /const identityHeadersFor = useCallback\(scope => \{\s*const identity = sessionRuntime\.requestIdentityFor\(scope, technicalSessionFacts\)/s);
   assert.match(tripAppState, /const raw = await requestJson\(`\/api\/trips\/\$\{activeTripId\}`\)/);
-  assert.match(tripAppState, /const raw = await requestJson\(`\/api\/trips\/\$\{activeTripId\}\/plans\/current`\)/);
+  assert.match(tripAppState, /const requestTripId = activeTripIdRef\.current/);
+  assert.match(tripAppState, /const raw = await requestJson\(`\/api\/trips\/\$\{requestTripId\}\/plans\/current`\)/);
+  assert.match(tripAppState, /shouldApplyPlanSnapshot/);
   assert.match(tripAppState, /const loadError = error \|\| \(missingSession \? 'Join from an invite link or configure a membership session\.' : ''\)/);
 });
 

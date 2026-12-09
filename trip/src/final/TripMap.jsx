@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { itemMapCoords } from './plan-feature/directEditContract.js'
 
 const flattenDays = days => {
   let globalIndex = 0
@@ -52,9 +53,15 @@ export default function TripMap({ days, selectedItemId, onSelectItem, compact = 
   const invalidateTimerRef = useRef(null)
   const baseItems = useMemo(() => flattenDays(days), [days])
 
-  const mappedItems = useMemo(() => baseItems
-    .filter(item => Array.isArray(item.coords) && item.coords.length === 2),
-  [baseItems])
+  const mappedItems = useMemo(() => baseItems.flatMap(item => {
+    const coords = itemMapCoords(item)
+    return coords ? [{ ...item, coords }] : []
+  }), [baseItems])
+  const geometryKey = useMemo(
+    () => mappedItems.map(item => `${item.id}@${item.coords.join(',')}:${item.stopNumber}`).join('|'),
+    [mappedItems],
+  )
+  const fittedGeometryRef = useRef('')
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return
@@ -104,7 +111,10 @@ export default function TripMap({ days, selectedItemId, onSelectItem, compact = 
     layer.clearLayers()
 
     if (!mappedItems.length) {
-      map.setView([41.8781, -87.6298], 12)
+      if (fittedGeometryRef.current !== 'empty') {
+        fittedGeometryRef.current = 'empty'
+        map.setView([41.8781, -87.6298], 12)
+      }
       return () => {
         window.clearTimeout(invalidateTimer)
         if (invalidateTimerRef.current === invalidateTimer) invalidateTimerRef.current = null
@@ -135,13 +145,16 @@ export default function TripMap({ days, selectedItemId, onSelectItem, compact = 
       lineJoin: 'round',
     }).addTo(layer)
 
-    const bounds = L.latLngBounds(points)
-    map.fitBounds(bounds, { padding: compact ? [20, 20] : [34, 34], maxZoom: compact ? 14 : 13 })
+    if (geometryKey !== fittedGeometryRef.current) {
+      fittedGeometryRef.current = geometryKey
+      const bounds = L.latLngBounds(points)
+      map.fitBounds(bounds, { padding: compact ? [20, 20] : [34, 34], maxZoom: compact ? 14 : 13 })
+    }
     return () => {
       window.clearTimeout(invalidateTimer)
       if (invalidateTimerRef.current === invalidateTimer) invalidateTimerRef.current = null
     }
-  }, [compact, mappedItems, markerMode, onSelectItem, selectedItemId, variant])
+  }, [compact, geometryKey, mappedItems, markerMode, onSelectItem, selectedItemId, variant])
 
   return <div className={cx('tripLeafletMap', variant === 'real' ? 'realMap' : 'handDrawn', compact && 'compact')} ref={containerRef}/>
 }

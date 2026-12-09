@@ -504,9 +504,10 @@ def scan_conflicts(
     if not checked:
         return []
 
+    # Removed items remain for history, not current constraint evaluation.
     items = db.scalars(
         select(PlanItem)
-        .where(PlanItem.plan_id == plan.id)
+        .where(PlanItem.plan_id == plan.id, PlanItem.settledness != "removed")
         .order_by(PlanItem.day_index, PlanItem.start_hour)
     ).all()
 

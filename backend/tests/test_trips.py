@@ -914,8 +914,11 @@ def test_submit_change_with_day_date_moves_item_to_matching_day_index(
     )
     assert plan_response.status_code == 200
     days = plan_response.json()["days"]
-    assert [day["day_index"] for day in days] == [1]
-    assert {item["title"] for item in days[0]["items"]} == {
+    # Dates inside the Trip window stay available even when they hold no stops.
+    populated = [day for day in days if day["items"]]
+    assert [day["day_index"] for day in populated] == [1]
+    assert all(day["items"] == [] for day in days if day not in populated)
+    assert {item["title"] for item in populated[0]["items"]} == {
         "First day coffee",
         "Logan Square walk",
     }
@@ -950,7 +953,11 @@ def test_current_plan_reports_canonical_day_dates_from_trip_window(
     )
 
     assert response.status_code == 200
-    day = response.json()["days"][0]
+    days = response.json()["days"]
+    # Both window dates are listed; the empty first day carries no stops.
+    assert [d["day_index"] for d in days] == [1, 2]
+    assert days[0]["day_date"] == "2026-08-19" and days[0]["items"] == []
+    day = days[1]
     assert day["day_index"] == 2
     assert day["day_date"] == "2026-08-20"
     assert day["items"][0]["day_date"] == "2026-08-19"

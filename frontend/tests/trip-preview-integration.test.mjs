@@ -163,10 +163,11 @@ test("plan stop cards use compact category icons instead of activity photos", as
     readFile(new URL("../public/trip-app/index.html", import.meta.url), "utf8"),
   ]);
 
-  assert.match(planFeature, /function StopCategoryIcon/);
-  assert.match(planFeature, /categoryPresentation\(item\)\.label/);
-  assert.match(planFeature, /className="activityStartTime"/);
-  assert.doesNotMatch(planFeature, /ActivityPhoto|activityPhoto|>Photo</);
+  const canvas = await readFile(new URL("../../trip/src/final/plan-feature/ItineraryCanvas.jsx", import.meta.url), "utf8");
+  assert.match(canvas, /categoryPresentation\(item\)/);
+  assert.match(canvas, /className="activityStartTime"/);
+  assert.doesNotMatch(planFeature, /moreBtn/);
+  assert.doesNotMatch(canvas, /ActivityPhoto|activityPhoto|>Photo</);
   assert.match(finalCss, /\.stopCategoryIcon/);
   assert.match(finalCss, /\.activityStartTime/);
   assert.match(finalCss, /\.activityPhoto,[\s\S]*display:none!important/);
@@ -211,9 +212,8 @@ test("plan accordion styles preserve open and closed states inside the workspace
     finalCss,
     /\.workspaceContent:has\(\.planSplit\) \.activityBlockGroup\.lastStop \.actionMenu,[\s\S]*\.workspaceContent:has\(\.planSplit\) \.activityBlockGroup:last-child \.actionMenu\{[\s\S]*top:auto!important;[\s\S]*bottom:42px!important;/,
   );
-  assert.match(planFeature, /dayMenuOpen = day\.items\.some\(item => item\.id === view\.menuOpen\)/);
-  assert.match(planFeature, /dayMenuOpen && 'menuOpen'/);
-  assert.match(planFeature, /index === day\.items\.length - 1 && 'lastStop'/);
+  assert.match(planFeature, /<ItineraryCanvas/);
+  assert.doesNotMatch(planFeature, /moreBtn/);
 });
 
 test("syncTripPreview copies dist output and writes an embed manifest", async () => {
