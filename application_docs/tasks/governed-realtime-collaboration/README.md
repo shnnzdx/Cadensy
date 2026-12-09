@@ -175,7 +175,7 @@ Contract limit, not a guessed workaround: Manual Add still requires `after_item_
 | Snapshot guard unit tests: older revision, other trip, and a late request sequence are discarded; replay classification does not advance | **EXECUTED-PASS** — `node --test frontend/tests/direct-edit-contract.test.mjs` plus the plan characterization, preview, approval, and PR-06B.5 tests: 34 passed, 0 failed |
 | Browser, local API, headless Chrome: separate time and activity targets, no ellipsis, visible actions, Day 1 wheel scrolls only that day, wheel at the bottom does not chain, a non-overflowing day does not chain when the pointer is inside it, time drag to 7:45 AM saved, illegal swap shows `This time already has another plan` and leaves the times, legal swap of Cultural Center and Cloud Gate saves (14.25 ↔ 15.50), marquee selects, Esc clears | **EXECUTED-PASS** — screenshots and recordings under the agent artifact store |
 | Browser trip switch, late poll, and a dedicated cross-day drag recording | **NOT RUN** |
-| Full frontend `npm test` (vinext build plus every frontend test) and the backend PostgreSQL suite | **NOT RUN** |
+| Full frontend `npm test` on the pull request | The first PR run failed one source characterization because Current Plan refresh now captures the trip id before the request. That check is updated here. Backend legacy regression on this branch and on backend commit `a50acaa` both failed; that suite was not changed by this frontend work and was **NOT RUN** locally. |
 | `cd frontend && npm run build:trip-preview` | **EXECUTED-PASS** |
 | A2 approval, organizer override, SSE, presence | **DEFERRED** |
 
