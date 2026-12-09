@@ -705,12 +705,16 @@ def test_direct_edits_with_the_same_revision_do_not_silently_overwrite(test_engi
         assert db.query(PlanChange).filter(PlanChange.plan_id == seed.plan_id).count() == 1
 
 
-def test_legacy_change_writer_advances_plan_revision_before_a_direct_edit(test_engine):
+def test_v2_change_adapter_advances_plan_revision_before_a_direct_edit(test_engine):
     seed = _seed(test_engine)
 
     with _client(test_engine, seed.membership_id) as client:
         legacy = client.post(
             f"/api/plans/items/{seed.item_id}/changes",
+                headers={
+                    "Idempotency-Key": "v2-change-before-direct",
+                    "X-Expected-Plan-Revision": "0",
+                },
             json={"start_hour": 11.0},
         )
         current = client.get(f"/api/trips/{seed.trip_id}/plans/current")
@@ -728,7 +732,7 @@ def test_legacy_change_writer_advances_plan_revision_before_a_direct_edit(test_e
         )
 
     assert legacy.status_code == 200, legacy.text
-    assert legacy.json()["applied"] is True
+    assert legacy.json()["plan_revision"] == 1
     assert current.json()["plan_revision"] == 1
     assert stale_direct.status_code == 409, stale_direct.text
     assert stale_direct.json()["detail"]["code"] == "stale_plan_revision"
@@ -782,6 +786,10 @@ def test_idempotency_replay_keeps_its_original_revision_after_a_later_writer(tes
         )
         later_legacy_writer = client.post(
             f"/api/plans/items/{seed.second_item_id}/changes",
+            headers={
+                "Idempotency-Key": "v2-change-after-direct",
+                "X-Expected-Plan-Revision": "1",
+            },
             json={"start_hour": 15.0},
         )
         replay = client.post(
@@ -895,8 +903,20 @@ def test_direct_edit_rejects_booked_and_settled_items(test_engine):
         factory = _factory(test_engine)
         with factory.begin() as db:
             db.get(PlanItem, seed.item_id).settledness = settledness
+            user = User(name="Protected member", email=f"protected-{settledness}-{datetime.now(timezone.utc).timestamp()}@example.com")
+            db.add(user)
+            db.flush()
+            member = TripMembership(
+                trip_id=seed.trip_id,
+                user_id=user.id,
+                role="participant",
+                status="joined",
+            )
+            db.add(member)
+            db.flush()
+            member_id = member.id
 
-        with _client(test_engine, seed.membership_id) as client:
+        with _client(test_engine, member_id) as client:
             response = client.post(
                 f"/api/plans/{seed.plan_id}/direct-edits",
                 headers={

@@ -557,19 +557,19 @@ def test_guest_change_route_replays_and_fails_after_revocation(test_engine, monk
     assert removed.status_code in {401, 403}
 
 
-def test_change_feature_gate_is_default_off_and_feature_on_requires_protocol_headers(test_engine, monkeypatch):
+def test_change_route_requires_v2_protocol_headers_before_any_legacy_gate(test_engine, monkeypatch):
     seed, factory = _seed(test_engine), _factory(test_engine)
     headers = {
         "Authorization": f"Bearer {seed.account_token}",
         "X-Trip-Id": seed.trip_id,
-        "X-Expected-Plan-Revision": "malformed-but-ignored-while-off",
+        "X-Expected-Plan-Revision": "malformed",
     }
     body = {"title": "Legacy change"}
     monkeypatch.setattr(api, "SessionLocal", factory)
     monkeypatch.setattr(db_session, "SessionLocal", factory)
     with TestClient(api.app) as client:
         legacy = client.post(f"/api/plans/items/{seed.item_id}/changes", headers=headers, json=body)
-    assert legacy.status_code == 200
+    assert legacy.status_code == 428
     with factory.begin() as db:
         db.get(Plan, seed.plan_id).revision = 0
         db.get(PlanItem, seed.item_id).settledness = "loose"

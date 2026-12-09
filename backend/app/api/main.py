@@ -34,9 +34,11 @@ from ..db.models import (
     Plan,
     PlanChange,
     PlanItem,
+    PlanItemChangeRequest,
     PlanItemComment,
     Trip,
     TripMembership,
+    TripPlanChangeSeen,
     UpdateNotice,
     User,
     Vote,
@@ -58,6 +60,7 @@ from ..domain.preview_apply import (
 )
 from ..domain.decisions import organizer as org_actions
 from ..domain.plans import direct_edits
+from ..domain.plans import item_approvals
 from ..domain.plans import generator as plan_generator
 from ..domain.plans import generator_commit as protected_generator_commit
 from ..domain.plans import manual_items
@@ -633,6 +636,33 @@ class BookingRequest(BaseModel):
     booked: bool
 
 
+class ItemApprovalRequest(BaseModel):
+    """An explicit desired state makes approval retries safe."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    approved: bool
+    item_content_version: int = Field(ge=1)
+
+
+class ItemChangeRequestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    body: str = Field(min_length=1, max_length=1000)
+
+
+class ChangeRequestHandledIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    handled: bool
+
+
+class OfflineSummaryAcknowledgeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    through: datetime
+
+
 class AddPlanItemRequest(BaseModel):
     """Explicit placement for a manual stop; no neighbouring item is required."""
 
@@ -844,8 +874,8 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=8, max_length=255)
 
 
-def _item_out(item: PlanItem) -> dict:
-    return {
+def _item_out(item: PlanItem, approval: item_approvals.ApprovalState | None = None) -> dict:
+    result = {
         "id": item.id,
         "day_index": item.day_index,
         "day_date": item.day_date.isoformat(),
@@ -869,6 +899,15 @@ def _item_out(item: PlanItem) -> dict:
         # Use null when no image exists; the frontend has a placeholder. Do not invent one here.
         "photoUrl": item.photo_url,
     }
+    if approval is not None:
+        result.update(
+            {
+                "item_content_version": item.content_version,
+                "approval": approval.approval_out(),
+                "protection": approval.protection_out(),
+            }
+        )
+    return result
 
 
 def _planner_note_out(note: plan_generator.DayPlannerNote) -> dict:
@@ -907,7 +946,7 @@ def _comment_out(db: Session, comment: PlanItemComment, me: TripMembership) -> d
     }
 
 
-def _plan_out(db: Session, trip_id: str) -> dict:
+def _plan_out(db: Session, trip_id: str, me: TripMembership | None = None) -> dict:
     plan = db.scalar(select(Plan).where(Plan.trip_id == trip_id))
     if plan is None:
         raise HTTPException(404, "No plan yet")
@@ -919,7 +958,17 @@ def _plan_out(db: Session, trip_id: str) -> dict:
     ).all()
     days: dict[int, list] = {}
     for item in items:
-        days.setdefault(item.day_index, []).append(_item_out(item))
+        approval = item_approvals.state_for_item(
+            db, item, actor_membership_id=me.id if me else None
+        )
+        item_out = _item_out(item, approval)
+        item_out["permissions"] = {
+            "can_edit": not approval.protected or bool(me and me.role == "organizer"),
+            "can_approve": not approval.protected,
+            "can_request_change": bool(me and me.role != "organizer" and approval.protected),
+        }
+        item_out["booked"] = item.settledness == "booked"
+        days.setdefault(item.day_index, []).append(item_out)
     # Every date inside the Trip window stays addressable, even with no stops
     # (a new Trip, or the last stop of a day was deleted).  No Day row exists.
     for day_index in _empty_trip_day_indexes(trip):
@@ -1482,7 +1531,201 @@ def get_current_plan(
     me: TripMembership = Depends(current_membership),
 ) -> dict:
     _require_scoped_trip(db, me, trip_id)
-    return _plan_out(db, trip_id)
+    return _plan_out(db, trip_id, me)
+
+
+@app.put("/api/plan-items/{item_id}/approval")
+def set_item_approval(
+    item_id: str,
+    body: ItemApprovalRequest,
+    db: Session = Depends(get_session),
+    me: TripMembership = Depends(current_membership),
+) -> dict:
+    """Approve or withdraw approval for exactly one current item version."""
+
+    # Scope before handing the item to the writer prevents cross-trip ID probing.
+    _require_scoped_plan_item(db, me, item_id)
+    try:
+        item, state, _changed = item_approvals.approve_item(
+            db,
+            item_id=item_id,
+            actor_membership_id=me.id,
+            item_content_version=body.item_content_version,
+            approved=body.approved,
+        )
+        db.commit()
+    except item_approvals.ItemApprovalNotFound as exc:
+        db.rollback()
+        raise HTTPException(404, "Activity not found") from exc
+    except item_approvals.ItemApprovalStaleVersion as exc:
+        db.rollback()
+        raise HTTPException(
+            409,
+            {"code": "stale_item_content_version", "current_item_content_version": exc.current},
+        ) from exc
+    except item_approvals.ItemApprovalLocked as exc:
+        db.rollback()
+        raise HTTPException(409, {"code": "approval_locked", "message": str(exc)}) from exc
+    return {
+        "item_id": item.id,
+        "item_content_version": item.content_version,
+        "approval": state.approval_out(),
+        "protection": state.protection_out(),
+        "plan_revision": item.plan.revision,
+    }
+
+
+def _change_request_out(db: Session, request: PlanItemChangeRequest) -> dict:
+    requester = db.get(TripMembership, request.requested_by_membership_id)
+    return {
+        "id": request.id,
+        "plan_item_id": request.plan_item_id,
+        "body": request.body,
+        "status": request.status,
+        "requested_by": _member_name(db, requester) if requester else "Member",
+        "created_at": request.created_at.isoformat() if request.created_at else None,
+        "handled_at": request.handled_at.isoformat() if request.handled_at else None,
+    }
+
+
+@app.post("/api/plan-items/{item_id}/change-requests")
+def create_item_change_request(
+    item_id: str,
+    body: ItemChangeRequestIn,
+    db: Session = Depends(get_session),
+    me: TripMembership = Depends(current_membership),
+) -> dict:
+    item = _require_scoped_plan_item(db, me, item_id)
+    state = item_approvals.state_for_item(db, item, actor_membership_id=me.id)
+    if not state.protected:
+        raise HTTPException(409, {"code": "item_not_protected"})
+    if me.role == "organizer":
+        raise HTTPException(403, "Organizers can edit protected activities directly")
+    request = PlanItemChangeRequest(
+        plan_item_id=item.id,
+        requested_by_membership_id=me.id,
+        body=body.body.strip(),
+    )
+    db.add(request)
+    db.commit()
+    db.refresh(request)
+    return _change_request_out(db, request)
+
+
+@app.get("/api/trips/{trip_id}/change-requests")
+def list_item_change_requests(
+    trip_id: str,
+    status: str = Query(default="open", pattern="^(open|handled)$"),
+    db: Session = Depends(get_session),
+    me: TripMembership = Depends(current_membership),
+) -> list[dict]:
+    _require_scoped_trip(db, me, trip_id)
+    if me.role != "organizer":
+        raise HTTPException(403, "Only the organizer can review change requests")
+    rows = db.scalars(
+        select(PlanItemChangeRequest)
+        .join(PlanItem, PlanItem.id == PlanItemChangeRequest.plan_item_id)
+        .join(Plan, Plan.id == PlanItem.plan_id)
+        .where(Plan.trip_id == trip_id, PlanItemChangeRequest.status == status)
+        .order_by(PlanItemChangeRequest.created_at, PlanItemChangeRequest.id)
+    ).all()
+    return [_change_request_out(db, row) for row in rows]
+
+
+@app.patch("/api/change-requests/{request_id}")
+def mark_item_change_request_handled(
+    request_id: str,
+    body: ChangeRequestHandledIn,
+    db: Session = Depends(get_session),
+    me: TripMembership = Depends(current_membership),
+) -> dict:
+    request = db.scalar(
+        select(PlanItemChangeRequest)
+        .join(PlanItem, PlanItem.id == PlanItemChangeRequest.plan_item_id)
+        .join(Plan, Plan.id == PlanItem.plan_id)
+        .where(PlanItemChangeRequest.id == request_id, Plan.trip_id == me.trip_id)
+        .with_for_update()
+    )
+    if request is None:
+        raise HTTPException(404, "Change request not found")
+    if me.role != "organizer":
+        raise HTTPException(403, "Only the organizer can handle change requests")
+    if body.handled and request.status != "handled":
+        request.status = "handled"
+        request.handled_by_membership_id = me.id
+        request.handled_at = datetime.now(timezone.utc)
+        db.commit()
+    elif not body.handled:
+        raise HTTPException(422, "Change requests can only be marked handled")
+    return _change_request_out(db, request)
+
+
+def _offline_change_rows(db: Session, trip_id: str, seen_at: datetime | None) -> list[PlanChange]:
+    statement = (
+        select(PlanChange)
+        .join(Plan, Plan.id == PlanChange.plan_id)
+        .where(Plan.trip_id == trip_id)
+        .order_by(PlanChange.applied_at, PlanChange.id)
+    )
+    if seen_at is not None:
+        statement = statement.where(PlanChange.applied_at > seen_at)
+    return list(db.scalars(statement).all())
+
+
+@app.get("/api/trips/{trip_id}/offline-change-summary")
+def offline_change_summary(
+    trip_id: str,
+    db: Session = Depends(get_session),
+    me: TripMembership = Depends(current_membership),
+) -> dict:
+    _require_scoped_trip(db, me, trip_id)
+    seen = db.scalar(
+        select(TripPlanChangeSeen).where(
+            TripPlanChangeSeen.trip_id == trip_id,
+            TripPlanChangeSeen.trip_membership_id == me.id,
+        )
+    )
+    rows = _offline_change_rows(db, trip_id, seen.last_seen_at if seen else None)
+    through = rows[-1].applied_at if rows else None
+    return {
+        "count": len(rows),
+        "through": through.isoformat() if through else None,
+    }
+
+
+@app.post("/api/trips/{trip_id}/offline-change-summary/acknowledge")
+def acknowledge_offline_change_summary(
+    trip_id: str,
+    body: OfflineSummaryAcknowledgeIn,
+    db: Session = Depends(get_session),
+    me: TripMembership = Depends(current_membership),
+) -> dict:
+    _require_scoped_trip(db, me, trip_id)
+    # A client may only acknowledge a committed boundary that exists in this
+    # Trip.  It cannot submit an arbitrary future time and swallow later work.
+    boundary = db.scalar(
+        select(PlanChange.applied_at)
+        .join(Plan, Plan.id == PlanChange.plan_id)
+        .where(Plan.trip_id == trip_id, PlanChange.applied_at == body.through)
+        .limit(1)
+    )
+    if boundary is None:
+        raise HTTPException(422, "Offline summary boundary is not available")
+    seen = db.scalar(
+        select(TripPlanChangeSeen)
+        .where(
+            TripPlanChangeSeen.trip_id == trip_id,
+            TripPlanChangeSeen.trip_membership_id == me.id,
+        )
+        .with_for_update()
+    )
+    if seen is None:
+        seen = TripPlanChangeSeen(trip_id=trip_id, trip_membership_id=me.id, last_seen_at=boundary)
+        db.add(seen)
+    elif seen.last_seen_at is None or boundary > seen.last_seen_at:
+        seen.last_seen_at = boundary
+    db.commit()
+    return {"acknowledged_through": seen.last_seen_at.isoformat() if seen.last_seen_at else None}
 
 
 @app.post("/api/plans/{plan_id}/items")
@@ -2842,6 +3085,8 @@ def classify_only(
         return _outcome_out(outcome)
     except orch.AlreadyPending as exc:
         raise HTTPException(409, str(exc)) from exc
+    except orch.ProtectedItem as exc:
+        raise HTTPException(409, {"code": "protected_item", "message": str(exc)}) from exc
     finally:
         savepoint.rollback()
 
@@ -2886,29 +3131,35 @@ def submit_change(
             expected_plan_revision=expected_plan_revision,
         )
     item = _require_scoped_plan_item(db, me, item_id)
-    alternatives = _validated_change_options(db, item, me.id, body.options)
+    if not idempotency_key:
+        raise HTTPException(428, "V2 changes require Idempotency-Key")
+    patch = body.patch()
+    if "settledness" in patch:
+        raise HTTPException(422, "V2 changes cannot set settledness")
+    if patch.get("remove"):
+        if set(patch) != {"remove"}:
+            raise HTTPException(422, "A V2 delete cannot include other fields")
+        operation = direct_edits.DirectEditOperation(action="delete", item_id=item.id)
+    else:
+        if not patch:
+            raise HTTPException(422, "A V2 change needs an item patch")
+        operation = direct_edits.DirectEditOperation(action="update", item_id=item.id, patch=patch)
     try:
-        outcome = orch.propose_change(
+        result = direct_edits.execute_direct_edits(
             db,
-            item,
-            body.patch(),
-            me.id,
-            request=body.request,
-            reason=body.reason,
-            alternatives=alternatives,
+            direct_edits.DirectEditCommand(
+                plan_id=item.plan_id,
+                actor_membership_id=me.id,
+                expected_plan_revision=_parse_expected_plan_revision(expected_plan_revision),
+                idempotency_key=idempotency_key,
+                operations=(operation,),
+            ),
         )
-    except orch.ReasonRequired as exc:
-        raise HTTPException(422, str(exc)) from exc
-    except orch.AlreadyPending as exc:
-        raise HTTPException(409, str(exc)) from exc
-    if outcome.applied:
-        # The legacy notice path still backs the existing AI change UI.  Keep
-        # its concrete PlanItem mutation visible to the new direct-edit
-        # optimistic-concurrency token without moving the route to a new
-        # writer protocol.
-        item.plan.revision += 1
-    db.commit()
-    return _outcome_out(outcome)
+        db.commit()
+    except direct_edits.DirectEditError as exc:
+        db.rollback()
+        _raise_direct_edit_error(exc)
+    return result.payload
 
 
 @app.post("/api/plans/{plan_id}/direct-edits")

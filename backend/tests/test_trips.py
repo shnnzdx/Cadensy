@@ -730,25 +730,30 @@ def test_submit_change_access_is_scoped_to_plan_item(
 
     assert client.post(f"/api/plans/items/{item_a.id}/changes", json=payload).status_code == 401
 
+    v2_headers = {
+        **_account_headers(client, api_session, auth_a),
+        "Idempotency-Key": "trip-scope-v2-change",
+        "X-Expected-Plan-Revision": "0",
+    }
     same = client.post(
         f"/api/plans/items/{item_a.id}/changes",
-        headers=_account_headers(client, api_session, auth_a),
+        headers=v2_headers,
         json=payload,
     )
     persisted_changes = api_session.query(PlanChange).count()
     foreign = client.post(
         f"/api/plans/items/{item_b.id}/changes",
-        headers=_account_headers(client, api_session, auth_a),
+        headers={**v2_headers, "Idempotency-Key": "trip-scope-v2-foreign"},
         json=payload,
     )
     missing = client.post(
         "/api/plans/items/missing-item/changes",
-        headers=_account_headers(client, api_session, auth_a),
+        headers={**v2_headers, "Idempotency-Key": "trip-scope-v2-missing"},
         json=payload,
     )
 
     assert same.status_code == 200
-    assert same.json()["path"] == "notice"
+    assert same.json()["plan_revision"] == 1
     assert persisted_changes == 1
     assert foreign.status_code == 404
     assert missing.status_code == 404
@@ -759,7 +764,7 @@ def test_submit_change_access_is_scoped_to_plan_item(
     assert item_b.start_hour == 14.0
 
 
-def test_submit_change_accepts_validated_round_alternatives(
+def test_submit_change_uses_typed_patch_without_creating_a_legacy_round(
     client: TestClient, api_session: Session
 ):
     user = _user(api_session, "Mia")
@@ -770,7 +775,11 @@ def test_submit_change_accepts_validated_round_alternatives(
 
     response = client.post(
         f"/api/plans/items/{item.id}/changes",
-        headers=_account_headers(client, api_session, membership),
+        headers={
+            **_account_headers(client, api_session, membership),
+            "Idempotency-Key": "v2-title-change",
+            "X-Expected-Plan-Revision": "0",
+        },
         json={
             "title": "Shopping",
             "request": "Replace this with shopping",
@@ -788,24 +797,13 @@ def test_submit_change_accepts_validated_round_alternatives(
     )
 
     assert response.status_code == 200
-    assert response.json()["path"] == "round"
-    round_ = api_session.scalars(select(DecisionRound)).one()
-    requested = next(option for option in round_.options if option["id"] == "requested")
-    assert requested["label"] == "Proposed change"
-    assert requested["title"] == "Shopping"
-    assert "Michigan Avenue" in requested["body"]
-    assert "Day 1" in requested["body"]
-
-    alternative = next(
-        option for option in round_.options if option["id"] == "alternative-1"
-    )
-    assert alternative["title"] == "Art Institute of Chicago"
-    assert "Michigan Avenue" in alternative["body"]
-    assert "4:00 PM" in alternative["body"]
-    assert alternative["patch"] == {"start_hour": 16.0}
+    assert response.json()["plan_revision"] == 1
+    assert api_session.scalars(select(DecisionRound)).all() == []
+    api_session.refresh(item)
+    assert item.title == "Shopping"
 
 
-def test_submit_change_deduplicates_requested_round_alternative(
+def test_submit_change_ignores_legacy_alternatives_and_does_not_open_a_round(
     client: TestClient, api_session: Session
 ):
     user = _user(api_session, "Mia")
@@ -816,7 +814,11 @@ def test_submit_change_deduplicates_requested_round_alternative(
 
     response = client.post(
         f"/api/plans/items/{item.id}/changes",
-        headers=_account_headers(client, api_session, membership),
+        headers={
+            **_account_headers(client, api_session, membership),
+            "Idempotency-Key": "v2-time-change",
+            "X-Expected-Plan-Revision": "0",
+        },
         json={
             "start_hour": 13.0,
             "request": "Move this to 1 PM",
@@ -833,16 +835,9 @@ def test_submit_change_deduplicates_requested_round_alternative(
     )
 
     assert response.status_code == 200
-    round_ = api_session.scalars(select(DecisionRound)).one()
-    assert [option["id"] for option in round_.options] == [
-        "keep",
-        "requested",
-        "split",
-    ]
-    requested = next(option for option in round_.options if option["id"] == "requested")
-    assert requested["label"] == "Proposed change"
-    assert requested["title"] == "Art Institute of Chicago"
-    assert "1:00 PM" in requested["body"]
+    assert api_session.scalars(select(DecisionRound)).all() == []
+    api_session.refresh(item)
+    assert item.start_hour == 13.0
 
 
 def test_submit_change_with_day_date_writes_json_safe_plan_change(
@@ -855,12 +850,16 @@ def test_submit_change_with_day_date_writes_json_safe_plan_change(
 
     response = client.post(
         f"/api/plans/items/{item.id}/changes",
-        headers=_account_headers(client, api_session, membership),
+        headers={
+            **_account_headers(client, api_session, membership),
+            "Idempotency-Key": "v2-date-change",
+            "X-Expected-Plan-Revision": "0",
+        },
         json={"day_date": new_day, "request": "Move this to the next day"},
     )
 
     assert response.status_code == 200
-    assert response.json()["path"] == "notice"
+    assert response.json()["plan_revision"] == 1
     api_session.refresh(item)
     assert item.day_date.isoformat() == new_day
     change = api_session.scalars(
@@ -900,7 +899,11 @@ def test_submit_change_with_day_date_moves_item_to_matching_day_index(
 
     response = client.post(
         f"/api/plans/items/{moved.id}/changes",
-        headers=_account_headers(client, api_session, membership),
+        headers={
+            **_account_headers(client, api_session, membership),
+            "Idempotency-Key": "v2-day-index-change",
+            "X-Expected-Plan-Revision": "0",
+        },
         json={"day_date": "2026-08-19", "request": "Move this to August 19"},
     )
 

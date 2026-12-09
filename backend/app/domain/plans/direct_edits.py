@@ -22,10 +22,11 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...db.models import MutationIdempotency, Plan, PlanItem, Trip, TripMembership
+from ...db.models import MutationIdempotency, Plan, PlanItem, Trip, TripMembership, UpdateNotice
 from ..decisions import orchestrator as orch
 from ..idempotency import CanonicalPayloadError, canonical_request_json
 from ..membership_policy import is_current_participant
+from . import item_approvals
 
 
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -197,7 +198,7 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
         _require_directly_editable(
             db,
             step.item,
-            actor.id,
+            actor,
             patch,
             trip_total_after=known_total,
             check_schedule=False,
@@ -206,14 +207,21 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
     requested_items: list[PlanItem] = []
     deleted_item_ids: list[str] = []
     pending_logs: list[tuple[PlanItem, dict[str, object]]] = []
+    protected_organizer_edits: list[PlanItem] = []
     state_changed = False
     for step in planned:
         if isinstance(step, _PlannedUpdate):
             item = step.item
             before = _item_state(item)
+            protection_before = item_approvals.state_for_item(
+                db, item, actor_membership_id=actor.id
+            )
             applied = _apply_update(db, item, step.patch)
             if _item_state(item) != before:
+                item_approvals.invalidate_for_content_change(db, item)
                 pending_logs.append((item, applied))
+                if protection_before.protected and actor.role == "organizer":
+                    protected_organizer_edits.append(item)
                 state_changed = True
             requested_items.append(item)
             continue
@@ -243,7 +251,7 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
             _require_directly_editable(
                 db,
                 item,
-                actor.id,
+                actor,
                 {},
                 trip_total_after=known_total,
                 check_schedule=False,
@@ -256,9 +264,18 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
 
         item = step.item
         before = _item_state(item)
-        applied = orch._apply(db, item, {"remove": True})
+        protection_before = item_approvals.state_for_item(
+            db, item, actor_membership_id=actor.id
+        )
+        # Keep this writer's content-version invalidation in one place.  The
+        # legacy orchestrator also invalidates approvals for its own writers.
+        item.settledness = "removed"
+        applied = {"remove": True}
         if _item_state(item) != before:
+            item_approvals.invalidate_for_content_change(db, item)
             pending_logs.append((item, applied))
+            if protection_before.protected and actor.role == "organizer":
+                protected_organizer_edits.append(item)
             state_changed = True
             deleted_item_ids.append(item.id)
         items_by_id.pop(item.id, None)
@@ -271,6 +288,17 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
             plan.estimated_total_per_person = known_total if total_is_complete else None
         for item, applied in pending_logs:
             orch._log(db, item, "direct_edit", applied, actor_membership_id=actor.id)
+        for item in protected_organizer_edits:
+            db.add(
+                UpdateNotice(
+                    trip_id=trip.id,
+                    plan_item_id=item.id,
+                    kind="plan",
+                    title="A protected activity was updated",
+                    body="An organizer updated a protected activity. Review the Current Plan.",
+                    can_object=False,
+                )
+            )
         plan.revision += 1
     db.flush()
     payload = {
@@ -574,7 +602,7 @@ def _apply_update(db: Session, item: PlanItem, patch: Mapping[str, object]) -> d
 def _require_directly_editable(
     db: Session,
     item: PlanItem,
-    actor_membership_id: str,
+    actor: TripMembership,
     patch: dict[str, object],
     *,
     trip_total_after: float | None = None,
@@ -584,11 +612,24 @@ def _require_directly_editable(
         orch.require_no_pending_decision(db, item)
     except orch.AlreadyPending as exc:
         raise DirectEditBlocked(code="pending_decision", message="This item has a pending decision.") from exc
+    protection = item_approvals.state_for_item(
+        db, item, actor_membership_id=actor.id, lock=True
+    )
+    if protection.protected and actor.role != "organizer":
+        raise DirectEditBlocked(
+            code="protected_item",
+            message="This activity is protected and can only be changed by the organizer.",
+        )
+    if protection.reason == "actual_booking" and patch.get("remove"):
+        raise DirectEditBlocked(
+            code="booked_item_delete",
+            message="A booked activity cannot be removed through a normal itinerary edit.",
+        )
     verdict = orch.classify_change(
         db,
         item,
         patch,
-        actor_membership_id,
+        actor.id,
         trip_total_after=trip_total_after,
         # No route-distance source is available in this bounded writer. Passing
         # None prevents the classifier's historical 0.0 default from posing as
@@ -596,7 +637,9 @@ def _require_directly_editable(
         day_walk_km_after=None,
         check_schedule=check_schedule,
     )
-    if verdict.path.value == "notice":
+    # V2 direct edits no longer open legacy Notice/Round/Confirm workflows.
+    # Classification remains authoritative for hard constraints and conflicts.
+    if verdict.path.value == "notice" or not verdict.findings:
         return
     if verdict.path.value == "confirm":
         code = "hard_constraint" if verdict.findings else "protected_item"

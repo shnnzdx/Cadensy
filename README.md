@@ -39,7 +39,7 @@ Cadensy currently supports:
 
 ## Product Rules
 
-The following decision paths describe the existing repository. The next product direction is [Collaboration V2](application_docs/tasks/governed-realtime-collaboration/README.md): ordinary direct edits, majority approval protection, Organizer changes with notification, and realtime sync. It is not yet implemented.
+The legacy decision paths below remain available to settle retained historical matters. [Collaboration V2](application_docs/tasks/governed-realtime-collaboration/README.md) has merged its A1 direct-editing slice and has an A2 Backend implementation in review: ordinary edits use revision/idempotency, activity approval uses server-owned strict-majority protection, and Organizer protected edits reset approval with a group update. Frontend A2 integration and realtime sync remain pending; do not treat the legacy Notice/Round/Reopen/Confirm flow as the V2 path for new routine changes.
 
 The product has a few non-negotiable rules:
 

@@ -1,0 +1,391 @@
+"""HTTP coverage for the A2 item-approval and consensus contract."""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from queue import Queue
+from threading import Barrier, Thread
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import sessionmaker
+
+from app.api import main as api
+from app.db.models import DecisionRound, Plan, PlanChange, PlanItem, Trip, TripMembership, UpdateNotice, User
+from app.domain.plans import direct_edits, item_approvals
+from tests._db_test_harness import purge_roots_created_since, snapshot_root_ids
+
+
+@dataclass(frozen=True)
+class ApprovalSeed:
+    trip_id: str
+    plan_id: str
+    item_id: str
+    member_ids: tuple[str, ...]
+
+
+def _factory(engine):
+    return sessionmaker(bind=engine, expire_on_commit=False, future=True)
+
+
+@pytest.fixture(autouse=True)
+def _remove_committed_rows(test_engine):
+    factory = _factory(test_engine)
+    with factory.begin() as session:
+        before = snapshot_root_ids(session)
+    yield
+    api.app.dependency_overrides.clear()
+    with factory.begin() as session:
+        purge_roots_created_since(session, before)
+
+
+def _seed_four_members(engine) -> ApprovalSeed:
+    stamp = f"{datetime.now(timezone.utc).timestamp():.6f}"
+    factory = _factory(engine)
+    with factory.begin() as db:
+        organizer = User(name="Member 0", email=f"a2-{stamp}-0@example.com")
+        db.add(organizer)
+        db.flush()
+        trip = Trip(
+            name="Approval trip",
+            destination="Chicago",
+            preferred_start_date=date(2026, 9, 1),
+            preferred_end_date=date(2026, 9, 3),
+            created_by_user_id=organizer.id,
+        )
+        db.add(trip)
+        db.flush()
+        memberships = []
+        for index in range(4):
+            user = organizer if index == 0 else User(
+                name=f"Member {index}", email=f"a2-{stamp}-{index}@example.com"
+            )
+            if index:
+                db.add(user)
+                db.flush()
+            memberships.append(
+                TripMembership(
+                    trip_id=trip.id,
+                    user_id=user.id,
+                    role="organizer" if index == 0 else "participant",
+                    status="joined",
+                )
+            )
+        plan = Plan(trip_id=trip.id)
+        db.add_all([*memberships, plan])
+        db.flush()
+        item = PlanItem(
+            plan_id=plan.id,
+            day_index=1,
+            day_date=date(2026, 9, 1),
+            start_hour=10.0,
+            duration_min=90,
+            title="Art Institute",
+            place="Michigan Avenue",
+            settledness="loose",
+        )
+        db.add(item)
+        db.flush()
+        return ApprovalSeed(
+            trip_id=trip.id,
+            plan_id=plan.id,
+            item_id=item.id,
+            member_ids=tuple(member.id for member in memberships),
+        )
+
+
+@contextmanager
+def _client(engine, membership_id: str):
+    session = _factory(engine)()
+    membership = session.get(TripMembership, membership_id)
+    api.app.dependency_overrides[api.get_session] = lambda: session
+    api.app.dependency_overrides[api.current_membership] = lambda: membership
+    try:
+        with TestClient(api.app) as client:
+            yield client
+    finally:
+        api.app.dependency_overrides.clear()
+        session.close()
+
+
+def _approve(client: TestClient, item_id: str):
+    return client.put(
+        f"/api/plan-items/{item_id}/approval",
+        json={"approved": True, "item_content_version": 1},
+    )
+
+
+def _move_item(client: TestClient, seed: ApprovalSeed, revision: int, key: str):
+    return client.post(
+        f"/api/plans/{seed.plan_id}/direct-edits",
+        headers={"Idempotency-Key": key, "X-Expected-Plan-Revision": str(revision)},
+        json={
+            "operations": [
+                {"action": "update", "item_id": seed.item_id, "patch": {"start_hour": 11.0}}
+            ]
+        },
+    )
+
+
+def test_strict_majority_protects_at_three_of_four_current_members(test_engine):
+    seed = _seed_four_members(test_engine)
+
+    for member_id in seed.member_ids[:2]:
+        with _client(test_engine, member_id) as client:
+            response = _approve(client, seed.item_id)
+        assert response.status_code == 200, response.text
+
+    with _client(test_engine, seed.member_ids[3]) as client:
+        current = client.get(f"/api/trips/{seed.trip_id}/plans/current")
+    assert current.status_code == 200
+    item = current.json()["days"][0]["items"][0]
+    assert item["approval"] == {
+        "count": 2,
+        "eligible_member_count": 4,
+        "threshold": 3,
+        "approved_by_me": False,
+    }
+    assert item["protection"] == {"protected": False, "reason": None}
+
+    with _client(test_engine, seed.member_ids[2]) as client:
+        response = _approve(client, seed.item_id)
+    assert response.status_code == 200, response.text
+    assert response.json()["approval"]["count"] == 3
+    assert response.json()["protection"] == {
+        "protected": True,
+        "reason": "majority_consensus",
+    }
+
+
+def test_protected_item_blocks_member_and_organizer_edit_reopens_approval(test_engine):
+    seed = _seed_four_members(test_engine)
+    for member_id in seed.member_ids[:3]:
+        with _client(test_engine, member_id) as client:
+            assert _approve(client, seed.item_id).status_code == 200
+
+    with _client(test_engine, seed.member_ids[3]) as client:
+        blocked = _move_item(client, seed, revision=1, key="member-protected-edit")
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"]["code"] == "protected_item"
+
+    with _client(test_engine, seed.member_ids[0]) as client:
+        updated = _move_item(client, seed, revision=1, key="organizer-protected-edit")
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["plan_revision"] == 2
+
+    with _client(test_engine, seed.member_ids[3]) as client:
+        current = client.get(f"/api/trips/{seed.trip_id}/plans/current")
+        notices = client.get(f"/api/trips/{seed.trip_id}/updates")
+    item = current.json()["days"][0]["items"][0]
+    assert item["item_content_version"] == 2
+    assert item["approval"]["count"] == 0
+    assert item["protection"] == {"protected": False, "reason": None}
+    assert any(row["plan_item_id"] == seed.item_id for row in notices.json())
+
+
+def test_change_request_and_offline_summary_are_trip_scoped_and_acknowledged(test_engine):
+    seed = _seed_four_members(test_engine)
+    for member_id in seed.member_ids[:3]:
+        with _client(test_engine, member_id) as client:
+            assert _approve(client, seed.item_id).status_code == 200
+
+    with _client(test_engine, seed.member_ids[3]) as client:
+        created = client.post(
+            f"/api/plan-items/{seed.item_id}/change-requests",
+            json={"body": "Could we move this later?"},
+        )
+        forbidden = client.get(f"/api/trips/{seed.trip_id}/change-requests")
+    assert created.status_code == 200, created.text
+    assert forbidden.status_code == 403
+
+    with _client(test_engine, seed.member_ids[0]) as client:
+        pending = client.get(f"/api/trips/{seed.trip_id}/change-requests")
+        handled = client.patch(
+            f"/api/change-requests/{created.json()['id']}", json={"handled": True}
+        )
+        assert _move_item(client, seed, revision=1, key="offline-summary-change").status_code == 200
+    assert len(pending.json()) == 1
+    assert handled.status_code == 200
+    assert handled.json()["status"] == "handled"
+
+    with _client(test_engine, seed.member_ids[3]) as client:
+        summary = client.get(f"/api/trips/{seed.trip_id}/offline-change-summary")
+        acknowledged = client.post(
+            f"/api/trips/{seed.trip_id}/offline-change-summary/acknowledge",
+            json={"through": summary.json()["through"]},
+        )
+        after = client.get(f"/api/trips/{seed.trip_id}/offline-change-summary")
+    assert summary.json()["count"] == 1
+    assert acknowledged.status_code == 200, acknowledged.text
+    assert after.json() == {"count": 0, "through": None}
+
+
+def test_approval_is_idempotent_withdrawable_before_consensus_and_stale_by_content(test_engine):
+    seed = _seed_four_members(test_engine)
+    with _client(test_engine, seed.member_ids[0]) as client:
+        first = _approve(client, seed.item_id)
+        replay = _approve(client, seed.item_id)
+        withdrawn = client.put(
+            f"/api/plan-items/{seed.item_id}/approval",
+            json={"approved": False, "item_content_version": 1},
+        )
+        changed = _move_item(client, seed, revision=0, key="content-version-change")
+    assert first.json()["approval"]["count"] == 1
+    assert replay.json()["approval"]["count"] == 1
+    assert withdrawn.json()["approval"]["count"] == 0
+    assert changed.status_code == 200
+
+    with _client(test_engine, seed.member_ids[1]) as client:
+        stale = _approve(client, seed.item_id)
+    assert stale.status_code == 409
+    assert stale.json()["detail"] == {
+        "code": "stale_item_content_version",
+        "current_item_content_version": 2,
+    }
+
+
+def test_single_member_approval_never_creates_group_consensus(test_engine):
+    seed = _seed_four_members(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        for membership_id in seed.member_ids[1:]:
+            db.get(TripMembership, membership_id).status = "removed"
+
+    with _client(test_engine, seed.member_ids[0]) as client:
+        approved = _approve(client, seed.item_id)
+        current = client.get(f"/api/trips/{seed.trip_id}/plans/current")
+    assert approved.status_code == 200
+    assert approved.json()["approval"] == {
+        "count": 1,
+        "eligible_member_count": 1,
+        "threshold": 1,
+        "approved_by_me": True,
+    }
+    assert current.json()["days"][0]["items"][0]["protection"] == {
+        "protected": False,
+        "reason": None,
+    }
+
+
+def test_organizer_edit_retains_actual_booking_protection_and_cannot_delete_it(test_engine):
+    seed = _seed_four_members(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.get(PlanItem, seed.item_id).settledness = "booked"
+
+    with _client(test_engine, seed.member_ids[0]) as client:
+        changed = _move_item(client, seed, revision=0, key="booked-organizer-edit")
+        deleted = client.post(
+            f"/api/plans/{seed.plan_id}/direct-edits",
+            headers={"Idempotency-Key": "booked-organizer-delete", "X-Expected-Plan-Revision": "1"},
+            json={"operations": [{"action": "delete", "item_id": seed.item_id}]},
+        )
+        current = client.get(f"/api/trips/{seed.trip_id}/plans/current")
+    assert changed.status_code == 200, changed.text
+    assert deleted.status_code == 409
+    assert deleted.json()["detail"]["code"] == "booked_item_delete"
+    assert current.json()["days"][0]["items"][0]["protection"] == {
+        "protected": True,
+        "reason": "actual_booking",
+    }
+
+
+def test_last_approval_and_direct_edit_serialize_to_one_consistent_outcome(test_engine):
+    seed = _seed_four_members(test_engine)
+    for member_id in seed.member_ids[:2]:
+        with _client(test_engine, member_id) as client:
+            assert _approve(client, seed.item_id).status_code == 200
+
+    barrier = Barrier(2)
+    results: Queue[object] = Queue()
+    factory = _factory(test_engine)
+
+    def approve_last() -> None:
+        session = factory()
+        try:
+            barrier.wait()
+            item_approvals.approve_item(
+                session,
+                item_id=seed.item_id,
+                actor_membership_id=seed.member_ids[2],
+                item_content_version=1,
+                approved=True,
+            )
+            session.commit()
+            results.put("approval")
+        except Exception as exc:  # Intentional race outcome is inspected below.
+            session.rollback()
+            results.put(exc)
+        finally:
+            session.close()
+
+    def edit_item() -> None:
+        session = factory()
+        try:
+            barrier.wait()
+            direct_edits.execute_direct_edits(
+                session,
+                direct_edits.DirectEditCommand(
+                    plan_id=seed.plan_id,
+                    actor_membership_id=seed.member_ids[3],
+                    expected_plan_revision=0,
+                    idempotency_key="approval-edit-race",
+                    operations=(
+                        direct_edits.DirectEditOperation(
+                            action="update", item_id=seed.item_id, patch={"start_hour": 11.0}
+                        ),
+                    ),
+                ),
+            )
+            session.commit()
+            results.put("edit")
+        except Exception as exc:  # Intentional race outcome is inspected below.
+            session.rollback()
+            results.put(exc)
+        finally:
+            session.close()
+
+    threads = [Thread(target=approve_last), Thread(target=edit_item)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+        assert not thread.is_alive(), "A2 approval/edit race deadlocked"
+    outcomes = [results.get_nowait(), results.get_nowait()]
+    assert sum(outcome == "approval" for outcome in outcomes) + sum(outcome == "edit" for outcome in outcomes) == 1
+    assert any(
+        isinstance(outcome, (item_approvals.ItemApprovalStaleVersion, direct_edits.DirectEditStaleRevision, direct_edits.DirectEditBlocked))
+        for outcome in outcomes
+        if outcome not in {"approval", "edit"}
+    )
+
+    with factory() as db:
+        item = db.get(PlanItem, seed.item_id)
+        plan = db.get(Plan, seed.plan_id)
+        state = item_approvals.state_for_item(db, item, actor_membership_id=seed.member_ids[3])
+    assert plan.revision == 1
+    if "approval" in outcomes:
+        assert item.content_version == 1
+        assert state.protection_out() == {"protected": True, "reason": "majority_consensus"}
+    else:
+        assert item.content_version == 2
+        assert state.approval_out()["count"] == 0
+
+
+def test_legacy_changes_entrypoint_adapts_to_direct_edit_without_new_decision_rows(test_engine):
+    seed = _seed_four_members(test_engine)
+    with _client(test_engine, seed.member_ids[1]) as client:
+        response = client.post(
+            f"/api/plans/items/{seed.item_id}/changes",
+            headers={"Idempotency-Key": "legacy-route-v2", "X-Expected-Plan-Revision": "0"},
+            json={"start_hour": 11.0},
+        )
+    assert response.status_code == 200, response.text
+    assert response.json()["plan_revision"] == 1
+    with _factory(test_engine)() as db:
+        assert db.query(DecisionRound).count() == 0
+        assert db.query(UpdateNotice).count() == 0
+        changes = db.query(PlanChange).filter(PlanChange.plan_id == seed.plan_id).all()
+    assert [change.origin for change in changes] == ["direct_edit"]

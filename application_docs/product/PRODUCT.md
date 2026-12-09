@@ -11,7 +11,7 @@ Audience:
 
 This file explains product behavior, not low-level implementation.
 
-> **Planned evolution (2026-12-09):** [Governed Real-Time Collaboration V2](../tasks/governed-realtime-collaboration/README.md) records Owner-directed free editing, strict-majority item approval/protection, Organizer-only protected edits and group notification. PM review confirmed reset-to-Editable after Organizer material edits (Booked stays protected), lightweight change requests, offline summary and legacy freeze. Remaining A2 details are pending; V2 is not implemented. A1 may proceed under existing protection rules. The existing rules below describe the repository's current contract, not the V2 target. Update the affected sections when the new behavior is implemented; do not use the old routing policy as the V2 design.
+> **V2 implementation status (2026-12-09):** [Governed Real-Time Collaboration V2](../tasks/governed-realtime-collaboration/README.md) records Owner-directed free editing, strict-majority item approval/protection, Organizer-only protected edits and group notification. A1 is merged; A2 Backend is implemented locally and pending PR/Frontend integration. Its material edit reset, Booked retention, lightweight change requests, offline summary and legacy new-flow freeze are documented in the living task README. The legacy rules below remain for retained historical decisions and do not define V2 routing for new routine changes.
 
 Related docs:
 
