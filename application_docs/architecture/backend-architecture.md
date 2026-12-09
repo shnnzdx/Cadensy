@@ -22,6 +22,8 @@ Dependency direction is API to domain to persistence. Keep business policy out o
 
 ## 2. Product rules and integrity
 
+The planned collaboration V2 contract, concurrency work, A0 findings and SSE roadmap live in the [single task home](../tasks/governed-realtime-collaboration/README.md). V2 is not yet implemented; the current repository behavior below remains the existing architecture.
+
 The [product contract](../product/PRODUCT.md) defines one living Current Plan. Deterministic classification and decision orchestration own Notice, Round, Reopened Round and Confirm. AI proposes and explains; validated changes go through authoritative decision paths.
 
 PostgreSQL protects identity, trip membership, decision and ledger relationships. Domain transaction kernels own supported protected mutation paths; do not assume all legacy writers have migrated. Honor trip scope and current membership before mutation. Keep private raw wording separate from decision-safe facts.

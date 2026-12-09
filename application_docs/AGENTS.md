@@ -1,7 +1,7 @@
 # Application Documentation and Agent Working Rules
 
 Status: current companion to [repository AGENTS.md](../AGENTS.md)  
-Last reviewed: 2026-12-08
+Last reviewed: 2026-12-09
 
 The root AGENTS.md is authoritative. Follow the [application documentation index](README.md) and its taxonomy. Do not create a parallel top-level docs directory. AWS operations belong in [AWS](../AWS/README.md); AI-agent engineering evidence belongs in [AI_enhanced](../AI_enhanced/README.md).
 
@@ -15,7 +15,8 @@ The root AGENTS.md is authoritative. Follow the [application documentation index
 ## Placement and lifecycle
 
 - Current product, architecture, analytics, known issues and handoff guidance go in their named directories.
-- Feature specifications and addenda go in designs/; point-in-time decisions go in decisions/.
+- For active cross-functional feature tasks, use one living home in tasks/ for product direction, API contract, tasks, decisions and evidence. Link shared contracts in their established directories; preserve historical pins. The [governed realtime task](tasks/governed-realtime-collaboration/README.md) is the first such home.
+- Standalone feature specifications and addenda go in designs/; standalone point-in-time decisions go in decisions/.
 - Delivery and QA go in delivery-records/; scoped research and audits go in investigations/.
 - Keep historical backend/ and frontend/ handoffs archived in place where relocation would disrupt references. Superseded material goes in _archive/.
 - Keep the root limited to README.md and AGENTS.md. No new parallel documentation tree.
