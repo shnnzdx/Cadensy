@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  itemMapCoords,
   pendingWriteForWorkspace,
   replacementPatch,
   replaceOperation,
@@ -43,9 +44,9 @@ const usefulLocalName = item => {
 }
 
 const straightLineLabel = (from, to) => {
-  const start = Array.isArray(from?.coords) ? from.coords : null
-  const end = Array.isArray(to?.coords) ? to.coords : null
-  if (!start || !end || start.length < 2 || end.length < 2) return null
+  const start = itemMapCoords(from)
+  const end = itemMapCoords(to)
+  if (!start || !end) return null
   const toRad = degrees => degrees * Math.PI / 180
   const radius = 3958.8
   const dLat = toRad(end[0] - start[0])
@@ -278,9 +279,12 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas, renderRo
     </div>
     {nextItem && <div className="canvasConnector">
       <span>{distance || 'Next stop'}</span>
-      <button type="button" onClick={() => actions.openAddStop(day, item, nextItem)}><Icon name="add" />Add stop</button>
+      <button type="button" onClick={() => actions.openAddStop(day, { position: 'between', afterItem: item, beforeItem: nextItem })}><Icon name="add" />Add stop</button>
     </div>}
-    {index === day.items.length - 1 && !nextItem && <p className="canvasEndNote">Add stop needs a gap between two stops. This is the last stop of the day.</p>}
+    {index === day.items.length - 1 && !nextItem && <div className="canvasConnector">
+      <span>End of day</span>
+      <button type="button" onClick={() => actions.openAddStop(day, { position: 'after', afterItem: item })}><Icon name="add" />Add stop</button>
+    </div>}
   </div>
 }
 
@@ -356,13 +360,21 @@ export default function ItineraryCanvas({ view, actions, canvas, renderRounds })
         </button>
         {open && <div className="accordionBody"><div className="accordionInner">
           <div
-            className="dayCanvasViewport"
+            className={cx('dayCanvasViewport', !day.items.length && 'isEmptyDay')}
             data-day-viewport={day.id}
             data-day-id={day.id}
             data-day-date={day.dayDate || ''}
             onScroll={event => canvas.onDayScroll(day.id, event.currentTarget)}
             onPointerDown={event => canvas.beginPointer(event, { kind: 'marquee', dayId: day.id })}
           >
+            {!day.items.length && <div className="canvasEmptyDay">
+              <p>No stops on this day yet.</p>
+              <button type="button" onClick={() => actions.openAddStop(day, { position: 'empty' })}><Icon name="add" />Add stop</button>
+            </div>}
+            {day.items.length > 0 && <div className="canvasConnector canvasDayStart">
+              <span>Start of day</span>
+              <button type="button" onClick={() => actions.openAddStop(day, { position: 'before', beforeItem: day.items[0] })}><Icon name="add" />Add stop</button>
+            </div>}
             {day.items.map((item, index) => <CanvasRow key={item.id} item={item} day={day} index={index} nextItem={day.items[index + 1]} view={view} actions={actions} canvas={canvas} renderRounds={renderRounds} />)}
           </div>
         </div></div>}

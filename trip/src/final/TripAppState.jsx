@@ -14,6 +14,7 @@ import {
   canSubmitAgainstSnapshot,
   createIdempotencyKey,
   interpretDirectEditError,
+  itemMapCoords,
   pendingWriteForWorkspace,
   recordAcknowledgement,
   resolvePendingAfterWrite,
@@ -119,13 +120,14 @@ const normalizeItem = item => ({
   // Do not display item prices on the itinerary. Backend still returns price_per_person and uses it for budget classification.
   // Money impact is clearer on the change itself than spread across every plan item.
   note: '',
-  coords: item.coords,
-  dayDate: item.day_date,
+  coords: itemMapCoords(item),
+  dayDate: item.day_date || null,
   startHour: item.start_hour,
   durationMin: item.duration_min,
-  pricePerPerson: item.price_per_person,
+  pricePerPerson: item.price_per_person ?? null,
   settledness: item.settledness,
-  photoUrl: item.photoUrl,
+  photoUrl: item.photoUrl || null,
+  source: item.source || null,
   tags: item.tags || [],
   isMeal: Boolean(item.is_meal),
   mealType: item.meal_type || null,
@@ -135,14 +137,16 @@ const normalizePlan = raw => {
   const days = raw.days || []
   return days.map(day => {
     const items = (day.items || []).map(normalizeItem)
-    const dayDate = day.day_date || items[0]?.dayDate
+    const dayDate = day.day_date || null
     return {
       id: `day${day.day_index}`,
       label: `Day ${day.day_index}`,
       dayDate,
       date: formatDayDate(dayDate),
       title: titleForDay(items),
-      summary: `${items.filter(item => !item.isMeal).length} activities · ${items.filter(item => item.isMeal).length} meals`,
+      summary: items.length
+        ? `${items.filter(item => !item.isMeal).length} activities · ${items.filter(item => item.isMeal).length} meals`
+        : 'No stops yet',
       items,
     }
   })
@@ -1419,9 +1423,9 @@ export function TripAppProvider({ children }) {
 
   const addPlanItem = useCallback(async ({
     title,
-    afterItemId,
-    beforeItemId,
+    dayDate,
     startHour,
+    durationMin,
     idempotencyKey,
     expectedRevision,
     tripId: attemptTripId,
@@ -1468,7 +1472,7 @@ export function TripAppProvider({ children }) {
       tripId,
       planId: currentPlanId,
       expectedRevision: revision,
-      payload: { title, afterItemId, beforeItemId, startHour },
+      payload: { title, dayDate, startHour, durationMin },
       idempotencyKey: key,
       status: 'unknown',
       done: false,
@@ -1489,9 +1493,9 @@ export function TripAppProvider({ children }) {
           },
           body: JSON.stringify({
             title: title.trim(),
-            after_item_id: afterItemId,
-            before_item_id: beforeItemId,
+            day_date: dayDate,
             start_hour: startHour,
+            duration_min: durationMin,
           }),
         })
         if (activeTripIdRef.current === tripId && planIdRef.current === currentPlanId) {

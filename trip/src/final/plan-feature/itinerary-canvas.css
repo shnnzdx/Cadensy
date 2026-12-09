@@ -133,6 +133,28 @@
   padding:4px 12px 12px;
   touch-action:pan-y;
 }
+.dayCanvasViewport.isEmptyDay{
+  max-height:none;
+  padding:8px 12px 16px;
+}
+.canvasEmptyDay{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin:8px 0 0;
+  padding:12px;
+  border:1px dashed #E1E5DF;
+  border-radius:8px;
+  background:#fafbf9;
+}
+.canvasEmptyDay p{
+  margin:0;
+  color:#526068;
+  font-size:13px;
+}
+.canvasEmptyDay button,
+.canvasConnector button{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 8px}
 .canvasStop{display:grid;gap:0}
 .canvasRow{
   display:grid!important;

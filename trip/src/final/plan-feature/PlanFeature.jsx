@@ -9,7 +9,17 @@ import { useAssistantChangeRequestFlow } from './useAssistantChangeRequestFlow.j
 import { usePlanInteractionRuntime } from './usePlanInteractionRuntime.js'
 import FinalPlanApprovalPanel from './FinalPlanApprovalPanel.jsx'
 import ItineraryCanvas from './ItineraryCanvas.jsx'
-import { pendingWriteForWorkspace, replacementPatch, replaceOperation, seedWorkspaceAttempt, syncLocalAttemptWithPending } from './directEditContract.js'
+import {
+  DEFAULT_ADD_DURATION_MIN,
+  manualAddRequestBody,
+  pendingWriteForWorkspace,
+  replacementPatch,
+  replaceOperation,
+  seedWorkspaceAttempt,
+  suggestedAddStartHour,
+  syncLocalAttemptWithPending,
+  timeInputFromHour,
+} from './directEditContract.js'
 import './itinerary-canvas.css'
 import { addStopWarningText, extendRoundFailureNotice, generateItineraryErrorText } from '../tripContextClientError.js'
 import { selectDisplayedTrip } from '../route-trip-selection.js'
@@ -104,30 +114,20 @@ const formatPlanEndHour = item => {
   return formatPlanHour(Number(item.startHour) + Number(item.durationMin) / 60)
 }
 
-const addStopDurationMin = 30
-const defaultBlockDurationMin = 90
-const quarterHour = 0.25
+const addStopDurationChoices = [30, 45, 60, 90, 120, 150, 180]
 
-const roundToQuarter = value => Math.round(value / quarterHour) * quarterHour
-const ceilToQuarter = value => Math.ceil((value - Number.EPSILON) / quarterHour) * quarterHour
-const floorToQuarter = value => Math.floor((value + Number.EPSILON) / quarterHour) * quarterHour
+const addStopHelper = context => {
+  if (context?.position === 'empty') return 'Add the first activity on this day. The plan changes only if the server accepts it.'
+  if (context?.position === 'before') return 'Add a stop before the first activity. You can change the time if it overlaps.'
+  if (context?.position === 'after') return 'Add a stop after the last activity. You can change the time if it overlaps.'
+  return 'Add a stop at this place in the day. You can change the time if it overlaps.'
+}
 
-const addStopWindow = context => {
-  if (!context) return { earliest: null, latest: null, options: [] }
-  const afterStart = Number(context.afterItem?.startHour)
-  const beforeStart = Number(context.beforeItem?.startHour)
-  if (!Number.isFinite(afterStart) || !Number.isFinite(beforeStart) || beforeStart <= afterStart) {
-    return { earliest: null, latest: null, options: [] }
-  }
-  const afterEnd = afterStart + (Number(context.afterItem?.durationMin) || defaultBlockDurationMin) / 60
-  const latest = beforeStart - addStopDurationMin / 60
-  const first = ceilToQuarter(afterEnd)
-  const last = floorToQuarter(latest)
-  const options = []
-  for (let hour = first; hour <= last + Number.EPSILON; hour += quarterHour) {
-    options.push(Number(hour.toFixed(2)))
-  }
-  return { earliest: afterEnd, latest, options }
+const addStopPositionLabel = context => {
+  if (context?.position === 'empty') return 'Empty day'
+  if (context?.position === 'before') return 'Before first stop'
+  if (context?.position === 'after') return 'After last stop'
+  return 'Between stops'
 }
 
 const coordsFor = item => {
@@ -159,12 +159,19 @@ const formatStraightLineDistance = (from, to) => {
 
 function AddStopDialog({ context, app, onClose }) {
   const [title, setTitle] = useState('')
+  const [dayDate, setDayDate] = useState('')
   const [startHour, setStartHour] = useState('')
+  const [durationMin, setDurationMin] = useState(String(DEFAULT_ADD_DURATION_MIN))
   const [saving, setSaving] = useState(false)
   const [warning, setWarning] = useState('')
   const [attempt, setAttempt] = useState(null)
-  const timeWindow = addStopWindow(context)
-  const canChooseTime = timeWindow.options.length > 0
+  const locked = Boolean(attempt && !attempt.done)
+  const requestBody = manualAddRequestBody({
+    title,
+    dayDate,
+    startHour,
+    durationMin,
+  })
 
   useEffect(() => {
     if (!context) return
@@ -172,7 +179,9 @@ function AddStopDialog({ context, app, onClose }) {
     if (pending?.kind === 'manual_add' && pending.status === 'unknown') {
       setAttempt(pending)
       setTitle(pending.payload.title || '')
-      setStartHour(pending.payload.startHour == null ? '' : String(pending.payload.startHour))
+      setDayDate(pending.payload.dayDate || context.dayDate || context.day?.dayDate || '')
+      setStartHour(timeInputFromHour(pending.payload.startHour))
+      setDurationMin(String(pending.payload.durationMin || DEFAULT_ADD_DURATION_MIN))
       setWarning('The plan did not confirm this add. Retry sends the same request.')
       return
     }
@@ -184,28 +193,29 @@ function AddStopDialog({ context, app, onClose }) {
     if (!context) return
     const pending = pendingWriteForWorkspace(app.pendingA1Write, { tripId: app.activeTripId, planId: app.planId })
     if (pending?.kind === 'manual_add' && pending.status === 'unknown') return
-    const currentWindow = addStopWindow(context)
-    const preferred = roundToQuarter((currentWindow.earliest + currentWindow.latest) / 2)
-    const defaultHour = currentWindow.options.includes(preferred)
-      ? preferred
-      : currentWindow.options[Math.floor(currentWindow.options.length / 2)]
-    setStartHour(defaultHour === undefined ? '' : String(defaultHour))
+    setDayDate(context.dayDate || context.day?.dayDate || '')
+    setDurationMin(String(DEFAULT_ADD_DURATION_MIN))
+    setStartHour(timeInputFromHour(suggestedAddStartHour({
+      position: context.position,
+      afterItem: context.afterItem,
+      beforeItem: context.beforeItem,
+      durationMin: DEFAULT_ADD_DURATION_MIN,
+    })))
     setWarning('')
-  }, [context?.afterItem?.id, context?.beforeItem?.id])
+  }, [context?.dayDate, context?.day?.dayDate, context?.position, context?.afterItem?.id, context?.beforeItem?.id])
 
   if (!context) return null
 
   const add = async event => {
     event.preventDefault()
-    const value = title.trim()
-    if (!value || !canChooseTime || startHour === '' || saving) return
+    if (!requestBody || saving) return
     setSaving(true)
     setWarning('')
     const payload = {
-      title: value,
-      afterItemId: context.afterItem.id,
-      beforeItemId: context.beforeItem.id,
-      startHour: Number(startHour),
+      title: requestBody.title,
+      dayDate: requestBody.day_date,
+      startHour: requestBody.start_hour,
+      durationMin: requestBody.duration_min,
     }
     const decision = seedWorkspaceAttempt(app.pendingA1Write, attempt, {
       kind: 'manual_add',
@@ -232,7 +242,7 @@ function AddStopDialog({ context, app, onClose }) {
         planId: nextAttempt.planId,
       })
       setAttempt({ ...nextAttempt, done: true })
-      app.notify(`${value} added to the plan`)
+      app.notify(`${payload.title} added to the plan`)
       onClose()
     } catch (error) {
       if (error.directEdit?.retrySameKey) setAttempt(nextAttempt)
@@ -243,19 +253,31 @@ function AddStopDialog({ context, app, onClose }) {
     }
   }
 
+  const durationOptions = addStopDurationChoices.includes(Number(durationMin))
+    ? addStopDurationChoices
+    : [...addStopDurationChoices, Number(durationMin)].sort((left, right) => left - right)
+
   return <div className="addStopOverlay" role="presentation" onMouseDown={event => event.target === event.currentTarget && onClose()}>
     <form className="addStopDialog" onSubmit={add} role="dialog" aria-modal="true" aria-labelledby="add-stop-title" aria-describedby="add-stop-helper">
-      <div className="addStopDialogHead"><div><span className="eyebrow">Add to itinerary</span><h2 id="add-stop-title">Add a stop</h2><p id="add-stop-helper">Add a place or activity between these two stops.</p></div><button type="button" className="addStopClose" aria-label="Close" onClick={onClose}>×</button></div>
-      <label className="addStopField">What would you like to add?<input autoFocus value={title} disabled={Boolean(attempt && !attempt.done)} onChange={event => { setTitle(event.target.value); setWarning('') }} placeholder="Search for a place or enter an activity" /></label>
-      <label className="addStopField addStopTimeField">Start time
-        <select value={startHour} disabled={!canChooseTime || Boolean(attempt && !attempt.done)} onChange={event => { setStartHour(event.target.value); setWarning('') }}>
-          {timeWindow.options.map(hour => <option key={hour} value={hour}>{formatPlanHour(hour)}</option>)}
-        </select>
-      </label>
-      <div className="addStopPosition"><span>Between</span><strong>{context.afterItem.time}</strong><i>→</i><strong>{context.beforeItem.time}</strong><small>{context.day.label}</small></div>
-      <p className="addStopTimeHint">{canChooseTime ? `Available times keep a ${addStopDurationMin}-minute stop inside this gap.` : `There is not enough open time for a ${addStopDurationMin}-minute stop here.`}</p>
+      <div className="addStopDialogHead"><div><span className="eyebrow">Add to itinerary</span><h2 id="add-stop-title">Add a stop</h2><p id="add-stop-helper">{addStopHelper(context)}</p></div><button type="button" className="addStopClose" aria-label="Close" onClick={onClose}>×</button></div>
+      <label className="addStopField">What would you like to add?<input autoFocus value={title} disabled={locked} onChange={event => { setTitle(event.target.value); setWarning('') }} placeholder="Museum, cafe, walk..." /></label>
+      <div className="addStopFacts">
+        <label className="addStopField">Date
+          <input type="date" value={dayDate} min={app.trip?.preferredStartDate || undefined} max={app.trip?.preferredEndDate || undefined} disabled={locked} onChange={event => { setDayDate(event.target.value); setWarning('') }} />
+        </label>
+        <label className="addStopField">Start time
+          <input type="time" step="900" value={startHour} disabled={locked} onChange={event => { setStartHour(event.target.value); setWarning('') }} />
+        </label>
+        <label className="addStopField">Duration
+          <select value={durationMin} disabled={locked} onChange={event => { setDurationMin(event.target.value); setWarning('') }}>
+            {durationOptions.map(minutes => <option key={minutes} value={minutes}>{minutes} min</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="addStopPosition"><span>{addStopPositionLabel(context)}</span><strong>{context.afterItem?.title || context.beforeItem?.title || context.day?.title || 'Open day'}</strong><small>{formatChangeDay(dayDate) || context.day?.label}</small></div>
+      <p className="addStopTimeHint">These values are a starting point. If the time overlaps another stop, the plan stays as it is and you can adjust.</p>
       {warning && <p className="addStopWarning" role="alert">{warning}</p>}
-      <div className="addStopActions"><button type="button" className="btn btnGhost" onClick={onClose}>Cancel</button><button type="submit" className="btn" disabled={!title.trim() || !canChooseTime || startHour === '' || saving}>{saving ? 'Adding...' : (attempt && !attempt.done ? 'Retry same add' : 'Add to plan')}</button></div>
+      <div className="addStopActions"><button type="button" className="btn btnGhost" onClick={onClose}>Cancel</button><button type="submit" className="btn" disabled={!requestBody || saving}>{saving ? 'Adding...' : (locked ? 'Retry same add' : 'Add to plan')}</button></div>
     </form>
   </div>
 }

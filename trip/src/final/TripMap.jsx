@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { itemMapCoords } from './plan-feature/directEditContract.js'
 
 const flattenDays = days => {
   let globalIndex = 0
@@ -52,9 +53,10 @@ export default function TripMap({ days, selectedItemId, onSelectItem, compact = 
   const invalidateTimerRef = useRef(null)
   const baseItems = useMemo(() => flattenDays(days), [days])
 
-  const mappedItems = useMemo(() => baseItems
-    .filter(item => Array.isArray(item.coords) && item.coords.length === 2),
-  [baseItems])
+  const mappedItems = useMemo(() => baseItems.flatMap(item => {
+    const coords = itemMapCoords(item)
+    return coords ? [{ ...item, coords }] : []
+  }), [baseItems])
   const geometryKey = useMemo(
     () => mappedItems.map(item => `${item.id}@${item.coords.join(',')}:${item.stopNumber}`).join('|'),
     [mappedItems],

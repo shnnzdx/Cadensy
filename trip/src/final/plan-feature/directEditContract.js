@@ -10,6 +10,7 @@ const IDEMPOTENCY_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
 
 export const PIXELS_PER_QUARTER_HOUR = 28
 export const MAX_DIRECT_EDIT_OPERATIONS = 20
+export const DEFAULT_ADD_DURATION_MIN = 30
 
 export function createIdempotencyKey() {
   const uuid = globalThis.crypto?.randomUUID?.()
@@ -66,6 +67,104 @@ export function timeInputFromHour(value) {
   const whole = Math.floor(hour)
   const minutes = Math.round((hour - whole) * 60)
   return `${String(whole).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
+}
+
+export function itemMapCoords(item) {
+  const coords = item?.coords
+  if (!Array.isArray(coords) || coords.length < 2) return null
+  if (coords[0] == null || coords[1] == null || coords[0] === '' || coords[1] === '') return null
+  const lat = Number(coords[0])
+  const lng = Number(coords[1])
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  return [lat, lng]
+}
+
+export function describeNumericFact(value) {
+  if (value === null || value === undefined || value === '') return { kind: 'unknown', label: 'Unknown' }
+  const amount = Number(value)
+  if (!Number.isFinite(amount)) return { kind: 'unknown', label: 'Unknown' }
+  if (amount === 0) return { kind: 'zero', label: '0' }
+  return { kind: 'known', label: String(amount) }
+}
+
+export function planDayIdentity(day) {
+  const items = day?.items || []
+  const dayDate = day?.day_date || day?.dayDate || null
+  return {
+    dayDate: typeof dayDate === 'string' && dayDate ? dayDate : null,
+    empty: items.length === 0,
+    itemCount: items.length,
+  }
+}
+
+export function addStopAnchors(day) {
+  const items = day?.items || []
+  if (!items.length) return [{ position: 'empty', afterItem: null, beforeItem: null }]
+  const anchors = [{ position: 'before', afterItem: null, beforeItem: items[0] }]
+  for (let index = 0; index < items.length - 1; index += 1) {
+    anchors.push({ position: 'between', afterItem: items[index], beforeItem: items[index + 1] })
+  }
+  anchors.push({ position: 'after', afterItem: items[items.length - 1], beforeItem: null })
+  return anchors
+}
+
+export function suggestedAddStartHour({
+  position,
+  afterItem,
+  beforeItem,
+  durationMin = DEFAULT_ADD_DURATION_MIN,
+} = {}) {
+  const durationHours = (Number(durationMin) || DEFAULT_ADD_DURATION_MIN) / 60
+  const fitBeforeMidnight = hour => {
+    const snapped = snapQuarterHour(hour)
+    if (snapped == null) return 10
+    if (snapped + durationHours > 24) {
+      return snapQuarterHour(Math.max(0, 24 - durationHours)) ?? 10
+    }
+    return snapped
+  }
+  if (position === 'before' && Number.isFinite(Number(beforeItem?.startHour))) {
+    return fitBeforeMidnight(Number(beforeItem.startHour) - durationHours)
+  }
+  if (position === 'after' && Number.isFinite(Number(afterItem?.startHour))) {
+    const end = Number(afterItem.startHour) + (Number(afterItem.durationMin) || DEFAULT_ADD_DURATION_MIN) / 60
+    return fitBeforeMidnight(end)
+  }
+  if (position === 'between') {
+    const afterEnd = Number(afterItem?.startHour) + (Number(afterItem?.durationMin) || DEFAULT_ADD_DURATION_MIN) / 60
+    const beforeStart = Number(beforeItem?.startHour)
+    if (Number.isFinite(afterEnd) && Number.isFinite(beforeStart) && beforeStart > afterEnd) {
+      return fitBeforeMidnight((afterEnd + beforeStart) / 2)
+    }
+  }
+  return 10
+}
+
+export function manualAddRequestBody({ title, dayDate, startHour, durationMin } = {}) {
+  const trimmed = String(title || '').trim()
+  const hour = hourFromTimeInput(startHour) ?? canonicalHour(startHour)
+  const duration = durationMin == null ? DEFAULT_ADD_DURATION_MIN : Math.round(Number(durationMin))
+  if (!trimmed || trimmed.length > 300) return null
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dayDate || '')) return null
+  if (hour == null || hour < 0 || hour >= 24) return null
+  if (!Number.isFinite(duration) || duration < 1 || duration > 1440) return null
+  if (hour + duration / 60 > 24) return null
+  return {
+    title: trimmed,
+    day_date: dayDate,
+    start_hour: hour,
+    duration_min: duration,
+  }
+}
+
+export function manualAddAttemptPayload(body) {
+  if (!body) return null
+  return {
+    title: body.title,
+    dayDate: body.day_date,
+    startHour: body.start_hour,
+    durationMin: body.duration_min,
+  }
 }
 
 const isProtectedItem = item => item?.settledness === 'booked' || item?.settledness === 'settled'

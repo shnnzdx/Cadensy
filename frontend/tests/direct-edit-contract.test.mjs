@@ -11,14 +11,21 @@ import {
   classifyAcknowledgement,
   conflictAfterSnapshotAdvance,
   conflictFromStaleAttempt,
+  addStopAnchors,
   createIdempotencyKey,
   createWriteAttempt,
+  DEFAULT_ADD_DURATION_MIN,
   describeDrop,
+  describeNumericFact,
   hourFromDragDelta,
+  itemMapCoords,
   interpretDirectEditError,
   isIdempotencyKey,
   localAttemptAfterWrite,
+  manualAddAttemptPayload,
+  manualAddRequestBody,
   pendingWriteForWorkspace,
+  planDayIdentity,
   reapplyExpectedRevision,
   recordAcknowledgement,
   replacementPatch,
@@ -30,6 +37,7 @@ import {
   syncLocalAttemptWithPending,
   shouldApplyPlanSnapshot,
   snapshotPending,
+  suggestedAddStartHour,
   summarizeOperations,
   swapOperations,
 } from '../../trip/src/final/plan-feature/directEditContract.js'
@@ -176,6 +184,10 @@ test('manual add and direct edits send the A1 revision headers from TripAppState
   assert.match(source, /'Idempotency-Key': key/)
   assert.match(source, /'Idempotency-Key': idempotencyKey/)
   assert.match(source, /'X-Expected-Plan-Revision': String\(revision\)/)
+  assert.match(source, /day_date: dayDate/)
+  assert.match(source, /duration_min: durationMin/)
+  assert.doesNotMatch(source, /after_item_id/)
+  assert.doesNotMatch(source, /before_item_id/)
   assert.match(source, /shouldApplyPlanSnapshot/)
   assert.match(source, /recordAcknowledgement/)
   assert.match(source, /canSubmitAgainstSnapshot/)
@@ -264,14 +276,14 @@ test('an unknown write retries the same key, revision, payload, and trip/plan', 
     tripId: 'trip-1',
     planId: 'plan-1',
     expectedRevision: 7,
-    payload: { title: 'Cafe', afterItemId: 'a', beforeItemId: 'b', startHour: 11.75 },
+    payload: { title: 'Cafe', dayDate: '2026-08-15', startHour: 11.75, durationMin: 90 },
   })
   const retry = reuseOrCreateAttempt(first, {
     kind: 'manual_add',
     tripId: 'trip-1',
     planId: 'plan-1',
     expectedRevision: 7,
-    payload: { title: 'Cafe', afterItemId: 'a', beforeItemId: 'b', startHour: 11.75 },
+    payload: { title: 'Cafe', dayDate: '2026-08-15', startHour: 11.75, durationMin: 90 },
   })
   assert.equal(retry.reused, true)
   assert.equal(retry.attempt.idempotencyKey, first.idempotencyKey)
@@ -383,7 +395,7 @@ test('unknown write stays pending and blocks a different editing entry', () => {
       tripId: 'trip-1',
       planId: 'plan-1',
       expectedRevision: 4,
-      payload: { title: 'Cafe', afterItemId: 'a', beforeItemId: 'b', startHour: 11 },
+      payload: { title: 'Cafe', dayDate: '2026-08-15', startHour: 11, durationMin: 30 },
     }),
     status: 'unknown',
   }
@@ -543,7 +555,7 @@ test('unknown retry that the backend rejects settles local attempts and unblocks
     kind: 'manual_add',
     ...workspace,
     expectedRevision: 4,
-    payload: { title: 'Cafe stop', afterItemId: 'a', beforeItemId: 'b', startHour: 10.5 },
+    payload: { title: 'Cafe stop', dayDate: '2026-08-15', startHour: 10.5, durationMin: 30 },
   })
   assert.equal(conflictFromStaleAttempt(addAttempt, { kind: 'stale', retrySameKey: false }), null)
   const addSettled = syncLocalAttemptWithPending(null, addAttempt, workspace)
@@ -552,7 +564,7 @@ test('unknown retry that the backend rejects settles local attempts and unblocks
     kind: 'manual_add',
     ...workspace,
     expectedRevision: 5,
-    payload: { title: 'Cafe stop', afterItemId: 'a', beforeItemId: 'b', startHour: 11 },
+    payload: { title: 'Cafe stop', dayDate: '2026-08-15', startHour: 11, durationMin: 45 },
   })
   assert.equal(nextAdd.blocked, false)
 
@@ -626,6 +638,104 @@ test('canvas retry reuses mutation handling and pins Reapply to the reviewed rev
   assert.match(add, /syncLocalAttemptWithPending/)
   const replace = await readFile(new URL('../../trip/src/final/plan-feature/ItineraryCanvas.jsx', import.meta.url), 'utf8')
   assert.match(replace, /syncLocalAttemptWithPending/)
+  assert.match(replace, /position: 'empty'/)
+  assert.match(replace, /position: 'before'/)
+  assert.match(replace, /position: 'after'/)
+  assert.doesNotMatch(replace, /Add stop needs a gap/)
+})
+
+test('explicit Manual Add placement covers empty, before, between, and after', () => {
+  const empty = { dayDate: '2026-08-15', items: [] }
+  assert.deepEqual(addStopAnchors(empty).map(anchor => anchor.position), ['empty'])
+  assert.equal(planDayIdentity({ day_date: '2026-08-15', items: [] }).empty, true)
+  assert.equal(planDayIdentity({ day_date: '2026-08-15', items: [] }).dayDate, '2026-08-15')
+  assert.equal(planDayIdentity({ items: [{ dayDate: '2026-08-16' }] }).dayDate, null)
+  const first = item('a', 10, '2026-08-15', { durationMin: 60 })
+  const second = item('b', 14, '2026-08-15', { durationMin: 90 })
+  const filled = { dayDate: '2026-08-15', items: [first, second] }
+  assert.deepEqual(addStopAnchors(filled).map(anchor => anchor.position), ['before', 'between', 'after'])
+  assert.equal(suggestedAddStartHour({ position: 'empty' }), 10)
+  assert.equal(suggestedAddStartHour({ position: 'before', beforeItem: first }), 9.5)
+  assert.equal(suggestedAddStartHour({ position: 'after', afterItem: second }), 15.5)
+  assert.equal(suggestedAddStartHour({
+    position: 'between',
+    afterItem: first,
+    beforeItem: second,
+  }), 12.5)
+  const body = manualAddRequestBody({
+    title: ' Tokyo Tower ',
+    dayDate: '2026-08-15',
+    startHour: 10.5,
+    durationMin: 90,
+  })
+  assert.deepEqual(body, {
+    title: 'Tokyo Tower',
+    day_date: '2026-08-15',
+    start_hour: 10.5,
+    duration_min: 90,
+  })
+  assert.deepEqual(manualAddRequestBody({
+    title: 'Clock Cafe',
+    dayDate: '2026-08-15',
+    startHour: '10:00',
+    durationMin: '90',
+  }), {
+    title: 'Clock Cafe',
+    day_date: '2026-08-15',
+    start_hour: 10,
+    duration_min: 90,
+  })
+  assert.equal(Object.prototype.hasOwnProperty.call(body, 'after_item_id'), false)
+  assert.equal(Object.prototype.hasOwnProperty.call(body, 'before_item_id'), false)
+  assert.equal(manualAddRequestBody({ title: 'X', dayDate: '2026-08-15', startHour: 23.75, durationMin: 60 }), null)
+  const payload = manualAddAttemptPayload(body)
+  const attempt = createWriteAttempt({
+    kind: 'manual_add',
+    tripId: 'trip-1',
+    planId: 'plan-1',
+    expectedRevision: 7,
+    payload,
+  })
+  const retry = reuseOrCreateAttempt(attempt, {
+    kind: 'manual_add',
+    tripId: 'trip-1',
+    planId: 'plan-1',
+    expectedRevision: 7,
+    payload,
+  })
+  assert.equal(retry.reused, true)
+  assert.equal(retry.attempt.payload.durationMin, 90)
+  assert.equal(retry.attempt.payload.dayDate, '2026-08-15')
+  assert.equal(DEFAULT_ADD_DURATION_MIN, 30)
+})
+
+test('null replacement facts are unknown, not zero, and drop map coordinates', () => {
+  assert.equal(itemMapCoords({ coords: null }), null)
+  assert.equal(itemMapCoords({ coords: [null, null] }), null)
+  assert.equal(itemMapCoords({ coords: [41.88] }), null)
+  assert.deepEqual(itemMapCoords({ coords: [41.8796, -87.6237] }), [41.8796, -87.6237])
+  assert.equal(describeNumericFact(null).kind, 'unknown')
+  assert.equal(describeNumericFact(0).kind, 'zero')
+  assert.equal(describeNumericFact(28).kind, 'known')
+  const omitted = replacementPatch({ title: 'Unknown Cafe', place: 'Somewhere' })
+  assert.equal(Object.prototype.hasOwnProperty.call(omitted, 'price_per_person'), false)
+  assert.equal(Object.prototype.hasOwnProperty.call(omitted, 'lat'), false)
+  assert.equal(Object.prototype.hasOwnProperty.call(omitted, 'photo_url'), false)
+  const scheduleOnly = buildTimeOperation(item('a', 10, '2026-08-15'), 11)
+  assert.deepEqual(scheduleOnly.patch, { start_hour: 11 })
+  assert.equal(Object.prototype.hasOwnProperty.call(scheduleOnly.patch, 'title'), false)
+  assert.equal(Object.prototype.hasOwnProperty.call(scheduleOnly.patch, 'place'), false)
+  assert.equal(Object.prototype.hasOwnProperty.call(scheduleOnly.patch, 'price_per_person'), false)
+  const emptyDayMove = describeDrop({
+    mode: 'combined',
+    sources: [item('a', 10, '2026-08-15')],
+    primary: item('a', 10, '2026-08-15'),
+    targetDay: { id: 'day3', label: 'Day 3', dayDate: '2026-08-17' },
+    deltaHours: 0,
+  })
+  assert.equal(emptyDayMove.type, 'cross-day')
+  assert.equal(emptyDayMove.operations[0].patch.day_date, '2026-08-17')
+  assert.equal(Object.prototype.hasOwnProperty.call(emptyDayMove.operations[0].patch, 'start_hour'), false)
 })
 
 test('a new Plan does not inherit another Plan acknowledgement floor', () => {

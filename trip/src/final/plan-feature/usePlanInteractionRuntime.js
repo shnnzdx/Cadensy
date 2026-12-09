@@ -177,8 +177,14 @@ export function usePlanInteractionRuntime({ currentTrip }) {
     setOpenDays([dayId])
   }, [])
   const showAllOnMap = useCallback(() => setRailDay('all'), [])
-  const openAddStop = useCallback((day, afterItem, beforeItem) => {
-    setAddStopContext({ day, afterItem, beforeItem })
+  const openAddStop = useCallback((day, { position = 'empty', afterItem = null, beforeItem = null } = {}) => {
+    setAddStopContext({
+      day,
+      position,
+      afterItem,
+      beforeItem,
+      dayDate: day?.dayDate || null,
+    })
   }, [])
   const closeAddStop = useCallback(() => setAddStopContext(null), [])
   const selectPlanItem = useCallback(itemId => {
