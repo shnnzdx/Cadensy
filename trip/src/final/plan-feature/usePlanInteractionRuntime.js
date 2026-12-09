@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useTripApp } from '../TripAppState.jsx'
+import { useItineraryCanvas } from './useItineraryCanvas.js'
 
 const groupCommentsByItem = rows => (rows || []).reduce((grouped, comment) => {
   const itemId = comment.plan_item_id || comment.planItemId
@@ -20,29 +21,22 @@ const groupChangesByItem = rows => (rows || []).reduce((grouped, change) => {
 export function usePlanInteractionRuntime({ currentTrip }) {
   const app = useTripApp()
   const location = useLocation()
-  const [openDays, setOpenDays] = useState(['day2'])
+  const [openDays, setOpenDays] = useState([])
   const [comments, setComments] = useState({})
   const [changeHistory, setChangeHistory] = useState({})
   const [historyOpen, setHistoryOpen] = useState(null)
   const [commenting, setCommenting] = useState(null)
   const [commentDraft, setCommentDraft] = useState('')
   const [commentError, setCommentError] = useState('')
-  const [menuOpen, setMenuOpen] = useState(null)
   const [drawerItem, setDrawerItem] = useState(null)
   const [drawerMode, setDrawerMode] = useState('ask')
   const [selectedTripItemId, setSelectedTripItemId] = useState(null)
   const [highlightedItemId, setHighlightedItemId] = useState(null)
   const [railDay, setRailDay] = useState('all')
   const [addStopContext, setAddStopContext] = useState(null)
-
-  useEffect(() => {
-    if (!menuOpen) return
-    const handle = event => {
-      if (!event.target.closest('.moreWrap')) setMenuOpen(null)
-    }
-    document.addEventListener('pointerdown', handle)
-    return () => document.removeEventListener('pointerdown', handle)
-  }, [menuOpen])
+  const openDaysTouched = useRef(false)
+  const openedForTrip = useRef(null)
+  const tripRef = useRef(app.activeTripId)
 
   const patched = item => app.appliedPatches[item.id] ? { ...item, ...app.appliedPatches[item.id], status: 'Updated' } : item
   const days = useMemo(() => (app.days || []).map(day => ({ ...day, items: day.items.map(patched) })), [app.appliedPatches, app.days])
@@ -113,6 +107,7 @@ export function usePlanInteractionRuntime({ currentTrip }) {
   }, [app.loadChangeLog, app.planId, days])
 
   const toggleDay = useCallback(id => {
+    openDaysTouched.current = true
     setOpenDays(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id])
   }, [])
 
@@ -136,7 +131,6 @@ export function usePlanInteractionRuntime({ currentTrip }) {
   const openDrawer = useCallback((item, mode, day) => {
     setDrawerItem(day ? { ...item, dayLabel: `${day.label} · ${day.date}` } : item)
     setDrawerMode(mode)
-    setMenuOpen(null)
   }, [])
 
   const openGlobalAssistant = useCallback(() => {
@@ -147,14 +141,12 @@ export function usePlanInteractionRuntime({ currentTrip }) {
       time: currentTrip.dates || 'Current plan',
     })
     setDrawerMode('global')
-    setMenuOpen(null)
   }, [currentTrip])
 
   const closeDrawer = useCallback(() => setDrawerItem(null), [])
 
   const toggleBooked = useCallback(async item => {
     const nextBooked = item.settledness !== 'booked'
-    setMenuOpen(null)
     try {
       await app.setItemBooked(item.id, nextBooked)
       app.notify(nextBooked ? 'Marked as booked' : 'Booked status removed')
@@ -165,13 +157,11 @@ export function usePlanInteractionRuntime({ currentTrip }) {
 
   const toggleCommentComposer = useCallback(itemId => {
     setCommenting(current => current === itemId ? null : itemId)
-    setMenuOpen(null)
   }, [])
 
   const toggleHistory = useCallback(itemId => {
     if (!(changeHistory[itemId] || []).length) return
     setHistoryOpen(current => current === itemId ? null : itemId)
-    setMenuOpen(null)
   }, [changeHistory])
 
   const cancelCommentComposer = useCallback(() => {
@@ -180,11 +170,8 @@ export function usePlanInteractionRuntime({ currentTrip }) {
     setCommentError('')
   }, [])
 
-  const toggleMenu = useCallback(itemId => {
-    setMenuOpen(current => current === itemId ? null : itemId)
-  }, [])
-
   const showDayOnMap = useCallback(dayId => {
+    openDaysTouched.current = true
     setRailDay(dayId)
     setOpenDays([dayId])
   }, [])
@@ -201,6 +188,18 @@ export function usePlanInteractionRuntime({ currentTrip }) {
     setOpenDays(current => current.includes(dayId) ? current : [...current, dayId])
   }, [itemDayById])
   const updateCommentDraft = useCallback(value => setCommentDraft(value), [])
+  const canvas = useItineraryCanvas({ app, days, openDays, setOpenDays, selectPlanItem })
+
+  useEffect(() => {
+    if (tripRef.current !== app.activeTripId) {
+      tripRef.current = app.activeTripId
+      openDaysTouched.current = false
+      openedForTrip.current = null
+    }
+    if (!days.length || openDaysTouched.current || openedForTrip.current === app.activeTripId) return
+    openedForTrip.current = app.activeTripId
+    setOpenDays([days[0].id])
+  }, [app.activeTripId, days])
 
   return {
     view: {
@@ -215,7 +214,7 @@ export function usePlanInteractionRuntime({ currentTrip }) {
       commenting,
       commentDraft,
       commentError,
-      menuOpen,
+      canvas,
       drawerItem,
       drawerMode,
       selectedTripItemId,
@@ -237,7 +236,6 @@ export function usePlanInteractionRuntime({ currentTrip }) {
       cancelCommentComposer,
       updateCommentDraft,
       submitComment,
-      toggleMenu,
       openDrawer,
       openGlobalAssistant,
       closeDrawer,

@@ -2,7 +2,7 @@
 
 **Single living task home / 共同治理与实时协作**  
 Updated: 2026-12-09 (America/Chicago).  
-Status: Owner-directed V2, PM review received; A0 accepted; implementation not started.  
+Status: Owner-directed V2, PM review received; A0 accepted. A1 backend is complete on `codex/a1-direct-editing` at `a50acaac93dfd9691654148b5ec73d3995d02cb8`. A1 frontend canvas is implemented on `codex/a1-frontend-canvas` (see the frontend evidence below).  
 **Current development context: small pre-launch team, zero real users (Owner-confirmed 2026-12-09).**  
 Next: A1 direct editing. A1 contract design is the first part of implementation, not a separate approval stage.
 
@@ -151,9 +151,37 @@ A direct-edit success payload is a mutation acknowledgement, not a replacement C
 | Full backend suite, browser interaction, AI provider behavior, AWS/live database/deployment verification | **NOT RUN**. |
 | A2 item approvals/consensus protection, Organizer protected override, direct booking writer migration, legacy AI/decision writer cutover, frontend late-response handling, and SSE | **DEFERRED** to their assigned scopes. Existing AI and Booking routes remain available and now make their successful legacy item mutations visible through `Plan.revision`, but they are not migrated to the A1 request protocol. |
 
-**A1 backend implementation: COMPLETE; frontend integration: PENDING.** The frontend should integrate the headers and direct typed calls before exposing its new controls; its current assistant flow remains a separate legacy path until its assigned cutover work.
+**A1 backend implementation: COMPLETE. Frontend canvas: implemented on `codex/a1-frontend-canvas`, stacked on this backend commit.** Ordinary direct edits go through `POST /api/plans/{plan_id}/direct-edits`. The existing assistant flow remains the path for conversational changes and is not used for canvas drags, time entry, replace, remove, or manual add.
 
-### Realtime (B)
+#### A1 frontend canvas — `codex/a1-frontend-canvas`
+
+Recorded 2026-12-09. Base is backend commit `a50acaac93dfd9691654148b5ec73d3995d02cb8` (verified locally and on `origin/codex/a1-direct-editing`; it had not moved). The design record was read from `origin/main` (`fd72ba8`, PR #75); it is not on the backend branch. Backend's reported 38 PostgreSQL tests are **REPORTED**, not re-run here. This change does not modify backend code.
+
+The Plan page keeps the day accordion and the map. Each expanded day is its own scroll canvas. Time and activity are separate hit targets. Dragging uses pointer events (no new drag library): time moves in 15-minute steps, an activity dropped on another activity is one atomic swap, and a combined selection moves as one batch. A combined cross-day move keeps the clock time. The ellipsis menu is gone. Discuss, Ask Cadensy, Replace, Book, Remove, Add stop, date, and duration are visible on the block. Replace place uses the existing place search and then a direct-edit update, not the assistant. Manual Add still calls `POST /api/plans/{plan_id}/items` and now sends `Idempotency-Key` and `X-Expected-Plan-Revision`. Success responses are acknowledgements: the client refreshes the Current Plan and will not apply an older `plan_revision`, including an idempotent replay. A 409 `stale_plan_revision` refreshes the plan, keeps the intent, and requires an explicit Reapply with a new key.
+
+Contract limit, not a guessed workaround: Manual Add still requires `after_item_id` and `before_item_id`, so a stop can be inserted only in a gap between two stops. A gap that cannot hold the 30-minute manual stop returns 422 `invalid_direct_edit` (`Choose a time that fits between these stops.`). Empty days and a first/last position without a neighbor are not expressible on this API.
+
+| Evidence | Status |
+| --- | --- |
+| Organizer time edit on local PostgreSQL (`Riverwalk` 9.0 → 9.5, revision 0 → 1, then 8.5, revision 2) | **EXECUTED-PASS** |
+| Participant time edit (`Navy Pier` → 16.75, revision 8) after joining the same trip | **EXECUTED-PASS** |
+| Idempotent replay of that first key returned revision 1 while the current plan stayed at revision 2 and hour 8.5 | **EXECUTED-PASS** |
+| Atomic swap of `Riverwalk` and `Art Institute` in one request, revision 3 | **EXECUTED-PASS** |
+| Cross-day move of `Giordano` onto 2026-08-16 at 18:00, revision 4 | **EXECUTED-PASS** |
+| Manual Add without the two headers returns 428; the same add with both headers returns 200 revision 5; repeating that key leaves one `Cafe stop` | **EXECUTED-PASS** |
+| Stale expected revision returns 409 `stale_plan_revision` with `current_plan_revision` | **EXECUTED-PASS** |
+| Overlapping time returns 409 `schedule_conflict` and does not advance revision | **EXECUTED-PASS** |
+| Booked item returns 409 `protected_item` (`This touches a confirmed booking`) and does not advance revision | **EXECUTED-PASS** |
+| Snapshot guard unit tests: older revision, other trip, and a late request sequence are discarded; replay classification does not advance | **EXECUTED-PASS** — `node --test frontend/tests/direct-edit-contract.test.mjs` plus the plan characterization, preview, approval, and PR-06B.5 tests: 34 passed, 0 failed |
+| Browser, local API, headless Chrome: separate time and activity targets, no ellipsis, visible actions, Day 1 wheel scrolls only that day, wheel at the bottom does not chain, a non-overflowing day does not chain when the pointer is inside it, time drag to 7:45 AM saved, illegal swap shows `This time already has another plan` and leaves the times, legal swap of Cultural Center and Cloud Gate saves (14.25 ↔ 15.50), marquee selects, Esc clears | **EXECUTED-PASS** — screenshots and recordings under the agent artifact store |
+| Browser trip switch, late poll, and a dedicated cross-day drag recording | **NOT RUN** |
+| Full frontend `npm test` (vinext build plus every frontend test) and the backend PostgreSQL suite | **NOT RUN** |
+| `cd frontend && npm run build:trip-preview` | **EXECUTED-PASS** |
+| A2 approval, organizer override, SSE, presence | **DEFERRED** |
+
+Frozen boundaries kept: `PlanFeature.jsx` remains the public Plan entry, `usePlanInteractionRuntime` coordinates selection and calls `useItineraryCanvas`, `TripAppState` owns the plan, revision, direct-edit submission, and refresh, `TripMap` owns markers, and the assistant flow is not on the direct-edit path. Session and navigation packages were not changed.
+
+## Realtime (B)
 
 FastAPI SSE + PostgreSQL LISTEN/NOTIFY, one PG listener per serving process, authenticated fetch-stream with existing session headers, scoped/coalesced invalidation then authoritative REST read. Committed changes only; reconnect/revalidate, logout/trip switch cleanup, bounded queues, polling fallback. No query-string bearer, raw private payload, long-held request DB transaction or per-browser listener. NOTIFY is ephemeral; durable notification stays in DB. Choose app vs trigger based on simplest complete writer coverage. No Redis, WebSocket/AppSync, CRDT/OT, presence, durable replay or new service unless actual need. Aim for commit-to-visible P95 ≤ 1s; measure, not SLA.
 
@@ -178,7 +206,7 @@ A0 accepted; no need to repeat whole assessment. V2 requires narrow incremental 
 | Task | Status | Scope / acceptance |
 | --- | --- | --- |
 | A0 | ACCEPTED | Existing assessment above, no repeat. |
-| A1 — Direct editing | BACKEND COMPLETE — FRONTEND INTEGRATION PENDING | Direct typed API, Manual Add cutover, Plan revision/idempotency, audit, final-state batch scheduling, modified-content constraint checks, and focused PostgreSQL evidence are recorded above. Frontend integration must retain the revision and implement the documented stale-response guard; use polling. |
+| A1 — Direct editing | BACKEND COMPLETE — FRONTEND CANVAS IMPLEMENTED, NOT MERGED | Direct typed API and the frontend Interactive Itinerary Canvas are recorded in this file. Frontend evidence is local only: no merge, deploy, or production migration. |
 | A2 — Approval + protection | PLANNED | Confirm remaining product defaults while A1 develops; implement versioned likes, majority protection, Organizer reset/Booked retention and notification, request modification, offline summary; freeze old flow creation, retain completion for kept pending data. |
 | B — Realtime | PLANNED | SSE + PG NOTIFY after safe writes; frontend client/recovery. |
 | C — Integration & release | PLANNED | One focused integrated smoke, required CI and existing authorized release path; no mandatory separate A3 or per-task release. |

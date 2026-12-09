@@ -55,6 +55,11 @@ export default function TripMap({ days, selectedItemId, onSelectItem, compact = 
   const mappedItems = useMemo(() => baseItems
     .filter(item => Array.isArray(item.coords) && item.coords.length === 2),
   [baseItems])
+  const geometryKey = useMemo(
+    () => mappedItems.map(item => `${item.id}@${item.coords.join(',')}:${item.stopNumber}`).join('|'),
+    [mappedItems],
+  )
+  const fittedGeometryRef = useRef('')
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return
@@ -104,7 +109,10 @@ export default function TripMap({ days, selectedItemId, onSelectItem, compact = 
     layer.clearLayers()
 
     if (!mappedItems.length) {
-      map.setView([41.8781, -87.6298], 12)
+      if (fittedGeometryRef.current !== 'empty') {
+        fittedGeometryRef.current = 'empty'
+        map.setView([41.8781, -87.6298], 12)
+      }
       return () => {
         window.clearTimeout(invalidateTimer)
         if (invalidateTimerRef.current === invalidateTimer) invalidateTimerRef.current = null
@@ -135,13 +143,16 @@ export default function TripMap({ days, selectedItemId, onSelectItem, compact = 
       lineJoin: 'round',
     }).addTo(layer)
 
-    const bounds = L.latLngBounds(points)
-    map.fitBounds(bounds, { padding: compact ? [20, 20] : [34, 34], maxZoom: compact ? 14 : 13 })
+    if (geometryKey !== fittedGeometryRef.current) {
+      fittedGeometryRef.current = geometryKey
+      const bounds = L.latLngBounds(points)
+      map.fitBounds(bounds, { padding: compact ? [20, 20] : [34, 34], maxZoom: compact ? 14 : 13 })
+    }
     return () => {
       window.clearTimeout(invalidateTimer)
       if (invalidateTimerRef.current === invalidateTimer) invalidateTimerRef.current = null
     }
-  }, [compact, mappedItems, markerMode, onSelectItem, selectedItemId, variant])
+  }, [compact, geometryKey, mappedItems, markerMode, onSelectItem, selectedItemId, variant])
 
   return <div className={cx('tripLeafletMap', variant === 'real' ? 'realMap' : 'handDrawn', compact && 'compact')} ref={containerRef}/>
 }

@@ -8,6 +8,9 @@ import { serializeWorkspaceRoute } from '../../../../shared/trip-navigation-rout
 import { useAssistantChangeRequestFlow } from './useAssistantChangeRequestFlow.js'
 import { usePlanInteractionRuntime } from './usePlanInteractionRuntime.js'
 import FinalPlanApprovalPanel from './FinalPlanApprovalPanel.jsx'
+import ItineraryCanvas from './ItineraryCanvas.jsx'
+import { createIdempotencyKey } from './directEditContract.js'
+import './itinerary-canvas.css'
 import { addStopWarningText, extendRoundFailureNotice, generateItineraryErrorText } from '../tripContextClientError.js'
 import { selectDisplayedTrip } from '../route-trip-selection.js'
 
@@ -159,6 +162,7 @@ function AddStopDialog({ context, app, onClose }) {
   const [startHour, setStartHour] = useState('')
   const [saving, setSaving] = useState(false)
   const [warning, setWarning] = useState('')
+  const [attempt, setAttempt] = useState(null)
   const timeWindow = addStopWindow(context)
   const canChooseTime = timeWindow.options.length > 0
 
@@ -181,18 +185,26 @@ function AddStopDialog({ context, app, onClose }) {
     if (!value || !canChooseTime || startHour === '' || saving) return
     setSaving(true)
     setWarning('')
+    const fingerprint = JSON.stringify([value, context.afterItem.id, context.beforeItem.id, Number(startHour)])
+    const nextAttempt = attempt && attempt.fingerprint === fingerprint && !attempt.done
+      ? attempt
+      : { fingerprint, key: createIdempotencyKey(), done: false }
+    setAttempt(nextAttempt)
     try {
       await app.addPlanItem({
         title: value,
         afterItemId: context.afterItem.id,
         beforeItemId: context.beforeItem.id,
         startHour: Number(startHour),
+        idempotencyKey: nextAttempt.key,
       })
+      setAttempt({ ...nextAttempt, done: true })
       app.notify(`${value} added to the plan`)
       onClose()
     } catch (error) {
-      const warning = addStopWarningText(error)
-      if (warning) setWarning(warning)
+      if (error.directEdit?.retrySameKey) setAttempt(nextAttempt)
+      else setAttempt({ ...nextAttempt, done: true })
+      setWarning(error.directEdit?.message || addStopWarningText(error) || 'Could not add this stop.')
     } finally {
       setSaving(false)
     }
@@ -719,21 +731,22 @@ function ReplacePlacePanel({ item, onCommand, onResolvedOutcome }) {
     setApplying(true)
     setError('')
     try {
-      const request = `Replace ${item.title} with ${selected.title}`
-      const verdict = await app.classify({ item, actionType: 'replacePlace', request, patch })
-      const outcome = await app.submitChange({ item, actionType: 'replacePlace', request, verdict, patch })
-      if (!outcome) return
-      if (outcome.applied) {
-        app.notify('Place replaced')
-        onResolvedOutcome?.({ kind: 'focus-item', itemId: item.id, outcome, targetItem: item })
-      } else if (outcome.path === 'round' || outcome.path === 'reopen_round') {
-        app.notify('Vote opened')
-        onResolvedOutcome?.({ kind: 'focus-round', itemId: item.id, outcome, targetItem: item })
-      } else {
-        app.setUpdateFilter?.('actions')
-        const tripId = app.activeTripId || app.trip?.id || trip?.id
-        if (tripId) onCommand?.({ type: 'navigate', to: tripHref(tripId, 'updates'), delayMs: 850 })
+      const operation = {
+        action: 'update',
+        item_id: item.id,
+        patch,
       }
+      const result = await app.submitDirectEdit({
+        operations: [operation],
+        idempotencyKey: createIdempotencyKey(),
+        expectedRevision: app.planRevision,
+      })
+      if (result?.outcome === 'committed' || result?.outcome === 'replayed') {
+        app.notify('Place replaced')
+        onResolvedOutcome?.({ kind: 'focus-item', itemId: item.id, outcome: result.acknowledgement, targetItem: item })
+        return
+      }
+      setError(result?.failure?.message || 'Could not replace this place.')
     } catch (err) {
       setError(err.message || 'Could not replace this place.')
     } finally {
@@ -853,54 +866,16 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
 
   return <>
   <PlanCoverMasthead currentTrip={currentTrip}/>
-  <div className={cx('planSplit', !view.drawerItem && 'withMap', view.drawerItem && 'withAssistant')}>
+  <div className={cx('planSplit', 'itineraryWorkspace', !view.drawerItem && 'withMap', view.drawerItem && 'withAssistant')}>
     <section className="planMainPane">
-      <div className="pageHeading planHeading"><div className="planSummaryIntro"><span className="eyebrow">{tripCityLabel(currentTrip)}</span><h1>{currentTrip.name || 'Untitled trip'}</h1><p>{currentTrip.dates || 'Dates not set'}</p><div className="planSummaryStats"><span><b>{view.days.length}</b> days</span><span><b>{view.days.reduce((total, day) => total + day.items.length, 0)}</b> stops</span><span><b>{view.days.reduce((total, day) => total + day.items.filter(item => !item.isMeal).length, 0)}</b> activities</span><span><b>{view.days.reduce((total, day) => total + day.items.filter(item => item.isMeal).length, 0)}</b> meals</span></div></div><div className="planHeadingActions"><button type="button" className="btn askCadensyBtn" onClick={actions.openGlobalAssistant}>Ask Cadensy about this trip</button></div><div className="planCollaboratorStrip"><span>Collaborators</span><div className="collaboratorMeta"><div className="collaboratorAvatars"><i>{app.currentUser?.initials || 'You'}</i>{(currentTrip.people || 1) > 1 && <i className="collaboratorCount">+{(currentTrip.people || 1) - 1}</i>}</div><span className="collaboratorMemberCount">{currentTrip.people || 1} {(currentTrip.people || 1) === 1 ? 'member' : 'members'}</span></div>{isOrganizer && <Link to={tripHref(currentTrip.id, 'members')}>Manage members →</Link>}</div></div>
+      <div className="pageHeading planHeading"><div className="planSummaryIntro"><span className="eyebrow">{tripCityLabel(currentTrip)}</span><h1>{currentTrip.name || 'Untitled trip'}</h1><p>{currentTrip.dates || 'Dates not set'} · {view.days.length} days · {view.days.reduce((total, day) => total + day.items.length, 0)} stops</p></div><div className="planHeadingActions"><button type="button" className="btn askCadensyBtn" onClick={actions.openGlobalAssistant}>Ask Cadensy about this trip</button></div><div className="planCollaboratorStrip"><span>Collaborators</span><div className="collaboratorMeta"><div className="collaboratorAvatars"><i>{app.currentUser?.initials || 'You'}</i>{(currentTrip.people || 1) > 1 && <i className="collaboratorCount">+{(currentTrip.people || 1) - 1}</i>}</div><span className="collaboratorMemberCount">{currentTrip.people || 1} {(currentTrip.people || 1) === 1 ? 'member' : 'members'}</span></div>{isOrganizer && <Link to={tripHref(currentTrip.id, 'members')}>Manage members →</Link>}</div></div>
       <FinalPlanApprovalPanel tripId={currentTrip.id} app={app}/>
       {app.loading.initial && <div className="planNotice"><span>…</span><div><strong>Loading trip data</strong><p>Fetching the current plan from the backend.</p></div></div>}
       {app.error && <div className="planNotice"><span>!</span><div><strong>Backend request failed</strong><p>{app.error}</p></div><button type="button" onClick={app.refreshAll}>Retry</button></div>}
       {app.planNeedsRefresh && <div className="planNotice planRefreshNotice"><span>↻</span><div><strong>Preferences updated</strong><p>Your current plan was generated using earlier preferences and has not been changed. Future replans and change proposals will use the latest planning inputs.</p></div><Link to={tripHref(currentTrip.id, 'preferences')}>Review →</Link></div>}
       {app.conflictCreated && !app.decisionResolved && <Link className="planNotice" to={tripHref(currentTrip.id, 'updates')}><span>!</span><div><strong>Proposed change waiting for confirmation</strong><p>A hard constraint is involved. The current plan remains active until the affected members accept.</p></div><b>Review →</b></Link>}
       {app.decisionResolved && <div className="successNotice"><span>✓</span><div><strong>The plan was updated</strong><p>Every affected member confirmed. Bookings elsewhere in the plan are unchanged.</p></div></div>}
-      <div className="accordionPlan">
-        {view.days.map(day => {
-          const open = view.openDays.includes(day.id)
-          const dayMenuOpen = day.items.some(item => item.id === view.menuOpen)
-          const sightseeingItems = day.items.filter(item => !item.isMeal)
-          const mealItems = day.items.filter(item => item.isMeal)
-          return <section className={cx('accordionDay', open && 'open', dayMenuOpen && 'menuOpen')} key={day.id}>
-            <button className="accordionHead" onClick={() => actions.toggleDay(day.id)} aria-expanded={open}>
-              <span className="dayHeaderIndex"><small>Day</small><b>{day.label.replace(/[^0-9]/g, '') || '—'}</b><em>{day.date}</em></span><span className="dayHeaderMain"><h2>{dayDisplayTitle(day, currentTrip.destination)}</h2></span><span className="dayHeaderStats"><b>{sightseeingItems.length} activities</b><b>{mealItems.length} meals</b><b>{day.items.length} stops</b></span><i>{open ? '−' : '+'}</i>
-            </button>
-            <div className="accordionBody"><div className="accordionInner">
-              <div className="activityBlocks">{day.items.map((item, index) => <div className={cx('activityBlockGroup', view.menuOpen === item.id && 'menuOpen', index === day.items.length - 1 && 'lastStop')} key={item.id}>
-                <article id={`trip-item-${item.id}`} className={cx('activityBlock', item.isMeal && 'mealStopBlock', item.settledness === 'booked' && 'booked', view.selectedTripItemId === item.id && 'selected', view.highlightedItemId === item.id && 'updatedFlash')} onClick={() => actions.selectPlanItem(item.id)}>
-                  <button type="button" className={cx('activityIndex', item.isMeal && 'mealStopIndex', view.historyOpen === item.id && 'open')} aria-label="Show change history" onClick={event => { event.stopPropagation(); actions.toggleHistory(item.id) }}><b>{item.isMeal ? 'M' : day.items.slice(0, index).filter(previous => !previous.isMeal).length + 1}</b></button>
-                  <div className="activityMain"><div className="activityPlaceLine"><StopCategoryIcon item={item}/><div className="activityTitle"><div><h3>{placeDisplayName(item.title)}</h3>{usefulLocalName(item) && <span className="activityLocalName">{usefulLocalName(item)}</span>}<small>{categoryPresentation(item).label} · {compactAddress(item.place, item.title, currentTrip.destination, item.localTitle)}</small></div>{visibleStatus(item.status) && <Badge tone={statusTone(item.status)}>{visibleStatus(item.status)}</Badge>}</div></div>{item.note && <p>{item.note}</p>}{item.locked && <small className="lockedNote">Existing reservation</small>}</div>
-                  <time className="activityStartTime" dateTime={String(item.startHour ?? '')}>{item.time}</time>
-                  <div className="activityActions"><button className="itemIconAction" title="Discuss" onClick={() => actions.toggleCommentComposer(item.id)}>💬{(view.comments[item.id] || []).length > 0 && <i>{view.comments[item.id].length}</i>}</button><button className="itemIconAction" title="Ask Cadensy" onClick={() => actions.openDrawer(item, 'ask', day)}>✦</button><div className="moreWrap"><button className="moreBtn" onClick={() => actions.toggleMenu(item.id)}>•••</button>{view.menuOpen === item.id && <div className="actionMenu"><button onClick={() => actions.openDrawer(item, 'editTime', day)}>Edit time</button><button onClick={() => actions.openDrawer(item, 'replacePlace', day)}>Replace place</button><button disabled={app.loading.action} onClick={() => actions.toggleBooked(item)}>{item.settledness === 'booked' ? 'Remove booked status' : 'Mark as booked'}</button><button onClick={() => actions.openDrawer(item, 'removePlan', day)}>Remove from plan</button></div>}</div></div>
-                  {(view.comments[item.id] || []).length > 0 && <div className="publicThread">{view.comments[item.id].map((comment, i) => <div key={comment.id || `${item.id}-${i}`}><span>{comment.initials || comment.name.slice(0,2).toUpperCase()}</span><p><strong>{comment.name}</strong>{comment.text}</p></div>)}</div>}
-                  {view.historyOpen === item.id && (view.changeHistory[item.id] || []).length > 0 && <div className="itemHistoryPanel">
-                    <div className="itemHistoryHead"><strong>Change history</strong><span>{(view.changeHistory[item.id] || []).length} records</span></div>
-                    <ol>{view.changeHistory[item.id].map(change => <li key={change.id}>
-                      <span>{originLabel(change.origin)}</span>
-                      <p>{formatChangeSummary(change)}</p>
-                      <small>{formatChangeTime(change.applied_at)}{change.reason ? ` · ${change.reason}` : ''}</small>
-                    </li>)}</ol>
-                  </div>}
-                  {view.commenting === item.id && <div className="publicComposer"><label>Group note</label><textarea rows="2" value={view.commentDraft} onChange={e => actions.updateCommentDraft(e.target.value)} placeholder="Whole group can see this note." />{view.commentError && <p className="formError">{view.commentError}</p>}<div><button onClick={actions.cancelCommentComposer}>Cancel</button><Button disabled={app.loading.action || !view.commentDraft.trim()} onClick={() => actions.submitComment(item.id)}>{app.loading.action ? 'Posting...' : 'Post note'}</Button></div></div>}
-                </article>
-                {app.activeRounds?.filter(round => round.itemId === item.id || round.itemTitle === item.title).map(round => <PlanDecisionRoundCard key={round.id} round={round} compact onCommand={onCommand}/>)}
-                {index < day.items.length - 1 && <div className="routeSegment">
-                  <span>Next stop</span>
-                  <strong>{formatStraightLineDistance(item, day.items[index + 1])}</strong>
-                  <button type="button" onClick={() => actions.openAddStop(day, item, day.items[index + 1])}>+ Add stop</button>
-                </div>}
-              </div>)}</div>
-            </div></div>
-          </section>
-        })}
-      </div>
+      <ItineraryCanvas view={view} actions={actions} canvas={view.canvas} renderRounds={item => app.activeRounds?.filter(round => round.itemId === item.id || round.itemTitle === item.title).map(round => <PlanDecisionRoundCard key={round.id} round={round} compact onCommand={onCommand}/>)} />
     </section>
     {!view.drawerItem && <aside className="tripMapRail" aria-label="Trip route overview">
       <div className="tripMapCard">
@@ -911,13 +886,7 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
         <TripMap days={view.railDays} destination={currentTrip.destination} selectedItemId={view.selectedTripItemId} onSelectItem={actions.handleSelectTripItem} variant="real" markerMode={view.railDay === 'all' ? 'day' : 'stop'}/>
         <div className="tripMapSummary">
           <strong>{view.railDay === 'all' ? `${view.days.reduce((n, d) => n + d.items.length, 0)} stops across ${view.days.length} days` : `${view.railDays[0]?.items.length || 0} stops · ${view.railDays[0]?.date || ''}`}</strong>
-          <p>Tap a pin to jump to that stop.</p>
-        </div>
-        <div className="dayContextCard">
-          <span className="eyebrow">Day at a glance</span>
-          <strong>{view.railDay === 'all' ? 'Full trip overview' : `${view.railDays[0]?.label || 'Selected day'}`}</strong>
-          <div className="dayContextStats"><span><b>{view.railDay === 'all' ? view.days.reduce((n, d) => n + d.items.length, 0) : (view.railDays[0]?.items.length || 0)}</b> stops</span><span><b>{view.railDay === 'all' ? view.days.length : (view.railDays[0]?.items.length ? totalRouteMiles(view.railDays[0].items).toFixed(1) : '0')}</b> {view.railDay === 'all' ? 'days' : 'mi route'}</span></div>
-          <p>Select a day above to focus the route and scan its stops.</p>
+          <p>Pins follow the saved plan. Lines show order, not a driving route.</p>
         </div>
       </div>
     </aside>}
