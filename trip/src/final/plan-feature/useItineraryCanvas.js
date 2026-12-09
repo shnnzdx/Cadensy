@@ -1,17 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  freezeGestureContext,
+  pointerEndAction,
+  resolveGestureFinish,
+  resolveTargetDay,
+  resolveTargetItem,
+} from './canvasGestureContract.js'
+import {
   buildDateOperation,
   buildDeleteOperation,
   buildDurationOperation,
   buildTimeOperation,
   canonicalHour,
-  createIdempotencyKey,
+  createWriteAttempt,
   describeDrop,
   dragModeFor,
   dragSources,
   hourFromDragDelta,
   hourFromTimeInput,
   rectsIntersect,
+  reuseOrCreateAttempt,
   snapQuarterHour,
 } from './directEditContract.js'
 
@@ -39,14 +47,17 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   const selectionRef = useRef(selection)
   const openDaysRef = useRef(openDays)
   const itemsRef = useRef({})
+  const daysRef = useRef(days)
   const attemptRef = useRef(null)
   const submittingRef = useRef(false)
   const scrollTopsRef = useRef({})
   const expandTimerRef = useRef(null)
+  const returnTimerRef = useRef(0)
   const pointerRef = useRef({ x: 0, y: 0 })
   const scrollLoopRef = useRef(0)
   selectionRef.current = selection
   openDaysRef.current = openDays
+  daysRef.current = days
 
   const pendingIds = useMemo(() => {
     const ids = new Set()
@@ -69,6 +80,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
           ...item,
           dayId: day.id,
           dayLabel: day.label,
+          dayDate: item.dayDate || day.dayDate || null,
           pending: pendingIds.has(item.id),
         }
       }
@@ -78,6 +90,30 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   itemsRef.current = itemsById
 
   const daysById = useMemo(() => Object.fromEntries((days || []).map(day => [day.id, day])), [days])
+
+  const clearExpandTimer = () => {
+    if (expandTimerRef.current?.timer) window.clearTimeout(expandTimerRef.current.timer)
+    expandTimerRef.current = null
+  }
+
+  const clearReturnTimer = () => {
+    if (returnTimerRef.current) window.clearTimeout(returnTimerRef.current)
+    returnTimerRef.current = 0
+  }
+
+  const stopAutoScroll = () => {
+    if (scrollLoopRef.current) window.cancelAnimationFrame(scrollLoopRef.current)
+    scrollLoopRef.current = 0
+  }
+
+  const cancelActiveGesture = useCallback(() => {
+    gestureRef.current = null
+    stopAutoScroll()
+    clearExpandTimer()
+    clearReturnTimer()
+    setDrag(null)
+    setMarquee(null)
+  }, [])
 
   useEffect(() => {
     const ids = new Set(Object.keys(itemsById))
@@ -89,10 +125,30 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     if (confirmRemoveId && !ids.has(confirmRemoveId)) setConfirmRemoveId(null)
   }, [confirmRemoveId, itemsById, replaceItemId])
 
+  const workspaceRef = useRef({ tripId: app.activeTripId, planId: app.planId })
+  const identityRef = useRef({
+    tripId: app.activeTripId,
+    planId: app.planId,
+    planRevision: app.planRevision,
+  })
+  const appRef = useRef(app)
+  identityRef.current = {
+    tripId: app.activeTripId,
+    planId: app.planId,
+    planRevision: app.planRevision,
+  }
+  appRef.current = app
   useEffect(() => () => {
-    if (expandTimerRef.current) window.clearTimeout(expandTimerRef.current)
-    if (scrollLoopRef.current) window.cancelAnimationFrame(scrollLoopRef.current)
-  }, [])
+    cancelActiveGesture()
+  }, [cancelActiveGesture])
+
+  useEffect(() => {
+    const previous = workspaceRef.current
+    if (previous.tripId !== app.activeTripId || previous.planId !== app.planId) {
+      cancelActiveGesture()
+    }
+    workspaceRef.current = { tripId: app.activeTripId, planId: app.planId }
+  }, [app.activeTripId, app.planId, cancelActiveGesture])
 
   const finishAttempt = (outcome, failure) => {
     if (!attemptRef.current) return
@@ -100,30 +156,41 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     attemptRef.current = { ...attemptRef.current, done: true }
   }
 
-  const submitOperations = useCallback(async (operations, fingerprint) => {
+  const submitOperations = useCallback(async (operations, attemptSeed = {}) => {
     if (!operations?.length || submittingRef.current) return null
+    const app = appRef.current
+    if (app.planSnapshotPending) {
+      setFeedback({ tone: 'rejected', text: 'Wait for the latest itinerary to load before editing.' })
+      return null
+    }
     if (app.planRevision == null) {
       setFeedback({ tone: 'rejected', text: 'The plan is still loading.' })
       return null
     }
-    const current = attemptRef.current
-    if (!current || current.fingerprint !== fingerprint || current.done) {
-      attemptRef.current = {
-        fingerprint,
-        key: createIdempotencyKey(),
-        expectedRevision: app.planRevision,
-        operations,
-        done: false,
-      }
+    const next = createWriteAttempt({
+      kind: 'direct_edit',
+      tripId: attemptSeed.tripId || app.activeTripId,
+      planId: attemptSeed.planId || app.planId,
+      expectedRevision: attemptSeed.expectedRevision ?? app.planRevision,
+      payload: operations,
+      idempotencyKey: attemptSeed.idempotencyKey,
+    })
+    const decision = reuseOrCreateAttempt(attemptRef.current, next)
+    if (decision.blocked) {
+      setFeedback({ tone: 'rejected', text: 'Wait for the current edit to finish.' })
+      return null
     }
+    attemptRef.current = decision.attempt
     const attempt = attemptRef.current
     submittingRef.current = true
     setFeedback({ tone: 'submitting', text: 'Saving… This change is not on the plan yet.' })
     try {
       const result = await app.submitDirectEdit({
-        operations: attempt.operations,
-        idempotencyKey: attempt.key,
+        operations: attempt.payload,
+        idempotencyKey: attempt.idempotencyKey,
         expectedRevision: attempt.expectedRevision,
+        tripId: attempt.tripId,
+        planId: attempt.planId,
       })
       if (!result || result.outcome === 'ignored') {
         setFeedback(null)
@@ -132,6 +199,14 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       if (result.outcome === 'committed' || result.outcome === 'replayed') {
         finishAttempt(result.outcome)
         setConflict(null)
+        if (result.refresh === 'failed' || result.refresh === 'pending') {
+          attemptRef.current = { ...attempt, done: true, refreshOnly: true }
+          setFeedback({
+            tone: 'retry',
+            text: 'Saved. Refresh the itinerary to see it.',
+          })
+          return result
+        }
         setFeedback({
           tone: 'committed',
           text: result.outcome === 'replayed' ? 'Already saved. Showing the latest plan.' : 'Saved.',
@@ -146,8 +221,10 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       finishAttempt(result.outcome, result.failure)
       if (result.failure?.kind === 'stale') {
         setConflict({
-          message: result.failure.message,
-          operations: attempt.operations,
+          message: result.failure.refreshFailed
+            ? `${result.failure.message} The latest itinerary could not be loaded.`
+            : result.failure.message,
+          operations: attempt.payload,
         })
       } else {
         setConflict(null)
@@ -157,12 +234,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     } finally {
       submittingRef.current = false
     }
-  }, [app])
-
-  const stopAutoScroll = () => {
-    if (scrollLoopRef.current) window.cancelAnimationFrame(scrollLoopRef.current)
-    scrollLoopRef.current = 0
-  }
+  }, [])
 
   const autoScroll = useCallback(() => {
     const y = pointerRef.current.y
@@ -178,34 +250,26 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     scrollLoopRef.current = window.requestAnimationFrame(autoScroll)
   }, [])
 
-  const readHover = (x, y) => {
+  const readHover = (x, y, frozen) => {
     const hit = document.elementFromPoint(x, y)
     const block = hit?.closest?.('[data-canvas-block]')
     const viewport = hit?.closest?.('[data-day-viewport]')
     const head = hit?.closest?.('[data-day-head]')
     const dayId = block?.dataset.dayId || viewport?.dataset.dayId || head?.dataset.dayId || null
-    const day = dayId ? daysById[dayId] : null
-    const targetItem = block?.dataset.itemId ? itemsRef.current[block.dataset.itemId] : null
-    return {
-      day,
-      targetItem,
-      targetDay: day ? {
-        id: day.id,
-        label: day.label,
-        dayDate: targetItem?.dayId === day.id
-          ? targetItem.dayDate
-          : (day.items?.[0]?.dayDate || null),
-      } : null,
-    }
+    const liveDays = Object.fromEntries((daysRef.current || []).map(day => [day.id, day]))
+    const targetDay = resolveTargetDay(dayId, frozen, liveDays)
+    const targetItem = resolveTargetItem(block?.dataset.itemId, frozen)
+    return { targetItem, targetDay }
   }
 
-  const updateDrag = useCallback((gesture, x, y) => {
-    const primary = itemsRef.current[gesture.itemId]
-    if (!primary) return
-    const mode = dragModeFor(selectionRef.current, gesture.itemId, gesture.blockType)
+  const describeFromGesture = (gesture, x, y) => {
+    const frozen = gesture.frozen
+    const primary = frozen?.itemsById?.[gesture.itemId]
+    if (!primary) return null
+    const mode = dragModeFor(frozen.selection, gesture.itemId, gesture.blockType)
       || (gesture.blockType === 'time' ? 'time' : 'activity')
-    const sources = dragSources(mode, selectionRef.current, itemsRef.current, gesture.itemId)
-    const hover = readHover(x, y)
+    const sources = dragSources(mode, frozen.selection, frozen.itemsById, gesture.itemId)
+    const hover = readHover(x, y, frozen)
     const deltaHours = dragDelta(mode, primary, y - gesture.startY, hover.targetDay)
     const drop = describeDrop({
       mode,
@@ -215,17 +279,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       targetDay: hover.targetDay,
       deltaHours,
     })
-    const headId = document.elementFromPoint(x, y)?.closest?.('[data-day-head]')?.dataset.dayId
-    if (headId && !openDaysRef.current.includes(headId)) {
-      if (expandTimerRef.current?.id !== headId) {
-        if (expandTimerRef.current) window.clearTimeout(expandTimerRef.current.timer)
-        const timer = window.setTimeout(() => {
-          setOpenDays(current => current.includes(headId) ? current : [...current, headId])
-        }, 280)
-        expandTimerRef.current = { id: headId, timer }
-      }
-    }
-    setDrag({
+    return {
       itemId: primary.id,
       title: primary.title,
       mode,
@@ -239,8 +293,25 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       targetItemId: hover.targetItem?.id || null,
       targetDayId: hover.targetDay?.id || null,
       phase: 'dragging',
-    })
-  }, [daysById, setOpenDays])
+      drop,
+    }
+  }
+
+  const updateDrag = useCallback((gesture, x, y) => {
+    const latest = describeFromGesture(gesture, x, y)
+    if (!latest) return
+    const headId = document.elementFromPoint(x, y)?.closest?.('[data-day-head]')?.dataset.dayId
+    if (headId && !openDaysRef.current.includes(headId)) {
+      if (expandTimerRef.current?.id !== headId) {
+        clearExpandTimer()
+        const timer = window.setTimeout(() => {
+          setOpenDays(current => current.includes(headId) ? current : [...current, headId])
+        }, 280)
+        expandTimerRef.current = { id: headId, timer }
+      }
+    }
+    setDrag(latest)
+  }, [setOpenDays])
 
   useEffect(() => {
     const onMove = event => {
@@ -286,15 +357,26 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       })
       selectPlanItem?.(itemId)
     }
-    const onUp = event => {
+    const returnOverlay = (latest, gesture) => {
+      const delay = reducedMotion() ? 0 : 180
+      setDrag({
+        ...latest,
+        phase: 'returning',
+        x: gesture.originX,
+        y: gesture.originY,
+      })
+      clearReturnTimer()
+      returnTimerRef.current = window.setTimeout(() => {
+        setDrag(current => (current?.phase === 'returning' ? null : current))
+        returnTimerRef.current = 0
+      }, delay)
+    }
+    const onCommit = event => {
       const gesture = gestureRef.current
       if (!gesture || event.pointerId !== gesture.pointerId) return
       gestureRef.current = null
       stopAutoScroll()
-      if (expandTimerRef.current) {
-        window.clearTimeout(expandTimerRef.current.timer)
-        expandTimerRef.current = null
-      }
+      clearExpandTimer()
       if (gesture.kind === 'marquee') {
         const box = {
           left: Math.min(gesture.startX, event.clientX),
@@ -323,21 +405,37 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
         setMarquee(null)
         return
       }
-      if (!gesture.moved) {
+      const latest = describeFromGesture(gesture, event.clientX, event.clientY)
+      const finish = resolveGestureFinish({
+        action: 'commit',
+        gesture,
+        drop: latest?.drop,
+        liveIdentity: identityRef.current,
+      })
+      if (finish.kind === 'select') {
         finishSelection(gesture.itemId, gesture.blockType, gesture.additive)
         setDrag(null)
         return
       }
-      const latest = dragFromEvent(gesture, event.clientX, event.clientY)
-      if (!latest?.operations?.length) {
-        const delay = reducedMotion() ? 0 : 180
-        setDrag({
-          ...latest,
-          phase: 'returning',
-          x: gesture.originX,
-          y: gesture.originY,
-        })
-        window.setTimeout(() => setDrag(null), delay)
+      if (finish.kind === 'abandoned') {
+        setDrag(null)
+        setFeedback({ tone: 'preview', text: 'This trip changed, so the drag was discarded.' })
+        window.setTimeout(() => setFeedback(currentFeedback => currentFeedback?.text === 'This trip changed, so the drag was discarded.' ? null : currentFeedback), 1600)
+        return
+      }
+      if (finish.kind === 'stale') {
+        setDrag(null)
+        if (finish.operations?.length) {
+          setConflict({
+            message: 'The plan changed while you were dragging. Review the latest itinerary, then reapply this edit if you still want it.',
+            operations: finish.operations,
+          })
+        }
+        setFeedback({ tone: 'rejected', text: 'The plan changed. Review, then reapply if you still want this.' })
+        return
+      }
+      if (finish.kind !== 'submit') {
+        returnOverlay(latest, gesture)
         if (latest?.type === 'noop' || latest?.type === 'invalid') {
           setFeedback({ tone: 'preview', text: latest.label })
           window.setTimeout(() => setFeedback(currentFeedback => currentFeedback?.text === latest.label ? null : currentFeedback), 1200)
@@ -346,70 +444,46 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       }
       setDrag(null)
       setFeedback({ tone: 'preview', text: latest.label })
-      submitOperations(latest.operations, JSON.stringify(latest.operations))
+      submitOperations(finish.operations, finish.attempt)
     }
-    const dragFromEvent = (gesture, x, y) => {
-      const primary = itemsRef.current[gesture.itemId]
-      if (!primary) return null
-      const mode = dragModeFor(selectionRef.current, gesture.itemId, gesture.blockType)
-        || (gesture.blockType === 'time' ? 'time' : 'activity')
-      const sources = dragSources(mode, selectionRef.current, itemsRef.current, gesture.itemId)
-      const hover = readHover(x, y)
-      const deltaHours = dragDelta(mode, primary, y - gesture.startY, hover.targetDay)
-      const drop = describeDrop({
-        mode,
-        sources,
-        primary,
-        targetItem: hover.targetItem,
-        targetDay: hover.targetDay,
-        deltaHours,
-      })
-      return {
-        itemId: primary.id,
-        title: primary.title,
-        mode,
-        x,
-        y,
-        originX: gesture.originX,
-        originY: gesture.originY,
-        type: drop.type,
-        label: drop.label,
-        operations: drop.operations,
-        targetItemId: hover.targetItem?.id || null,
-        targetDayId: hover.targetDay?.id || null,
-        phase: 'dragging',
-      }
+    const onCancel = event => {
+      const gesture = gestureRef.current
+      if (!gesture) return
+      if (event?.pointerId != null && event.pointerId !== gesture.pointerId) return
+      if (pointerEndAction(event?.type || 'pointercancel') !== 'cancel' && event?.type !== 'lostpointercapture') return
+      cancelActiveGesture()
     }
     window.addEventListener('pointermove', onMove, { passive: false })
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onUp)
+    window.addEventListener('pointerup', onCommit)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('lostpointercapture', onCancel)
     return () => {
       window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onUp)
+      window.removeEventListener('pointerup', onCommit)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('lostpointercapture', onCancel)
     }
-  }, [autoScroll, selectPlanItem, submitOperations, updateDrag])
+  }, [autoScroll, cancelActiveGesture, selectPlanItem, submitOperations, updateDrag])
 
   useEffect(() => {
     const onKey = event => {
       if (event.key !== 'Escape') return
       if (event.target?.closest?.('textarea, input, select, .assistantDrawer, .inlineAssistant')) return
-      if (!drag && !marquee && !selectionRef.current.times.length && !selectionRef.current.activities.length && !conflict) return
-      gestureRef.current = null
-      stopAutoScroll()
-      setDrag(null)
-      setMarquee(null)
+      if (!drag && !marquee && !gestureRef.current && !selectionRef.current.times.length && !selectionRef.current.activities.length && !conflict) return
+      cancelActiveGesture()
       setSelection(emptySelection())
       setConflict(null)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [conflict, drag, marquee])
+  }, [cancelActiveGesture, conflict, drag, marquee])
 
   const beginPointer = useCallback((event, info) => {
     if (event.button != null && event.button !== 0) return
     const handle = event.target.closest?.('[data-drag-handle]')
     const interactive = event.target.closest?.('input, textarea, select, a, button')
+    clearReturnTimer()
+    clearExpandTimer()
     if (info.kind === 'marquee') {
       if (interactive || event.target.closest?.('[data-canvas-block]')) return
       gestureRef.current = {
@@ -420,6 +494,14 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
         startY: event.clientY,
         moved: false,
         additive: event.shiftKey,
+        frozen: freezeGestureContext({
+          tripId: app.activeTripId,
+          planId: app.planId,
+          planRevision: app.planRevision,
+          selection: selectionRef.current,
+          itemsById: itemsRef.current,
+          days: daysRef.current,
+        }),
       }
       return
     }
@@ -438,9 +520,17 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       originY: block.top + 8,
       moved: false,
       additive: event.shiftKey || event.metaKey || event.ctrlKey,
+      frozen: freezeGestureContext({
+        tripId: app.activeTripId,
+        planId: app.planId,
+        planRevision: app.planRevision,
+        selection: selectionRef.current,
+        itemsById: itemsRef.current,
+        days: daysRef.current,
+      }),
     }
     event.currentTarget.setPointerCapture?.(event.pointerId)
-  }, [])
+  }, [app.activeTripId, app.planId, app.planRevision])
 
   const onTimeKeyDown = useCallback((event, item) => {
     if (event.key === 'Escape') {
@@ -453,25 +543,25 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     const next = canonicalHour(base + (event.key === 'ArrowUp' ? -0.25 : 0.25))
     const operation = buildTimeOperation(item, next)
     if (!operation) return
-    submitOperations([operation], JSON.stringify(operation))
+    submitOperations([operation], { expectedRevision: appRef.current.planRevision })
   }, [submitOperations])
 
   const onTimeInput = useCallback((item, value) => {
     const operation = buildTimeOperation(item, hourFromTimeInput(value))
     if (!operation) return
-    submitOperations([operation], JSON.stringify(operation))
+    submitOperations([operation], { expectedRevision: appRef.current.planRevision })
   }, [submitOperations])
 
   const onDurationChange = useCallback((item, minutes) => {
     const operation = buildDurationOperation(item, minutes)
     if (!operation) return
-    submitOperations([operation], JSON.stringify(operation))
+    submitOperations([operation], { expectedRevision: appRef.current.planRevision })
   }, [submitOperations])
 
   const onDateChange = useCallback((item, dayDate) => {
     const operation = buildDateOperation(item, dayDate)
     if (!operation) return
-    submitOperations([operation], JSON.stringify(operation))
+    submitOperations([operation], { expectedRevision: appRef.current.planRevision })
   }, [submitOperations])
 
   const requestRemove = useCallback(itemId => {
@@ -482,21 +572,35 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     const operation = buildDeleteOperation(item)
     setConfirmRemoveId(null)
     if (!operation) return
-    submitOperations([operation], JSON.stringify(operation))
+    submitOperations([operation], { expectedRevision: appRef.current.planRevision })
   }, [submitOperations])
 
   const retry = useCallback(() => {
     const attempt = attemptRef.current
-    if (!attempt?.operations) return
-    submitOperations(attempt.operations, attempt.fingerprint)
+    if (attempt?.refreshOnly) {
+      appRef.current.refreshPlan?.()
+      return
+    }
+    if (!attempt?.payload) return
+    submitOperations(attempt.payload, attempt)
   }, [submitOperations])
 
   const reapply = useCallback(() => {
     if (!conflict?.operations) return
-    attemptRef.current = { done: true }
-    const fingerprint = `reapply:${app.planRevision}:${JSON.stringify(conflict.operations)}`
-    submitOperations(conflict.operations, fingerprint)
-  }, [app.planRevision, conflict, submitOperations])
+    const live = appRef.current
+    attemptRef.current = { ...createWriteAttempt({
+      kind: 'direct_edit',
+      tripId: live.activeTripId,
+      planId: live.planId,
+      expectedRevision: live.planRevision,
+      payload: conflict.operations,
+    }), done: true }
+    submitOperations(conflict.operations, {
+      tripId: live.activeTripId,
+      planId: live.planId,
+      expectedRevision: live.planRevision,
+    })
+  }, [conflict, submitOperations])
 
   const onDayScroll = useCallback((dayId, node) => {
     scrollTopsRef.current[dayId] = node.scrollTop

@@ -9,7 +9,22 @@ import { friendlyError, messageFromResponseBody } from './tripContextClientError
 import { createInviteAttemptGate, INVITE_UNAVAILABLE_MESSAGE } from './inviteCreation.js'
 import { requestInviteWithTokenFallback } from './inviteTokenTransport.js'
 import { clearAllInviteLinks } from './inviteLinkCache.js'
-import { classifyAcknowledgement, createIdempotencyKey, interpretDirectEditError, shouldApplyPlanSnapshot } from './plan-feature/directEditContract.js'
+import {
+  appliedSnapshotEpoch,
+  canSubmitAgainstSnapshot,
+  createIdempotencyKey,
+  interpretDirectEditError,
+  recordAcknowledgement,
+  shouldApplyPlanSnapshot,
+  snapshotPending,
+} from './plan-feature/directEditContract.js'
+
+const emptyPlanEpoch = tripId => ({
+  tripId: tripId || null,
+  planId: null,
+  revision: null,
+  acknowledgedRevision: null,
+})
 
 const TripAppContext = createContext(null)
 
@@ -122,6 +137,7 @@ const normalizePlan = raw => {
     return {
       id: `day${day.day_index}`,
       label: `Day ${day.day_index}`,
+      dayDate,
       date: formatDayDate(dayDate),
       title: titleForDay(items),
       summary: `${items.filter(item => !item.isMeal).length} activities · ${items.filter(item => item.isMeal).length} meals`,
@@ -308,6 +324,7 @@ export function TripAppProvider({ children }) {
   const [planRevision, setPlanRevision] = useState(null)
   const [planBlockedReason, setPlanBlockedReason] = useState('')
   const [planNeedsRefresh, setPlanNeedsRefresh] = useState(false)
+  const [planSnapshotPending, setPlanSnapshotPending] = useState(false)
   const [notices, setNotices] = useState([])
   const [baseUpdates, setBaseUpdates] = useState(fallbackBaseUpdates)
   const [personalUpdates] = useState(fallbackPersonalUpdates)
@@ -339,19 +356,21 @@ export function TripAppProvider({ children }) {
   } : emptyPreferences)
   const activeTripIdRef = useRef(activeTripId)
   const planIdRef = useRef(planId)
-  const planEpochRef = useRef({ tripId: activeTripId || null, planId: null, revision: null })
+  const planEpochRef = useRef(emptyPlanEpoch(activeTripId))
   const planFetchSeqRef = useRef(0)
   const directEditInflightRef = useRef(new Map())
+  const activeWriteRef = useRef(null)
   const seenTripIdRef = useRef(activeTripId)
   activeTripIdRef.current = activeTripId
   planIdRef.current = planId
   if (seenTripIdRef.current !== activeTripId) {
     seenTripIdRef.current = activeTripId
-    planEpochRef.current = { tripId: activeTripId || null, planId: null, revision: null }
+    planEpochRef.current = emptyPlanEpoch(activeTripId)
     planFetchSeqRef.current += 1
     setDays([])
     setPlanId(null)
     setPlanRevision(null)
+    setPlanSnapshotPending(false)
   }
   const pollTimerRef = useRef(null)
   const pollFailuresRef = useRef(0)
@@ -528,13 +547,14 @@ export function TripAppProvider({ children }) {
         retained: planEpochRef.current,
         incoming: { planId: raw?.plan_id, revision: incomingRevision },
       })) return null
-      planEpochRef.current = {
-        tripId: requestTripId,
-        planId: raw.plan_id,
-        revision: Number.isFinite(incomingRevision) ? incomingRevision : null,
-      }
+      planEpochRef.current = appliedSnapshotEpoch(
+        planEpochRef.current,
+        { planId: raw.plan_id, revision: incomingRevision },
+        requestTripId,
+      )
       setPlanId(raw.plan_id)
-      setPlanRevision(Number.isFinite(incomingRevision) ? incomingRevision : null)
+      setPlanRevision(planEpochRef.current.revision)
+      setPlanSnapshotPending(snapshotPending(planEpochRef.current))
       setPlanBlockedReason(raw.blocked_reason || '')
       setPlanNeedsRefresh(Boolean(raw.needs_refresh))
       setDays(normalizePlan(raw))
@@ -542,9 +562,10 @@ export function TripAppProvider({ children }) {
     } catch (err) {
       if (requestTripId !== activeTripIdRef.current || seq !== planFetchSeqRef.current) return null
       if (err.status === 404) {
-        planEpochRef.current = { tripId: requestTripId, planId: null, revision: null }
+        planEpochRef.current = emptyPlanEpoch(requestTripId)
         setPlanId(null)
         setPlanRevision(null)
+        setPlanSnapshotPending(false)
         setPlanBlockedReason('')
         setPlanNeedsRefresh(false)
         setDays([])
@@ -701,9 +722,10 @@ export function TripAppProvider({ children }) {
     setDays([])
     setPlanId(null)
     setPlanRevision(null)
-    planEpochRef.current = { tripId: activeTripIdRef.current, planId: null, revision: null }
+    planEpochRef.current = emptyPlanEpoch(activeTripIdRef.current)
     setPlanBlockedReason('')
     setPlanNeedsRefresh(false)
+    setPlanSnapshotPending(false)
     setNotices([])
     setBaseUpdates([])
     setActiveRounds([])
@@ -796,7 +818,8 @@ export function TripAppProvider({ children }) {
       setTrip(normalizedTrip)
       setPlanId(null)
       setPlanRevision(null)
-      planEpochRef.current = { tripId: created.id, planId: null, revision: null }
+      planEpochRef.current = emptyPlanEpoch(created.id)
+      setPlanSnapshotPending(false)
       setPlanBlockedReason('')
       setDays([])
       setNotices([])
@@ -1203,27 +1226,80 @@ export function TripAppProvider({ children }) {
   }, [notify, refreshPlan, refreshUpdates, requestJson])
 
   const noteAcknowledgement = useCallback((submittedPlanId, acknowledgement) => {
-    if (acknowledgement?.plan_id && acknowledgement.plan_id !== submittedPlanId) return 'ignored'
-    if (planEpochRef.current.tripId !== activeTripIdRef.current) return 'ignored'
-    const ackRevision = Number(acknowledgement?.plan_revision)
-    const kind = classifyAcknowledgement(planEpochRef.current.revision, ackRevision)
-    if (kind === 'advance') {
-      planEpochRef.current = { ...planEpochRef.current, planId: submittedPlanId, revision: ackRevision }
-      setPlanRevision(ackRevision)
-    }
-    return kind
+    const recorded = recordAcknowledgement(
+      planEpochRef.current,
+      acknowledgement,
+      submittedPlanId,
+      activeTripIdRef.current,
+    )
+    planEpochRef.current = recorded.epoch
+    setPlanSnapshotPending(snapshotPending(planEpochRef.current))
+    return recorded.kind
   }, [])
 
-  const submitDirectEdit = useCallback(async ({ operations, idempotencyKey, expectedRevision }) => {
+  const refreshAfterWrite = useCallback(async (tripId, currentPlanId) => {
+    if (activeTripIdRef.current !== tripId || planIdRef.current !== currentPlanId) {
+      return { refresh: 'ignored' }
+    }
+    try {
+      const snapshot = await refreshPlan()
+      if (activeTripIdRef.current !== tripId || planIdRef.current !== currentPlanId) {
+        return { refresh: 'ignored' }
+      }
+      if (snapshotPending(planEpochRef.current)) {
+        return { refresh: snapshot ? 'pending' : 'failed' }
+      }
+      return { refresh: 'applied' }
+    } catch (err) {
+      if (activeTripIdRef.current !== tripId || planIdRef.current !== currentPlanId) {
+        return { refresh: 'ignored' }
+      }
+      return { refresh: 'failed', refreshError: err }
+    }
+  }, [refreshPlan])
+
+  const submitDirectEdit = useCallback(async ({
+    operations,
+    idempotencyKey,
+    expectedRevision,
+    tripId: attemptTripId,
+    planId: attemptPlanId,
+  }) => {
     const tripId = activeTripIdRef.current
     const currentPlanId = planIdRef.current
+    const eligibility = canSubmitAgainstSnapshot({
+      appliedRevision: planEpochRef.current.revision,
+      acknowledgedRevision: planEpochRef.current.acknowledgedRevision,
+      tripId,
+      planId: currentPlanId,
+      attemptTripId,
+      attemptPlanId,
+    })
     const revision = expectedRevision ?? planEpochRef.current.revision
-    if (!currentPlanId || !tripId || revision == null || !idempotencyKey || !operations?.length) {
-      return { outcome: 'rejected', failure: { kind: 'invalid', message: 'The plan is still loading.', retrySameKey: false } }
+    if (!eligibility.ok || revision == null || !idempotencyKey || !operations?.length) {
+      return {
+        outcome: 'rejected',
+        failure: {
+          kind: eligibility.reason || 'invalid',
+          message: eligibility.message || 'The plan is still loading.',
+          retrySameKey: false,
+        },
+      }
+    }
+    if (activeWriteRef.current && activeWriteRef.current !== idempotencyKey) {
+      return {
+        outcome: 'rejected',
+        failure: {
+          kind: 'busy',
+          message: 'Wait for the current edit to finish.',
+          retrySameKey: false,
+        },
+      }
     }
     const inflightKey = `${tripId}:${currentPlanId}:${idempotencyKey}`
     const existing = directEditInflightRef.current.get(inflightKey)
     if (existing) return existing
+    activeWriteRef.current = idempotencyKey
     const task = (async () => {
       try {
         const acknowledgement = await requestJson(`/api/plans/${currentPlanId}/direct-edits`, {
@@ -1238,59 +1314,118 @@ export function TripAppProvider({ children }) {
           return { outcome: 'ignored', acknowledgement }
         }
         const kind = noteAcknowledgement(currentPlanId, acknowledgement)
-        await refreshPlan()
-        return { outcome: kind === 'replay' ? 'replayed' : 'committed', acknowledgement }
+        const refreshed = await refreshAfterWrite(tripId, currentPlanId)
+        return {
+          outcome: kind === 'replay' ? 'replayed' : 'committed',
+          acknowledgement,
+          refresh: refreshed.refresh,
+        }
       } catch (err) {
         const failure = interpretDirectEditError(err)
         err.directEdit = failure
-        if (failure.kind === 'stale' && activeTripIdRef.current === tripId) await refreshPlan()
+        if (failure.kind === 'stale' && activeTripIdRef.current === tripId) {
+          const refreshed = await refreshAfterWrite(tripId, currentPlanId)
+          return {
+            outcome: 'rejected',
+            failure: { ...failure, refreshFailed: refreshed.refresh === 'failed' },
+            acknowledgement: null,
+            refresh: refreshed.refresh,
+          }
+        }
         return { outcome: failure.retrySameKey ? 'unknown' : 'rejected', failure, acknowledgement: null }
       } finally {
         directEditInflightRef.current.delete(inflightKey)
+        if (activeWriteRef.current === idempotencyKey) activeWriteRef.current = null
       }
     })()
     directEditInflightRef.current.set(inflightKey, task)
     return task
-  }, [noteAcknowledgement, refreshPlan, requestJson])
+  }, [noteAcknowledgement, refreshAfterWrite, requestJson])
 
-  const addPlanItem = useCallback(async ({ title, afterItemId, beforeItemId, startHour, idempotencyKey }) => {
+  const addPlanItem = useCallback(async ({
+    title,
+    afterItemId,
+    beforeItemId,
+    startHour,
+    idempotencyKey,
+    expectedRevision,
+    tripId: attemptTripId,
+    planId: attemptPlanId,
+  }) => {
     const tripId = activeTripIdRef.current
     const currentPlanId = planIdRef.current
-    const revision = planEpochRef.current.revision
+    const eligibility = canSubmitAgainstSnapshot({
+      appliedRevision: planEpochRef.current.revision,
+      acknowledgedRevision: planEpochRef.current.acknowledgedRevision,
+      tripId,
+      planId: currentPlanId,
+      attemptTripId,
+      attemptPlanId,
+    })
+    const revision = expectedRevision ?? planEpochRef.current.revision
     if (!currentPlanId) throw new Error('No current plan')
-    if (revision == null) throw new Error('The plan is still loading.')
+    if (!eligibility.ok || revision == null) {
+      const error = new Error(eligibility.message || 'The plan is still loading.')
+      error.directEdit = {
+        kind: eligibility.reason || 'invalid',
+        message: eligibility.message || 'The plan is still loading.',
+        retrySameKey: false,
+      }
+      throw error
+    }
     const key = idempotencyKey || createIdempotencyKey()
+    if (activeWriteRef.current && activeWriteRef.current !== key) {
+      const error = new Error('Wait for the current edit to finish.')
+      error.directEdit = { kind: 'busy', message: 'Wait for the current edit to finish.', retrySameKey: false }
+      throw error
+    }
+    const inflightKey = `${tripId}:${currentPlanId}:add:${key}`
+    const existing = directEditInflightRef.current.get(inflightKey)
+    if (existing) return existing
+    activeWriteRef.current = key
     setLoading(current => ({ ...current, action: true }))
     setError('')
-    try {
-      const acknowledgement = await requestJson(`/api/plans/${currentPlanId}/items`, {
-        method: 'POST',
-        headers: {
-          'Idempotency-Key': key,
-          'X-Expected-Plan-Revision': String(revision),
-        },
-        body: JSON.stringify({
-          title: title.trim(),
-          after_item_id: afterItemId,
-          before_item_id: beforeItemId,
-          start_hour: startHour,
-        }),
-      })
-      if (activeTripIdRef.current === tripId && planIdRef.current === currentPlanId) {
-        noteAcknowledgement(currentPlanId, acknowledgement)
-        await refreshPlan()
+    const task = (async () => {
+      try {
+        const acknowledgement = await requestJson(`/api/plans/${currentPlanId}/items`, {
+          method: 'POST',
+          headers: {
+            'Idempotency-Key': key,
+            'X-Expected-Plan-Revision': String(revision),
+          },
+          body: JSON.stringify({
+            title: title.trim(),
+            after_item_id: afterItemId,
+            before_item_id: beforeItemId,
+            start_hour: startHour,
+          }),
+        })
+        if (activeTripIdRef.current === tripId && planIdRef.current === currentPlanId) {
+          noteAcknowledgement(currentPlanId, acknowledgement)
+          const refreshed = await refreshAfterWrite(tripId, currentPlanId)
+          if (refreshed.refresh === 'failed') {
+            notify('Added. Refresh the itinerary to see it.')
+          }
+        }
+        return acknowledgement
+      } catch (err) {
+        const failure = interpretDirectEditError(err)
+        err.directEdit = failure
+        if (failure.kind === 'stale' && activeTripIdRef.current === tripId) {
+          const refreshed = await refreshAfterWrite(tripId, currentPlanId)
+          err.directEdit = { ...failure, refreshFailed: refreshed.refresh === 'failed' }
+        }
+        if (!failure.retrySameKey && failure.kind !== 'unknown') notify(failure.message)
+        throw err
+      } finally {
+        directEditInflightRef.current.delete(inflightKey)
+        if (activeWriteRef.current === key) activeWriteRef.current = null
+        setLoading(current => ({ ...current, action: false }))
       }
-      return acknowledgement
-    } catch (err) {
-      const failure = interpretDirectEditError(err)
-      err.directEdit = failure
-      if (failure.kind === 'stale' && activeTripIdRef.current === tripId) await refreshPlan()
-      if (!failure.retrySameKey && failure.kind !== 'unknown') notify(failure.message)
-      throw err
-    } finally {
-      setLoading(current => ({ ...current, action: false }))
-    }
-  }, [noteAcknowledgement, notify, refreshPlan, requestJson])
+    })()
+    directEditInflightRef.current.set(inflightKey, task)
+    return task
+  }, [noteAcknowledgement, notify, refreshAfterWrite, requestJson])
 
   const generatePlan = useCallback(async () => {
     const tripId = resolveActiveTripId()
@@ -1515,7 +1650,7 @@ export function TripAppProvider({ children }) {
   const activeProposal = activeProposals.find(proposal => ['waiting_affected_members', 'escalated'].includes(proposal.status)) || activeProposals[0] || null
 
   const value = useMemo(() => ({
-    trip, currentUser, days, planId, planRevision, planBlockedReason, planNeedsRefresh,
+    trip, currentUser, days, planId, planRevision, planBlockedReason, planNeedsRefresh, planSnapshotPending,
     hasAccountSession,
     membershipId,
     activeTripId,
@@ -1590,7 +1725,7 @@ export function TripAppProvider({ children }) {
     preferencesSubmittedFor,
     submitPreferencesFor: tripId => setPreferencesSubmittedFor(current => current.includes(tripId) ? current : [...current, tripId]),
     notify,
-  }), [createTrip, activeProposal, activeProposals, activeRound, activeRounds, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, castVote, chatWithTrip, classify, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, decisionResolved, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, loading, logout, membershipId, notices, objectToNotice, personalUpdates, planBlockedReason, planNeedsRefresh, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, setItemBooked, generatePlan, remindMember, extendRound, escalateProposal, resolveDeadlock, loadMyPreferences, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, resetDemo, resolveProposal, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus, updateFilter, withdrawProposal])
+  }), [createTrip, activeProposal, activeProposals, activeRound, activeRounds, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, castVote, chatWithTrip, classify, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, decisionResolved, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, loading, logout, membershipId, notices, objectToNotice, personalUpdates, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, setItemBooked, generatePlan, remindMember, extendRound, escalateProposal, resolveDeadlock, loadMyPreferences, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, resetDemo, resolveProposal, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus, updateFilter, withdrawProposal])
 
   if (!currentUser) {
     const isJoinRoute = window.location.hash.startsWith('#/join/')

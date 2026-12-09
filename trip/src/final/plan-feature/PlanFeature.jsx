@@ -9,7 +9,7 @@ import { useAssistantChangeRequestFlow } from './useAssistantChangeRequestFlow.j
 import { usePlanInteractionRuntime } from './usePlanInteractionRuntime.js'
 import FinalPlanApprovalPanel from './FinalPlanApprovalPanel.jsx'
 import ItineraryCanvas from './ItineraryCanvas.jsx'
-import { createIdempotencyKey } from './directEditContract.js'
+import { replacementPatch, replaceOperation, reuseOrCreateAttempt } from './directEditContract.js'
 import './itinerary-canvas.css'
 import { addStopWarningText, extendRoundFailureNotice, generateItineraryErrorText } from '../tripContextClientError.js'
 import { selectDisplayedTrip } from '../route-trip-selection.js'
@@ -185,18 +185,33 @@ function AddStopDialog({ context, app, onClose }) {
     if (!value || !canChooseTime || startHour === '' || saving) return
     setSaving(true)
     setWarning('')
-    const fingerprint = JSON.stringify([value, context.afterItem.id, context.beforeItem.id, Number(startHour)])
-    const nextAttempt = attempt && attempt.fingerprint === fingerprint && !attempt.done
-      ? attempt
-      : { fingerprint, key: createIdempotencyKey(), done: false }
+    const payload = {
+      title: value,
+      afterItemId: context.afterItem.id,
+      beforeItemId: context.beforeItem.id,
+      startHour: Number(startHour),
+    }
+    const decision = reuseOrCreateAttempt(attempt, {
+      kind: 'manual_add',
+      tripId: attempt && !attempt.done ? attempt.tripId : app.activeTripId,
+      planId: attempt && !attempt.done ? attempt.planId : app.planId,
+      expectedRevision: attempt && !attempt.done ? attempt.expectedRevision : app.planRevision,
+      payload,
+    })
+    if (decision.blocked) {
+      setSaving(false)
+      setWarning('Wait for the current edit to finish.')
+      return
+    }
+    const nextAttempt = decision.attempt
     setAttempt(nextAttempt)
     try {
       await app.addPlanItem({
-        title: value,
-        afterItemId: context.afterItem.id,
-        beforeItemId: context.beforeItem.id,
-        startHour: Number(startHour),
-        idempotencyKey: nextAttempt.key,
+        ...payload,
+        idempotencyKey: nextAttempt.idempotencyKey,
+        expectedRevision: nextAttempt.expectedRevision,
+        tripId: nextAttempt.tripId,
+        planId: nextAttempt.planId,
       })
       setAttempt({ ...nextAttempt, done: true })
       app.notify(`${value} added to the plan`)
@@ -682,19 +697,6 @@ function CandidateOptionList({ message, onSelect }) {
   </div>
 }
 
-function replacementPatch(candidate) {
-  return {
-    title: candidate.title,
-    local_title: candidate.local_title || null,
-    place: candidate.place,
-    ...(candidate.lat !== null && candidate.lat !== undefined ? { lat: candidate.lat } : {}),
-    ...(candidate.lng !== null && candidate.lng !== undefined ? { lng: candidate.lng } : {}),
-    ...(candidate.photo_url ? { photo_url: candidate.photo_url } : {}),
-    ...(candidate.price_per_person !== null && candidate.price_per_person !== undefined ? { price_per_person: candidate.price_per_person } : {}),
-    ...(Array.isArray(candidate.tags) && candidate.tags.length ? { tags: candidate.tags } : {}),
-  }
-}
-
 function ReplacePlacePanel({ item, onCommand, onResolvedOutcome }) {
   const app = useTripApp()
   const [query, setQuery] = useState('')
@@ -703,6 +705,7 @@ function ReplacePlacePanel({ item, onCommand, onResolvedOutcome }) {
   const [loading, setLoading] = useState(false)
   const [applying, setApplying] = useState(false)
   const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(null)
   const selected = candidates.find(candidate => candidate.candidate_id === selectedId) || null
 
   const search = async (nextQuery = query) => {
@@ -728,26 +731,48 @@ function ReplacePlacePanel({ item, onCommand, onResolvedOutcome }) {
   const applyReplacement = async () => {
     if (!selected || applying) return
     const patch = replacementPatch(selected)
+    const operation = replaceOperation(item.id, patch)
+    if (!operation) {
+      setError('Choose a place with a name and location.')
+      return
+    }
+    const decision = reuseOrCreateAttempt(attempt, {
+      kind: 'replace',
+      tripId: attempt && !attempt.done ? attempt.tripId : app.activeTripId,
+      planId: attempt && !attempt.done ? attempt.planId : app.planId,
+      expectedRevision: attempt && !attempt.done ? attempt.expectedRevision : app.planRevision,
+      payload: [operation],
+    })
+    if (decision.blocked) {
+      setError('Wait for the current edit to finish.')
+      return
+    }
+    const nextAttempt = decision.attempt
+    setAttempt(nextAttempt)
     setApplying(true)
     setError('')
     try {
-      const operation = {
-        action: 'update',
-        item_id: item.id,
-        patch,
-      }
       const result = await app.submitDirectEdit({
-        operations: [operation],
-        idempotencyKey: createIdempotencyKey(),
-        expectedRevision: app.planRevision,
+        operations: nextAttempt.payload,
+        idempotencyKey: nextAttempt.idempotencyKey,
+        expectedRevision: nextAttempt.expectedRevision,
+        tripId: nextAttempt.tripId,
+        planId: nextAttempt.planId,
       })
       if (result?.outcome === 'committed' || result?.outcome === 'replayed') {
+        setAttempt({ ...nextAttempt, done: true })
         app.notify('Place replaced')
         onResolvedOutcome?.({ kind: 'focus-item', itemId: item.id, outcome: result.acknowledgement, targetItem: item })
         return
       }
+      if (result?.outcome === 'unknown') {
+        setError(result.failure?.message || 'The plan did not confirm this replacement.')
+        return
+      }
+      setAttempt({ ...nextAttempt, done: true })
       setError(result?.failure?.message || 'Could not replace this place.')
     } catch (err) {
+      if (!err.directEdit?.retrySameKey) setAttempt({ ...nextAttempt, done: true })
       setError(err.message || 'Could not replace this place.')
     } finally {
       setApplying(false)

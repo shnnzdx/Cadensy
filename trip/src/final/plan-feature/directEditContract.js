@@ -9,6 +9,7 @@
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
 
 export const PIXELS_PER_QUARTER_HOUR = 28
+export const MAX_DIRECT_EDIT_OPERATIONS = 20
 
 export function createIdempotencyKey() {
   const uuid = globalThis.crypto?.randomUUID?.()
@@ -94,6 +95,23 @@ export function buildDeleteOperation(item) {
   return { action: 'delete', item_id: item.id }
 }
 
+export function replacementPatch(candidate) {
+  if (!candidate) return null
+  const patch = {
+    title: candidate.title,
+    local_title: candidate.local_title || null,
+    place: candidate.place,
+  }
+  if (candidate.lat !== null && candidate.lat !== undefined) patch.lat = candidate.lat
+  if (candidate.lng !== null && candidate.lng !== undefined) patch.lng = candidate.lng
+  if (candidate.photo_url) patch.photo_url = candidate.photo_url
+  if (candidate.price_per_person !== null && candidate.price_per_person !== undefined) {
+    patch.price_per_person = candidate.price_per_person
+  }
+  if (Array.isArray(candidate.tags) && candidate.tags.length) patch.tags = candidate.tags
+  return patch
+}
+
 export function replaceOperation(itemId, patch) {
   if (!itemId || !patch) return null
   const allowed = ['title', 'local_title', 'place', 'start_hour', 'day_date', 'duration_min', 'price_per_person', 'lat', 'lng', 'photo_url', 'tags']
@@ -105,13 +123,42 @@ export function replaceOperation(itemId, patch) {
   return { action: 'update', item_id: itemId, patch: next }
 }
 
-function shiftOperation(item, deltaHours, dayDate) {
+function shiftAttempt(item, { deltaHours = 0, dayDate = null, includeDate = false } = {}) {
+  if (!item?.id) return { error: 'missing' }
   const patch = {}
-  const nextHour = canonicalHour(Number(item.startHour) + Number(deltaHours || 0))
-  if (nextHour != null && Math.abs(nextHour - Number(item.startHour)) > 0.001) patch.start_hour = nextHour
-  if (dayDate && dayDate !== item.dayDate) patch.day_date = dayDate
-  if (!Object.keys(patch).length) return null
-  return { action: 'update', item_id: item.id, patch }
+  if (deltaHours) {
+    const nextHour = canonicalHour(Number(item.startHour) + Number(deltaHours))
+    if (nextHour == null) return { error: 'out_of_range' }
+    if (Math.abs(nextHour - Number(item.startHour)) > 0.001) patch.start_hour = nextHour
+  }
+  if (includeDate) {
+    if (!dayDate) return { error: 'missing_day' }
+    if (dayDate !== item.dayDate) patch.day_date = dayDate
+  }
+  if (!Object.keys(patch).length) return { error: 'noop' }
+  return { operation: { action: 'update', item_id: item.id, patch } }
+}
+
+function collectBatch(attempts, { noopLabel = 'No change' } = {}) {
+  const hard = attempts.find(attempt => attempt.error && attempt.error !== 'noop')
+  if (hard) {
+    const label = hard.error === 'out_of_range'
+      ? 'That time is outside the day'
+      : hard.error === 'missing_day'
+        ? 'This day has no date on the plan'
+        : 'Every selected stop has to move together'
+    return { type: 'invalid', label, operations: null }
+  }
+  const operations = attempts.map(attempt => attempt.operation).filter(Boolean)
+  if (!operations.length) return { type: 'noop', label: noopLabel, operations: null }
+  if (operations.length > MAX_DIRECT_EDIT_OPERATIONS) {
+    return {
+      type: 'invalid',
+      label: `The plan accepts at most ${MAX_DIRECT_EDIT_OPERATIONS} changes at once`,
+      operations: null,
+    }
+  }
+  return { operations }
 }
 
 export function swapOperations(source, target) {
@@ -158,8 +205,11 @@ export function describeDrop({ mode, sources = [], primary, targetItem = null, t
   if (!primary || !moving.length) {
     return { type: 'invalid', label: 'Nothing to move', operations: null }
   }
-  const dayChanged = Boolean(targetDay?.dayDate && targetDay.dayDate !== primary.dayDate)
-  const dayDate = dayChanged ? targetDay.dayDate : null
+  if (moving.length !== sources.length) {
+    return { type: 'invalid', label: 'Every selected stop has to move together', operations: null }
+  }
+  const includeDate = mode === 'combined'
+  const dayChanged = Boolean(includeDate && targetDay?.dayDate && targetDay.dayDate !== primary.dayDate)
   const clock = formatClock(canonicalHour(Number(primary.startHour) + Number(deltaHours || 0)))
 
   if (mode === 'activity') {
@@ -171,29 +221,42 @@ export function describeDrop({ mode, sources = [], primary, targetItem = null, t
     }
     const operations = swapOperations(primary, targetItem)
     if (!operations) return { type: 'noop', label: 'No change', operations: null }
-    const label = dayChanged || targetItem.dayDate !== primary.dayDate
-      ? `Swap with ${targetItem.title}`
-      : `Swap with ${targetItem.title}`
-    return withProtection('swap', label, operations, moving, targetItem)
+    if (operations.length > MAX_DIRECT_EDIT_OPERATIONS) {
+      return { type: 'invalid', label: `The plan accepts at most ${MAX_DIRECT_EDIT_OPERATIONS} changes at once`, operations: null }
+    }
+    return withProtection('swap', `Swap with ${targetItem.title}`, operations, moving, targetItem)
   }
 
-  if (mode === 'time' || mode === 'combined') {
-    const operations = moving.map(item => shiftOperation(item, deltaHours, dayDate)).filter(Boolean)
-    if (!operations.length) {
-      const label = mode === 'combined' && !dayChanged
-        ? 'Same-day move needs a new time'
-        : 'No change'
-      return { type: 'noop', label, operations: null }
+  if (mode === 'time') {
+    const batch = collectBatch(
+      moving.map(item => shiftAttempt(item, { deltaHours, includeDate: false })),
+      { noopLabel: 'No change' },
+    )
+    if (batch.type) return batch
+    return withProtection('time', `Time → ${clock}`, batch.operations, moving, null)
+  }
+
+  if (mode === 'combined') {
+    const otherDay = Boolean(targetDay?.id && primary.dayId && targetDay.id !== primary.dayId)
+    if ((otherDay || dayChanged) && !targetDay?.dayDate) {
+      return { type: 'invalid', label: 'This day has no date on the plan', operations: null }
     }
+    const batch = collectBatch(
+      moving.map(item => shiftAttempt(item, {
+        deltaHours,
+        dayDate: dayChanged ? targetDay.dayDate : item.dayDate,
+        includeDate: dayChanged,
+      })),
+      { noopLabel: dayChanged ? 'No change' : 'Same-day move needs a new time' },
+    )
+    if (batch.type) return batch
     if (dayChanged) {
       const label = deltaHours
         ? `Move to ${targetDay.label} · ${clock}`
         : `Move to ${targetDay.label} · ${formatClock(primary.startHour)}`
-      return withProtection('cross-day', label, operations, moving, targetItem)
+      return withProtection('cross-day', label, batch.operations, moving, targetItem)
     }
-    const type = mode === 'combined' ? 'combined' : 'time'
-    const label = mode === 'combined' ? `Move to ${clock}` : `Time → ${clock}`
-    return withProtection(type, label, operations, moving, null)
+    return withProtection('combined', `Move to ${clock}`, batch.operations, moving, null)
   }
 
   return { type: 'invalid', label: 'That gesture is not a direct edit', operations: null }
@@ -217,13 +280,13 @@ export function dragSources(mode, selection, itemsById, primaryId) {
   if (mode === 'activity') return [primary]
   if (mode === 'time') {
     const ids = selection?.times?.includes(primaryId) ? selection.times : [primaryId]
-    return ids.map(id => itemsById[id]).filter(Boolean)
+    return ids.map(id => itemsById[id] || null)
   }
   const ids = new Set([primaryId])
   for (const id of selection?.times || []) {
     if ((selection?.activities || []).includes(id)) ids.add(id)
   }
-  return [...ids].map(id => itemsById[id]).filter(Boolean)
+  return [...ids].map(id => itemsById[id] || null)
 }
 
 export function classifyAcknowledgement(retainedRevision, ackRevision) {
@@ -234,6 +297,119 @@ export function classifyAcknowledgement(retainedRevision, ackRevision) {
   return 'current'
 }
 
+export function recordAcknowledgement(epoch, acknowledgement, submittedPlanId, currentTripId) {
+  if (acknowledgement?.plan_id && acknowledgement.plan_id !== submittedPlanId) {
+    return { epoch, kind: 'ignored' }
+  }
+  if (!epoch || epoch.tripId !== currentTripId) return { epoch, kind: 'ignored' }
+  const ackRevision = Number(acknowledgement?.plan_revision)
+  const kind = classifyAcknowledgement(epoch.revision, ackRevision)
+  if (kind === 'advance') {
+    return {
+      epoch: {
+        ...epoch,
+        planId: submittedPlanId,
+        acknowledgedRevision: ackRevision,
+      },
+      kind,
+    }
+  }
+  return { epoch, kind }
+}
+
+export function appliedSnapshotEpoch(epoch, incoming, requestTripId) {
+  const incomingRevision = Number(incoming?.revision)
+  const acknowledged = Number.isFinite(epoch?.acknowledgedRevision) ? epoch.acknowledgedRevision : null
+  const nextAcknowledged = Number.isFinite(incomingRevision) && acknowledged != null && incomingRevision >= acknowledged
+    ? null
+    : acknowledged
+  return {
+    tripId: requestTripId,
+    planId: incoming.planId,
+    revision: Number.isFinite(incomingRevision) ? incomingRevision : null,
+    acknowledgedRevision: nextAcknowledged,
+  }
+}
+
+export function snapshotPending(epoch) {
+  if (!epoch) return false
+  if (!Number.isFinite(epoch.acknowledgedRevision)) return false
+  if (!Number.isFinite(epoch.revision)) return true
+  return epoch.acknowledgedRevision > epoch.revision
+}
+
+export function canSubmitAgainstSnapshot({
+  appliedRevision,
+  acknowledgedRevision,
+  tripId,
+  planId,
+  attemptTripId,
+  attemptPlanId,
+}) {
+  if (attemptTripId && attemptTripId !== tripId) {
+    return { ok: false, reason: 'trip_changed', message: 'This edit belongs to another trip.' }
+  }
+  if (attemptPlanId && attemptPlanId !== planId) {
+    return { ok: false, reason: 'plan_changed', message: 'This edit belongs to another plan.' }
+  }
+  if (!tripId || !planId || appliedRevision == null) {
+    return { ok: false, reason: 'loading', message: 'The plan is still loading.' }
+  }
+  if (Number.isFinite(acknowledgedRevision) && acknowledgedRevision > appliedRevision) {
+    return {
+      ok: false,
+      reason: 'snapshot_pending',
+      message: 'Wait for the latest itinerary to load before editing.',
+    }
+  }
+  return { ok: true }
+}
+
+export function createWriteAttempt({
+  kind,
+  tripId,
+  planId,
+  expectedRevision,
+  payload,
+  idempotencyKey,
+}) {
+  return {
+    kind,
+    tripId: tripId || null,
+    planId: planId || null,
+    expectedRevision: Number.isFinite(Number(expectedRevision)) ? Number(expectedRevision) : null,
+    payload,
+    idempotencyKey: idempotencyKey || createIdempotencyKey(),
+    done: false,
+  }
+}
+
+export function writeAttemptsMatch(left, right) {
+  return Boolean(
+    left
+    && right
+    && left.kind === right.kind
+    && left.tripId === right.tripId
+    && left.planId === right.planId
+    && left.expectedRevision === right.expectedRevision
+    && JSON.stringify(left.payload) === JSON.stringify(right.payload),
+  )
+}
+
+export function reuseOrCreateAttempt(current, next) {
+  if (current && !current.done && writeAttemptsMatch(current, next)) {
+    return { attempt: current, reused: true, blocked: false }
+  }
+  if (current && !current.done) {
+    return { attempt: current, reused: false, blocked: true }
+  }
+  return {
+    attempt: createWriteAttempt(next),
+    reused: false,
+    blocked: false,
+  }
+}
+
 export function shouldApplyPlanSnapshot({ requestTripId, currentTripId, requestSeq, latestSeq, retained, incoming }) {
   if (!requestTripId || requestTripId !== currentTripId) return false
   if (requestSeq !== latestSeq) return false
@@ -242,9 +418,11 @@ export function shouldApplyPlanSnapshot({ requestTripId, currentTripId, requestS
     && retained.tripId === requestTripId
     && retained.planId
     && retained.planId === incoming.planId
-  if (!samePlan || !Number.isFinite(retained.revision)) return true
+  if (!samePlan) return true
+  const floorCandidates = [retained.revision, retained.acknowledgedRevision].filter(Number.isFinite)
+  if (!floorCandidates.length) return true
   if (!Number.isFinite(incoming.revision)) return false
-  return incoming.revision >= retained.revision
+  return incoming.revision >= Math.max(...floorCandidates)
 }
 
 export function interpretDirectEditError(error) {

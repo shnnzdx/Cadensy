@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { timeInputFromHour } from './directEditContract.js'
-import { createIdempotencyKey } from './directEditContract.js'
-import { replaceOperation } from './directEditContract.js'
+import {
+  replacementPatch,
+  replaceOperation,
+  reuseOrCreateAttempt,
+  timeInputFromHour,
+} from './directEditContract.js'
 
 const cx = (...classes) => classes.filter(Boolean).join(' ')
 
@@ -107,30 +110,32 @@ function ReplacePopover({ item, app, onClose }) {
 
   const apply = async () => {
     if (!selected) return
-    const patch = {
-      title: selected.title,
-      place: selected.place,
-      ...(selected.local_title !== undefined ? { local_title: selected.local_title } : {}),
-      ...(selected.lat != null ? { lat: selected.lat } : {}),
-      ...(selected.lng != null ? { lng: selected.lng } : {}),
-      ...(selected.photo_url ? { photo_url: selected.photo_url } : {}),
-      ...(Array.isArray(selected.tags) && selected.tags.length ? { tags: selected.tags } : {}),
-    }
+    const patch = replacementPatch(selected)
     const operation = replaceOperation(item.id, patch)
     if (!operation) {
       setError('Choose a place with a name and location.')
       return
     }
-    const fingerprint = `${item.id}:${selected.candidate_id}`
-    const nextAttempt = attempt && attempt.fingerprint === fingerprint && !attempt.done
-      ? attempt
-      : { fingerprint, key: createIdempotencyKey(), expectedRevision: app.planRevision, done: false }
+    const decision = reuseOrCreateAttempt(attempt, {
+      kind: 'replace',
+      tripId: attempt && !attempt.done ? attempt.tripId : app.activeTripId,
+      planId: attempt && !attempt.done ? attempt.planId : app.planId,
+      expectedRevision: attempt && !attempt.done ? attempt.expectedRevision : app.planRevision,
+      payload: [operation],
+    })
+    if (decision.blocked) {
+      setError('Wait for the current edit to finish.')
+      return
+    }
+    const nextAttempt = decision.attempt
     setAttempt(nextAttempt)
     setError('')
     const result = await app.submitDirectEdit({
-      operations: [operation],
-      idempotencyKey: nextAttempt.key,
+      operations: nextAttempt.payload,
+      idempotencyKey: nextAttempt.idempotencyKey,
       expectedRevision: nextAttempt.expectedRevision,
+      tripId: nextAttempt.tripId,
+      planId: nextAttempt.planId,
     })
     if (result?.outcome === 'committed' || result?.outcome === 'replayed') {
       app.notify?.('Place replaced')
@@ -302,7 +307,7 @@ export default function ItineraryCanvas({ view, actions, canvas, renderRounds })
       const open = view.openDays.includes(day.id)
       const dropDay = canvas.drag?.targetDayId === day.id
       return <section className={cx('accordionDay', 'canvasDay', open && 'open', dropDay && `drop-${canvas.drag.type}`)} key={day.id}>
-        <button type="button" className="accordionHead" data-day-head data-day-id={day.id} onClick={() => actions.toggleDay(day.id)} aria-expanded={open}>
+        <button type="button" className="accordionHead" data-day-head data-day-id={day.id} data-day-date={day.dayDate || ''} onClick={() => actions.toggleDay(day.id)} aria-expanded={open}>
           <span className="dayHeaderIndex"><small>Day</small><b>{day.label.replace(/[^0-9]/g, '') || '—'}</b><em>{day.date}</em></span>
           <span className="dayHeaderMain"><h2>{day.title}</h2></span>
           <span className="dayHeaderStats"><b>{day.items.length} stops</b></span>
@@ -313,6 +318,7 @@ export default function ItineraryCanvas({ view, actions, canvas, renderRounds })
             className="dayCanvasViewport"
             data-day-viewport={day.id}
             data-day-id={day.id}
+            data-day-date={day.dayDate || ''}
             onScroll={event => canvas.onDayScroll(day.id, event.currentTarget)}
             onPointerDown={event => canvas.beginPointer(event, { kind: 'marquee', dayId: day.id })}
           >
