@@ -20,7 +20,7 @@ RELEASE_INPUT_HELPER_PATH = (
 )
 BUILD_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "artifact-backend-images.yml"
 RELEASE_WORKFLOW = REPOSITORY_ROOT / "AWS" / "archive" / "workflows" / "retired-release" / "release-runtime-off-backend.yml"
-MIGRATION_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "cd01-pr06b-schema-migration.yml"
+MIGRATION_WORKFLOW = REPOSITORY_ROOT / "AWS" / "archive" / "workflows" / "retired-release" / "cd01-pr06b-schema-migration-pre-v040.yml"
 
 spec = importlib.util.spec_from_file_location("cd01_prepare_task_definition", HELPER_PATH)
 assert spec and spec.loader
@@ -473,22 +473,19 @@ def test_cd01_workflows_are_digest_pinned_manual_for_production_and_never_migrat
     release = _workflow(RELEASE_WORKFLOW)
     release_script = _workflow_script(release)
 
-    assert {"workflow_run", "workflow_dispatch"} == set(build["on"])
-    assert build["on"]["workflow_run"]["workflows"] == ["CI Regression Gates"]
-    assert build["on"]["workflow_run"]["branches"] == ["main"]
+    assert {"workflow_dispatch"} == set(build["on"])
+    assert build["on"]["workflow_dispatch"]["inputs"]["ci_run_id"]["required"] == "true"
     scope_job = build["jobs"]["classify-artifact-source"]
     build_job = build["jobs"]["build-and-push"]
-    assert "github.event.workflow_run.conclusion == 'success'" in scope_job["if"]
-    assert "github.event.workflow_run.event == 'push'" in scope_job["if"]
+    assert scope_job["if"] == "github.ref == 'refs/heads/main'"
     assert build_job["needs"] == "classify-artifact-source"
     assert build_job["if"] == "${{ needs.classify-artifact-source.outputs.build_required == 'true' }}"
     scope_script = next(
-        step["run"] for step in scope_job["steps"] if step.get("id") == "scope"
+        step["run"] for step in scope_job["steps"] if step.get("id") == "source"
     )
-    assert "docs/**|application_docs/**|AI_enhanced/**|AWS/**|*.md|backend/tests/**" in scope_script
-    assert "backend/**)" in scope_script
-    assert "--find-renames" in scope_script
-    assert "workflow_dispatch" in scope_script
+    assert "CI Regression Gates" in scope_script
+    assert "/actions/runs/${CI_RUN_ID}" in scope_script
+    assert ".head_sha == $sha" in scope_script
     assert build_job["environment"] == "Main"
     assert set(release["on"]) == {"workflow_dispatch"}
     assert release["jobs"]["assert-approval-gate"]["if"] == "github.ref == 'refs/heads/main'"
@@ -531,10 +528,11 @@ def test_pr06b_build_artifacts_require_the_reviewed_head_without_authorizing_rel
     build_job = build["jobs"]["build-and-push"]
     build_script = _workflow_script(build)
 
-    assert build_job["env"]["BUILD_ALEMBIC_HEAD"] == "d4e5f6a7b8c9"
+    assert build_job["env"]["BUILD_ALEMBIC_HEAD"] == "e5f6a7b8c9d0"
     assert 'backend/alembic/versions/b7d3a1e9c642_pr06b1b_conversation_schema.py' in build_script
     assert "c0a1e8d4b5f2_option_c_invite_schema.py" in build_script
     assert "c0b2f9e5a6d3_option_c_invite_cleanup.py" in build_script
+    assert "e5f6a7b8c9d0_v040_lean_schema_cleanup.py" in build_script
     assert "docker run --rm --network none --env build_alembic_head" in build_script
     assert '"${build_alembic_head}"' in build_script
     # Production accepts the PR-06B head only after the read-only catalog

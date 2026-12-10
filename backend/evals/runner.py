@@ -565,7 +565,7 @@ def _canonical_dataset_sha256() -> str:
 def _dependency_configuration() -> dict[str, str]:
     """Record the selected, repository-owned lock without exposing secrets."""
     lockfile_name = os.getenv(
-        "CADENSY_EVAL_DEPENDENCY_LOCK", "requirements-legacy-regression.lock.txt"
+        "CADENSY_EVAL_DEPENDENCY_LOCK", "requirements.lock.txt"
     )
     lockfile_path = (BACKEND_ROOT / lockfile_name).resolve()
     try:

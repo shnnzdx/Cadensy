@@ -116,7 +116,6 @@ def seed() -> dict:
             expected_group_size=6,
             status="traveling",
             created_by_user_id=users[0].id,
-            preferences_deadline=datetime.now(timezone.utc) + timedelta(days=2),
         )
         db.add(trip)
         db.flush()

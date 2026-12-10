@@ -2,6 +2,55 @@
   "version": 1,
   "features": [
     {
+      "id": "delivery.v040-release-contract",
+      "purpose": "Build and release controls use one locked dependency closure, explicit CI provenance, a controlled V040 schema decision, and digest-pinned rollback-aware deployment.",
+      "entrypoints": [
+        {
+          "path": ".github/workflows/release-daily-v040.yml",
+          "needle": "Release — Cadensy V040 Daily",
+          "role": "single protected daily release entry point"
+        },
+        {
+          "path": "backend/scripts/cd01/release_v040_schema.py",
+          "needle": "def decide_action",
+          "role": "equal-head skip, authorized v0.3.5 forward migration, and fail-closed catalog decision"
+        },
+        {
+          "path": "backend/requirements.lock.txt",
+          "needle": "pydantic-ai-slim[openai]==2.54.0",
+          "role": "canonical reproducible dependency closure"
+        }
+      ],
+      "tests": [
+        {
+          "path": "backend/tests/test_v040_release_schema.py",
+          "needle": "test_unknown_or_ahead_schema_fails_closed",
+          "purpose": "schema decision and explicit-disposal safety contract"
+        },
+        {
+          "path": "backend/tests/test_ci_workflow_contract.py",
+          "needle": "requirements.lock.txt",
+          "purpose": "single CI dependency environment contract"
+        }
+      ],
+      "checks": [
+        {
+          "id": "schema-decision-contract",
+          "kind": "targeted-test",
+          "command": ["python", "-m", "pytest", "-q", "backend/tests/test_v040_release_schema.py"],
+          "requires": ["canonical backend dependencies"],
+          "evidence": "equal, recognized v0.3.5, and unknown/ahead revision checks"
+        }
+      ],
+      "invariants": [
+        "An equal V040 catalog is verified without a migration.",
+        "Only the recognized v0.3.5 head can migrate forward, with explicit disposal authorization.",
+        "Frontend-only promotion cannot invoke a database migration.",
+        "Artifact publication requires exact successful CI provenance and main ancestry."
+      ],
+      "recovery": "Use the protected daily release's previous ECS task definition rollback; never deploy a v0.3.5 image against a V040 database or stamp/downgrade an unknown catalog."
+    },
+    {
       "id": "plan.direct-editing",
       "purpose": "A current trip member directly changes ordinary itinerary items while the server preserves revision, idempotency, protection, and final-state schedule rules.",
       "entrypoints": [

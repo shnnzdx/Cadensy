@@ -229,13 +229,13 @@ def test_empty_to_v035_and_v040_schema_parity_triggers_and_realtime():
                 assert orm_cols.issubset(actual_cols), (
                     f"{table_name} missing ORM columns: {orm_cols - actual_cols}"
                 )
-            # Dropped columns absent; trip.preferences_deadline retained (Check 6)
+            # All six retired columns are absent (Check 6).
             assert "settled_at" not in {c["name"] for c in insp.get_columns("plan_item")}
             assert "settled_by_round_id" not in {c["name"] for c in insp.get_columns("plan_item")}
             assert "source_round_id" not in {c["name"] for c in insp.get_columns("plan_change")}
             assert "source_proposal_id" not in {c["name"] for c in insp.get_columns("plan_change")}
             assert "can_object" not in {c["name"] for c in insp.get_columns("update_notice")}
-            assert "preferences_deadline" in {c["name"] for c in insp.get_columns("trip")}
+            assert "preferences_deadline" not in {c["name"] for c in insp.get_columns("trip")}
 
             # Schema verifier passes on migrated DB (Check 6)
             verify_pr06b_schema.verify(engine, expected_head=V040_HEAD)

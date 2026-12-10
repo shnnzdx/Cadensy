@@ -30,6 +30,15 @@ REQUIRED_TABLES = (
     "plan_item_change_request",
     "trip_plan_change_seen",
 )
+RETIRED_TABLES = ("vote", "proposal_decision", "decision_round", "change_proposal")
+RETIRED_COLUMNS = (
+    ("plan_item", "settled_at"),
+    ("plan_item", "settled_by_round_id"),
+    ("plan_change", "source_round_id"),
+    ("plan_change", "source_proposal_id"),
+    ("update_notice", "can_object"),
+    ("trip", "preferences_deadline"),
+)
 # Columns created by Rev 1. Length is None unless the column is varchar.
 # (table, column, data_type, character_maximum_length, is_nullable, column_default)
 REQUIRED_COLUMNS = (
@@ -376,6 +385,33 @@ def verify(engine, *, expected_head: str = PR06B_HEAD) -> None:  # type: ignore[
         ]
         if missing:
             raise SchemaVerificationError(f"missing required PR-06B tables: {', '.join(missing)}")
+        retired_tables = [
+            table
+            for table in RETIRED_TABLES
+            if connection.execute(text("SELECT to_regclass(:table_name)"), {"table_name": table}).scalar_one()
+            is not None
+        ]
+        if retired_tables:
+            raise SchemaVerificationError(
+                f"retired v0.4.0 tables remain: {', '.join(retired_tables)}"
+            )
+        retired_columns = [
+            f"{table}.{column}"
+            for table, column in RETIRED_COLUMNS
+            if connection.execute(
+                text(
+                    "SELECT 1 FROM information_schema.columns "
+                    "WHERE table_schema = current_schema() "
+                    "AND table_name = :table_name AND column_name = :column_name"
+                ),
+                {"table_name": table, "column_name": column},
+            ).scalar_one_or_none()
+            is not None
+        ]
+        if retired_columns:
+            raise SchemaVerificationError(
+                f"retired v0.4.0 columns remain: {', '.join(retired_columns)}"
+            )
         index = connection.execute(
             text(
                 """

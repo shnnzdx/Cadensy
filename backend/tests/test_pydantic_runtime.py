@@ -21,11 +21,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from evals.runner import _independent_session_factory, _synthetic_fixture
 
-pytest.importorskip(
-    "pydantic_ai",
-    reason="PR-04B adapter tests require requirements-pydantic-ai-poc.lock.txt",
-)
-
 from pydantic_ai import ModelResponse, ToolCallPart, models
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.models import ModelRequestParameters

@@ -125,7 +125,6 @@ class Trip(Base, TimestampMixin):
     preferred_end_date: Mapped[date | None] = mapped_column(Date)
     expected_group_size: Mapped[int] = mapped_column(Integer, default=0)
     currency: Mapped[str] = mapped_column(String(8), default="USD")
-    preferences_deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # planning | upcoming | traveling | completed —— 按日期自动流转,没有 locked
     status: Mapped[str] = mapped_column(String(20), default="planning")
     created_by_user_id: Mapped[str] = mapped_column(ForeignKey("user_account.id"))

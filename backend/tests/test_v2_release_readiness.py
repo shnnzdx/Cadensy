@@ -10,7 +10,7 @@ import yaml
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = REPOSITORY_ROOT / "backend"
-V2_HEAD = "d4e5f6a7b8c9"
+V2_HEAD = "e5f6a7b8c9d0"
 A2_HEAD = "a2c1e7d9f204"
 OPTION_C_HEAD = "c0b2f9e5a6d3"
 
@@ -31,15 +31,14 @@ def _load_checker():
     return module
 
 
-def test_v2_release_contract_pins_every_artifact_and_gate_to_phase_b_head():
+def test_v040_release_contract_pins_artifacts_and_daily_schema_decision_to_v040_head():
     artifact = _workflow("artifact-backend-images.yml")
-    migration = _workflow("cd01-pr06b-schema-migration.yml")
-    release = _workflow("release-pydantic-backend.yml")
+    release = _workflow("release-daily-v040.yml")
 
     assert artifact["jobs"]["build-and-push"]["env"]["BUILD_ALEMBIC_HEAD"] == V2_HEAD
-    assert migration["env"]["PR06B_ALEMBIC_HEAD"] == V2_HEAD
-    assert release["env"]["APPROVED_ALEMBIC_HEAD"] == V2_HEAD
-    assert OPTION_C_HEAD in migration["on"]["workflow_dispatch"]["inputs"]["expected_start_revision"]["options"]
+    assert release["env"]["V040_ALEMBIC_HEAD"] == V2_HEAD
+    assert release["on"]["workflow_dispatch"]["inputs"]["component"]["options"] == ["backend", "frontend", "full"]
+    assert release["on"]["workflow_dispatch"]["inputs"]["schema_mode"]["options"] == ["none", "auto", "v035_disposal"]
 
 
 def test_v2_schema_verifier_requires_a2_and_realtime_catalog():
@@ -63,7 +62,7 @@ def test_gate_m_evidence_accepts_the_complete_option_c_to_v2_chain():
     checker = _load_checker()
     expected = (
         (OPTION_C_HEAD, A2_HEAD),
-        (A2_HEAD, V2_HEAD),
+        (A2_HEAD, "d4e5f6a7b8c9"),
     )
 
     assert checker.APPROVED_UPGRADE_CHAINS[OPTION_C_HEAD] == expected

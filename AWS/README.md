@@ -36,29 +36,24 @@ should contain the two fixed backend accounts without creating any demo trip.
 Use `DEEPSEEK_ONLY_OLLAMA_RETIREMENT_PLAN.md` only as a historical retirement
 plan; verify current metadata before acting on it.
 
-Recorded v0.3.0 production state is Pydantic on `tripsync-backend:31`, with the
-Durable Conversation production latch enabled. Use
-`.github/workflows/release-pydantic-runtime.yml` only to validate,
-activate, or roll back the Pydantic runtime profile. Use
-`.github/workflows/release-pydantic-backend.yml` for a later
-digest-pinned backend code release that must preserve that active profile after
-a read-only schema preflight. Do not edit ECS task definitions by hand. The
-older CD-01/CD-02 Release B workflow is historical activation evidence, not the
-current runtime instruction. CD-03 run `40382252075` did not execute real
-Pydantic provider acceptance.
+V040 has one daily release entry point:
+`.github/workflows/release-daily-v040.yml`. It uses immutable digests and ECS
+circuit-breaker rollback without a runtime-profile switching path. Frontend-only
+promotion cannot run a schema task. Backend/full promotion verifies an equal
+V040 catalog without mutation, permits only the authorized v0.3.5 forward
+migration, and rejects unknown/ahead revisions. Do not edit ECS task
+definitions by hand. The older CD-01/CD-03 workflows are historical evidence
+under `AWS/archive/workflows/retired-release/`; CD-03 run `40382252075` did not
+execute real Pydantic provider acceptance.
 
 ## V2 schema release checkpoint
 
-Phase C prepares the existing protected release path for the V2 target
-`d4e5f6a7b8c9`. Its expected production starting revision is Option C
-`c0b2f9e5a6d3`; Gate M must prove the intervening A2
-`a2c1e7d9f204` and Phase B revisions, then the read-only verifier must pass.
-Before any Owner-authorized dispatch, verify the live RDS revision, backup and
-restore evidence, maintenance window, immutable image digests, ECS task
-definition, ALB SSE streaming/idle timeout, and RDS connection headroom. This
-is release-readiness documentation only; it does not authorize AWS access,
-migration, deployment, or schema downgrade. The exact sequence and local
-evidence live in the [unified task README](../application_docs/tasks/governed-realtime-collaboration/README.md#c--final-integration-and-release-readiness-2026-12-10).
+The V040 target is `e5f6a7b8c9d0`. Before an Owner-authorized backend/full
+dispatch, the release requires a successful matching CI run, main ancestry,
+immutable image digests, backup/restore and maintenance references, and the
+explicit disposal confirmation only for the one-way v0.3.5 path. It does not
+authorize AWS access, migration, deployment, or schema downgrade. The exact
+contract and local evidence are in the [V040 living README](../application_docs/tasks/lean-architecture-v040/README.md).
 
 ## Option C invite migration
 
@@ -68,15 +63,13 @@ See the [Option C cleanup runbook](runbooks/option-c-invite/CLEANUP-RUNBOOK.md) 
 
 The authoritative workflow inventory and ownership boundaries are in
 [`../.github/workflows/README.md`](../.github/workflows/README.md). Active
-workflows are limited to nine CI, artifact, release, and production-operation
+workflows are limited to the listed CI, artifact, release, and production-operation
 entry points.
 
 Current protected manual AWS operations are:
 
 ```text
-.github/workflows/release-frontend.yml
-.github/workflows/release-pydantic-runtime.yml
-.github/workflows/release-pydantic-backend.yml
+.github/workflows/release-daily-v040.yml
 .github/workflows/cloud-fixed-accounts-upsert.yml
 .github/workflows/cloud-demo-purge.yml
 ```
@@ -139,8 +132,7 @@ TRIPSYNC_AWS_URLS.md
 CUSTOM_DOMAIN_HTTPS_RESULT.md
 PHASE10_HTTPS_CUSTOM_DOMAIN_PLAN.md
 Cloud Fixed Accounts Runbook: CLOUD_FIXED_ACCOUNTS_RUNBOOK.md
-Pydantic runtime control: .github/workflows/release-pydantic-runtime.yml
-Pydantic backend code release: .github/workflows/release-pydantic-backend.yml
+V040 daily release: .github/workflows/release-daily-v040.yml
 Historical DeepSeek/Legacy activation: AWS/archive/workflows/retired-release/cd01-release-b-ai-activation.yml
 Ollama retirement plan: DEEPSEEK_ONLY_OLLAMA_RETIREMENT_PLAN.md
 PHASE6_RUNTIME_SECRETS_PLAN.md

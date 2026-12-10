@@ -174,12 +174,13 @@ interests, visibility, and private constraints stay behind “稍后补充”.
 ## Production rollout
 
 The production schema migration completed on 2026-11-22 from
-`b7d3a1e9c642` to `c8e1d4a90b27`. Backend and frontend promotion remain
-separate owner-gated operations:
-
-- `.github/workflows/cd01-pr06b-schema-migration.yml` is the active Gate M workflow. It runs only by `workflow_dispatch` on `main` after the protected `Main` environment approval, and it does not update ECS service tasks.
-- `.github/workflows/release-pydantic-backend.yml` (`APPROVED_ALEMBIC_HEAD`, currently `c0b2f9e5a6d3`) promotes a backend image only when the Gate M env dump recorded that release's `source_sha`, schema-verifier digest, and dispatched `EXPECTED_START`, and CloudWatch shows the ordered upgrade chain for that start. A normal production start `c8e1d4a90b27` requires `Running upgrade c8e1d4a90b27 -> c0a1e8d4b5f2` followed by `Running upgrade c0a1e8d4b5f2 -> c0b2f9e5a6d3`. A Rev 1 recovery start `c0a1e8d4b5f2` requires only the second line. The 2026-11-22 run for source `bb4791fcf17a5678b72fea19c42169bbeb75d732` remains evidence of `b7d3a1e9c642 -> c8e1d4a90b27`. It does not authorize a release at `c0b2f9e5a6d3`.
-- `.github/workflows/artifact-backend-images.yml` (`BUILD_ALEMBIC_HEAD`, currently `c0b2f9e5a6d3`) publishes the immutable candidate images. `BUILD_ALEMBIC_HEAD`, `APPROVED_ALEMBIC_HEAD`, and Gate M `PR06B_ALEMBIC_HEAD` are the same revision.
+`b7d3a1e9c642` to `c8e1d4a90b27`; that remains historical activation evidence.
+V040 uses the protected manual `.github/workflows/release-daily-v040.yml` as
+the unified release entry point. It requires matching successful main CI and
+immutable image provenance; frontend-only never invokes a schema task, while
+backend/full recognizes only an equal V040 head or the explicitly authorized
+v0.3.5 forward migration. The old Gate M and split release workflows were
+archived and do not authorize a V040 release.
 
 The completed November 22 activation rollout used the following sequence (historical evidence, not the next Option C migration instructions):
 

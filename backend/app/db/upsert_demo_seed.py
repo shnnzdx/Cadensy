@@ -77,7 +77,6 @@ def _ensure_trip(db, organizer: User) -> tuple[Trip, bool]:
             preferred_end_date=DEMO_END,
             expected_group_size=len(MEMBERS),
             currency="USD",
-            preferences_deadline=datetime.now(timezone.utc),
             status="traveling",
             created_by_user_id=organizer.id,
         )

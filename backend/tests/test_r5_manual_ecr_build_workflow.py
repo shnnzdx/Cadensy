@@ -110,7 +110,7 @@ def test_r5_ecr_workflow_builds_distinct_immutable_tags_and_offline_checks_runne
 
 def test_r5_migration_runner_is_safe_by_default_and_contains_complete_release_contract():
     dockerfile = RUNNER_DOCKERFILE.read_text(encoding="utf-8")
-    assert "COPY requirements.txt" in dockerfile
+    assert "COPY requirements.lock.txt" in dockerfile
     assert "COPY alembic.ini" in dockerfile
     assert "COPY alembic ./alembic" in dockerfile
     assert "COPY app ./app" in dockerfile

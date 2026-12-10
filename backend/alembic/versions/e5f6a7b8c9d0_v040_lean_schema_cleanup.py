@@ -5,14 +5,14 @@ Revises: d4e5f6a7b8c9
 Create Date: 2026-12-10
 
 Removes the retired v0.3.5 legacy decision tables (vote, proposal_decision,
-decision_round, change_proposal) and their five obsolete columns
+decision_round, change_proposal) and their six obsolete columns
 (plan_item.settled_at, plan_item.settled_by_round_id,
 plan_change.source_round_id, plan_change.source_proposal_id,
-update_notice.can_object), while preserving:
+update_notice.can_object, trip.preferences_deadline), while preserving:
 
 - Option C itinerary_revision trigger semantics (updated without settled_at);
 - Realtime NOTIFY triggers for all 16 surviving trip-scoped tables;
-- Trip.preferences_deadline and historical ActivationEvent CHECK constraints;
+- Historical ActivationEvent CHECK constraints;
 - All V2 item approvals, consensus_protected_at timestamps, conversations,
   memberships, final-plan approvals, and idempotency ledger rows.
 
@@ -241,12 +241,13 @@ def upgrade() -> None:
     op.drop_table("decision_round")
     op.drop_table("change_proposal")
 
-    # 6. Drop the 5 legacy columns.
+    # 6. Drop the 6 legacy columns.
     op.drop_column("plan_item", "settled_at")
     op.drop_column("plan_item", "settled_by_round_id")
     op.drop_column("plan_change", "source_round_id")
     op.drop_column("plan_change", "source_proposal_id")
     op.drop_column("update_notice", "can_object")
+    op.drop_column("trip", "preferences_deadline")
 
 
 def downgrade() -> None:

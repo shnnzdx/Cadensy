@@ -1,10 +1,3 @@
-pytest>=8
-SQLAlchemy>=2.0
-alembic>=1.15,<2
-psycopg[binary]>=3.2
-python-dotenv>=1.0
-fastapi>=0.115
-uvicorn[standard]>=0.32
-httpx>=0.27
-openai>=1.50
-pydantic-ai-slim[openai]==2.54.0
+# Compatibility entry point for local developers. The repository has one
+# reviewed dependency closure; use it for runtime, migrations, tests and evals.
+-r requirements.lock.txt

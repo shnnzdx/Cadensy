@@ -184,8 +184,8 @@ jobs:
           print(f"Validated relative links in {len(markdown_files)} changed Markdown file(s).")
           PY
 
-  backend-legacy-full-regression:
-    name: Backend — Legacy Full Regression
+  backend-full-regression:
+    name: Backend — Full Regression
     needs: classify-change-scope
     # If scope classification cannot run, the empty output is not "false" and
     # this required check runs rather than silently allowing a code change.
@@ -202,7 +202,7 @@ jobs:
       GEOAPIFY_API_KEY: ""
       DEEPSEEK_API_KEY: ""
       DEV_ALLOW_MEMBERSHIP_HEADER: "0"
-      CADENSY_EVAL_DEPENDENCY_LOCK: requirements-legacy-regression.lock.txt
+      CADENSY_EVAL_DEPENDENCY_LOCK: requirements.lock.txt
       LEGACY_JUNIT_XML: test-results/legacy-junit.xml
       EVALUATION_OUTPUT: evals/reports/ci/legacy-${{ github.run_id }}-${{ github.run_attempt }}
 
@@ -230,12 +230,12 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: backend/requirements-legacy-regression.lock.txt
+          cache-dependency-path: backend/requirements.lock.txt
 
-      - name: Install frozen Legacy regression dependencies
+      - name: Install canonical locked backend dependencies
         working-directory: backend
         run: |
-          python -m pip install --requirement requirements-legacy-regression.lock.txt
+          python -m pip install --requirement requirements.lock.txt
           python -m pip check
 
       - name: Verify disposable database boundary
@@ -257,26 +257,13 @@ jobs:
           assert os.environ["DEV_ALLOW_MEMBERSHIP_HEADER"] == "0"
           PY
 
-      - name: Run Legacy full regression
-        # The isolated Pydantic PoC belongs exclusively to its own job.  This
-        # job must have no collected skips; the next step enforces that JUnit
-        # contract rather than treating a missing dependency as a pass.
+      - name: Run full regression in the canonical environment
         working-directory: backend
         run: |
           mkdir -p "$(dirname "$LEGACY_JUNIT_XML")"
-          python -m pytest -q \
-            --ignore=tests/test_pydantic_ai_poc.py \
-            --ignore=tests/test_pydantic_runtime.py \
-            --ignore=tests/test_pydantic_composition.py \
-            --ignore=tests/test_pydantic_durable_runtime_acceptance.py \
-            --ignore=tests/test_pydantic_concurrency_fencing_acceptance.py \
-            --ignore=tests/test_symmetric_evaluation_harness.py \
-            --ignore=tests/test_formal_ab_runner.py \
-            --ignore=tests/test_provider_smoke_harness.py \
-            --ignore=tests/test_live_provider_smoke_adapter.py \
-            --junitxml="$LEGACY_JUNIT_XML"
+          python -m pytest -q --junitxml="$LEGACY_JUNIT_XML"
 
-      - name: Validate Legacy JUnit skip contract
+      - name: Validate full-suite JUnit skip contract
         working-directory: backend
         run: |
           python - <<'PY'
@@ -289,7 +276,7 @@ jobs:
           root = ET.parse(junit_path).getroot()
           assert root.findall(".//testcase"), "JUnit report contains no collected tests"
           skipped = root.findall(".//skipped")
-          assert not skipped, f"Legacy job has unapproved skipped tests: {len(skipped)}"
+          assert not skipped, f"Full regression has unapproved skipped tests: {len(skipped)}"
           PY
 
       - name: Generate frozen Golden Dataset report
@@ -335,9 +322,9 @@ jobs:
           }
           assert required_manifest_keys <= manifest.keys()
           assert manifest["dependency_configuration"] == {
-              "lockfile": "requirements-legacy-regression.lock.txt",
+              "lockfile": "requirements.lock.txt",
               "lockfile_sha256": hashlib.sha256(
-                  Path("requirements-legacy-regression.lock.txt").read_bytes()
+                  Path("requirements.lock.txt").read_bytes()
               ).hexdigest(),
               "python_version": sys.version.split()[0],
           }
@@ -407,17 +394,17 @@ jobs:
               assert forbidden not in artifact_text, f"Sensitive artifact marker: {forbidden}"
           PY
 
-      - name: Upload Legacy evaluation artifacts
+      - name: Upload evaluation artifacts
         if: ${{ steps.validate_evaluation_artifact.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: legacy-evaluation-${{ github.run_id }}-${{ github.run_attempt }}
+          name: evaluation-${{ github.run_id }}-${{ github.run_attempt }}
           path: backend/${{ env.EVALUATION_OUTPUT }}
           if-no-files-found: error
           retention-days: 14
 
-  pydantic-ai-isolated-fake-compatibility:
-    name: Pydantic AI — Isolated Fake Compatibility
+  pydantic-ai-compatibility-contracts:
+    name: Pydantic AI — Compatibility Contracts
     needs: classify-change-scope
     if: ${{ always() && needs.classify-change-scope.outputs.code_changed != 'false' }}
     runs-on: ubuntu-latest
@@ -430,7 +417,7 @@ jobs:
       GEOAPIFY_API_KEY: ""
       DEEPSEEK_API_KEY: ""
       DEV_ALLOW_MEMBERSHIP_HEADER: "0"
-      CADENSY_EVAL_DEPENDENCY_LOCK: requirements-pydantic-ai-poc.lock.txt
+      CADENSY_EVAL_DEPENDENCY_LOCK: requirements.lock.txt
 
     services:
       postgres:
@@ -456,12 +443,12 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: backend/requirements-pydantic-ai-poc.lock.txt
+          cache-dependency-path: backend/requirements.lock.txt
 
-      - name: Install isolated Pydantic AI PoC dependencies
+      - name: Install canonical locked backend dependencies
         working-directory: backend
         run: |
-          python -m pip install --requirement requirements-pydantic-ai-poc.lock.txt
+          python -m pip install --requirement requirements.lock.txt
           python -m pip check
           python -c "import pydantic_ai; print('pydantic_ai_available')"
 
@@ -484,7 +471,7 @@ jobs:
           assert os.environ["DEV_ALLOW_MEMBERSHIP_HEADER"] == "0"
           PY
 
-      - name: Run isolated Fake compatibility contracts
+      - name: Run Fake compatibility contracts
         working-directory: backend
         run: >-
           python -m pytest -q

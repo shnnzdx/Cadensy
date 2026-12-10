@@ -1,17 +1,17 @@
-# PR-03 resolved dependency closure on Python 3.13.5 / Windows.
-# Create a dedicated .venv-pydantic-poc, then install this file alone.
-# It intentionally does not alter production requirements.txt.
+# Canonical reproducible backend, migration-runner, evaluation, and test environment.
+# Resolved on Python 3.13.5.  Keep this as the single dependency closure.
 alembic==1.20.0
 annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.14.2
 certifi==2026.7.22
 charset-normalizer==3.5.2
-click==8.5.0
+click==8.4.2
 colorama==0.4.6
 distro==1.9.0
-fastapi==0.142.2
+fastapi==0.141.1
 genai-prices==0.1.9
+greenlet==3.5.5
 griffelib==2.3.0
 h11==0.16.0
 httpcore==1.0.9
@@ -29,28 +29,28 @@ openai==3.24.0
 opentelemetry-api==1.45.0
 packaging==26.3
 pluggy==1.6.0
-psycopg==3.3.6
-psycopg-binary==3.3.6
+psycopg==3.3.4
+psycopg-binary==3.3.4
 pydantic==2.13.4
 pydantic-ai-slim[openai]==2.54.0
 pydantic-graph==2.54.0
 pydantic_core==2.46.4
-Pygments==2.21.0
+Pygments==2.20.0
 pytest==9.1.1
-python-dotenv==1.2.4
+python-dotenv==1.2.2
 PyYAML==6.0.3
 regex==2026.9.29
 requests==2.34.2
 sniffio==1.3.1
-SQLAlchemy==2.1.3
-starlette==1.7.0
+SQLAlchemy==2.0.52
+starlette==1.6.0
 tiktoken==0.14.0
 tqdm==4.70.0
 truststore==0.10.4
 typing-inspection==0.4.4
 typing_extensions==4.16.0
-tzdata==2026.5
+tzdata==2026.3
 urllib3==2.8.0
-uvicorn==0.54.0
-watchfiles==1.3.0
-websockets==17.2
+uvicorn==0.52.1
+watchfiles==1.2.0
+websockets==17.0.1
