@@ -197,9 +197,17 @@ def test_ci_remote_job_contract_has_pinned_runtimes_isolated_postgres_and_no_sof
     frontend_node = next(
         step for step in jobs["frontend-regression"]["steps"] if step["name"] == "Set up Node.js"
     )
+    harness = next(
+        step
+        for step in jobs["frontend-regression"]["steps"]
+        if step["name"] == "Validate agent-native engineering harness"
+    )
     assert legacy_python["with"]["python-version"] == "${{ env.PYTHON_VERSION }}"
     assert poc_python["with"]["python-version"] == "${{ env.PYTHON_VERSION }}"
     assert frontend_node["with"]["node-version"] == "${{ env.NODE_VERSION }}"
+    assert "node harness/cli.mjs validate" in harness["run"]
+    assert "node --test harness/harness-lib.test.mjs" in harness["run"]
+    assert "node harness/context-audit.mjs self-test" in harness["run"]
 
 
 def test_pydantic_job_requires_the_installed_poc_and_executes_its_tests():

@@ -1,133 +1,61 @@
-# Repo Working Rules For AI Agents
+# Cadensy agent entry point
 
-Start here before changing architecture, session logic, navigation logic, or Trip workspace behavior.
+Cadensy is a small pre-launch project. Make the smallest correct change, reuse
+the established seam, and prove it with targeted executable evidence. Do not
+infer current behavior from historical handoffs or generated output.
 
-## Read First
+## Start here
 
-Read these files before substantial work:
+1. Read `README.md` and `application_docs/README.md`.
+2. Run `node harness/cli.mjs list` to discover a mapped feature. Run
+   `node harness/cli.mjs validate` before relying on the map.
+3. For a mapped slice, use `node harness/cli.mjs verify <feature-id>` to see
+   its declared checks, then add `--run` only when its prerequisites are met.
+4. Read the feature-local source and tests named by the map before changing it.
 
-- `README.md`
-- `INTEGRATION-ROADMAP.md`
-- `HANDOFF.md`
-- `application_docs/README.md`
-- `application_docs/known-issues/navigation-known-wrong-behavior.md`
+The harness never reads environment files or secrets. Its only browser runtime
+driver is opt-in: `node harness/cli.mjs runtime assistant.durable-conversation`
+describes its local disposable-PostgreSQL requirements; `--run` starts it.
 
-If the task is backend cleanup or repo consolidation, also read:
+## Canonical sources
 
-- `application_docs/handoffs/HANDOFF_PROMPT_BACKEND_REFACTOR_CURRENT.md`
-- `backend/README.md`
-- `backend/LOCAL_DEV.md`
+- Product source: `frontend/`, `trip/`, `backend/`, and `shared/`.
+- Current contracts and task evidence: `application_docs/`.
+- Product AI runtime (not coding-agent policy): `AI.md`,
+  `AI_enhanced/README.md`, and `backend/app/agents/AI_AGENT_SUMMARY.md`.
+- Generated copies are not source: `frontend/dist/`, `trip/dist/`, and
+  `frontend/public/trip-app/assets/`. Rebuild an embedded Trip preview with
+  `cd frontend && npm run build:trip-preview` when a `trip/` change needs it.
 
-If the task changes AI-agent runtime, durable conversation behavior, provider
-handling, or AI evidence, also read:
+For backend work also read `backend/README.md` and `backend/LOCAL_DEV.md`.
+For navigation/session/Plan-workspace changes, read the corresponding current
+architecture entry in `application_docs/architecture/` before editing.
 
-- `AI_enhanced/README.md`
-- `backend/app/agents/AI_AGENT_SUMMARY.md`
+## Frozen seams
 
-## Small-team development default (Owner, 2026-12-09)
+- `shared/trip-navigation-policy/` owns workspace destination and join policy.
+- `shared/session-runtime/` owns `tripsync:*` persistence and request identity
+  headers. Callers must not recreate that policy.
+- `trip/src/final/plan-feature/PlanFeature.jsx` is the public Plan boundary;
+  `usePlanInteractionRuntime` owns interaction state and
+  `useAssistantChangeRequestFlow` owns drawer-local assistant flow.
 
-Cadensy is a small pre-launch project with no real users. Prefer the smallest correct working feature over enterprise architecture/process. Reuse completed investigations; implement and test in one meaningful scope, without extra design gates, duplicate QA, speculative scale or long legacy compatibility for confirmed disposable data. Keep required CI, authorization, Trip isolation, privacy, basic transaction/data correctness and truthful evidence. Prefer coordinated releases; only Owner may authorize destructive cleanup, spending, merge or production operations. Escalate genuine material risks, not routine implementation choices. Revisit when real users arrive.
+Existing characterization tests enforce the session, navigation, and Plan
+boundaries. Add a focused executable check when a recurring failure is not
+already covered; do not substitute a long instruction for an enforceable rule.
 
-For the active collaboration task use [its living README](application_docs/tasks/governed-realtime-collaboration/README.md); it owns V2 target rules and delivery. Do not repeat A0 or use legacy planning/refactor guidance as an extra prerequisite.
+Visual-only UI work may stay in the relevant UI component. If a change affects
+where users go, session identity, or Plan interaction behavior, use the frozen
+seam above instead of recreating that policy locally.
 
-## Documentation Lifecycle
+## Authorization and delivery
 
-- Use the established documentation domains: `application_docs/` for application contracts and evidence, `AI_enhanced/` for AI engineering, and `AWS/` for cloud operations. Do not create a parallel top-level `docs/` tree.
-- Start with `application_docs/README.md` and its unified frontend/backend architecture guides. Keep root application documentation limited to the index and working rules.
+Run targeted checks first; use the local disposable runtime only for behavior
+that needs browser evidence. Never use production data or credentials for it.
+Agents may not merge, deploy, spend money, perform destructive cleanup, or
+change production infrastructure without explicit Owner authorization.
 
-- Update current contracts in the same change that makes them stale.
-- Treat `AI_enhanced/PR-*`, `AI_enhanced/00_*`, `application_docs/backend/`, and
-  `application_docs/frontend/` as point-in-time evidence, not current status.
-- Move superseded application planning, temporary deployment links/assets, and
-  replaced handoffs to `application_docs/_archive/`.
-- Do not rewrite historical evidence to match the present; add a newer record
-  and update the current index.
-
-## Current Source Of Truth
-
-Treat these as the active source-of-truth:
-
-- `frontend/`
-- `trip/`
-- `backend/`
-- `shared/`
-- `application_docs/`
-
-Do not treat these as primary source files:
-
-- `frontend/dist/`
-- `trip/dist/`
-- `frontend/public/trip-app/assets/`
-
-If you change `trip/` and the embedded `/trip` experience must reflect it, use:
-
-- `cd frontend && npm run build:trip-preview`
-
-## Frozen Architecture Boundaries
-
-These boundaries are already established. Do not casually redesign them.
-
-### Candidate 1: Navigation
-
-- `shared/trip-navigation-policy/` owns workspace destination policy, route reachability, restoration fallback, and invite/join destination decisions.
-- UI code must not reintroduce role-based or destination policy inline.
-
-### Candidate 2: Technical Session
-
-- `shared/session-runtime/` owns raw `tripsync:*` storage keys, bearer-token mechanics, request identity headers, invite adoption cache persistence, invalid-session clearing, and logout sequencing.
-- Runtime callers must not directly own `localStorage` session persistence policy, `Authorization`, `X-Trip-Id`, or `X-Membership-Id` assembly.
-
-### Candidate 3: Plan Workspace
-
-- `trip/src/final/plan-feature/PlanFeature.jsx` is the single public Plan feature boundary.
-- `usePlanInteractionRuntime` owns Plan selection, focus, comments, map/list coordination, menu state, booking interactions, and drawer open/close state.
-- `useAssistantChangeRequestFlow` owns drawer-local Cadensy conversation, proposal apply flow, change-request outcome handling, and command emission for confirm redirects.
-- `trip/src/final/FinalApp.jsx` should only own Plan route mount, workspace composition, PlanFeature inputs, and command execution.
-
-## UI Changes Are Allowed
-
-You can freely change product and trip UI design when the change is mostly visual:
-
-- typography, color, spacing, radius, shadows
-- layout, section order, responsive structure
-- drawer/modal appearance
-- navbar/sidebar styling
-- Plan page visual structure
-- Product page visual structure
-- animation and transitions
-- loading, empty, hover, and active states
-
-## Use This Decision Rule
-
-When deciding where a change belongs:
-
-- If the change is about how it looks, change the UI.
-- If the change is about where the user should go, respect Candidate 1.
-- If the change is about who the user is, what trip/session is active, or which identity headers/storage are used, respect Candidate 2.
-- If the change is about how Plan selection/comments/map/booking/drawer/Cadensy behavior works, respect Candidate 3.
-
-## Do Not Reintroduce These Old Problems
-
-- Do not hard-code role-based destination logic inside UI components.
-- Do not read or write raw `tripsync:*` session keys outside `shared/session-runtime/`, except in tests and explicit compatibility fixtures.
-- Do not manually assemble `Authorization`, `X-Trip-Id`, or `X-Membership-Id` outside the session runtime seam.
-- Do not move Plan interaction logic back into `FinalApp`.
-- Do not duplicate Plan selection, comments, drawer, map, booking, or assistant state in a second place just to support a visual redesign.
-- Do not use `shared/` as a dumping ground for unrelated helpers.
-
-## For Refactors
-
-Before major refactors:
-
-- assess first
-- grill the strongest candidate
-- freeze the boundary
-- make a migration plan
-- implement in phases
-
-Do not refactor based only on file size.
-Use locality, leverage, testability, migration risk, and the deletion test.
-
-## Backend Default
-
-For a new broad backend refactor, assess the actual seam first. For an already assessed feature, proceed with the smallest scoped implementation and focused tests; do not repeat architecture assessment or impose a separate design gate.
+Keep current contracts current in the same change. Put task records in
+`application_docs/tasks/`, architecture in `application_docs/architecture/`,
+and historical material in the established archive. Preserve evidence; do not
+rewrite it to imply a newer state.
