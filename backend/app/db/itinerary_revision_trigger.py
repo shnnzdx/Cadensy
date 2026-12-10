@@ -173,8 +173,8 @@ BEGIN
       OR (
            OLD.settledness IS DISTINCT FROM NEW.settledness
            AND (
-                OLD.settledness IN ('settled', 'booked', 'removed')
-                OR NEW.settledness IN ('settled', 'booked', 'removed')
+                OLD.settledness IN ('booked', 'removed')
+                OR NEW.settledness IN ('booked', 'removed')
            )
          );
     IF OLD.plan_id IS DISTINCT FROM NEW.plan_id THEN
@@ -206,7 +206,7 @@ TRIGGER_PLAN_ITEM_BUMP = """
 CREATE TRIGGER cadensy_plan_item_bump_trg
 AFTER INSERT OR DELETE OR UPDATE OF plan_id, day_index, day_date, start_hour,
   duration_min, title, local_title, place, price_per_person, tags, dietary_tags,
-  is_meal, lat, lng, photo_url, settledness, settled_at
+  is_meal, lat, lng, photo_url, settledness
 ON plan_item
 FOR EACH ROW
 EXECUTE PROCEDURE cadensy_plan_item_bump_itinerary()

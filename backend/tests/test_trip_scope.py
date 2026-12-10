@@ -6,8 +6,6 @@ from uuid import uuid4
 import pytest
 
 from app.db.models import (
-    ChangeProposal,
-    DecisionRound,
     InviteLink,
     Plan,
     PlanItem,
@@ -68,32 +66,17 @@ def _seed_trip(db, label: str) -> dict:
     notice = UpdateNotice(
         trip_id=trip.id,
         plan_item_id=item.id,
-        kind="round",
+        kind="plan",
         recipient_membership_id=None,
         title=f"{label} notice",
         body="Heads up",
-        can_object=True,
-    )
-    round_ = DecisionRound(
-        plan_item_id=item.id,
-        options=[{"id": "keep", "label": "Keep it"}],
-        deadline=datetime.now(timezone.utc) + timedelta(hours=2),
-        status="open",
-    )
-    proposal = ChangeProposal(
-        plan_item_id=item.id,
-        action_type="edit",
-        before_json={"title": item.title},
-        after_json={"title": f"{label} dinner"},
-        requested_by_membership_id=membership.id,
-        deadline=datetime.now(timezone.utc) + timedelta(hours=2),
     )
     invite = InviteLink(
         trip_id=trip.id,
         token_hash=f"hash-{uuid4().hex}",
         is_primary=True,
     )
-    db.add_all([notice, round_, proposal, invite])
+    db.add_all([notice, invite])
     db.flush()
 
     return {
@@ -103,8 +86,6 @@ def _seed_trip(db, label: str) -> dict:
         "plan": plan,
         "item": item,
         "notice": notice,
-        "round": round_,
-        "proposal": proposal,
         "invite": invite,
     }
 
@@ -156,8 +137,6 @@ def test_require_trip_404s_only_when_authorized_trip_is_missing(db):
         ("require_plan", "plan"),
         ("require_plan_item", "item"),
         ("require_notice", "notice"),
-        ("require_round", "round"),
-        ("require_proposal", "proposal"),
         ("require_invite", "invite"),
     ],
 )
@@ -176,8 +155,6 @@ def test_opaque_loaders_return_resources_in_scope(db, scoped_trips, loader_name,
         ("require_plan", "plan"),
         ("require_plan_item", "item"),
         ("require_notice", "notice"),
-        ("require_round", "round"),
-        ("require_proposal", "proposal"),
         ("require_invite", "invite"),
     ],
 )
@@ -197,8 +174,6 @@ def test_opaque_loaders_hide_foreign_resources_as_not_found(
         "require_plan",
         "require_plan_item",
         "require_notice",
-        "require_round",
-        "require_proposal",
         "require_invite",
     ],
 )

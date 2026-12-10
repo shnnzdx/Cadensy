@@ -22,7 +22,6 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.agents import base as agent_base
 from app.agents.execution import AgentExecutionConfig
 from app.agents import tools as agent_tools
-from app.agents.legacy_runtime import LegacyChatAgentRuntime
 from app.agents.runtime_contract import (
     AgentCandidateOption,
     AgentReplyOnly,
@@ -48,7 +47,6 @@ from app.db.models import (
     User,
 )
 from app.domain import auth as auth_service
-from app.domain.decisions import orchestrator as orch
 from app.domain.places.service import PlannerPlace
 from app.domain.preview_apply import (
     PreviewCandidate,
@@ -58,9 +56,7 @@ from app.domain.preview_apply import (
     StalePreview,
     _replacement_provenance_allows,
 )
-from app.domain.transactions.protected_profile import b3_profile_admission
 from app.domain.transactions import CredentialProof, HmacSigningKey, PreliminaryActorScope
-from app.domain.transactions import change_proposal as protected_changes
 from app.observability.telemetry import TerminalCategory
 
 
@@ -372,27 +368,26 @@ def test_preview_holds_no_trip_root_lock_during_runtime_and_discards_after_real_
         locked = db.scalar(select(Trip).where(Trip.id == seed.trip_id).with_for_update(nowait=True))
         assert locked is not None
 
-    result = protected_changes.execute_protected_change_proposal(
-        session_factory=factory,
-        scope=PreliminaryActorScope(
-            trip_id=seed.trip_id,
-            membership_id=seed.membership_id,
-            credential_kind="account",
-            expected_user_id=_seed_user_id(factory, seed),
-        ),
-        credential=CredentialProof.from_bearer_token(seed.account_token),
-        command=protected_changes.ProtectedChangeProposal(
-            item_id=seed.item_id,
-            idempotency_key="preview-race-real-writer",
-            expected_plan_revision=0,
-            patch={"title": "Committed while preview waited"},
-            request="A real protected writer commits",
-            reason=None,
-            alternatives=(),
-        ),
-        keyring=protected_changes.StaticHmacKeyring(HmacSigningKey("b3-test-v1", b"b3-test-key")),
-    )
-    assert result.replayed is False and result.plan_revision == 1
+    from app.domain.plans import direct_edits
+
+    with factory.begin() as db:
+        result = direct_edits.execute_direct_edits(
+            db,
+            direct_edits.DirectEditCommand(
+                plan_id=seed.plan_id,
+                actor_membership_id=seed.membership_id,
+                expected_plan_revision=0,
+                idempotency_key="preview-race-real-writer",
+                operations=(
+                    direct_edits.DirectEditOperation(
+                        action="update",
+                        item_id=seed.item_id,
+                        patch={"title": "Committed while preview waited"},
+                    ),
+                ),
+            ),
+        )
+    assert result.plan_revision == 1
     release.set()
     thread.join(5)
     assert not thread.is_alive()
@@ -411,83 +406,6 @@ def _seed_user_id(factory, seed: _Seed) -> str:
         membership = db.get(TripMembership, seed.membership_id)
         assert membership is not None and membership.user_id is not None
         return membership.user_id
-
-
-def _enable_complete_b3_profile(monkeypatch) -> None:
-    for gate in b3_profile_admission(
-        environment="test", configured_gates={}
-    ).required_gates:
-        monkeypatch.setenv(gate, "1")
-    monkeypatch.setenv("CADENSY_B3_PROTECTED_PREVIEW_APPLY", "1")
-    monkeypatch.setenv("CADENSY_B2C_HMAC_KEY", "b3-preview-apply-test-key")
-    monkeypatch.setenv("APP_ENV", "test")
-
-
-def test_b3_http_gate_uses_effective_profile_and_is_fail_closed(monkeypatch):
-    monkeypatch.setenv("CADENSY_B3_PROTECTED_PREVIEW_APPLY", "1")
-    monkeypatch.setenv("APP_ENV", "test")
-    assert api._b3_preview_apply_gate_state() == "incomplete-profile"
-
-    _enable_complete_b3_profile(monkeypatch)
-    assert api._b3_preview_apply_gate_state() == "enabled"
-
-    monkeypatch.setenv("CADENSY_B2C_PROTECTED_BOOKING_WRITES", "false")
-    assert api._b3_preview_apply_gate_state() == "incomplete-profile"
-
-    _enable_complete_b3_profile(monkeypatch)
-    monkeypatch.setenv("APP_ENV", "production")
-    assert api._b3_preview_apply_gate_state() == "production"
-
-
-def test_b3_http_preview_and_apply_compose_the_existing_protected_change_writer(
-    test_engine, monkeypatch
-):
-    seed = _seed(test_engine)
-    factory = _factory(test_engine)
-    _enable_complete_b3_profile(monkeypatch)
-    monkeypatch.setattr(api, "SessionLocal", factory)
-    monkeypatch.setattr(db_session, "SessionLocal", factory)
-
-    # Keep the application Preview real: only the external Runtime is a
-    # deterministic fake. This exercises capture, tool use, deterministic
-    # classification, final verification, and HTTP serialization end to end.
-    runtime = _ReadThenSuggestRuntime(seed.item_id)
-    monkeypatch.setattr(chat_service_module(), "build_chat_runtime", lambda **_kwargs: runtime)
-    headers = {
-        "Authorization": f"Bearer {seed.account_token}",
-        "X-Trip-Id": seed.trip_id,
-        "Idempotency-Key": "b3-apply-key",
-        "X-Expected-Plan-Revision": "0",
-    }
-    with TestClient(api.app) as client:
-        preview = client.post(
-            f"/api/trips/{seed.trip_id}/chat",
-            headers=headers,
-            json={"message": "Move lunch", "item_id": seed.item_id},
-        )
-        first = client.post(
-            f"/api/plans/items/{seed.item_id}/changes",
-            headers=headers,
-            json={"start_hour": 13.0, "request": "Move lunch"},
-        )
-        replay = client.post(
-            f"/api/plans/items/{seed.item_id}/changes",
-            headers=headers,
-            json={"start_hour": 13.0, "request": "Move lunch"},
-        )
-
-    assert preview.status_code == 200
-    assert preview.json()["preview"] == {
-        "plan_id": seed.plan_id,
-        "plan_revision": 0,
-        "planning_facts_revision": 0,
-        "authoritative": False,
-    }
-    assert first.status_code == replay.status_code == 200
-    assert first.json() == replay.json()
-    with factory() as db:
-        assert db.get(Plan, seed.plan_id).revision == 1
-        assert db.query(MutationIdempotency).filter(MutationIdempotency.trip_id == seed.trip_id).count() == 1
 
 
 def chat_service_module():
@@ -747,187 +665,3 @@ def test_preview_rejects_candidate_injected_into_mutated_evidence_source_lists(t
     assert preview.candidate is None
 
 
-def test_preview_accepts_real_scoped_legacy_replacement_evidence_without_writing_plan(
-    test_engine, monkeypatch
-):
-    """Exercise the actual Legacy loop, scoped handlers, evidence, and Preview gate."""
-
-    seed = _seed(test_engine)
-    candidate = PlannerPlace(
-        candidate_id="test:trusted-cafe",
-        name="Trusted Cafe",
-        location="River North",
-        latitude=41.9,
-        longitude=-87.6,
-        category="catering.cafe",
-        address="River North",
-        image_url=None,
-        opening_hours="Mo-Su 07:00-22:00",
-        tags=("cafe",),
-    )
-    monkeypatch.setenv("MOCK_AI", "0")
-    monkeypatch.setattr(
-        agent_tools.place_service,
-        "places_for_replacement",
-        lambda *_args, **_kwargs: (candidate,),
-    )
-    replies = iter(
-        (
-            agent_base.AgentProviderReply(
-                content="",
-                tool_calls=(
-                    agent_base.AgentToolCall("plan", "get_current_plan", {"day": "all"}),
-                ),
-            ),
-            agent_base.AgentProviderReply(
-                content="",
-                tool_calls=(
-                    agent_base.AgentToolCall(
-                        "replacement",
-                        "find_replacement_place",
-                        {"item_id": seed.item_id, "keywords": ["cafe"]},
-                    ),
-                ),
-            ),
-            agent_base.AgentProviderReply(
-                content="",
-                tool_calls=(
-                    agent_base.AgentToolCall(
-                        "classify",
-                        "classify_change",
-                        {
-                            "item_id": seed.item_id,
-                            "item_title": "Preview lunch",
-                            "day": "all",
-                            "new_title": candidate.name,
-                            "new_place": candidate.location,
-                            "new_lat": candidate.latitude,
-                            "new_lng": candidate.longitude,
-                        },
-                    ),
-                ),
-            ),
-            agent_base.AgentProviderReply(content="I prepared an advisory replacement preview."),
-        )
-    )
-    monkeypatch.setattr(agent_base, "_invoke_agent_provider", lambda **_kwargs: next(replies))
-
-    class RecordingLegacyRuntime:
-        def __init__(self) -> None:
-            self.delegate = LegacyChatAgentRuntime(system_prompt="test system")
-            self.result: RuntimeResult | None = None
-
-        def run(self, request, capability, *, execution: AgentExecutionConfig) -> RuntimeResult:
-            self.result = self.delegate.run(request, capability, execution=execution)
-            return self.result
-
-    runtime = RecordingLegacyRuntime()
-    preview = _preview(
-        RevisionBracketedPreview(session_factory=_factory(test_engine), runtime=runtime),
-        seed,
-    )
-
-    assert runtime.result is not None
-    evidence = next(
-        entry
-        for entry in runtime.result.tool_execution_evidence
-        if entry.tool_name == "find_replacement_place"
-    )
-    assert evidence.status == "succeeded"
-    assert isinstance(evidence.replacement_candidates, tuple)
-    assert evidence.replacement_candidates == (
-        ReplacementCandidateEvidence(
-            candidate_id="test:trusted-cafe",
-            title="Trusted Cafe",
-            place="River North",
-            lat=41.9,
-            lng=-87.6,
-            price_per_person=None,
-        ),
-    )
-    assert preview.candidate is not None
-    assert preview.candidate.patch == {
-        "title": "Trusted Cafe",
-        "place": "River North",
-        "lat": 41.9,
-        "lng": -87.6,
-    }
-    with _factory(test_engine)() as db:
-        plan = db.get(Plan, seed.plan_id)
-        item = db.get(PlanItem, seed.item_id)
-        assert plan is not None and plan.revision == 0
-        assert item is not None and item.title == "Preview lunch"
-
-
-def test_b3_http_omits_foreign_and_removed_candidate_options(test_engine, monkeypatch):
-    seed = _seed(test_engine)
-    factory = _factory(test_engine)
-    foreign_item_id, removed_item_id = _seed_foreign_and_removed_items(test_engine, seed)
-    _enable_complete_b3_profile(monkeypatch)
-    monkeypatch.setattr(api, "SessionLocal", factory)
-    monkeypatch.setattr(db_session, "SessionLocal", factory)
-    monkeypatch.setattr(
-        chat_service_module(),
-        "build_chat_runtime",
-        lambda **_kwargs: _OptionsRuntime(seed.item_id, foreign_item_id, removed_item_id),
-    )
-
-    with TestClient(api.app) as client:
-        response = client.post(
-            f"/api/trips/{seed.trip_id}/chat",
-            headers={"Authorization": f"Bearer {seed.account_token}", "X-Trip-Id": seed.trip_id},
-            json={"message": "Show choices", "item_id": seed.item_id},
-        )
-
-    assert response.status_code == 200
-    assert [option["id"] for option in response.json()["candidate_options"]] == ["keep", "valid"]
-
-
-def test_b3_http_preview_stales_after_real_writer_and_apply_rejects_old_revision(test_engine, monkeypatch):
-    seed = _seed(test_engine)
-    factory = _factory(test_engine)
-    _enable_complete_b3_profile(monkeypatch)
-    monkeypatch.setattr(api, "SessionLocal", factory)
-    monkeypatch.setattr(db_session, "SessionLocal", factory)
-    entered, release = Event(), Event()
-    monkeypatch.setattr(
-        chat_service_module(), "build_chat_runtime", lambda **_kwargs: _BlockingRuntime(seed.item_id, entered, release)
-    )
-    headers = {
-        "Authorization": f"Bearer {seed.account_token}",
-        "X-Trip-Id": seed.trip_id,
-        "Idempotency-Key": "b3-preview-race-apply",
-        "X-Expected-Plan-Revision": "0",
-    }
-    outcome: Queue[object] = Queue()
-
-    def request_preview() -> None:
-        with TestClient(api.app) as client:
-            outcome.put(client.post(f"/api/trips/{seed.trip_id}/chat", headers=headers, json={"message": "Move lunch", "item_id": seed.item_id}))
-
-    worker = Thread(target=request_preview, daemon=True)
-    worker.start()
-    assert entered.wait(5), "B.3 HTTP Preview did not reach its Runtime boundary"
-    committed = protected_changes.execute_protected_change_proposal(
-        session_factory=factory,
-        scope=PreliminaryActorScope(seed.trip_id, seed.membership_id, "account", _seed_user_id(factory, seed)),
-        credential=CredentialProof.from_bearer_token(seed.account_token),
-        command=protected_changes.ProtectedChangeProposal(
-            seed.item_id, "b3-preview-intervening-writer", 0, {"start_hour": 14.0}, "Intervening change", None, ()
-        ),
-        keyring=protected_changes.StaticHmacKeyring(HmacSigningKey("b3-race", b"b3-race")),
-    )
-    assert committed.plan_revision == 1
-    release.set()
-    worker.join(5)
-    assert not worker.is_alive()
-    preview_response = outcome.get_nowait()
-    assert getattr(preview_response, "status_code") == 409
-
-    with TestClient(api.app) as client:
-        stale_apply = client.post(
-            f"/api/plans/items/{seed.item_id}/changes",
-            headers=headers,
-            json={"start_hour": 13.0, "request": "Old preview"},
-        )
-    assert stale_apply.status_code == 409

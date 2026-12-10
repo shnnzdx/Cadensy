@@ -54,9 +54,10 @@ def test_baseline_is_a_root_revision_for_the_current_schema_cutover() -> None:
     assert "revision: str = 'f9ff23b7b84d'" in source
     assert "down_revision: str | Sequence[str] | None = None" in source
     assert BASELINE_REVISION in source
-    # The root revision is intentionally frozen. Later additive migrations may
-    # add tables, but they must not mutate this cutover snapshot.
-    assert BASELINE_TABLES <= set(Base.metadata.tables)
+    # The root revision is intentionally frozen. v0.4.0 (e5f6a7b8c9d0) retired
+    # the 4 legacy decision tables; all remaining baseline tables must still exist.
+    retired_v040 = {"change_proposal", "decision_round", "proposal_decision", "vote"}
+    assert (BASELINE_TABLES - retired_v040) <= set(Base.metadata.tables)
 
 
 def test_baseline_contains_every_current_table_and_partial_index() -> None:

@@ -715,13 +715,10 @@ def test_trip_not_found_role_and_credential_kind_mismatch_are_controlled(test_en
 def test_trip_kernel_public_use_is_limited_to_the_default_off_generator_adapter() -> None:
     main_source = Path(__file__).resolve().parents[1] / "app" / "api" / "main.py"
     source = main_source.read_text(encoding="utf-8")
-    # B.2D5 authorizes exactly one explicit public composition: the default-off
-    # Generator gate.  Other writers continue to compose the kernel inside
-    # their reviewed domain adapters rather than opening ad hoc route paths.
-    assert "CADENSY_B2D_PROTECTED_GENERATOR_WRITES" in source
-    assert "execute_protected_plan_generation" in source
-    assert source.count("TripTransactionKernel(SessionLocal)") == 1
-    assert source.count("TripTransactionKernel(") == 1
+    # v0.4.0 retired the B.2D generator gate; TripTransactionKernel is composed
+    # only inside reviewed domain transaction modules, never directly in main.py.
+    assert "CADENSY_B2D_PROTECTED_GENERATOR_WRITES" not in source
+    assert "TripTransactionKernel(" not in source
 
 
 def test_trip_kernel_classifies_root_lock_timeout(test_engine) -> None:

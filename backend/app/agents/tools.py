@@ -9,16 +9,21 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from datetime import date
+from functools import wraps
 from math import cos, radians, sqrt
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .base import AgentRunState, AgentTool, safe_context
+from .runtime_contract import RuntimeReadTool
 from ..db.models import Plan, PlanItem, Trip, TripMembership
-from ..domain.decisions import orchestrator
+from ..db.session import SessionLocal
+from ..domain.plans import classification as plan_classification
 from ..domain.places import service as place_service
 
 # Window a proposed option may move an item into. Options are suggestions the
@@ -109,7 +114,7 @@ def build_read_only_trip_tools(
             new_lat=new_lat,
             new_lng=new_lng,
         )
-        verdict = orchestrator.classify_change(
+        verdict = plan_classification.classify_change(
             db,
             item,
             patch,
@@ -525,7 +530,7 @@ def _safe_item(item: PlanItem) -> dict[str, Any]:
     # let the model read an unknown duration as zero and propose a slot the overlap
     # check then rejects. duration_min stays the real stored value and
     # duration_assumed marks when the end time is an estimate rather than a fact.
-    effective_duration = item.duration_min or orchestrator.DEFAULT_BLOCK_MINUTES
+    effective_duration = item.duration_min or plan_classification.DEFAULT_BLOCK_MINUTES
     end_hour = _end_hour(item.start_hour, effective_duration)
     return {
         "id": item.id,
@@ -839,7 +844,7 @@ def _validated_suggestions(
         # the session for every later tool call in this same agent run.
         savepoint = db.begin_nested()
         try:
-            orchestrator.classify_change(
+            plan_classification.classify_change(
                 db, item, _classifiable_patch(patch), actor_membership_id
             )
             savepoint.rollback()
@@ -1014,7 +1019,7 @@ def _replacement_candidates(
     # A generated itinerary may not carry a duration. It is only needed to check
     # a candidate against opening hours, so fall back to the same 90 minutes the
     # planner assumes rather than returning no candidates at all.
-    selected_duration = selected.duration_min or orchestrator.DEFAULT_BLOCK_MINUTES
+    selected_duration = selected.duration_min or plan_classification.DEFAULT_BLOCK_MINUTES
     existing_titles = {_normalize_title(item.title) for item in items if item.id != selected.id}
     candidates: list[dict[str, Any]] = []
     for place in places:
@@ -1329,3 +1334,75 @@ def _next_trip_date(
 
 def _weekday_label(value: date) -> str:
     return f"{value.strftime('%A')} ({value.isoformat()})"
+
+
+ToolInvocationRecorder = Callable[
+    [str, Mapping[str, object], Literal["success", "failure"]], None
+]
+
+
+@dataclass(frozen=True)
+class ScopedRuntimeReadTool:
+    """Neutral read-only tool view backed by closure-scoped trip tools."""
+
+    _tool: AgentTool
+
+    @property
+    def name(self) -> str:
+        return self._tool.name
+
+    @property
+    def description(self) -> str:
+        return self._tool.description
+
+    @property
+    def parameters(self) -> dict[str, object]:
+        return self._tool.parameters
+
+    def invoke(self, **arguments: object) -> object:
+        return self._tool.handler(**arguments)
+
+
+def _record_tool_invocation(
+    tool: AgentTool, recorder: ToolInvocationRecorder
+) -> AgentTool:
+    original_handler = tool.handler
+
+    @wraps(original_handler)
+    def observed_handler(**arguments: object) -> object:
+        try:
+            output = original_handler(**arguments)
+        except Exception:
+            recorder(tool.name, dict(arguments), "failure")
+            raise
+        recorder(tool.name, dict(arguments), "success")
+        return output
+
+    return replace(tool, handler=observed_handler)
+
+
+@dataclass(frozen=True)
+class ScopedReadTripCapability:
+    """Worker-owned Session and immutable trip/actor scope for read-only tools."""
+
+    trip_id: str
+    actor_membership_id: str
+    session_factory: Callable[[], Session] = SessionLocal
+    tool_invocation_recorder: ToolInvocationRecorder | None = None
+
+    def run_with_read_only_tools(
+        self,
+        operation: Callable[[tuple[RuntimeReadTool, ...]], Any],
+    ) -> Any:
+        with self.session_factory() as worker_db:
+            tools = build_read_only_trip_tools(
+                worker_db,
+                trip_id=self.trip_id,
+                actor_membership_id=self.actor_membership_id,
+            )
+            if self.tool_invocation_recorder is not None:
+                tools = tuple(
+                    _record_tool_invocation(tool, self.tool_invocation_recorder)
+                    for tool in tools
+                )
+            return operation(tuple(ScopedRuntimeReadTool(tool) for tool in tools))

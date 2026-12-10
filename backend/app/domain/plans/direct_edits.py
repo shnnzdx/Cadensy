@@ -22,11 +22,12 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from data.poi_chicago import POIS
+
 from ...db.models import MutationIdempotency, Plan, PlanItem, Trip, TripMembership, UpdateNotice
-from ..decisions import orchestrator as orch
 from ..idempotency import CanonicalPayloadError, canonical_request_json
 from ..membership_policy import is_current_participant
-from . import item_approvals
+from . import classification, helpers, item_approvals
 
 
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -287,7 +288,7 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
             # smaller (or zero) total that was never actually established.
             plan.estimated_total_per_person = known_total if total_is_complete else None
         for item, applied in pending_logs:
-            orch._log(db, item, "direct_edit", applied, actor_membership_id=actor.id)
+            helpers.log_plan_change(db, item, "direct_edit", applied, actor_membership_id=actor.id)
         for item, applied in protected_organizer_edits:
             db.add(
                 UpdateNotice(
@@ -296,7 +297,6 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
                     kind="plan",
                     title=f"{item.title} was updated",
                     body=_protected_update_notice_body(applied),
-                    can_object=False,
                 )
             )
         plan.revision += 1
@@ -501,11 +501,11 @@ def _match_trusted_curated_poi(trip: Trip, title: str) -> dict[str, object] | No
 
     if "chicago" not in (trip.destination or "").casefold():
         return None
-    title_key = orch._poi_key(title)
+    title_key = helpers.poi_key(title)
     if not title_key:
         return None
-    for raw in orch.POIS:
-        if orch._poi_key(raw[0]) == title_key:
+    for raw in POIS:
+        if helpers.poi_key(raw[0]) == title_key:
             return {
                 "title": raw[0],
                 "area": raw[1],
@@ -606,7 +606,7 @@ def _apply_update(db: Session, item: PlanItem, patch: Mapping[str, object]) -> d
     # fuzzy library and overwrite the already-normalized values.
     applied = dict(patch)
     if "day_date" in applied:
-        applied["day_index"] = orch._day_index_for_date(db, item, applied["day_date"])
+        applied["day_index"] = helpers.day_index_for_date(db, item, applied["day_date"])
     for name, value in applied.items():
         setattr(item, name, value)
     return applied
@@ -626,10 +626,6 @@ def _require_directly_editable(
     trip_total_after: float | None = None,
     check_schedule: bool = True,
 ) -> None:
-    try:
-        orch.require_no_pending_decision(db, item)
-    except orch.AlreadyPending as exc:
-        raise DirectEditBlocked(code="pending_decision", message="This item has a pending decision.") from exc
     protection = item_approvals.state_for_item(
         db, item, actor_membership_id=actor.id, lock=True
     )
@@ -643,7 +639,7 @@ def _require_directly_editable(
             code="booked_item_delete",
             message="A booked activity cannot be removed through a normal itinerary edit.",
         )
-    verdict = orch.classify_change(
+    verdict = classification.classify_change(
         db,
         item,
         patch,
@@ -710,7 +706,7 @@ def _validate_final_schedule(items: Sequence[PlanItem]) -> None:
     previous_by_day: dict[object, tuple[PlanItem, float]] = {}
     for item in sorted(items, key=lambda value: (value.day_date, value.start_hour, value.id)):
         start = float(item.start_hour)
-        duration = item.duration_min or orch.DEFAULT_BLOCK_MINUTES
+        duration = item.duration_min or classification.DEFAULT_BLOCK_MINUTES
         end = start + duration / 60
         previous = previous_by_day.get(item.day_date)
         if previous is not None and start < previous[1]:

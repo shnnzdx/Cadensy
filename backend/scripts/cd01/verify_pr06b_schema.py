@@ -10,7 +10,8 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.pool import NullPool
 
 
-PR06B_HEAD = "d4e5f6a7b8c9"
+PR06B_HEAD = "e5f6a7b8c9d0"
+PHASE_B_HEAD = "d4e5f6a7b8c9"
 REV1_REVISION = "c0a1e8d4b5f2"
 PRIOR_REVISION = "c8e1d4a90b27"
 OPTION_C_HEAD = "c0b2f9e5a6d3"
@@ -121,7 +122,7 @@ REQUIRED_TRIGGERS = (
     (
         "cadensy_plan_item_bump_trg",
         "plan_item",
-        "CREATE TRIGGER cadensy_plan_item_bump_trg AFTER INSERT OR DELETE OR UPDATE OF plan_id, day_index, day_date, start_hour, duration_min, title, local_title, place, price_per_person, tags, dietary_tags, is_meal, lat, lng, photo_url, settledness, settled_at ON plan_item FOR EACH ROW EXECUTE FUNCTION cadensy_plan_item_bump_itinerary()",
+        "CREATE TRIGGER cadensy_plan_item_bump_trg AFTER INSERT OR DELETE OR UPDATE OF plan_id, day_index, day_date, start_hour, duration_min, title, local_title, place, price_per_person, tags, dietary_tags, is_meal, lat, lng, photo_url, settledness ON plan_item FOR EACH ROW EXECUTE FUNCTION cadensy_plan_item_bump_itinerary()",
     ),
     (
         "cadensy_plan_change_lock_trip_trg",
@@ -147,10 +148,6 @@ REALTIME_TRIGGER_TABLES = (
     ("cadensy_realtime_plan_change_seen", "trip_plan_change_seen"),
     ("cadensy_realtime_plan_item_comment", "plan_item_comment"),
     ("cadensy_realtime_plan_change", "plan_change"),
-    ("cadensy_realtime_decision_round", "decision_round"),
-    ("cadensy_realtime_vote", "vote"),
-    ("cadensy_realtime_change_proposal", "change_proposal"),
-    ("cadensy_realtime_proposal_decision", "proposal_decision"),
     ("cadensy_realtime_update_notice", "update_notice"),
 )
 
@@ -178,6 +175,7 @@ def _assert_v2_revision_chain() -> None:
     rev2 = (versions / "c0b2f9e5a6d3_option_c_invite_cleanup.py").read_text(encoding="utf-8")
     a2 = (versions / "a2c1e7d9f204_item_approval_collaboration.py").read_text(encoding="utf-8")
     phase_b = (versions / "d4e5f6a7b8c9_phase_b_realtime_collaboration.py").read_text(encoding="utf-8")
+    v040 = (versions / "e5f6a7b8c9d0_v040_lean_schema_cleanup.py").read_text(encoding="utf-8")
     if (
         'revision: str = "c0a1e8d4b5f2"' not in rev1
         or 'down_revision: str | Sequence[str] | None = "c8e1d4a90b27"' not in rev1
@@ -195,10 +193,12 @@ def _assert_v2_revision_chain() -> None:
     if (
         f'revision: str = "{A2_HEAD}"' not in a2
         or f'down_revision: str | Sequence[str] | None = "{OPTION_C_HEAD}"' not in a2
-        or f'revision: str = "{PR06B_HEAD}"' not in phase_b
+        or f'revision: str = "{PHASE_B_HEAD}"' not in phase_b
         or f'down_revision: str | Sequence[str] | None = "{A2_HEAD}"' not in phase_b
+        or f'revision: str = "{PR06B_HEAD}"' not in v040
+        or f'down_revision: str | Sequence[str] | None = "{PHASE_B_HEAD}"' not in v040
     ):
-        raise SchemaVerificationError("A2 and Phase B migrations do not form the reviewed V2 chain")
+        raise SchemaVerificationError("A2, Phase B, and v0.4.0 migrations do not form the reviewed chain")
 
 
 def _require_column(connection, table: str, column: str, data_type: str, length: int | None, nullable: str, default: str | None) -> None:  # type: ignore[no-untyped-def]

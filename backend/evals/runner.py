@@ -26,12 +26,9 @@ from sqlalchemy.engine import Connection, Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.agents import base
-from app.agents.legacy_runtime import LegacyChatAgentRuntime
 from app.agents.runtime_contract import RuntimeFailure
 from app.db.models import (
     Base,
-    ChangeProposal,
-    DecisionRound,
     MemberConstraint,
     MemberConstraintPrivate,
     Plan,
@@ -39,7 +36,6 @@ from app.db.models import (
     Trip,
     TripMembership,
     User,
-    Vote,
 )
 from app.domain.chat import service as chat_service
 

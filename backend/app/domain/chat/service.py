@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 
 from ...agents import chat as chat_agent
 from ...agents.execution import AgentExecutionConfig
-from ...agents.legacy_runtime import LegacyChatAgentRuntime, LegacyReadTripCapability
 from ...agents.runtime_contract import (
     AgentCandidateOption,
     AgentSuggestedChange,
@@ -19,8 +18,10 @@ from ...agents.runtime_contract import (
     RuntimeLimits,
     RuntimeRequest,
     RuntimeResult,
+    ToolExecutionEvidence,
 )
 from ...agents.runtime_factory import build_chat_runtime
+from ...agents.tools import ScopedReadTripCapability
 from ...observability.telemetry import (
     AgentFallback,
     ClassificationOutcome,
@@ -35,8 +36,13 @@ from ...observability.telemetry import (
 from ...db.session import SessionLocal
 from ...db.models import Plan, PlanItem, Trip, TripMembership
 from ..constraints.types import Classification
-from ..decisions import orchestrator as orch
-from ..preview_apply import PreviewRequest, PreviewResult, RevisionBracketedPreview
+from ..plans import classification as orch
+from ..preview_apply import (
+    PreviewRequest,
+    PreviewResult,
+    RevisionBracketedPreview,
+    _replacement_provenance_allows,
+)
 
 CHAT_AGENT_TIMEOUT_SECONDS = 30.0
 CHAT_AGENT_PROVIDER_TIMEOUT_SECONDS = 20.0
@@ -272,10 +278,7 @@ def _respond_with_agent_branch(
                 max_total_tokens=CHAT_AGENT_MAX_TOTAL_TOKENS,
             ),
         )
-        # This public capability surface is framework-neutral despite its
-        # Legacy name. PR-04B proves the Pydantic adapter consumes it without a
-        # request Session or an ORM/query capability.
-        capability = LegacyReadTripCapability(
+        capability = ScopedReadTripCapability(
             trip_id=trip_id,
             actor_membership_id=membership.id,
             session_factory=SessionLocal,
@@ -302,26 +305,15 @@ def _respond_with_agent_branch(
         reply = _safe_pending_agent_reply(message)
 
     candidates = _candidate_options_from_runtime(result)
-    if isinstance(runtime, LegacyChatAgentRuntime):
-        # Legacy replacements retain their additional raw tool provenance
-        # contract. The common RuntimeResult intentionally does not expose it.
-        explicit = _proposed_change_from_agent_classification(
-            db=db,
-            items=items,
-            membership=membership,
-            tool_results=capability._application_legacy_tool_results,
-            expected_item_id=expected_item_id,
-            telemetry_context=telemetry_context,
-        )
-    else:
-        explicit = _proposed_change_from_runtime_suggestion(
-            db=db,
-            items=items,
-            membership=membership,
-            outcome=result.outcome,
-            expected_item_id=expected_item_id,
-            telemetry_context=telemetry_context,
-        )
+    explicit = _proposed_change_from_runtime_suggestion(
+        db=db,
+        items=items,
+        membership=membership,
+        outcome=result.outcome,
+        tool_evidence=result.tool_evidence,
+        expected_item_id=expected_item_id,
+        telemetry_context=telemetry_context,
+    )
     if explicit is not None:
         return ChatResult(
             reply=reply,
@@ -1290,16 +1282,11 @@ def _proposed_change_from_runtime_suggestion(
     items: list[PlanItem],
     membership: TripMembership,
     outcome: object,
+    tool_evidence: tuple[ToolExecutionEvidence, ...] = (),
     expected_item_id: str | None = None,
     telemetry_context: TelemetryContext | None = None,
 ) -> ProposedChatChange | None:
-    """Validate common Runtime syntax before deterministic Domain preview.
-
-    Runtime output has neither authority nor a fresh-state/concurrency claim.
-    In PR-04C only Pydantic reaches this branch; replacement fields fail closed
-    because they require Legacy-only candidate provenance.
-    """
-
+    """Validate Pydantic Runtime suggestion + detached replacement provenance."""
     if not isinstance(outcome, AgentSuggestedChange):
         return None
     target = next((item for item in items if item.id == outcome.item_ref), None)
@@ -1308,7 +1295,7 @@ def _proposed_change_from_runtime_suggestion(
         return None
     if expected_item_id is not None and target.id != expected_item_id:
         return None
-    if not _replacement_patch_is_supported(patch, ()):
+    if not _replacement_provenance_allows(patch, tool_evidence):
         return None
     try:
         verdict = orch.classify_change(db, target, patch, membership.id)

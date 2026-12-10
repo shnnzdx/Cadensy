@@ -40,7 +40,7 @@ def request_context(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
         api,
         "_protected_trip_revision",
-        lambda **_kwargs: (None, None, "pilot-fix-03", 0, None),
+        lambda **_kwargs: (None, None, "pilot-fix-03", 0),
     )
     @asynccontextmanager
     async def no_database_lifespan(_app):
@@ -83,7 +83,7 @@ def test_protected_membership_insufficient_role_returns_403_without_writes(
     json_body: dict[str, str] | None,
     executor_name: str,
 ) -> None:
-    monkeypatch.setenv("CADENSY_B2C_HMAC_KEY", "test-key")
+    monkeypatch.delenv("CADENSY_B2C_HMAC_KEY", raising=False)
     protected_module = getattr(api, f"protected_membership_{executor_name}")
     monkeypatch.setattr(
         protected_module,
@@ -104,36 +104,6 @@ def test_protected_membership_insufficient_role_returns_403_without_writes(
 
 
 @pytest.mark.parametrize(
-    ("path", "json_body"),
-    [
-        ("/api/rounds/round-1/extend", None),
-        ("/api/proposals/proposal-1/deadlock", {"action": "keep"}),
-    ],
-)
-def test_protected_organizer_insufficient_role_returns_403_without_writes(
-    monkeypatch: pytest.MonkeyPatch,
-    request_context: WriteTrackingSession,
-    path: str,
-    json_body: dict[str, str] | None,
-) -> None:
-    monkeypatch.setenv("CADENSY_B2E_PROTECTED_ORGANIZER_WRITES", "1")
-    monkeypatch.setenv("CADENSY_B2C_HMAC_KEY", "test-key")
-    monkeypatch.setenv("APP_ENV", "test")
-    monkeypatch.setattr(
-        api.protected_organizer_actions,
-        "execute_protected_organizer_action",
-        lambda **_kwargs: (_ for _ in ()).throw(InsufficientRole("participant")),
-    )
-
-    with TestClient(api.app, raise_server_exceptions=False) as client:
-        response = client.post(path, headers=_organizer_headers(), json=json_body)
-
-    assert response.status_code == 403
-    assert response.json() == {"detail": "Protected organizer authorization failed"}
-    assert (request_context.add_calls, request_context.flush_calls, request_context.commit_calls) == (0, 0, 0)
-
-
-@pytest.mark.parametrize(
     ("path", "headers", "json_body", "protected_module", "executor_name", "detail"),
     [
         (
@@ -143,14 +113,6 @@ def test_protected_organizer_insufficient_role_returns_403_without_writes(
             "protected_membership_remove",
             "execute_protected_membership_remove",
             "Protected command authorization failed",
-        ),
-        (
-            "/api/rounds/round-1/extend",
-            _organizer_headers(),
-            None,
-            "protected_organizer_actions",
-            "execute_protected_organizer_action",
-            "Protected organizer authorization failed",
         ),
     ],
 )
@@ -164,10 +126,7 @@ def test_membership_not_authorized_remains_403(
     executor_name: str,
     detail: str,
 ) -> None:
-    monkeypatch.setenv("CADENSY_B2C_HMAC_KEY", "test-key")
-    if protected_module == "protected_organizer_actions":
-        monkeypatch.setenv("CADENSY_B2E_PROTECTED_ORGANIZER_WRITES", "1")
-        monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.delenv("CADENSY_B2C_HMAC_KEY", raising=False)
     module = getattr(api, protected_module)
     monkeypatch.setattr(
         module,
@@ -176,10 +135,7 @@ def test_membership_not_authorized_remains_403(
     )
 
     with TestClient(api.app, raise_server_exceptions=False) as client:
-        if protected_module == "protected_membership_remove":
-            response = client.delete(path, headers=headers)
-        else:
-            response = client.post(path, headers=headers, json=json_body)
+        response = client.delete(path, headers=headers)
 
     assert response.status_code == 403
     assert response.json() == {"detail": detail}

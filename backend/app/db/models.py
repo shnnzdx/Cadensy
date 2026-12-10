@@ -847,10 +847,8 @@ class PlanItem(Base, TimestampMixin):
     # 数据可信度:verified | ai_estimate | mock | not_verified —— 由代码打,不由 AI 自称
     source: Mapped[str] = mapped_column(String(20), default="mock")
 
-    # loose | touched | settled | booked
+    # loose | booked | removed
     settledness: Mapped[str] = mapped_column(String(20), default="loose")
-    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    settled_by_round_id: Mapped[str | None] = mapped_column(String(32))
     # A2 approvals belong to one concrete activity representation.  It is
     # advanced only by writers that materially change the item, not by reads,
     # comments, bookings, or approval requests.
@@ -967,107 +965,9 @@ class PlanChange(Base):
     patch: Mapped[dict] = mapped_column(JSON, default=dict)
     reason: Mapped[str | None] = mapped_column(Text)
     actor_membership_id: Mapped[str | None] = mapped_column(String(32))
-    source_round_id: Mapped[str | None] = mapped_column(String(32))
-    source_proposal_id: Mapped[str | None] = mapped_column(String(32))
     applied_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
-
-
-# ————————————————————— 投票(Round) —————————————————————
-
-
-class DecisionRound(Base):
-    """一轮投票。同一个条目上同时只能有一轮开着 —— 由下面那个部分唯一索引保证。"""
-
-    __tablename__ = "decision_round"
-    __table_args__ = (
-        CheckConstraint(
-            "electorate_count IS NULL OR electorate_count >= 0",
-            name="ck_decision_round_electorate_count_nonnegative",
-        ),
-        Index(
-            "one_open_round_per_item",
-            "plan_item_id",
-            unique=True,
-            postgresql_where="status = 'open'",
-        ),
-    )
-
-    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    plan_item_id: Mapped[str] = mapped_column(ForeignKey("plan_item.id"))
-    kind: Mapped[str] = mapped_column(String(20), default="normal")  # normal | reopen
-    options: Mapped[list] = mapped_column(JSON, default=list)  # 必须含「分头行动」
-    reason: Mapped[str | None] = mapped_column(Text)  # 重开轮必填
-    opened_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
-    deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    status: Mapped[str] = mapped_column(String(20), default="open")  # open | closed
-    winning_option_id: Mapped[str | None] = mapped_column(String(40))
-    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # A round can be extended once. More time is fine; never settling is not.
-    extended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # NULL is reserved for pre-PR-06B.1A historical rounds whose electorate
-    # cannot be reconstructed safely. New writers set this exactly once.
-    electorate_count: Mapped[int | None] = mapped_column(BigInteger)
-
-
-class Vote(Base, TimestampMixin):
-    """一人一票。没有记录 = 没表态,**不算同意**。"""
-
-    __tablename__ = "vote"
-    __table_args__ = (UniqueConstraint("round_id", "trip_membership_id"),)
-
-    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    round_id: Mapped[str] = mapped_column(ForeignKey("decision_round.id"))
-    trip_membership_id: Mapped[str] = mapped_column(ForeignKey("trip_membership.id"))
-    option_id: Mapped[str] = mapped_column(String(40))
-
-
-# ————————————————————— 确认(Confirm) —————————————————————
-
-
-class ChangeProposal(Base, TimestampMixin):
-    """一个待确认的改动。所有受影响成员都 accepted 才写进行程。"""
-
-    __tablename__ = "change_proposal"
-    __table_args__ = (
-        Index(
-            "one_pending_proposal_per_item",
-            "plan_item_id",
-            unique=True,
-            postgresql_where="status = 'waiting_affected_members'",
-        ),
-    )
-
-    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    plan_item_id: Mapped[str] = mapped_column(ForeignKey("plan_item.id"))
-    action_type: Mapped[str] = mapped_column(String(30))
-    before_json: Mapped[dict] = mapped_column(JSON, default=dict)
-    after_json: Mapped[dict] = mapped_column(JSON, default=dict)
-    # waiting_affected_members | applied | withdrawn | declined | expired
-    status: Mapped[str] = mapped_column(String(30), default="waiting_affected_members")
-    requested_by_membership_id: Mapped[str] = mapped_column(
-        ForeignKey("trip_membership.id")
-    )
-    # 到点没凑齐就**作废**，不是通过。
-    # 到期通过等于把沉默当同意，那是这个产品最不能破的一条。
-    # 作废是安全的：行程一个字不变，想改的人重新提一次就行。
-    deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-
-
-class ProposalDecision(Base, TimestampMixin):
-    """某人对某个提案的表态。发起人创建时直接是 accepted。"""
-
-    __tablename__ = "proposal_decision"
-    __table_args__ = (UniqueConstraint("proposal_id", "trip_membership_id"),)
-
-    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    proposal_id: Mapped[str] = mapped_column(ForeignKey("change_proposal.id"))
-    trip_membership_id: Mapped[str] = mapped_column(ForeignKey("trip_membership.id"))
-    status: Mapped[str] = mapped_column(String(20), default="pending")
 
 
 # ————————————————————— 通知 —————————————————————
@@ -1085,7 +985,7 @@ class UpdateNotice(Base, TimestampMixin):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     trip_id: Mapped[str] = mapped_column(ForeignKey("trip.id"))
     plan_item_id: Mapped[str | None] = mapped_column(ForeignKey("plan_item.id"))
-    # plan | preference | round | proposal | reminder
+    # plan | preference | reminder
     kind: Mapped[str] = mapped_column(String(30))
     # A notice addressed to one person (a reminder). NULL = the whole group.
     # Note this is "who it is for", not "who sent it" -- the latter is
@@ -1093,7 +993,6 @@ class UpdateNotice(Base, TimestampMixin):
     recipient_membership_id: Mapped[str | None] = mapped_column(String(32))
     title: Mapped[str] = mapped_column(String(200))
     body: Mapped[str] = mapped_column(Text)
-    can_object: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 from .itinerary_revision_trigger import register_itinerary_revision_ddl

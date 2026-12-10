@@ -27,9 +27,8 @@ from uuid import uuid4
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from ..agents import base as agent_base
+from ..agents.base import AgentTool
 from ..agents.execution import AgentExecutionConfig
-from ..agents.legacy_runtime import LegacyRuntimeReadTool
 from ..agents.runtime_contract import (
     AgentCandidateOption,
     AgentSuggestedChange,
@@ -41,7 +40,7 @@ from ..agents.runtime_contract import (
     RuntimeResult,
     ToolExecutionEvidence,
 )
-from ..agents.tools import build_read_only_trip_tools
+from ..agents.tools import ScopedRuntimeReadTool, build_read_only_trip_tools
 from ..db.models import Plan, PlanItem, Trip, TripMembership
 from ..observability.telemetry import TelemetryContext, TerminalCategory
 from ..observability.telemetry import (
@@ -52,7 +51,7 @@ from ..observability.telemetry import (
 )
 from .membership_policy import is_membership_access_authorized
 from .constraints.types import Classification
-from .decisions import orchestrator as orch
+from .plans import classification as orch
 
 
 class PreviewError(Exception):
@@ -205,10 +204,10 @@ class RevisionBracketedReadTripCapability:
                 actor_membership_id=self._captured.actor_membership_id,
             )
         descriptors = tuple(_ReadToolDescriptor.from_tool(tool) for tool in templates)
-        tools = tuple(LegacyRuntimeReadTool(self._fresh_handler_tool(descriptor)) for descriptor in descriptors)
+        tools = tuple(self._fresh_handler_tool(descriptor) for descriptor in descriptors)
         return operation(tools)
 
-    def _fresh_handler_tool(self, descriptor: _ReadToolDescriptor) -> agent_base.AgentTool:
+    def _fresh_handler_tool(self, descriptor: _ReadToolDescriptor) -> RuntimeReadTool:
         def invoke(**arguments: object) -> object:
             try:
                 with self._read_session() as db:
@@ -224,13 +223,13 @@ class RevisionBracketedReadTripCapability:
                 self._stale = True
                 raise
 
-        return agent_base.AgentTool(
-            name=descriptor.name,
-            description=descriptor.description,
-            parameters=descriptor.parameters(),
-            handler=invoke,
-            guard=descriptor.guard,
-            cache=descriptor.cache,
+        return ScopedRuntimeReadTool(
+            AgentTool(
+                name=descriptor.name,
+                description=descriptor.description,
+                parameters=descriptor.parameters(),
+                handler=invoke,
+            )
         )
 
     @contextmanager

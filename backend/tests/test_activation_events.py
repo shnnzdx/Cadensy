@@ -17,24 +17,19 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.api import main as api
 from app.db.models import (
     ActivationEvent,
-    ChangeProposal,
-    DecisionRound,
     InviteLink,
     PlanItem,
     Preference,
-    ProposalDecision,
     Trip,
     TripMembership,
     User,
-    Vote,
 )
 from app.domain import auth
 from app.domain.analytics import activation
 from app.domain.analytics.activation import ActivationEventRejected
 from app.domain.constraints.types import Classification
 from app.domain.constraints.types import Path as DecisionPath
-from app.domain.decisions import orchestrator
-from app.domain.decisions.organizer import resolve_deadlock
+from app.domain.plans import booking as plan_booking
 from app.domain.plans import generator
 from app.domain.preferences import service as pref_service
 from app.domain.trips import service as trip_service
@@ -107,18 +102,6 @@ def _guest(db: Session, trip_id: str, name: str) -> TripMembership:
     return membership
 
 
-def _round(db: Session, item: PlanItem, *, electorate: int | None, options: list[dict], status: str = "open", deadline: datetime | None = None) -> DecisionRound:
-    row = DecisionRound(
-        plan_item_id=item.id,
-        kind="normal",
-        options=options,
-        deadline=deadline or datetime.now(timezone.utc) + timedelta(hours=4),
-        status=status,
-        electorate_count=electorate,
-    )
-    db.add(row)
-    db.flush()
-    return row
 
 
 def _options(title: str = "Approved Group Choice ZZZ") -> list[dict]:
@@ -473,26 +456,20 @@ def test_preferences_submitted_once_and_first_submitted_at_preserved(db: Session
     assert first["preference"]["ideal_budget"] == 100
 
 
-def test_notice_and_booking_do_not_emit_first_plan_created(db: Session, trip_setup):
+def test_booking_does_not_emit_first_plan_created(db: Session, trip_setup):
     item = trip_setup["item"]
     organizer = trip_setup["organizer"]
-    orchestrator.set_booking_status(db, item, organizer, True)
-    verdict = Classification(path=DecisionPath.NOTICE, headline="Updated", detail="Direct")
-    orchestrator._do_notice(db, item, {"title": "Notice edit"}, organizer.id, verdict)
+    plan_booking.set_booking_status(db, item, organizer, True)
     db.flush()
 
     assert _events(db, "first_plan_created", trip_setup["trip"].id) == []
-    assert len(_events(db, "notice_auto_applied", trip_setup["trip"].id)) == 1
-    assert item.title == "Notice edit"
 
 
 def test_first_plan_created_on_first_generation(db: Session, trip_setup):
     item = trip_setup["item"]
     plan = trip_setup["plan"]
     organizer = trip_setup["organizer"]
-    orchestrator.set_booking_status(db, item, organizer, True)
-    verdict = Classification(path=DecisionPath.NOTICE, headline="Updated", detail="Direct")
-    orchestrator._do_notice(db, item, {"title": "Notice edit"}, organizer.id, verdict)
+    plan_booking.set_booking_status(db, item, organizer, True)
     db.flush()
     assert _events(db, "first_plan_created", trip_setup["trip"].id) == []
 
@@ -538,374 +515,32 @@ def test_first_plan_created_on_first_generation(db: Session, trip_setup):
     assert generated[0].event_metadata == {"origin": "rule_generate"}
 
 
-def test_voted_apply_counts_as_round_applied(db: Session, trip_setup):
-    item = trip_setup["item"]
-    original = item.title
-    row = _round(db, item, electorate=1, options=_options())
-    db.add(
-        Vote(
-            round_id=row.id,
-            trip_membership_id=trip_setup["organizer"].id,
-            option_id="requested",
-        )
-    )
-    db.flush()
-    winner = orchestrator.settle_round(db, row)
-    orchestrator.settle_round(db, row)
-
-    assert winner == "requested"
-    assert row.status == "closed"
-    assert row.settled_at is not None
-    assert row.winning_option_id == "requested"
-    assert item.title == "Approved Group Choice ZZZ"
-    assert item.title != original
-    assert item.settledness == "settled"
-    events = _events(db, "first_decision_completed", trip_setup["trip"].id)
-    assert len(events) == 1
-    assert events[0].event_metadata == {"outcome": "round_applied"}
-    assert "Approved Group Choice" not in str(events[0].event_metadata)
 
 
-def test_zero_vote_auto_keep_does_not_count_first_decision_completed(db: Session, trip_setup):
-    item = trip_setup["item"]
-    original = item.title
-    row = _round(db, item, electorate=2, options=_options())
-    winner = orchestrator.settle_round(db, row)
-    orchestrator.settle_round(db, row)
-
-    assert winner == "keep"
-    assert row.status == "closed"
-    assert row.settled_at is not None
-    assert row.winning_option_id == "keep"
-    assert item.title == original
-    assert item.settledness == "settled"
-    assert _events(db, "first_decision_completed", trip_setup["trip"].id) == []
 
 
-def test_voted_keep_counts_as_round_rejected(db: Session, trip_setup):
-    item = trip_setup["item"]
-    original = item.title
-    row = _round(db, item, electorate=2, options=_options())
-    db.add_all(
-        [
-            Vote(
-                round_id=row.id,
-                trip_membership_id=trip_setup["organizer"].id,
-                option_id="keep",
-            ),
-            Vote(
-                round_id=row.id,
-                trip_membership_id=trip_setup["participant"].id,
-                option_id="requested",
-            ),
-        ]
-    )
-    db.flush()
-    winner = orchestrator.settle_round(db, row)
-
-    assert winner == "keep"
-    assert row.winning_option_id == "keep"
-    assert item.title == original
-    events = _events(db, "first_decision_completed", trip_setup["trip"].id)
-    assert len(events) == 1
-    assert events[0].event_metadata == {"outcome": "round_rejected"}
-
-    other = _create(db)
-    other_item = PlanItem(
-        plan_id=other.plan.id,
-        day_index=1,
-        day_date=date(2026, 8, 15),
-        start_hour=11,
-        duration_min=60,
-        title="Reopen block",
-        place="Museum",
-    )
-    db.add(other_item)
-    db.flush()
-    reopen = DecisionRound(
-        plan_item_id=other_item.id,
-        kind="reopen",
-        options=_options("Should not apply"),
-        deadline=datetime.now(timezone.utc) + timedelta(hours=2),
-        status="open",
-        electorate_count=3,
-        reason="Need another look",
-    )
-    db.add(reopen)
-    db.flush()
-    db.add(
-        Vote(
-            round_id=reopen.id,
-            trip_membership_id=other.membership.id,
-            option_id="requested",
-        )
-    )
-    db.flush()
-    assert orchestrator.settle_round(db, reopen) == "keep"
-    assert other_item.title == "Reopen block"
-    reopened = _events(db, "first_decision_completed", other.trip.id)
-    assert len(reopened) == 1
-    assert reopened[0].event_metadata == {"outcome": "round_rejected"}
 
 
-def test_first_decision_completed_counts_deadlock_resolved(db: Session, trip_setup):
-    item = trip_setup["item"]
-    original = item.title
-    proposal = ChangeProposal(
-        plan_item_id=item.id,
-        action_type="edit",
-        before_json={"title": original},
-        after_json={"title": "Blocked idea"},
-        requested_by_membership_id=trip_setup["organizer"].id,
-        status="escalated",
-    )
-    db.add(proposal)
-    db.flush()
-    resolve_deadlock(db, trip_setup["organizer"], proposal.id, "keep")
-
-    assert proposal.status == "resolved_by_organizer"
-    assert item.title == original
-    events = _events(db, "first_decision_completed", trip_setup["trip"].id)
-    assert len(events) == 1
-    assert events[0].event_metadata == {"outcome": "deadlock_resolved"}
-    assert _events(db, "first_plan_created", trip_setup["trip"].id) == []
-
-    split_trip = _create(db)
-    split_item = PlanItem(
-        plan_id=split_trip.plan.id,
-        day_index=1,
-        day_date=date(2026, 8, 16),
-        start_hour=15,
-        duration_min=60,
-        title="Split block",
-        place="Park",
-    )
-    db.add(split_item)
-    db.flush()
-    split_proposal = ChangeProposal(
-        plan_item_id=split_item.id,
-        action_type="edit",
-        before_json={"title": "Split block"},
-        after_json={"title": "Other idea"},
-        requested_by_membership_id=split_trip.membership.id,
-        status="escalated",
-    )
-    db.add(split_proposal)
-    db.flush()
-    resolve_deadlock(db, split_trip.membership, split_proposal.id, "split")
-    assert split_proposal.status == "resolved_by_organizer"
-    assert split_item.settledness == "settled"
-    assert _events(db, "first_decision_completed", split_trip.trip.id)[0].event_metadata == {
-        "outcome": "deadlock_resolved"
-    }
 
 
-def test_first_decision_completed_ignores_in_progress_round(db: Session, trip_setup):
-    item = trip_setup["item"]
-    row = _round(db, item, electorate=2, options=_options())
-    orchestrator.cast_vote(db, row, trip_setup["participant"].id, "requested")
-
-    assert row.status == "open"
-    assert row.settled_at is None
-    assert _events(db, "first_decision_completed", trip_setup["trip"].id) == []
 
 
-def test_first_decision_completed_ignores_undetermined_round(db: Session, trip_setup):
-    item = trip_setup["item"]
-    legacy = _round(
-        db,
-        item,
-        electorate=None,
-        options=[{"id": "keep", "title": "Keep"}],
-        deadline=datetime.now(timezone.utc) - timedelta(minutes=5),
-    )
-    settled_ids = orchestrator.settle_due_rounds(db)
-    assert legacy.id not in settled_ids
-    assert legacy.status == "open"
-    assert legacy.settled_at is None
-
-    closed = DecisionRound(
-        plan_item_id=item.id,
-        kind="normal",
-        options=[],
-        deadline=datetime.now(timezone.utc) + timedelta(hours=1),
-        status="closed",
-        winning_option_id=None,
-        settled_at=None,
-        electorate_count=1,
-    )
-    db.add(closed)
-    db.flush()
-    orchestrator.settle_round(db, closed)
-    assert closed.settled_at is None
-    assert closed.winning_option_id is None
-
-    proposal = ChangeProposal(
-        plan_item_id=item.id,
-        action_type="edit",
-        before_json={"title": item.title},
-        after_json={"title": "Late"},
-        requested_by_membership_id=trip_setup["organizer"].id,
-        status="waiting_affected_members",
-        deadline=datetime.now(timezone.utc) - timedelta(minutes=1),
-    )
-    db.add(proposal)
-    db.flush()
-    orchestrator.expire_due_proposals(db)
-    assert proposal.status == "expired"
-    assert _events(db, "first_decision_completed", trip_setup["trip"].id) == []
 
 
-def test_first_decision_completed_ignores_withdrawn_proposal(db: Session, trip_setup):
-    proposal = ChangeProposal(
-        plan_item_id=trip_setup["item"].id,
-        action_type="edit",
-        before_json={"title": trip_setup["item"].title},
-        after_json={"title": "Withdrawn idea"},
-        requested_by_membership_id=trip_setup["organizer"].id,
-        status="waiting_affected_members",
-    )
-    db.add(proposal)
-    db.flush()
-    orchestrator.withdraw_proposal(db, proposal)
-
-    assert proposal.status == "withdrawn"
-    assert _events(db, "first_decision_completed", trip_setup["trip"].id) == []
 
 
-def test_notice_auto_applied_is_not_first_decision_completed(db: Session, trip_setup):
-    item = trip_setup["item"]
-    verdict = Classification(path=DecisionPath.NOTICE, headline="Updated", detail="Direct")
-    orchestrator._do_notice(
-        db, item, {"title": "Direct edit"}, trip_setup["organizer"].id, verdict
-    )
-    second = PlanItem(
-        plan_id=trip_setup["plan"].id,
-        day_index=1,
-        day_date=date(2026, 8, 16),
-        start_hour=16,
-        duration_min=30,
-        title="Second block",
-        place="Cafe",
-    )
-    db.add(second)
-    db.flush()
-    orchestrator._do_notice(
-        db, second, {"title": "Another direct edit"}, trip_setup["organizer"].id, verdict
-    )
-
-    notices = _events(db, "notice_auto_applied", trip_setup["trip"].id)
-    assert len(notices) == 1
-    assert notices[0].dedup_key == f"notice_auto_applied:{trip_setup['trip'].id}"
-    assert notices[0].event_metadata == {"source": "notice"}
-    assert "Direct edit" not in str(notices[0].event_metadata)
-    assert _events(db, "first_decision_completed", trip_setup["trip"].id) == []
 
 
-def _waiting_proposal(db: Session, item: PlanItem, actor_id: str, title: str) -> ChangeProposal:
-    proposal = ChangeProposal(
-        plan_item_id=item.id,
-        action_type="edit",
-        before_json={"title": item.title},
-        after_json={"title": title},
-        requested_by_membership_id=actor_id,
-        status="waiting_affected_members",
-    )
-    db.add(proposal)
-    db.flush()
-    return proposal
 
 
-def test_booking_is_not_first_decision_completed(db: Session, trip_setup):
-    item = trip_setup["item"]
-    trip = trip_setup["trip"]
-    orchestrator.set_booking_status_for_actor(
-        db,
-        item,
-        trip_id=trip.id,
-        actor_membership_id=trip_setup["organizer"].id,
-        booked=True,
-    )
-    assert item.settledness == "booked"
-    assert _events(db, "first_decision_completed", trip.id) == []
 
 
-def test_first_decision_completed_counts_confirm_applied(db: Session, trip_setup):
-    item = trip_setup["item"]
-    trip = trip_setup["trip"]
-    organizer = trip_setup["organizer"]
-    participant = trip_setup["participant"]
-    proposal = _waiting_proposal(db, item, organizer.id, "Confirmed title")
-    db.add_all([
-        ProposalDecision(proposal_id=proposal.id, trip_membership_id=organizer.id, status="pending"),
-        ProposalDecision(proposal_id=proposal.id, trip_membership_id=participant.id, status="pending"),
-    ])
-    db.flush()
-
-    assert orchestrator.decide_proposal(db, proposal, organizer.id, "accepted") is False
-    assert proposal.status == "waiting_affected_members"
-    assert _events(db, "first_decision_completed", trip.id) == []
-
-    assert orchestrator.decide_proposal(db, proposal, participant.id, "accepted") is True
-    assert proposal.status == "applied"
-    assert item.title == "Confirmed title"
-    events = _events(db, "first_decision_completed", trip.id)
-    assert len(events) == 1
-    assert events[0].event_metadata == {"outcome": "confirm_applied"}
-    assert events[0].dedup_key == f"first_decision_completed:{trip.id}"
 
 
-def test_first_decision_completed_counts_confirm_declined(db: Session, trip_setup):
-    item = trip_setup["item"]
-    original = item.title
-    organizer = trip_setup["organizer"]
-    participant = trip_setup["participant"]
-    proposal = _waiting_proposal(db, item, organizer.id, "Declined idea")
-    db.add_all([
-        ProposalDecision(proposal_id=proposal.id, trip_membership_id=organizer.id, status="accepted"),
-        ProposalDecision(proposal_id=proposal.id, trip_membership_id=participant.id, status="pending"),
-    ])
-    db.flush()
-
-    assert orchestrator.decide_proposal(db, proposal, participant.id, "declined") is False
-    assert proposal.status == "declined"
-    assert item.title == original
-    events = _events(db, "first_decision_completed", trip_setup["trip"].id)
-    assert len(events) == 1
-    assert events[0].event_metadata == {"outcome": "confirm_declined"}
 
 
-def test_confirm_applied_by_the_only_affected_member_counts(db: Session, trip_setup):
-    item = trip_setup["item"]
-    organizer = trip_setup["organizer"]
-    proposal = _waiting_proposal(db, item, organizer.id, "Solo confirmed title")
-    db.add(ProposalDecision(proposal_id=proposal.id, trip_membership_id=organizer.id, status="pending"))
-    db.flush()
-
-    assert orchestrator.decide_proposal(db, proposal, organizer.id, "accepted") is True
-    assert proposal.status == "applied"
-    events = _events(db, "first_decision_completed", trip_setup["trip"].id)
-    assert len(events) == 1
-    assert events[0].event_metadata == {"outcome": "confirm_applied"}
 
 
-def test_confirm_does_not_emit_a_second_decision_after_a_settled_round(db: Session, trip_setup):
-    item = trip_setup["item"]
-    row = _round(db, item, electorate=1, options=_options())
-    db.add(Vote(round_id=row.id, trip_membership_id=trip_setup["organizer"].id, option_id="requested"))
-    db.flush()
-    orchestrator.settle_round(db, row)
-    proposal = _waiting_proposal(db, item, trip_setup["organizer"].id, "Later confirm")
-    db.add(ProposalDecision(
-        proposal_id=proposal.id,
-        trip_membership_id=trip_setup["organizer"].id,
-        status="pending",
-    ))
-    db.flush()
-    assert orchestrator.decide_proposal(db, proposal, trip_setup["organizer"].id, "accepted") is True
-    events = _events(db, "first_decision_completed", trip_setup["trip"].id)
-    assert len(events) == 1
-    assert events[0].event_metadata == {"outcome": "round_applied"}
 
 
 def test_client_share_event_is_organizer_only_and_deduped(client: TestClient, api_session: Session):

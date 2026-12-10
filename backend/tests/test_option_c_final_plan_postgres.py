@@ -20,8 +20,6 @@ from app.api import main as api
 from app.db.itinerary_revision_trigger import FUNCTION_NAMES, TRIGGER_NAMES
 from app.db.models import (
     Base,
-    ChangeProposal,
-    DecisionRound,
     FinalPlanApproval,
     Plan,
     PlanChange,
@@ -143,13 +141,7 @@ def test_itinerary_trigger_bumps_content_and_ignores_non_content(test_engine):
         db.flush()
         assert _revision(db, plan.id) == 4
 
-        item.settledness = "touched"
-        db.flush()
-        assert _revision(db, plan.id) == 4
-        item.settled_at = datetime.now(timezone.utc)
-        db.flush()
-        assert _revision(db, plan.id) == 4
-        item.settledness = "settled"
+        item.settledness = "booked"
         db.flush()
         assert _revision(db, plan.id) == 5
 
@@ -204,29 +196,6 @@ def test_readiness_reasons_and_early_close(client: TestClient, api_session: Sess
     item = _item(api_session, plan)
     api_session.flush()
     revision = _revision(api_session, plan.id)
-    opened = DecisionRound(
-        plan_item_id=item.id,
-        options=[{"id": "keep", "label": "Keep"}],
-        deadline=datetime.now(timezone.utc) + timedelta(hours=2),
-        status="open",
-    )
-    api_session.add(opened)
-    api_session.flush()
-    open_round = client.get(f"/api/trips/{trip.id}/final-plan", headers=headers)
-    assert "open_decision_round" in open_round.json()["reasons"]
-    opened.status = "closed"
-    proposal = ChangeProposal(
-        plan_item_id=item.id,
-        action_type="edit",
-        requested_by_membership_id=organizer.id,
-        status="waiting_affected_members",
-    )
-    api_session.add(proposal)
-    api_session.flush()
-    pending = client.get(f"/api/trips/{trip.id}/final-plan", headers=headers)
-    assert pending.json()["reasons"] == ["pending_change_proposal"]
-    proposal.status = "withdrawn"
-    api_session.flush()
     ready = client.get(f"/api/trips/{trip.id}/final-plan", headers=headers)
     assert ready.json()["ready"] is True
     assert ready.json()["participants"]

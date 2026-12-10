@@ -13,8 +13,6 @@ from sqlalchemy import delete, func, select
 from ..domain.auth import normalize_email
 from .models import (
     AuthSession,
-    ChangeProposal,
-    DecisionRound,
     FinalPlanApproval,
     InviteLink,
     MemberConstraint,
@@ -24,12 +22,10 @@ from .models import (
     PlanItem,
     PlanItemComment,
     Preference,
-    ProposalDecision,
     Trip,
     TripMembership,
     UpdateNotice,
     User,
-    Vote,
 )
 from .seed import MEMBERS
 from .session import SessionLocal
@@ -98,35 +94,10 @@ def purge_demo_data() -> dict:
                 MemberConstraint.trip_membership_id.in_(membership_ids or [""])
             ),
         )
-        round_ids = _scalars(
-            db,
-            select(DecisionRound.id).where(DecisionRound.plan_item_id.in_(item_ids or [""])),
-        )
-        proposal_ids = _scalars(
-            db,
-            select(ChangeProposal.id).where(
-                ChangeProposal.plan_item_id.in_(item_ids or [""])
-            ),
-        )
-
         deleted = {
-            "vote": _delete_by_ids(db, Vote, Vote.round_id, round_ids)
-            + _delete_by_ids(db, Vote, Vote.trip_membership_id, membership_ids),
-            "proposal_decision": _delete_by_ids(
-                db, ProposalDecision, ProposalDecision.proposal_id, proposal_ids
-            )
-            + _delete_by_ids(
-                db, ProposalDecision, ProposalDecision.trip_membership_id, membership_ids
-            ),
             "plan_change": _delete_by_ids(db, PlanChange, PlanChange.plan_id, plan_ids)
             + _delete_by_ids(db, PlanChange, PlanChange.plan_item_id, item_ids),
             "update_notice": _delete_by_ids(db, UpdateNotice, UpdateNotice.trip_id, trip_ids),
-            "decision_round": _delete_by_ids(
-                db, DecisionRound, DecisionRound.plan_item_id, item_ids
-            ),
-            "change_proposal": _delete_by_ids(
-                db, ChangeProposal, ChangeProposal.plan_item_id, item_ids
-            ),
             "invite_link": _delete_by_ids(db, InviteLink, InviteLink.trip_id, trip_ids),
             "plan_item_comment": _delete_by_ids(
                 db, PlanItemComment, PlanItemComment.plan_item_id, item_ids

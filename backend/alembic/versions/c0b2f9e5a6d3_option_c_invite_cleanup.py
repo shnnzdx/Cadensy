@@ -21,15 +21,36 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-from app.db.invite_cleanup import (
-    ASSERT_APPROVALS_EMPTY_SQL,
-    ASSERT_NO_UNREVOKED_NON_HMAC_SQL,
-    CREATE_ACTIVE_INVITE_INDEX_SQL,
-    INSERT_MARKER_SQL,
-    MARKER_NAME,
-    SCOPED_REVOKE_SQL,
-    STAMP_LEGACY_SCHEME_SQL,
-)
+# Frozen v0.3.5 Rev 2 invite-cleanup SQL (decoupled from live app code).
+MARKER_NAME = "rev2_first_apply"
+STAMP_LEGACY_SCHEME_SQL = """
+UPDATE invite_link
+SET token_scheme = 'legacy_random'
+WHERE token_scheme IS NULL
+"""
+SCOPED_REVOKE_SQL = """
+UPDATE invite_link
+SET revoked_at = COALESCE(revoked_at, now()),
+    is_primary = false
+WHERE revoked_at IS NULL
+  AND NOT (token_scheme = 'hmac_v1' AND key_id IS NOT NULL)
+"""
+ASSERT_NO_UNREVOKED_NON_HMAC_SQL = """
+SELECT count(*)
+FROM invite_link
+WHERE revoked_at IS NULL
+  AND NOT (token_scheme = 'hmac_v1' AND key_id IS NOT NULL)
+"""
+CREATE_ACTIVE_INVITE_INDEX_SQL = """
+CREATE UNIQUE INDEX IF NOT EXISTS ux_invite_link_one_unrevoked_per_trip
+ON invite_link (trip_id)
+WHERE revoked_at IS NULL
+"""
+ASSERT_APPROVALS_EMPTY_SQL = "SELECT count(*) FROM final_plan_approval"
+INSERT_MARKER_SQL = """
+INSERT INTO cadensy_invite_cleanup_marker (name, completed_at)
+VALUES ('rev2_first_apply', now())
+"""
 
 revision: str = "c0b2f9e5a6d3"
 down_revision: str | Sequence[str] | None = "c0a1e8d4b5f2"

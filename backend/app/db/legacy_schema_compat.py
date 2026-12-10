@@ -43,7 +43,6 @@ LEGACY_F9_REVISION = "f9ff23b7b84d"
 # record.  They are checked by exact semantic shape, not merely ignored.
 _APPROVED_EXTRA_COLUMNS: dict[tuple[str, str], tuple[str, bool]] = {
     ("trip", "archived_at"): ("timestamp with time zone", True),
-    ("change_proposal", "extended_at"): ("timestamp with time zone", True),
 }
 _APPROVED_DEFAULT_OVERRIDES: dict[tuple[str, str], frozenset[str]] = {
     ("plan", "needs_refresh"): frozenset({"false", "false::boolean"}),

@@ -7,124 +7,12 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy.exc import IntegrityError
 
 from app.db.models import (
-    ChangeProposal,
-    DecisionRound,
     MemberConstraint,
     MemberConstraintPrivate,
     PlanChange,
-    ProposalDecision,
-    Vote,
 )
-
-
-# ————————— 一个条目同时只能有一个未决决策 —————————
-
-
-def test_one_item_cannot_have_two_open_rounds(db, trip_setup):
-    """前端 activeRound 是单数的毛病,在这里被彻底堵死。"""
-    for _ in range(2):
-        db.add(
-            DecisionRound(
-                plan_item_id=trip_setup["item"].id,
-                options=[{"id": "keep"}, {"id": "split"}],
-                deadline=trip_setup["deadline"],
-                status="open",
-            )
-        )
-    with pytest.raises(IntegrityError):
-        db.flush()
-
-
-def test_a_closed_round_does_not_block_a_new_one(db, trip_setup):
-    """结算过的轮不占位置 —— 同一个时段以后还能再开一轮。"""
-    db.add(
-        DecisionRound(
-            plan_item_id=trip_setup["item"].id,
-            options=[],
-            deadline=trip_setup["deadline"],
-            status="closed",
-        )
-    )
-    db.flush()
-    db.add(
-        DecisionRound(
-            plan_item_id=trip_setup["item"].id,
-            options=[],
-            deadline=trip_setup["deadline"],
-            status="open",
-        )
-    )
-    db.flush()  # 不该报错
-
-
-def test_one_item_cannot_have_two_pending_proposals(db, trip_setup):
-    for _ in range(2):
-        db.add(
-            ChangeProposal(
-                plan_item_id=trip_setup["item"].id,
-                action_type="edit_time",
-                requested_by_membership_id=trip_setup["organizer"].id,
-                status="waiting_affected_members",
-            )
-        )
-    with pytest.raises(IntegrityError):
-        db.flush()
-
-
-# ————————— 一人一票,一人一次表态 —————————
-
-
-def test_a_member_cannot_vote_twice_in_one_round(db, trip_setup):
-    round_ = DecisionRound(
-        plan_item_id=trip_setup["item"].id,
-        options=[],
-        deadline=trip_setup["deadline"],
-    )
-    db.add(round_)
-    db.flush()
-
-    db.add(Vote(round_id=round_.id, trip_membership_id=trip_setup["organizer"].id, option_id="keep"))
-    db.flush()
-    db.add(Vote(round_id=round_.id, trip_membership_id=trip_setup["organizer"].id, option_id="split"))
-    with pytest.raises(IntegrityError):
-        db.flush()
-
-
-def test_a_member_cannot_decide_twice_on_one_proposal(db, trip_setup):
-    proposal = ChangeProposal(
-        plan_item_id=trip_setup["item"].id,
-        action_type="edit_time",
-        requested_by_membership_id=trip_setup["organizer"].id,
-    )
-    db.add(proposal)
-    db.flush()
-
-    db.add(ProposalDecision(proposal_id=proposal.id, trip_membership_id=trip_setup["participant"].id, status="accepted"))
-    db.flush()
-    db.add(ProposalDecision(proposal_id=proposal.id, trip_membership_id=trip_setup["participant"].id, status="declined"))
-    with pytest.raises(IntegrityError):
-        db.flush()
-
-
-def test_no_vote_means_no_record_at_all(db, trip_setup):
-    """沉默不是一条 status='abstain' 的记录,是**根本没有记录**。
-
-    存成记录早晚会有人把它当成一种表态。
-    """
-    round_ = DecisionRound(
-        plan_item_id=trip_setup["item"].id, options=[], deadline=trip_setup["deadline"]
-    )
-    db.add(round_)
-    db.flush()
-    db.add(Vote(round_id=round_.id, trip_membership_id=trip_setup["organizer"].id, option_id="keep"))
-    db.flush()
-
-    votes = db.query(Vote).filter_by(round_id=round_.id).all()
-    assert len(votes) == 1
-    assert {v.trip_membership_id for v in votes} == {trip_setup["organizer"].id}
 
 
 # ————————— 私密原文和判定数据是两张表 —————————

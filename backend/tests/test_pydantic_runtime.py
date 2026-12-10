@@ -33,7 +33,7 @@ from pydantic_ai.models import ModelRequestParameters
 from app.agents import execution
 from app.agents import pydantic_runtime
 from app.agents.execution import AgentExecutionConfig
-from app.agents.legacy_runtime import LegacyReadTripCapability
+from app.agents.tools import ScopedReadTripCapability
 from app.agents.pydantic_runtime import PydanticChatAgentRuntime
 from app.agents.runtime_factory import build_chat_runtime
 from app.agents.runtime_contract import (
@@ -47,7 +47,7 @@ from app.agents.runtime_contract import (
     ReplacementCandidateEvidence,
     ToolExecutionEvidence,
 )
-from app.db.models import ChangeProposal, PlanItem, TripMembership, Vote
+from app.db.models import PlanItem, TripMembership
 from app.domain.places import service as place_service
 from app.domain.places.service import PlannerPlace
 from app.domain.preview_apply import PreviewRequest, RevisionBracketedPreview
@@ -761,7 +761,7 @@ def test_pydantic_real_options_handler_keeps_a_named_conflict_off_unrelated_long
             setup_db.add(unrelated)
             setup_db.flush()
             unrelated_id = unrelated.id
-        capability = LegacyReadTripCapability(
+        capability = ScopedReadTripCapability(
             trip_id=fixture["trip"].id,
             actor_membership_id=fixture["memberships"]["organizer"].id,
             session_factory=session_factory,
@@ -1103,18 +1103,11 @@ def test_adapter_uses_common_capability_with_independent_session_and_no_durable_
             worker_sessions.append(worker_session)
             return worker_session
 
-        capability = LegacyReadTripCapability(
+        capability = ScopedReadTripCapability(
             trip_id=fixture["trip"].id,
             actor_membership_id=fixture["memberships"]["organizer"].id,
             session_factory=tracked_session_factory,
         )
-        with base_factory() as verification_db:
-            proposal_count_before = len(
-                verification_db.scalars(
-                    select(ChangeProposal).where(ChangeProposal.plan_item_id == item_id)
-                ).all()
-            )
-            vote_count_before = len(verification_db.scalars(select(Vote)).all())
         calls = 0
 
         def scripted_model(_messages, _info):
@@ -1142,18 +1135,9 @@ def test_adapter_uses_common_capability_with_independent_session_and_no_durable_
 
         with base_factory() as verification_db:
             persisted_item = verification_db.get(PlanItem, item_id)
-            proposal_count_after = len(
-                verification_db.scalars(
-                    select(ChangeProposal).where(ChangeProposal.plan_item_id == item_id)
-                ).all()
-            )
-            vote_count_after = len(verification_db.scalars(select(Vote)).all())
-
         assert isinstance(result.outcome, AgentSuggestedChange)
         assert persisted_item is not None
         assert persisted_item.start_hour == original_start_hour
-        assert proposal_count_after == proposal_count_before
-        assert vote_count_after == vote_count_before
         assert len(worker_sessions) == 1
         assert worker_sessions[0] is not db
         assert worker_connection_is_independent == [True]
@@ -1587,7 +1571,6 @@ def test_adapter_side_type_error_is_not_blamed_on_model_output(monkeypatch):
 def test_pydantic_adapter_isolated_from_legacy_tool_internals_and_current_chat_service():
     adapter_source = inspect.getsource(__import__("app.agents.pydantic_runtime", fromlist=["*"]))
     common_contract_source = inspect.getsource(__import__("app.agents.runtime_contract", fromlist=["*"]))
-    legacy_adapter_source = inspect.getsource(__import__("app.agents.legacy_runtime", fromlist=["*"]))
     chat_source = inspect.getsource(__import__("app.domain.chat.service", fromlist=["*"]))
 
     assert "app.agents.base" not in adapter_source
@@ -1596,7 +1579,6 @@ def test_pydantic_adapter_isolated_from_legacy_tool_internals_and_current_chat_s
     assert "_for_legacy_orchestration" not in adapter_source
     assert "_legacy_tool" not in adapter_source
     assert "pydantic_ai" not in common_contract_source
-    assert "pydantic_ai" not in legacy_adapter_source
     assert "PydanticChatAgentRuntime" not in chat_source
 
     result = _runtime(

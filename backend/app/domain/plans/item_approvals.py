@@ -100,8 +100,6 @@ def state_for_item(
     has_current_majority = eligible_count > 1 and len(approval_ids) >= threshold
     if item.settledness == "booked":
         reason = "actual_booking"
-    elif item.settledness == "settled":
-        reason = "settled_item"
     elif item.consensus_protected_at is not None or has_current_majority:
         reason = "majority_consensus"
     else:

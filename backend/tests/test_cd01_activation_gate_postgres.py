@@ -17,7 +17,7 @@ from tests._db_test_harness import quote_ident, require_safe_test_database_name
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PARENT_REVISION = "c0b2f9e5a6d3"
-APPROVED_HEAD = "d4e5f6a7b8c9"
+APPROVED_HEAD = "e5f6a7b8c9d0"
 RUNNER_PATH = BACKEND_ROOT / "scripts" / "cd01" / "run_pr06b_schema_migration.py"
 VERIFIER_PATH = BACKEND_ROOT / "scripts" / "cd01" / "verify_pr06b_schema.py"
 

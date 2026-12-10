@@ -18,7 +18,7 @@ if config.config_file_name is not None:
 
 # The application environment is authoritative. In CI and runbooks this is
 # explicitly set to a disposable test database before Alembic is imported.
-config.set_main_option("sqlalchemy.url", DATABASE_URL)
+config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 target_metadata = Base.metadata
 
 # cadensy_invite_cleanup_marker is Alembic-owned and intentionally not an ORM

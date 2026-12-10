@@ -6,8 +6,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...db.models import (
-    ChangeProposal,
-    DecisionRound,
     InviteLink,
     Plan,
     PlanItem,
@@ -58,26 +56,6 @@ class TripScope:
             select(UpdateNotice, UpdateNotice.trip_id).where(UpdateNotice.id == notice_id),
             resource_name="Notice",
             resource_id=notice_id,
-        )
-
-    def require_round(self, round_id: str) -> DecisionRound:
-        return self._require_owned(
-            select(DecisionRound, Plan.trip_id)
-            .join(PlanItem, PlanItem.id == DecisionRound.plan_item_id)
-            .join(Plan, Plan.id == PlanItem.plan_id)
-            .where(DecisionRound.id == round_id),
-            resource_name="Decision round",
-            resource_id=round_id,
-        )
-
-    def require_proposal(self, proposal_id: str) -> ChangeProposal:
-        return self._require_owned(
-            select(ChangeProposal, Plan.trip_id)
-            .join(PlanItem, PlanItem.id == ChangeProposal.plan_item_id)
-            .join(Plan, Plan.id == PlanItem.plan_id)
-            .where(ChangeProposal.id == proposal_id),
-            resource_name="Change proposal",
-            resource_id=proposal_id,
         )
 
     def require_invite(self, invite_id: str) -> InviteLink:

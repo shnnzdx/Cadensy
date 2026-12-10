@@ -1,29 +1,30 @@
-"""Protected emergency Trip-access quarantine.
+"""Trip-locked emergency Trip-access quarantine (no B2C HMAC key required).
 
 Quarantine is intentionally distinct from Membership removal: it preserves the
 incarnation and historical attribution while immediately denying new Trip use.
+Quarantine reason is restricted to an allowlisted enum and is never logged or
+exposed in public responses.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ...db.models import GuestSession, InviteLink, TripMembership
 from .. import auth as auth_service
-from .durable import CommandResponse, HmacKeyring, OutcomeContract, StaticOutcomeContractRegistry
+from ._trip_idempotent import TripCommandSpec, execute_trip_idempotent_mutation
+from .durable import CommandResponse, HmacKeyring
 from .kernel import CredentialProof, PreliminaryActorScope
-from .membership_lifecycle import lock_nonterminal_decisions
-from .trip_durable import TripDurableCommandKernel, TripDurableCommandResult, TripIdempotentCommand
-from .trip_kernel import LockedTripContext, TripTransactionKernel
+from .trip_durable import TripDurableCommandResult
+from .trip_kernel import LockedTripContext
 
 
 OPERATION = "membership.quarantine.v1"
-_CONTRACT = OutcomeContract(OPERATION, 1, frozenset({"quarantined"}))
 _REASONS = frozenset(
     {"security_incident", "abuse", "unauthorized_access", "organizer_emergency"}
 )
@@ -55,29 +56,22 @@ def execute_protected_membership_quarantine(
     scope: PreliminaryActorScope,
     credential: CredentialProof,
     command: ProtectedMembershipQuarantine,
-    keyring: HmacKeyring,
+    keyring: HmacKeyring | None = None,
     expires_at: datetime | None = None,
 ) -> TripDurableCommandResult:
     """Quarantine one participant and revoke its Trip-bound entry paths."""
-
-    durable = TripDurableCommandKernel(
-        TripTransactionKernel(session_factory), keyring,
-        StaticOutcomeContractRegistry((_CONTRACT,)),
-    )
-    durable_command = TripIdempotentCommand(
+    del keyring  # Retired B2C HMAC keyring is no longer required.
+    spec = TripCommandSpec(
         operation_code=OPERATION,
         resource_kind="trip_membership",
         resource_id=command.membership_id,
         idempotency_key=command.idempotency_key,
         expected_trip_facts_revision=command.expected_trip_facts_revision,
         command_fields={"intent": "quarantine", "reason": command.reason},
-        fingerprint_version=1,
-        expires_at=expires_at or datetime.now(timezone.utc) + timedelta(hours=24),
+        expires_at=expires_at,
     )
 
-    def mutation(
-        session: Session, context: LockedTripContext, _fields: Mapping[str, object]
-    ) -> CommandResponse:
+    def mutation(session: Session, context: LockedTripContext) -> CommandResponse:
         actor = session.scalar(
             select(TripMembership)
             .where(
@@ -105,9 +99,6 @@ def execute_protected_membership_quarantine(
         if target.quarantined_at is not None:
             return CommandResponse(200, {"quarantined": True}, state_changed=False)
 
-        # Quarantine is allowed during the window, but these locks ensure it
-        # cannot race a vote/proposal write into an ambiguous history.
-        lock_nonterminal_decisions(session, context.trip.id)
         session.scalars(
             select(GuestSession)
             .where(GuestSession.membership_id == target.id)
@@ -120,18 +111,22 @@ def execute_protected_membership_quarantine(
             .where(
                 InviteLink.trip_id == context.trip.id,
                 InviteLink.revoked_at.is_(None),
-                or_(InviteLink.expires_at.is_(None), InviteLink.expires_at > datetime.now(timezone.utc)),
+                or_(
+                    InviteLink.expires_at.is_(None),
+                    InviteLink.expires_at > datetime.now(timezone.utc),
+                ),
             )
             .order_by(InviteLink.id)
             .execution_options(populate_existing=True)
             .with_for_update()
         ).all()
-        target.quarantined_at = datetime.now(timezone.utc)
+        now = datetime.now(timezone.utc)
+        target.quarantined_at = now
         target.quarantine_reason = command.reason
         target.quarantined_by_membership_id = actor.id
         auth_service.revoke_guest_sessions_for_membership(session, target.id)
         for invite in invites:
-            invite.revoked_at = datetime.now(timezone.utc)
+            invite.revoked_at = now
             invite.is_primary = False
         session.flush()
         from ..trips.final_plan import maybe_close_final_plan
@@ -139,10 +134,11 @@ def execute_protected_membership_quarantine(
         maybe_close_final_plan(session, context.trip)
         return CommandResponse(200, {"quarantined": True})
 
-    return durable._execute_with_session_mutation(
+    return execute_trip_idempotent_mutation(
+        session_factory=session_factory,
         scope=scope,
         credential=credential,
-        command=durable_command,
+        spec=spec,
         required_role="organizer",
         lock_all_trip_memberships=True,
         mutation=mutation,

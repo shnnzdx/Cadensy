@@ -83,26 +83,6 @@ def test_deadline_lifecycle_telemetry_is_best_effort_and_does_not_change_timeout
     assert events[-1]["failure_category"] == "request_timeout"
 
 
-def test_chat_route_owns_one_start_and_one_terminal_event(monkeypatch):
-    from app.api import main
-
-    emitted = []
-    monkeypatch.setattr(
-        main,
-        "emit_event_safely",
-        lambda factory: emitted.append(factory()) or True,
-    )
-    monkeypatch.setattr(main, "_chat_with_trip_impl", lambda *args, **kwargs: {"reply": "ok"})
-
-    response = main.chat_with_trip(
-        "trip_12345678", main.ChatRequest(message="hello"), db=object(), me=object()
-    )
-
-    assert response == {"reply": "ok"}
-    assert [event.event_name.value for event in emitted] == [
-        "chat.request_started", "chat.request_completed",
-    ]
-    assert emitted[0].context.request_id == emitted[1].context.request_id
 
 
 def test_telemetry_constructor_failure_does_not_change_legacy_result(monkeypatch):
@@ -161,193 +141,15 @@ def test_unknown_globally_approved_tool_is_null_when_not_exposed(monkeypatch):
     assert event["tool_name"] is None
 
 
-@pytest.mark.parametrize(
-    ("status_code", "expected_terminal"),
-    [(403, "access_denied"), (404, "not_found"), (409, "conflict"), (503, "runtime_failure")],
-)
-def test_chat_route_maps_controlled_http_status_to_one_terminal_event(
-    monkeypatch, status_code, expected_terminal
-):
-    from app.api import main
-
-    emitted = []
-    monkeypatch.setattr(
-        main, "emit_event_safely", lambda factory: emitted.append(factory()) or True
-    )
-    monkeypatch.setattr(
-        main,
-        "_chat_with_trip_impl",
-        lambda *args, **kwargs: (_ for _ in ()).throw(HTTPException(status_code)),
-    )
-
-    with pytest.raises(HTTPException):
-        main.chat_with_trip("trip_12345678", main.ChatRequest(message="hello"), db=object(), me=object())
-
-    assert [event.event_name.value for event in emitted] == [
-        "chat.request_started", "chat.request_completed",
-    ]
-    assert emitted[-1].terminal_category.value == expected_terminal
 
 
-def test_chat_route_distinguishes_feature_unavailable_from_runtime_failure(monkeypatch):
-    from app.api import main
-
-    emitted = []
-    monkeypatch.setattr(
-        main, "emit_event_safely", lambda factory: emitted.append(factory()) or True
-    )
-    monkeypatch.setattr(
-        main,
-        "_chat_with_trip_impl",
-        lambda *args, **kwargs: (_ for _ in ()).throw(
-            main.ChatFeatureUnavailable("Protected Preview is not available")
-        ),
-    )
-
-    with pytest.raises(HTTPException) as error:
-        main.chat_with_trip(
-            "trip_12345678", main.ChatRequest(message="hello"), db=object(), me=object()
-        )
-
-    assert error.value.status_code == 503
-    assert emitted[-1].terminal_category.value == "feature_unavailable"
 
 
-@pytest.mark.parametrize("terminal", ["succeeded", "degraded_fallback"])
-def test_b3_preview_response_preserves_its_structured_terminal(monkeypatch, terminal):
-    from app.api import main
-    from app.domain.preview_apply import PreviewResult
-    from app.observability.telemetry import TerminalCategory
-
-    monkeypatch.setattr(main, "_b3_preview_apply_gate_state", lambda: "enabled")
-    monkeypatch.setattr(
-        main.chat_service,
-        "preview_trip_chat_revision_bracketed",
-        lambda **_kwargs: PreviewResult(
-            reply="Same safe reply for either terminal.",
-            plan_id="plan_12345678",
-            plan_revision=0,
-            planning_facts_revision=0,
-            candidate=None,
-            candidate_options=(),
-            telemetry_terminal=TerminalCategory(terminal),
-        ),
-    )
-
-    response = main._chat_with_trip_impl(
-        "trip_12345678",
-        main.ChatRequest(message="hello"),
-        db=SimpleNamespace(close=lambda: None),
-        me=SimpleNamespace(trip_id="trip_12345678", id="membership_12345678"),
-        telemetry_context=None,
-    )
-
-    assert response["preview"]["authoritative"] is False
-    assert response.telemetry_terminal.value == terminal
 
 
-@pytest.mark.parametrize(
-    ("preview_error", "expected_terminal"),
-    [
-        ("access", "access_denied"),
-        ("stale", "conflict"),
-    ],
-)
-def test_b3_preview_access_and_stale_errors_keep_http_and_terminal_facts(
-    monkeypatch, preview_error, expected_terminal
-):
-    from app.api import main
-
-    error = (
-        main.PreviewAccessDenied("denied")
-        if preview_error == "access"
-        else main.StalePreview("stale")
-    )
-    monkeypatch.setattr(main, "_b3_preview_apply_gate_state", lambda: "enabled")
-    monkeypatch.setattr(
-        main.chat_service,
-        "preview_trip_chat_revision_bracketed",
-        lambda **_kwargs: (_ for _ in ()).throw(error),
-    )
-    emitted = []
-    monkeypatch.setattr(
-        main, "emit_event_safely", lambda factory: emitted.append(factory()) or True
-    )
-
-    with pytest.raises(HTTPException) as raised:
-        main.chat_with_trip(
-            "trip_12345678",
-            main.ChatRequest(message="hello"),
-            db=SimpleNamespace(close=lambda: None),
-            me=SimpleNamespace(trip_id="trip_12345678", id="membership_12345678"),
-        )
-
-    assert raised.value.status_code == (403 if preview_error == "access" else 409)
-    assert emitted[-1].terminal_category.value == expected_terminal
 
 
-def test_chat_route_continues_when_context_construction_fails(monkeypatch):
-    from app.api import main
-
-    monkeypatch.setattr(
-        main.TelemetryContext,
-        "new",
-        classmethod(lambda cls: (_ for _ in ()).throw(ValueError("marker"))),
-    )
-    monkeypatch.setattr(main, "_chat_with_trip_impl", lambda *args, **kwargs: {"reply": "ok"})
-
-    assert main.chat_with_trip(
-        "trip_12345678", main.ChatRequest(message="hello"), db=object(), me=object()
-    ) == {"reply": "ok"}
 
 
-@pytest.mark.parametrize(
-    "terminal",
-    ["succeeded", "deterministic_clarification", "degraded_fallback"],
-)
-def test_chat_route_uses_structured_success_terminal_without_reply_text_inference(
-    monkeypatch, terminal
-):
-    from app.api import main
-    from app.observability.telemetry import TerminalCategory
-
-    emitted = []
-    monkeypatch.setattr(
-        main, "emit_event_safely", lambda factory: emitted.append(factory()) or True
-    )
-    monkeypatch.setattr(
-        main,
-        "_chat_with_trip_impl",
-        lambda *args, **kwargs: main._ChatTelemetryResponse(
-            {"reply": "same reply text for every outcome"}, TerminalCategory(terminal)
-        ),
-    )
-
-    assert main.chat_with_trip(
-        "trip_12345678", main.ChatRequest(message="hello"), db=object(), me=object()
-    ) == {"reply": "same reply text for every outcome"}
-    assert emitted[-1].terminal_category.value == terminal
 
 
-def test_chat_route_marks_unhandled_exception_once_before_reraising(monkeypatch):
-    from app.api import main
-
-    emitted = []
-    monkeypatch.setattr(
-        main, "emit_event_safely", lambda factory: emitted.append(factory()) or True
-    )
-    monkeypatch.setattr(
-        main,
-        "_chat_with_trip_impl",
-        lambda *args, **kwargs: (_ for _ in ()).throw(ValueError("synthetic")),
-    )
-
-    with pytest.raises(ValueError, match="synthetic"):
-        main.chat_with_trip(
-            "trip_12345678", main.ChatRequest(message="hello"), db=object(), me=object()
-        )
-
-    assert [event.event_name.value for event in emitted] == [
-        "chat.request_started", "chat.request_completed",
-    ]
-    assert emitted[-1].terminal_category.value == "unhandled_error"
