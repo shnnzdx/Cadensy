@@ -2,30 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTripApp } from '../TripAppState.jsx'
 import { useDurableConversation } from '../useDurableConversation.js'
 import { advisoryCandidatesFromPersisted } from '../durablePlanOption.js'
-import { trip } from '../tripContent.js'
-import { serializeWorkspaceRoute } from '../../../../shared/trip-navigation-route/index.js'
 import { assistantChangeErrorText as assistantErrorText } from '../tripContextClientError.js'
-
-const tripHref = (tripId, section) => serializeWorkspaceRoute({ kind: 'trip', tripId, section })
-
-// Only these three fields can move a block, and a round settles exactly one
-// item, so anything aimed elsewhere is dropped here as well as on the server.
-const roundAlternativesFrom = (candidateOptions, targetItemId) =>
-  (candidateOptions || [])
-    .filter(option => option.item_id === targetItemId && option.patch)
-    .map(option => ({
-      item_id: option.item_id,
-      label: option.label || '',
-      title: option.title || '',
-      body: option.body || '',
-      tradeoff: option.tradeoff || '',
-      start_hour: option.patch.start_hour ?? null,
-      day_date: option.patch.day_date ?? null,
-      duration_min: option.patch.duration_min ?? null,
-    }))
-    .filter(option =>
-      option.start_hour !== null || option.day_date !== null || option.duration_min !== null,
-    )
+import {
+  applyAssistantFollowupPatch,
+  assistantApplyFollowup,
+  bindAssistantApplyContext,
+  classifyAssistantApplyResult,
+  directEditOperationsFromChangePatch,
+} from './a2CollaborationContract.js'
+import {
+  pendingWriteForWorkspace,
+  seedWorkspaceAttempt,
+} from './directEditContract.js'
 
 const ASSISTANT_LOADING_MESSAGES = [
   'Reviewing the itinerary...',
@@ -135,19 +123,36 @@ export function useAssistantChangeRequestFlow({ item, mode, onCommand, onResolve
         })
         return
       }
+      const liveItem = itemById[resolved.item_id] || (item.id === resolved.item_id ? item : null)
+      const binding = bindAssistantApplyContext({
+        itemId: resolved.item_id,
+        itemTitle: resolved.item_title,
+        patch: resolved.patch,
+        itemContentVersion: liveItem?.itemContentVersion,
+        capturedPlanRevision: app.planRevision,
+        tripId: app.activeTripId,
+        planId: app.planId,
+        membershipId: app.membershipId,
+      })
       updateMessage(message.id, {
         classifyingCandidate: false,
-        proposedChange: {
+        proposedChange: binding.ok ? {
           item_id: resolved.item_id,
           item_title: resolved.item_title,
           patch: resolved.patch,
           verdict: resolved.verdict,
+          itemContentVersion: binding.itemContentVersion,
+          capturedPlanRevision: binding.capturedPlanRevision,
+          capturedTripId: binding.tripId,
+          capturedPlanId: binding.planId,
+          capturedMembershipId: binding.membershipId,
           resolvedOptions: [{
             ...option,
             item_id: resolved.item_id,
             patch: resolved.patch,
           }],
-        },
+        } : null,
+        applyError: binding.ok ? '' : 'Review this suggestion against the current itinerary before applying it.',
       })
     } catch (err) {
       updateMessage(message.id, {
@@ -158,38 +163,115 @@ export function useAssistantChangeRequestFlow({ item, mode, onCommand, onResolve
     }
   }
 
+  useEffect(() => {
+    const workspace = { tripId: app.activeTripId, planId: app.planId, membershipId: app.membershipId }
+    const pending = pendingWriteForWorkspace(app.pendingA1Write, workspace)
+    const terminal = app.lastA1WriteResult
+    setMessageDetails(current => {
+      let changed = false
+      const next = { ...current }
+      for (const [id, details] of Object.entries(current)) {
+        const attempt = details.applyAttempt
+        if (!attempt) continue
+        const followup = assistantApplyFollowup({ pending, attempt, workspace, terminal })
+        const patched = applyAssistantFollowupPatch(details, followup)
+        if (patched !== details) {
+          next[id] = patched
+          changed = true
+        }
+      }
+      return changed ? next : current
+    })
+  }, [app.activeTripId, app.lastA1WriteResult, app.membershipId, app.pendingA1Write, app.planId])
+
   const applyProposal = async (message, proposedChange) => {
-    const targetItem = itemById[proposedChange.item_id] || (item.id === proposedChange.item_id ? item : { id: proposedChange.item_id, title: proposedChange.item_title })
-    updateMessage(message.id, { applying: true, applyError: '' })
+    const binding = bindAssistantApplyContext({
+      itemId: proposedChange?.item_id,
+      itemTitle: proposedChange?.item_title,
+      patch: proposedChange?.patch,
+      itemContentVersion: proposedChange?.itemContentVersion,
+      capturedPlanRevision: proposedChange?.capturedPlanRevision,
+      tripId: proposedChange?.capturedTripId,
+      planId: proposedChange?.capturedPlanId,
+      membershipId: proposedChange?.capturedMembershipId,
+    })
+    if (!binding.ok) {
+      updateMessage(message.id, {
+        applying: false,
+        applyError: 'Review this suggestion against the current itinerary before applying it.',
+      })
+      return
+    }
+    if (
+      binding.tripId !== app.activeTripId
+      || binding.planId !== app.planId
+      || binding.membershipId !== app.membershipId
+    ) {
+      updateMessage(message.id, {
+        applying: false,
+        applyError: 'This suggestion belongs to another itinerary. Review it again here if you still want it.',
+      })
+      return
+    }
+    const operations = directEditOperationsFromChangePatch(binding.itemId, binding.patch)
+    if (!operations) {
+      updateMessage(message.id, { applying: false, applyError: 'That suggestion is not a valid itinerary edit.' })
+      return
+    }
+    const targetItem = itemById[binding.itemId] || (item.id === binding.itemId ? item : { id: binding.itemId, title: binding.itemTitle })
+    const currentDetails = messageDetails[message.id] || {}
+    const decision = seedWorkspaceAttempt(app.pendingA1Write, currentDetails.applyAttempt, {
+      kind: 'assistant_apply',
+      tripId: binding.tripId,
+      planId: binding.planId,
+      membershipId: binding.membershipId,
+      expectedRevision: binding.capturedPlanRevision,
+      payload: operations,
+    })
+    if (decision.blocked) {
+      updateMessage(message.id, {
+        applying: false,
+        applyError: decision.reason === 'snapshot_pending'
+          ? 'Refresh the itinerary before applying this suggestion.'
+          : 'Finish or retry the current edit first.',
+        applyAttempt: decision.attempt,
+      })
+      return
+    }
+    const nextAttempt = decision.attempt
+    updateMessage(message.id, { applying: true, applyError: '', applyAttempt: nextAttempt })
     try {
       const outcome = await app.submitChange({
         item: targetItem,
         actionType: mode,
         request: message.request,
-        verdict: proposedChange.verdict,
-        patch: proposedChange.patch,
-        options: roundAlternativesFrom(proposedChange.resolvedOptions, targetItem.id),
+        patch: binding.patch,
+        itemContentVersion: binding.itemContentVersion,
+        expectedRevision: nextAttempt.expectedRevision,
+        idempotencyKey: nextAttempt.idempotencyKey,
+        tripId: nextAttempt.tripId,
+        planId: nextAttempt.planId,
+        membershipId: binding.membershipId,
       })
-      if (!outcome) {
-        updateMessage(message.id, { applying: false })
-        return
-      }
-      updateMessage(message.id, { applying: false, applied: true })
-      if (outcome.applied) {
+      const followup = classifyAssistantApplyResult({
+        outcome: outcome?.outcome,
+        refresh: outcome?.refresh,
+        ignored: !outcome || outcome.ignored,
+        failure: outcome?.failure,
+      })
+      updateMessage(message.id, applyAssistantFollowupPatch({
+        applying: true,
+        applied: false,
+        applyError: '',
+        applyAttempt: nextAttempt,
+      }, followup))
+      if (followup.kind === 'applied') {
         app.notify('Updated')
         onResolvedOutcome?.({ kind: 'focus-item', itemId: targetItem.id, outcome, targetItem })
-      } else if (outcome.path === 'round' || outcome.path === 'reopen_round') {
-        app.notify('Vote opened')
-        onResolvedOutcome?.({ kind: 'focus-round', itemId: targetItem.id, outcome, targetItem })
-      } else {
-        app.setUpdateFilter?.('actions')
-        setPendingRedirect('Affected members need to confirm. Opening trip notes...')
-        const tripId = app.activeTripId || app.trip?.id || trip?.id
-        if (tripId) onCommand?.({ type: 'navigate', to: tripHref(tripId, 'updates'), delayMs: 850 })
       }
     } catch (err) {
       const applyError = assistantErrorText(err)
-      updateMessage(message.id, { applying: false, applyError })
+      updateMessage(message.id, { applying: false, applyError, applyAttempt: nextAttempt })
     }
   }
 

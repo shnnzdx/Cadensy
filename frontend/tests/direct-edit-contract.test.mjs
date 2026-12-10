@@ -40,6 +40,8 @@ import {
   suggestedAddStartHour,
   summarizeOperations,
   swapOperations,
+  terminalWriteResult,
+  markTerminalRefreshApplied,
 } from '../../trip/src/final/plan-feature/directEditContract.js'
 
 const item = (id, startHour, dayDate, extra = {}) => ({
@@ -766,11 +768,36 @@ test('blank Manual Add start time does not become midnight', () => {
   assert.equal(manualAddRequestBody({ title: 'Midnight Cafe', dayDate: '2026-08-15', startHour: 0, durationMin: 30 }).start_hour, 0)
 })
 
+test('A1 terminal write result distinguishes committed, rejected, and discarded outcomes', () => {
+  const attempt = createWriteAttempt({
+    kind: 'assistant_apply',
+    tripId: 'trip-1',
+    planId: 'plan-1',
+    expectedRevision: 7,
+    payload: [{ action: 'update', item_id: 'a', patch: { start_hour: 11 } }],
+    idempotencyKey: 'apply-keep',
+  })
+  const committed = terminalWriteResult({ attempt, outcome: 'committed', refresh: 'failed' })
+  assert.equal(committed.idempotencyKey, 'apply-keep')
+  assert.equal(committed.expectedRevision, 7)
+  assert.deepEqual(committed.payload, attempt.payload)
+  const applied = markTerminalRefreshApplied(committed, { tripId: 'trip-1', planId: 'plan-1' })
+  assert.equal(applied.refresh, 'applied')
+  const rejected = terminalWriteResult({
+    attempt,
+    outcome: 'rejected',
+    failure: { kind: 'stale', message: 'The plan changed.' },
+  })
+  assert.equal(rejected.outcome, 'rejected')
+  assert.equal(terminalWriteResult({ attempt, outcome: 'discarded' }).outcome, 'discarded')
+})
+
 test('TripAppState exposes Current Plan refresh and keeps unresolved writes in source', async () => {
   const source = await readFile(new URL('../../trip/src/final/TripAppState.jsx', import.meta.url), 'utf8')
   assert.match(source, /refreshPlan,/)
   assert.match(source, /refreshPlanRecovery,/)
   assert.match(source, /pendingA1Write/)
+  assert.match(source, /lastA1WriteResult/)
   assert.match(source, /retryPendingA1Write/)
   assert.match(source, /nextPending\?\.status !== 'unknown'/)
   assert.doesNotMatch(source, /appRef\.current\.refreshPlan/)

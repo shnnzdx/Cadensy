@@ -4,6 +4,7 @@ import { TripAppProvider, useTripApp } from './TripAppState.jsx'
 import { useDurableConversation } from './useDurableConversation.js'
 import { trip, tripMembers, tripStyles } from './tripContent.js'
 import PlanFeature from './plan-feature/PlanFeature.jsx'
+import OrganizerChangeRequests from './plan-feature/OrganizerChangeRequests.jsx'
 import { serializeWorkspaceRoute } from '../../../shared/trip-navigation-route/index.js'
 import { buildTripPreviewAbsoluteUrl } from '../../../shared/tripsync-preview-contract.js'
 import { accountAuthenticationHref } from '../../../shared/trip-navigation-policy/invite-auth-return.js'
@@ -900,7 +901,8 @@ function UpdatesPage() {
         </article>)}
       </>}
       {app.updateFilter === 'all' && <>
-        {(app.baseUpdates || []).length ? (app.baseUpdates || []).map(item => <article className="updateRow" key={item.id}><span className={`updateIcon ${item.kind}`}>{item.icon}</span><div><h3>{item.title}</h3><p>{item.body}</p>{item.canObject && <button className="objectLink" onClick={async () => { await app.objectToNotice(item); app.setUpdateFilter('actions'); app.notify('Escalated to a group round') }}>I have a different idea →</button>}</div><time>{item.time}</time></article>)
+        <OrganizerChangeRequests app={app} tripId={currentTrip.id} />
+        {(app.baseUpdates || []).length ? (app.baseUpdates || []).map(item => <article className="updateRow" key={item.id}><span className={`updateIcon ${item.kind}`}>{item.icon}</span><div><h3>{item.title}</h3><p>{item.body}</p>{item.canObject && item.interactive && <button className="objectLink" onClick={async () => { await app.objectToNotice(item); app.setUpdateFilter('actions'); app.notify('Escalated to a group round') }}>I have a different idea →</button>}{item.itemId && <Link className="objectLink" to={tripPlanHref(currentTrip.id, item.itemId)}>View activity →</Link>}</div><time>{item.time}</time></article>)
           : <div className="emptyState quietEmptyState"><span></span><h2>No updates yet</h2><p>Activity for this trip will appear here once members join and preferences arrive.</p></div>}
       </>}
       {app.updateFilter === 'forYou' && <>

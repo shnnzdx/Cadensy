@@ -265,6 +265,89 @@
   font-size:12px;
   font-weight:600;
 }
+.canvasHint{
+  margin:0;
+  color:#526068;
+  font-size:12px;
+}
+.canvasApprovalWrap{
+  display:grid;
+  gap:4px;
+}
+.canvasApproval{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  min-height:32px;
+  min-width:11.5rem;
+  padding:0 8px;
+  border:1px solid #E1E5DF;
+  border-radius:6px;
+  background:#fff;
+  color:#202F35;
+  font-size:13px;
+  font-weight:500;
+  font-variant-numeric:tabular-nums;
+}
+.canvasApproval.is-approved,
+.canvasApproval.is-consensus{
+  border-color:#28566A;
+}
+.canvasApprovalNote,
+.formError{
+  margin:0;
+  color:#6d5144;
+  font-size:12px;
+}
+.canvasApprovalNoteAction{
+  min-height:28px;
+  padding:0 8px;
+  border:1px solid #E1E5DF;
+  border-radius:6px;
+  background:#fff;
+  color:#28566A;
+  font-size:12px;
+}
+.requestChangeComposer,
+.changeRequestRow{
+  display:grid;
+  gap:8px;
+  padding:10px;
+  border:1px solid #E1E5DF;
+  border-radius:8px;
+  background:#fff;
+}
+.requestChangeComposer textarea{
+  width:100%;
+  min-height:72px;
+}
+.changeRequestList{
+  display:grid;
+  gap:10px;
+  margin:0 0 18px;
+}
+.changeRequestHead{
+  display:flex;
+  justify-content:space-between;
+  gap:12px;
+  align-items:center;
+}
+.changeRequestHead h2{margin:0;font-size:16px}
+.changeRequestActions{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  align-items:center;
+}
+.offlineSummaryNotice{
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto auto;
+  gap:10px;
+  align-items:center;
+}
+.offlineSummaryAction{
+  min-height:32px;
+}
 .canvasFacts{display:flex;flex-wrap:wrap;gap:8px}
 .canvasFacts label{min-width:120px}
 .canvasActions{

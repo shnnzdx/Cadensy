@@ -6,6 +6,8 @@
  * are safe to apply. They do not invent policy.
  */
 
+import { itemBlocksDirectEdit, protectionFeedbackLabel } from './a2CollaborationContract.js'
+
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
 
 export const PIXELS_PER_QUARTER_HOUR = 28
@@ -176,7 +178,7 @@ export function manualAddAttemptPayload(body) {
   }
 }
 
-const isProtectedItem = item => item?.settledness === 'booked' || item?.settledness === 'settled'
+export { itemBlocksDirectEdit, itemCanEdit, itemIsProtected } from './a2CollaborationContract.js'
 
 export function buildTimeOperation(item, startHour) {
   const next = canonicalHour(startHour)
@@ -292,16 +294,14 @@ export function swapOperations(source, target) {
 }
 
 function protectionLabel(sources, target) {
-  const booked = [...sources, target].filter(Boolean).find(item => item.settledness === 'booked')
-  const settled = [...sources, target].filter(Boolean).find(item => item.settledness === 'settled')
-  if (booked) return 'Booked — this edit will be rejected and the plan stays put'
-  if (settled) return 'Confirmed — this edit will be rejected and the plan stays put'
-  if (sources.some(item => item.pending) || target?.pending) return 'Pending decision — the plan stays put if this is blocked'
+  const blocked = [...sources, target].filter(Boolean).find(itemBlocksDirectEdit)
+  if (blocked?.pending) return 'Pending decision — the plan stays put if this is blocked'
+  if (blocked) return protectionFeedbackLabel(blocked)
   return 'Protected'
 }
 
 function withProtection(type, label, operations, sources, target) {
-  const blocked = sources.some(item => isProtectedItem(item) || item.pending) || (target && (isProtectedItem(target) || target.pending))
+  const blocked = sources.some(itemBlocksDirectEdit) || Boolean(target && itemBlocksDirectEdit(target))
   if (blocked && operations?.length) {
     return { type: 'protected', label: protectionLabel(sources, target), operations }
   }
@@ -487,6 +487,7 @@ export function createWriteAttempt({
   kind,
   tripId,
   planId,
+  membershipId,
   expectedRevision,
   payload,
   idempotencyKey,
@@ -495,6 +496,7 @@ export function createWriteAttempt({
     kind,
     tripId: tripId || null,
     planId: planId || null,
+    membershipId: membershipId || null,
     expectedRevision: Number.isFinite(Number(expectedRevision)) ? Number(expectedRevision) : null,
     payload,
     idempotencyKey: idempotencyKey || createIdempotencyKey(),
@@ -528,8 +530,9 @@ export function reuseOrCreateAttempt(current, next) {
   }
 }
 
-export function pendingWriteForWorkspace(pending, { tripId, planId } = {}) {
+export function pendingWriteForWorkspace(pending, { tripId, planId, membershipId } = {}) {
   if (!pending || pending.tripId !== tripId || pending.planId !== planId) return null
+  if (membershipId && pending.membershipId && pending.membershipId !== membershipId) return null
   return pending
 }
 
@@ -555,6 +558,31 @@ export function resolvePendingAfterWrite({ attempt, outcome, refresh, currentTri
     return { ...attempt, status: 'refresh_pending', done: true }
   }
   return null
+}
+
+export function terminalWriteResult({ attempt, outcome, refresh, failure } = {}) {
+  if (!attempt?.idempotencyKey || !outcome) return null
+  return {
+    idempotencyKey: attempt.idempotencyKey,
+    kind: attempt.kind || null,
+    tripId: attempt.tripId || null,
+    planId: attempt.planId || null,
+    membershipId: attempt.membershipId || null,
+    expectedRevision: attempt.expectedRevision ?? null,
+    payload: attempt.payload,
+    outcome,
+    refresh: refresh || null,
+    failure: failure || null,
+  }
+}
+
+export function markTerminalRefreshApplied(terminal, { tripId, planId, membershipId } = {}) {
+  if (!terminal) return null
+  if (terminal.tripId !== tripId || terminal.planId !== planId) return terminal
+  if (membershipId && terminal.membershipId && terminal.membershipId !== membershipId) return terminal
+  if (terminal.outcome !== 'committed' && terminal.outcome !== 'replayed') return terminal
+  if (terminal.refresh !== 'failed' && terminal.refresh !== 'pending') return terminal
+  return { ...terminal, refresh: 'applied' }
 }
 
 export function summarizeOperations(operations) {
@@ -724,6 +752,15 @@ export function interpretDirectEditError(error) {
       kind: 'protected',
       code,
       message: serverMessage || 'This stop is protected, so the plan was not changed.',
+      retrySameKey: false,
+      currentPlanRevision: null,
+    }
+  }
+  if (error.status === 409 && code === 'booked_item_delete') {
+    return {
+      kind: 'protected',
+      code,
+      message: serverMessage || 'A booked activity cannot be removed. The itinerary and the external reservation stay as they are.',
       retrySameKey: false,
       currentPlanRevision: null,
     }
