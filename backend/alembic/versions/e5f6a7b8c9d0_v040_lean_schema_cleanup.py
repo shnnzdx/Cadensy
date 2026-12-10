@@ -5,32 +5,26 @@ Revises: d4e5f6a7b8c9
 Create Date: 2026-12-10
 
 Removes the retired v0.3.5 legacy decision tables (vote, proposal_decision,
-decision_round, change_proposal) and their five obsolete columns
+decision_round, change_proposal) and six obsolete columns
 (plan_item.settled_at, plan_item.settled_by_round_id,
 plan_change.source_round_id, plan_change.source_proposal_id,
-update_notice.can_object), while preserving:
+update_notice.can_object, trip.preferences_deadline), while preserving:
 
 - Option C itinerary_revision trigger semantics (updated without settled_at);
 - Realtime NOTIFY triggers for all 16 surviving trip-scoped tables;
-- Trip.preferences_deadline and historical ActivationEvent CHECK constraints;
+- Historical ActivationEvent CHECK constraints;
 - All V2 item approvals, consensus_protected_at timestamps, conversations,
   memberships, final-plan approvals, and idempotency ledger rows.
 
-Fail-closed data-disposition preflight:
-- Always refuses if any unresolved decision_round (status='open') or
-  change_proposal (status IN ('waiting_affected_members', 'escalated')) exists.
-- Refuses if any historical rows exist in the 4 legacy tables or any plan_item
-  has settledness='settled' / settled_at / settled_by_round_id unless
-  CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1 is explicitly set after Owner
-  review of production row counts.
+Per the Owner Decision Addendum (2026-12-10), Cadensy has zero real users and
+historical legacy decision rows are disposable pre-launch test data; no
+data-disposal blocker gate is required.
 """
 
 from __future__ import annotations
 
-import os
 from collections.abc import Sequence
 
-import sqlalchemy as sa
 from alembic import op
 
 
@@ -38,9 +32,6 @@ revision: str = "e5f6a7b8c9d0"
 down_revision: str | Sequence[str] | None = "d4e5f6a7b8c9"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
-
-_DISPOSAL_OPT_IN_ENV = "CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL"
-_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
 
 _REALTIME_FUNCTION_V040 = """
 CREATE OR REPLACE FUNCTION cadensy_notify_trip_change()
@@ -156,67 +147,7 @@ EXECUTE PROCEDURE cadensy_plan_item_bump_itinerary()
 """
 
 
-def _preflight_legacy_data_disposition(conn: sa.Connection) -> None:
-    """Fail closed on unresolved legacy decisions or unapproved legacy data."""
-
-    open_rounds = int(
-        conn.execute(
-            sa.text("SELECT COUNT(*) FROM decision_round WHERE status = 'open'")
-        ).scalar_one()
-    )
-    pending_proposals = int(
-        conn.execute(
-            sa.text(
-                "SELECT COUNT(*) FROM change_proposal "
-                "WHERE status IN ('waiting_affected_members', 'escalated')"
-            )
-        ).scalar_one()
-    )
-    if open_rounds > 0 or pending_proposals > 0:
-        raise RuntimeError(
-            "v0.4.0 migration blocked (fail-closed): unresolved legacy decisions exist "
-            f"(open decision_round={open_rounds}, pending/escalated change_proposal={pending_proposals}). "
-            "Resolve or close them before running this migration."
-        )
-
-    legacy_counts = {
-        "vote": int(conn.execute(sa.text("SELECT COUNT(*) FROM vote")).scalar_one()),
-        "proposal_decision": int(
-            conn.execute(sa.text("SELECT COUNT(*) FROM proposal_decision")).scalar_one()
-        ),
-        "decision_round": int(
-            conn.execute(sa.text("SELECT COUNT(*) FROM decision_round")).scalar_one()
-        ),
-        "change_proposal": int(
-            conn.execute(sa.text("SELECT COUNT(*) FROM change_proposal")).scalar_one()
-        ),
-        "plan_item_settled": int(
-            conn.execute(
-                sa.text(
-                    "SELECT COUNT(*) FROM plan_item "
-                    "WHERE settledness = 'settled' "
-                    "OR settled_at IS NOT NULL "
-                    "OR settled_by_round_id IS NOT NULL"
-                )
-            ).scalar_one()
-        ),
-    }
-    non_zero = {k: v for k, v in legacy_counts.items() if v > 0}
-    if non_zero:
-        allowed = os.getenv(_DISPOSAL_OPT_IN_ENV, "").strip().lower() in _TRUE_VALUES
-        if not allowed:
-            summary = ", ".join(f"{k}={v}" for k, v in sorted(non_zero.items()))
-            raise RuntimeError(
-                "v0.4.0 migration blocked (fail-closed): historical legacy rows/states exist "
-                f"({summary}). Verify production row counts and set "
-                f"{_DISPOSAL_OPT_IN_ENV}=1 only with explicit Owner authorization."
-            )
-
-
 def upgrade() -> None:
-    conn = op.get_bind()
-    _preflight_legacy_data_disposition(conn)
-
     # 1. Remove legacy realtime triggers and update cadensy_notify_trip_change().
     op.execute("DROP TRIGGER IF EXISTS cadensy_realtime_decision_round ON decision_round")
     op.execute("DROP TRIGGER IF EXISTS cadensy_realtime_vote ON vote")
@@ -250,12 +181,13 @@ def upgrade() -> None:
     op.drop_table("decision_round")
     op.drop_table("change_proposal")
 
-    # 6. Drop the 5 legacy columns.
+    # 6. Drop the 6 obsolete columns (including trip.preferences_deadline).
     op.drop_column("plan_item", "settled_at")
     op.drop_column("plan_item", "settled_by_round_id")
     op.drop_column("plan_change", "source_round_id")
     op.drop_column("plan_change", "source_proposal_id")
     op.drop_column("update_notice", "can_object")
+    op.drop_column("trip", "preferences_deadline")
 
 
 def downgrade() -> None:

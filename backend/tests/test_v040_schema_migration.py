@@ -226,13 +226,13 @@ def test_empty_to_v035_and_v040_schema_parity_triggers_and_realtime():
                 assert orm_cols.issubset(actual_cols), (
                     f"{table_name} missing ORM columns: {orm_cols - actual_cols}"
                 )
-            # Dropped columns absent; trip.preferences_deadline retained (Check 6)
+            # Dropped columns absent (including trip.preferences_deadline)
             assert "settled_at" not in {c["name"] for c in insp.get_columns("plan_item")}
             assert "settled_by_round_id" not in {c["name"] for c in insp.get_columns("plan_item")}
             assert "source_round_id" not in {c["name"] for c in insp.get_columns("plan_change")}
             assert "source_proposal_id" not in {c["name"] for c in insp.get_columns("plan_change")}
             assert "can_object" not in {c["name"] for c in insp.get_columns("update_notice")}
-            assert "preferences_deadline" in {c["name"] for c in insp.get_columns("trip")}
+            assert "preferences_deadline" not in {c["name"] for c in insp.get_columns("trip")}
 
             # Schema verifier passes on migrated DB (Check 6)
             verify_pr06b_schema.verify(engine, expected_head=V040_HEAD)
@@ -291,51 +291,24 @@ def test_empty_to_v035_and_v040_schema_parity_triggers_and_realtime():
             engine.dispose()
 
 
-def test_seeded_v035_migration_fail_closed_and_v2_preservation():
-    """Checks 3, 4, 9: fail-closed on unresolved/unapproved legacy data; V2 rows preserved."""
+def test_seeded_v035_migration_disposes_legacy_rows_and_preserves_v2_data():
+    """Owner Decision Addendum: disposable legacy decision rows upgrade cleanly without blocker; V2 rows preserved."""
     with _disposable_pg_db("tripsync_v040_seeded") as target_url:
         assert _run_alembic(target_url, "upgrade", V035_HEAD).returncode == 0
         engine = create_engine(target_url, poolclass=NullPool)
         try:
             with engine.begin() as conn:
                 ids = _seed_v035_trip(conn)
-                # Insert an OPEN decision_round -> must fail closed even WITH disposal env var
                 conn.execute(
                     text(
                         "INSERT INTO decision_round (id, plan_item_id, kind, options, deadline, status) "
-                        "VALUES ('r_open', :item, 'normal', '[]'::json, NOW() + interval '1 day', 'open')"
+                        "VALUES ('r_legacy', :item, 'normal', '[]'::json, NOW() + interval '1 day', 'open')"
                     ),
                     {"item": ids["item_loose"]},
                 )
 
-            # 4a. Unresolved open round blocks migration even with opt-in env var
-            res_open = _run_alembic(
-                target_url,
-                "upgrade",
-                V040_HEAD,
-                extra_env={"CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL": "1"},
-            )
-            assert res_open.returncode != 0
-            assert "unresolved legacy decisions" in (res_open.stderr + res_open.stdout)
-
-            # Close the round, keep closed historical row -> must STILL block without opt-in env var
-            with engine.begin() as conn:
-                conn.execute(text("UPDATE decision_round SET status = 'closed' WHERE id = 'r_open'"))
-
-            # 4b. Historical legacy rows block without explicit Owner opt-in
-            res_unapproved = _run_alembic(target_url, "upgrade", V040_HEAD)
-            assert res_unapproved.returncode != 0
-            assert "CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1" in (
-                res_unapproved.stderr + res_unapproved.stdout
-            )
-
-            # 3. With explicit opt-in, migration succeeds cleanly
-            res_ok = _run_alembic(
-                target_url,
-                "upgrade",
-                V040_HEAD,
-                extra_env={"CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL": "1"},
-            )
+            # Owner authorized disposal of pre-launch legacy test rows directly
+            res_ok = _run_alembic(target_url, "upgrade", V040_HEAD)
             assert res_ok.returncode == 0, res_ok.stderr
 
             # 9. Verify settledness normalization + consensus_protected_at & V2 preservation

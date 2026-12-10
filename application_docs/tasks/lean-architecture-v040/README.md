@@ -30,7 +30,7 @@ Out of scope under V040-B (G1): commit/push/PR/merge, CI/CD workflow consolidati
 | Previous Alembic head | `d4e5f6a7b8c9` | `VERIFIED` |
 | New v0.4.0 Alembic head | `e5f6a7b8c9d0` | `VERIFIED` |
 | Local Python / PydanticAI environment | Python 3.13, `pydantic-ai-slim[openai]==2.54.0` in `backend/.venv` | `VERIFIED` |
-| AWS Cost Explorer / actual billing data | Not queried under G0/G1; V040-A AWS resource inventory is **not** actual billing data | `NOT RUN` |
+| AWS Cost Explorer / actual billing data | **30d net: \$82.63** (`2026-11-10`–`2026-12-10`); **90d net: \$156.13** (`2026-09-11`–`2026-12-10`, gross \$209.05 + tax \$20.53 − credits \$73.44); 4 CE calls = \$0.04 spent | `EXECUTED-PASS` |
 
 ---
 
@@ -71,39 +71,54 @@ Out of scope under V040-B (G1): commit/push/PR/merge, CI/CD workflow consolidati
 
 ### B4 — Database Schema Cleanup Migration (`e5f6a7b8c9d0`) (`EXECUTED-PASS`)
 - Authored `backend/alembic/versions/e5f6a7b8c9d0_v040_lean_schema_cleanup.py` (`down_revision = "d4e5f6a7b8c9"`):
-  - **Fail-closed preflight:**
-    1. Always aborts if any `decision_round` has `status = 'open'` or any `change_proposal` has `status IN ('waiting_affected_members', 'escalated')`.
-    2. Aborts if any historical rows exist in `vote`, `proposal_decision`, `decision_round`, `change_proposal`, or `plan_item` (`settledness = 'settled'` or non-null `settled_at`/`settled_by_round_id`) unless `CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1` is explicitly set after Owner row-count sign-off.
+  - **Owner Decision Addendum (2026-12-10):** Cadensy has zero real users; historical legacy decision rows are disposable pre-launch test data, so no data-disposal release blocker is required. `trip.preferences_deadline` was verified to have zero surviving functional dependency across `backend/`, `frontend/`, `trip/`, and `shared/` and is dropped in this migration.
   - **Safe DDL sequence (no `CASCADE`):**
     1. Drop 4 legacy realtime triggers and replace `cadensy_notify_trip_change()` (16 active tables).
     2. Replace `cadensy_plan_item_bump_itinerary()` and recreate `cadensy_plan_item_bump_trg` without `settled_at` or `'settled'`.
     3. Normalize `plan_item.settledness` (`touched`/`settled` -> `loose`) without clearing or manufacturing `consensus_protected_at`.
     4. Drop `trg_pr06b1a_decision_round_electorate_count_immutable` and `pr06b1a_preserve_decision_round_electorate_count()`.
     5. Drop `vote`, `proposal_decision`, `decision_round`, `change_proposal` in FK-safe order.
-    6. Drop `plan_item.{settled_at, settled_by_round_id}`, `plan_change.{source_round_id, source_proposal_id}`, and `update_notice.can_object`.
-  - Retained `trip.preferences_deadline` and historical `activation_event` CHECK constraint values.
+    6. Drop `plan_item.{settled_at, settled_by_round_id}`, `plan_change.{source_round_id, source_proposal_id}`, `update_notice.can_object`, and `trip.preferences_deadline`.
+  - Retained historical `activation_event` CHECK constraint values.
   - `downgrade()` raises `NotImplementedError` (snapshot restore required for rollback).
-- Updated `models.py`, `itinerary_revision_trigger.py`, `realtime/notifications.py`, `init_schema.py`, `legacy_schema_compat.py`, `clear_plan.py`, `reset_demo.py`, `purge_demo_data.py`, and `scripts/cd01/verify_pr06b_schema.py`.
+- Updated `models.py`, `seed.py`, `upsert_demo_seed.py`, `itinerary_revision_trigger.py`, `realtime/notifications.py`, `init_schema.py`, `legacy_schema_compat.py`, `clear_plan.py`, `reset_demo.py`, `purge_demo_data.py`, and `scripts/cd01/verify_pr06b_schema.py`.
 
 ---
 
-## 4. Production Data-Disposition Preflight Checks (Owner Sign-Off Required Before Prod Migration)
+## 4. Owner Decision Addendum (2026-12-10) — Resolved Scope
 
-Before running `e5f6a7b8c9d0` against production RDS, the Owner must inspect read-only row counts:
-
-```sql
-SELECT 'open_rounds' AS check_name, COUNT(*) FROM decision_round WHERE status = 'open'
-UNION ALL SELECT 'pending_proposals', COUNT(*) FROM change_proposal WHERE status IN ('waiting_affected_members', 'escalated')
-UNION ALL SELECT 'vote_rows', COUNT(*) FROM vote
-UNION ALL SELECT 'proposal_decision_rows', COUNT(*) FROM proposal_decision
-UNION ALL SELECT 'decision_round_rows', COUNT(*) FROM decision_round
-UNION ALL SELECT 'change_proposal_rows', COUNT(*) FROM change_proposal
-UNION ALL SELECT 'plan_item_settled_without_v2', COUNT(*) FROM plan_item WHERE settledness = 'settled' AND consensus_protected_at IS NULL
-UNION ALL SELECT 'plan_item_settled_with_v2', COUNT(*) FROM plan_item WHERE settledness = 'settled' AND consensus_protected_at IS NOT NULL;
-```
-
-- If `open_rounds > 0` or `pending_proposals > 0`: migration refuses to run even with `CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1`.
-- If any historical row count `> 0`: Owner must explicitly authorize disposal and set `CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1` for that migration run after taking a verified RDS snapshot.
+1. **Database Data Disposition — APPROVED:**
+   - Pre-launch historical legacy rows (`decision_round`, `vote`, `change_proposal`, `proposal_decision`, `settled`/`touched` states) are disposable test data; `e5f6a7b8c9d0` drops the 4 tables and 6 obsolete columns (including `trip.preferences_deadline`) directly without a legacy-row blocker gate.
+   - Preserves `consensus_protected_at` (never fabricated from `settled`), item approvals, booking, final-plan approval, membership authorization, and durable conversations.
+   - Production execution remains in **V040-D** (coordinated release stage).
+2. **AWS Billing Investigation — COMPLETED (`EXECUTED-PASS`, 4 CE calls = USD \$0.04 <= \$0.10 budget):**
+   - Account `448678332746` (`us-east-1`, Caller ARN `arn:aws:iam::448678332746:user/github-actions-deploy`; recent dates estimated by AWS Cost Explorer).
+   - **30-day actual (`2026-11-10` to `2026-12-10`, end exclusive):** **\$82.63** net (`UnblendedCost = NetAmortizedCost`):
+     - Amazon RDS: **\$27.61** (`InstanceUsage:db.t4g.micro` \$24.12 + `RDS:GP3-Storage` \$4.77 + `RDS:ChargedBackupUsage` \$0.01, minus credits)
+     - Amazon ECS (Fargate): **\$17.78** (`USE1-Fargate-vCPU-Hours:perCPU` \$15.27 + `USE1-Fargate-GB-Hours` \$3.35)
+     - Amazon ELB (ALB): **\$16.22** (`LoadBalancerUsage` \$16.97 + `LCUUsage` \$0.02)
+     - Amazon VPC: **\$14.42** (`USE1-PublicIPv4:InUseAddress` \$15.10 + `IdleAddress` \$0.001; zero NAT Gateway charges)
+     - Tax: **\$3.73**
+     - Amazon ECR: **\$1.81** (`TimedStorage-ByteHrs` \$1.90)
+     - AWS KMS: **\$0.99** (`us-east-1-KMS-Keys` \$1.04)
+     - AWS Cost Explorer: **\$0.08** (`USE1-APIRequest` \$0.09)
+   - **90-day actual (`2026-09-11` to `2026-12-10`, end exclusive):** **\$156.13** net = **\$209.05** Usage + **\$20.53** Tax − **\$73.44** Credits (\$0.00 Refunds/Discounts):
+     - ECS \$38.53, RDS \$35.90, VPC \$31.83, ELB \$24.38, Tax \$20.53, ECR \$3.16, KMS \$1.67, Cost Explorer \$0.13.
+   - **Estimated monthly savings from V040-C cleanup (estimates, not yet realized billing actuals):** Removing idle private RDS `tripsync-postgres` (~\$14–\$15/mo) and pruning unused ECR images (~\$1.00–\$1.50/mo) + minor snapshot savings yields **~\$15–\$16.50/mo** (~\$180–\$198/yr) estimated reduction, targeting ~\$66–\$68/mo post-cleanup (no Public IPv4 savings claimed because `tripsync-postgres` had `PubliclyAccessible=false`).
+3. **V040-C Idle AWS Resource Cleanup — EXECUTED (`EXECUTED-PASS`, 2026-12-10):**
+   - **RDS (`EXECUTED-PASS`):** Verified `tripsync-postgres` had `0` CloudWatch `DatabaseConnections` over 14 days, `PubliclyAccessible=false`, `DeletionProtection=false`, and zero active ECS/SSM/workflow references (SSM `/tripsync/backend/prod/database-url` verified pointing to `tripsync-postgres-pr06b-prod-20261020-01`). Deleted `tripsync-postgres` with `--skip-final-snapshot --delete-automated-backups` and verified final state `DBInstanceNotFound`. Preserved active production RDS `tripsync-postgres-pr06b-prod-20261020-01` (`available`, `DeletionProtection=true`, `BackupRetentionPeriod=7`).
+   - **RDS Manual Snapshots (`EXECUTED-PASS`):** Deleted all 6 obsolete manual snapshots of retired `tripsync-postgres` (`tripsync-postgres-i1-encrypted-20261019-01`, `tripsync-postgres-i1-source-20261019-01`, `tripsync-postgres-i2-final-20261020-01`, `tripsync-postgres-i2-final-encrypted-20261020-01`, `tripsync-postgres-option-c-20261208-1702`, `tripsync-postgres-r5-20261014-020428`). Retained active production recovery snapshot `cadensy-v2-gatem-preflight-20261210-1710` (`available`).
+   - **ECR (`EXECUTED-PASS`):**
+     - `tripsync-backend`: `210` unique digests (12,476.86 MB summed) -> `12` unique digests (669.85 MB summed; **198 unique digests deleted** across 199 ECR `imageIds` entries because 1 deleted digest `sha256:9ad324866bc7...` carried 2 tags `latest` + `33f8699e...`, 0 failures). Protected 4 OCI indexes (`keep-prod-v035`, `keep-prod-v035-migration`, `keep-rollback-prev`, `keep-rollback-prev-migration`) + 8 referenced child manifests.
+     - `tripsync-frontend`: `106` unique digests (34,720.84 MB summed) -> `6` unique digests (1,889.21 MB summed; **100 unique digests deleted** across 101 ECR `imageIds` entries because 1 deleted digest `sha256:00869e84b2bc...` carried 2 tags `latest` + `6e3a4efb...`, 0 failures). Protected 2 OCI indexes (`keep-prod-v035`, `keep-rollback-prev`) + 4 referenced child manifests.
+     - Combined ECR reduction: **316 -> 18** unique digests (**298 unique digests deleted**, 300 `imageIds` deletion entries, 0 failures).
+     - Applied 3-rule bounded lifecycle policy to both repos after `start-lifecycle-policy-preview` confirmed `COMPLETE` with `0` protected digests expiring: (1) `keep-*` tagged images capped at `countNumber: 20`, (2) non-pinned tagged images capped at `countNumber: 10`, (3) unreferenced untagged images expire after 7 days.
+     - **Important lifecycle-policy limitation (`VERIFIED`):** `keep-*` images are **not** permanently protected — Priority 1 itself expires matching `keep-*` images beyond 20. Release-workflow integration (Backend/CI-CD Agent) must therefore: (a) protect candidate digests before deployment, (b) maintain the required production, rollback, and migration digest set, (c) use immutable source digests and safely managed protection tags, (d) preserve required OCI indexes and child manifests, (e) retire obsolete protection tags only after their dependencies have ended, (f) keep pinned `keep-*` count strictly below 20, (g) fail closed if a protected image is missing or would become an expiration candidate, and (h) coordinate image retention with cross-schema recovery requirements.
+   - **Post-Cleanup Production Health (`EXECUTED-PASS` — basic health only, not full product acceptance):**
+     - `tripsync-backend-service` (`1/1`, `tripsync-backend:41`) & `tripsync-frontend-service` (`1/1`, `tripsync-frontend:23`) `ACTIVE`; both ALB target groups `healthy`.
+     - Canonical HTTPS checks (TLS verified): `GET https://app.cadensy.top/` -> **HTTP 200** (HTML); `GET https://app.cadensy.top/api/health` -> **HTTP 200** (`{"ok":true}`).
+     - ALB HTTP checks: `GET http://tripsync-backend-alb-2124233156.us-east-1.elb.amazonaws.com/api/health` -> **HTTP 200**; `GET /` -> **HTTP 200**.
+   - **Operational scripts:** `aws_billing_audit.py` kept outside the repo in local scratch only (zero credentials embedded, hard `MAX_CALLS = 4` budget guard); no raw billing dumps or secrets added to Git.
 
 ---
 
@@ -160,8 +175,7 @@ UNION ALL SELECT 'plan_item_settled_with_v2', COUNT(*) FROM plan_item WHERE sett
 
 ---
 
-## 8. Remaining Owner Decisions
+## 8. Remaining Blockers & Next Phase Actions
 
-1. **Production Legacy Data Disposition:** Confirm production row counts in `decision_round`, `change_proposal`, `vote`, `proposal_decision`, and `plan_item (settledness='settled')` before authorizing `e5f6a7b8c9d0` with `CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1`.
-2. **Coordinated Frontend Cutover:** Schedule Frontend Section retirement of the 13 removed endpoints and `"can_object"`/`"settled"` references before integrated merge/deploy.
-3. **AWS Billing Baseline:** Authorize Cost Explorer read access (or console export) if actual 30/90-day AWS cost breakdown is still desired.
+1. **V040-C CI/CD Consolidation:** Consolidate Main CI to official Pydantic environment, update `migrate_pr06b.py` to `e5f6a7b8c9d0`, and unify release workflow.
+2. **Coordinated Frontend Cutover (V040-D):** Frontend Section retires calls to the 13 removed endpoints and `can_object`/`settled` UI assumptions before integrated merge/release.
