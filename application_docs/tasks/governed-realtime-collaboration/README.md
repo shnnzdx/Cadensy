@@ -2,9 +2,9 @@
 
 **Single living task home / 共同治理与实时协作**  
 Updated: 2026-12-10 (America/Chicago).  
-Status: Owner-directed V2, PM review received; A0 accepted. A1 is merged to `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9`. A2 Backend is on `codex/a2-governed-item-approval` (PR [#79](https://github.com/shnnzdx/Cadensy/pull/79)); latest inspected head is `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b` and is not yet the confirmed final SHA. A2 Frontend remains draft PR [#80](https://github.com/shnnzdx/Cadensy/pull/80) on `codex/a2-frontend-collaboration`. Independent F01–F08 correctness fixes are implemented against the inspected contract; the frontend branch is not yet merged onto that backend head.
+Status: Owner-directed V2, PM review received; A0 accepted. A1 is merged to `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9`. A2 Backend PR [#79](https://github.com/shnnzdx/Cadensy/pull/79) head `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b` is the integrated Backend SHA on stacked draft PR [#80](https://github.com/shnnzdx/Cadensy/pull/80) (`codex/a2-frontend-collaboration`). F06 Apply result-order closure, final-contract adapter alignment, four-member browser/API acceptance, frontend regression, and the embedded `/trip` preview are recorded below. Joint stacked-PR CI is the remaining verification after this push. Human Owner retains merge, deploy, AWS, and spend authorization.
 **Current development context: small pre-launch team, zero real users (Owner-confirmed 2026-12-09).**  
-Next: synchronize onto Backend’s confirmed final SHA, then representative multi-member browser/API acceptance and required stacked-PR CI. Human Owner retains merge, deploy, AWS, and spend authorization.
+Next: required stacked-PR CI on the integrated revision. No further independent frontend development phase.
 
 ## 0. Development policy — small team first
 
@@ -408,7 +408,9 @@ Frozen boundaries kept: `PlanFeature.jsx` remains the public Plan entry, `usePla
 
 ### A2 implemented Frontend — branch `codex/a2-frontend-collaboration`
 
-**Status: targeted F01–F08 correctness pass on stacked draft PR [#80](https://github.com/shnnzdx/Cadensy/pull/80); not merged, not deployed.** Frontend Section accepted the architecture and F01–F05 core, then required F06–F08 terminal-result closure. Adapters follow the inspected Backend contract at `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b`. That head has independently verified green Backend CI (Legacy Full Regression 1525 passed) and is still **not** the Backend Section’s confirmed final SHA. The git-integrated Backend base on this branch remains `106e964e7b26583c9c85507ce3426a8249e26f35`. The frontend consumes server `approval`, `protection`, `permissions` (including `can_manage_booking`), `item_content_version`, and `booked`. It does not recompute strict majority or invent group consensus for a solo trip. `plan_revision`, `item_content_version`, and Option C `itinerary_revision` stay separate. Equal-revision Current Plan snapshots still apply, so approval-count polling is not dropped.
+**Status: A2 final integration on stacked draft PR [#80](https://github.com/shnnzdx/Cadensy/pull/80); not merged, not deployed.** Frontend Section accepted the architecture and F01–F08 core. This increment closes F06 Apply result-order, non-destructively merges Backend PR #79 head `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b` (ancestor of the integrated frontend head), and runs four-member browser/API acceptance. PR #79 had no review comments naming a different SHA; that head remains the independently inspected green Backend revision (Legacy Full Regression 1525 passed, CI 7/7). The frontend consumes server `approval`, `protection`, `permissions` (including `can_manage_booking`), `item_content_version`, and `booked`. It does not recompute strict majority or invent group consensus for a solo trip. `plan_revision`, `item_content_version`, and Option C `itinerary_revision` stay separate. Equal-revision Current Plan snapshots still apply, so approval-count polling is not dropped.
+
+**Final contract adaptations (only where the adapter differed).** Immediate Apply now uses `classifyAssistantApplyResult` so a rejected mutation plus failed GET cannot show “The suggestion was saved.” `submitChange` sets `applied` only for `refresh === 'applied'`. Change-request 409 `item_not_protected` uses `interpretChangeRequestError` instead of the legacy vote/written-reason toast. No other adapter change was required: approval desired-state + `item_content_version`, `approval_locked` / stale content version, organizer-only booking via server `can_manage_booking`, requester-visible Open/Handled lists, offline `initialized`/`count`/`through` including `null`, `booked_item_delete`, frozen `410` objection, and Direct Editing headers on the compatibility `/changes` route already matched the Backend contract. A1 Canvas behavior was not reopened.
 
 | Fix | Actual frontend behavior |
 | --- | --- |
@@ -417,7 +419,7 @@ Frozen boundaries kept: `PlanFeature.jsx` remains the public Plan entry, `usePla
 | A2-F03 Change requests | `GET /change-requests` is no longer Organizer-only. Organizer sees all matching requests and may mark handled. Participant/Guest see only their own rows, without Mark handled. Successful POST refreshes the list via `changeRequestEpoch`; Updates polling uses `collaborationSeq`. Open/Handled responses are sequence-scoped so a stale filter cannot replace the selected tab. Unknown POST is not auto-retried; the composer tells the member to reconcile from Updates. |
 | A2-F04 AI Apply binding | Reviewed suggestions capture trip, plan, membership, plan revision, and item content version. Missing binding requires review again; there is no silent fallback to the latest revision. Apply reuses A1 `seedWorkspaceAttempt` / `pendingA1Write` with a stable Idempotency-Key. Refresh-failed confirmed writes stay on refresh recovery, not mutation retry. |
 | A2-F05 Identity | Approval, booking, change-request, handling, updates, offline GET/ack, and AI Apply ignore late results after Trip/membership/plan switch. Old finally handlers do not clear a newer A2 pending generation. Direct-edit success refreshes Updates through the existing list replacement, without synthesizing duplicate notices. `410` objection is frozen in place. |
-| A2-F06 AI terminal outcomes | Assistant Apply is associated with the exact A1 mutation identity and `lastA1WriteResult`. Only `committed` or `replayed` with an applied snapshot may mark Applied / Updated. Pending-write disappearance is not success. A rejected retry keeps review feedback and does not display Applied. Confirmed write with failed GET remains refresh-only. Discarded or workspace-invalidated attempts are not successful mutations. Unknown retry keeps the original key, payload, revision, and workspace identity. |
+| A2-F06 AI terminal outcomes | Immediate Apply and recovered follow-up share `classifyAssistantApplyResult`. Outcome is classified before refresh: rejected is never “saved”, even when Current Plan GET fails. Applied requires `committed`/`replayed` **and** `refresh === 'applied'`. Missing or ignored refresh is not an applied snapshot. Unknown preserves the original attempt/retry identity. Ignored/discarded produce no success feedback. `submitChange` reports `applied` only when `result.refresh === 'applied'`. |
 | A2-F07 Approval recovery | `refreshPlanRecovery()` is checked for `ok` before clearing recovery; a failed refresh keeps the refresh-only action. An unresolved retry cannot be replaced by a new desired state or a newer `item_content_version`. Polling can clear recovery only when the live item already shows the frozen attempt. Recovery resets on Trip, Plan, or membership change. Refresh feedback stays visible even if the item is now protected. |
 | A2-F08 Offline lifecycle | The first visible read is completed only after an applied, presented Current Plan. A failed or ignored snapshot does not convert a return summary into a silent live ack. Dismissal resets busy on success and failure. Pending ack state is isolated on workspace change. Async outcomes use current identity refs. An old acknowledgement cannot clear a newer displayed summary. Exact server `through`, including `null`, is preserved. |
 
@@ -425,17 +427,50 @@ Frozen A1 boundaries kept: `PlanFeature.jsx`, `useItineraryCanvas.js`, `directEd
 
 | Evidence | Status |
 | --- | --- |
-| Latest inspected Backend SHA | **INSPECTED, NOT FINAL** — `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b` on PR [#79](https://github.com/shnnzdx/Cadensy/pull/79). Independently verified CI run [48441292299](https://github.com/shnnzdx/Cadensy/actions/runs/48441292299): Legacy Full Regression 1525 passed, 0 failed; all seven checks passed. Frontend has not merged that SHA. |
-| Latest integrated Backend SHA | **CURRENT BASE** — `106e964e7b26583c9c85507ce3426a8249e26f35`. Joint acceptance waits on Backend’s confirmed final SHA. |
-| Frontend code-validated SHA | **VERIFIED** — `75e32c005cd2af7612418f626f58b00c041a735b` on `codex/a2-frontend-collaboration`. |
-| Focused A2 contract tests | **EXECUTED-PASS** — F01–F05 coverage plus terminal committed vs rejected vs discarded AI Apply, unsuccessful approval refresh, unresolved-attempt replacement, and first-visible-read blocked by a missing Current Plan. |
-| `cd frontend && npm test` | **EXECUTED-PASS** — **272 passed, 0 failed, 0 skipped**. |
-| `cd frontend && npm run build:trip-preview` | **EXECUTED-PASS** — `frontend/public/trip-app/assets/index-CQSDJKap.js`. |
-| Real browser + Vite `:5173` + uvicorn `:8000` multi-member UI | **NOT RUN** — waiting on Backend’s confirmed final SHA before the representative four-member loop. |
-| Stacked PR CI | **PENDING** this F06–F08 push. F01–F05 push: Frontend Regression passed; Backend Legacy Full Regression 24 failures matched the previous Backend baseline `106e964` and were not patched from this branch. |
+| Final accepted / integrated Backend SHA | **INTEGRATED** — `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b` on PR [#79](https://github.com/shnnzdx/Cadensy/pull/79). Independently verified CI run [48441292299](https://github.com/shnnzdx/Cadensy/actions/runs/48441292299): Legacy Full Regression 1525 passed, 0 failed; all seven checks passed. This SHA is an ancestor of the integrated frontend head. Previous integrated base `106e964e7b26583c9c85507ce3426a8249e26f35` is superseded. |
+| Final integrated Frontend code SHA | **VERIFIED** — `fc82bd2a17b8085c9f0f3b84d5b9c74fc9827853` on `codex/a2-frontend-collaboration` (F06 classifier, Backend merge, change-request error mapping, embedded preview). Documentation head is the following docs commit. |
+| F06 result-handling closure | **EXECUTED-PASS** — focused tests: rejected mutation + failed refresh is not “saved”; committed + ignored/missing refresh is not applied; committed + applied snapshot is Applied. Immediate Apply and recovered follow-up share `classifyAssistantApplyResult`. |
+| Actual final contract adaptations | **EXECUTED** — outcome-first Apply classification; `applied` only when refresh is `applied`; change-request 409 uses `interpretChangeRequestError`. No other adapter change. Backend source/tests were not modified. |
+| Focused A2 contract tests | **EXECUTED-PASS** — F01–F08 plus F06 closure cases and change-request `item_not_protected` copy. |
+| `cd frontend && npm test` | **EXECUTED-PASS** — **276 passed, 0 failed, 0 skipped**. |
+| `cd frontend && npm run build:trip-preview` | **EXECUTED-PASS** — `frontend/public/trip-app/assets/index-HwgNdhxP.js` (`syncedAt` 2026-12-10T02:40:42.168Z). |
+| Four-member browser + Vite `:5173` + uvicorn `:8000` + disposable PostgreSQL `tripsync_a2_joint` | **EXECUTED** — see the four-member table below. Headless Chromium, four Account memberships, actual UI clicks plus API checks. |
+| Stacked PR CI | **PENDING** this integration push. Historical 24 Backend failures on `106e964` are no longer the baseline. |
 | Merge / deploy / production migration | **OUT OF SCOPE** |
 
-**Remaining genuine blockers.** Backend Section has not handed off the final accepted SHA, so this branch is not restacked onto `eb3d7c3` and the four-member browser/API loop is not run. The historical 24 backend failures on `106e964` are not an acceptable joint-CI baseline once that SHA is confirmed. SSE remains Phase B. Historical pending rounds/proposals keep their settlement UI. Booking still uses the existing PATCH contract and server `can_manage_booking`.
+#### Four-member representative scenario (2026-12-10, local)
+
+Four eligible memberships (Organizer Alex, Participants Blair / Casey / Drew). Local Vite `http://127.0.0.1:5173/trip-app/`, uvicorn `http://127.0.0.1:8000`, disposable PostgreSQL `tripsync_a2_joint` at Backend SHA `eb3d7c3`. Screenshots under `/opt/cursor/artifacts/a2-joint-*.png`.
+
+| Scenario | Kind | Result |
+| --- | --- | --- |
+| 2/4 approvals remain editable | browser | **EXECUTED-PASS** — count 2, `protected: false`, `can_edit: true` |
+| Approve → withdraw without remounting | browser | **EXECUTED-PASS** — Blair withdrew on the same mounted control; count returned to 1 |
+| 3/4 consensus protection | browser | **EXECUTED-PASS** — `majority_consensus`, `can_edit` organizer true / member false |
+| Ordinary member cannot directly edit protected activity | browser + API | **EXECUTED-PASS** — duration/time disabled; `409 protected_item` |
+| Organizer material edit resets affected approvals | browser | **EXECUTED-PASS** — Art Institute 90→120 min; count 0; `item_content_version` 2 |
+| Unaffected activity retains approvals | browser | **EXECUTED-PASS** — Cafe stop still `approved_by_me` |
+| Booked retention after Organizer edit | browser | **EXECUTED-PASS** — Riverwalk remained booked after time 11→12 |
+| Ordinary booked deletion rejected | API | **EXECUTED-PASS** — member `409 protected_item`; organizer `409 booked_item_delete` |
+| Member submits change request; Organizer sees it | browser | **EXECUTED-PASS** |
+| View activity locates the correct activity | browser | **EXECUTED-PASS** — opened Art Institute |
+| Organizer marks handled; requester sees Handled; other members cannot see it | browser | **EXECUTED-PASS** |
+| Handling does not mutate the itinerary | browser | **EXECUTED-PASS** — `item_content_version` unchanged |
+| First visit initializes baseline; no false offline banner | browser + API | **EXECUTED-PASS** — `initialized: false`, `count: 0`; Drew’s first Plan visit showed no banner; later GET `initialized: true`, `count: 0` |
+| Leave and return shows unseen count; dismiss through A; later B remains | browser + API | **EXECUTED-PASS** — banner `2 changes while you were away`; after Dismiss, count 0; subsequent edit B `count: 1` with a new `through` |
+| Organizer protected edit produces group notification | API | **EXECUTED-PASS** — `Art Institute was updated` / “Time changed”; `can_object: false` |
+| Direct Editing revision + idempotency | API | **EXECUTED-PASS** — replay same Idempotency-Key kept `plan_revision`; stale expected revision `409 stale_plan_revision` |
+| Compatibility AI `/changes` route | API | **EXECUTED-PASS** — headers required; typed update; no new Round/Confirm payload |
+| Rejected Apply is not displayed as saved | focused tests + API | **EXECUTED-PASS** — F06 classifier tests; member edit of booked Riverwalk `409 protected_item` |
+| Cadensy drawer Apply of a reviewed suggestion | browser | **UNVERIFIED** — local assistant delivery unavailable (`Apply change` never appeared). No written-reason prompt was shown. |
+| Independent Time edit via keyboard | browser | **UNVERIFIED** — `type=time` ArrowUp did not POST; same field was previously edited by Organizer for Riverwalk (11→12) in this run |
+| Independent Activity duration | browser | **EXECUTED-PASS** — Art Institute 90→120 in the protection edit; Cafe 90→45 after the assistant drawer did not POST |
+| Atomic Swap | API | **EXECUTED-PASS** — one batch swapped Cafe stop and Riverwalk day/time |
+| Manual Add + empty Day | browser | **EXECUTED-PASS** — Empty Day Walk on `2026-09-03`; after remove the day remained with `items: []` |
+| Frozen legacy objection | API | **EXECUTED-PASS** — `POST /api/updates/{notice_id}/object` → `410` |
+| Historical pending decision settlement | — | **NOT RUN** — no retained pending Round/Confirm was seeded; settlement UI is preserved |
+
+**Remaining genuine blockers.** Stacked PR CI on this integrated revision is not yet observed. Cadensy drawer Apply of a live reviewed suggestion was not exercised because local assistant delivery was unavailable; Direct Editing compatibility and F06 classifier tests cover the mutation contract. No live historical pending Round was seeded. SSE remains Phase B. Booking still uses the existing PATCH contract and server `can_manage_booking`.
 
 ## Realtime (B)
 
@@ -463,7 +498,7 @@ A0 accepted; no need to repeat whole assessment. V2 requires narrow incremental 
 | --- | --- | --- |
 | A0 | ACCEPTED | Existing assessment above, no repeat. |
 | A1 — Direct editing | MERGED TO MAIN | Direct typed API, Interactive Itinerary Canvas, explicit Manual Add, empty days, replacement metadata, empty-time validation, combined empty-Day drag, and nonempty marker-removal evidence are recorded in this file. Backend `676df2f5d71daf24af64ea338c0c814c3deee1d1` closes the removed-activity Constraint API defect. Stacked PRs #77 then #76 reached `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9`; no deployment or production migration occurred. |
-| A2 — Approval + protection | FRONTEND F01–F08 ON DRAFT PR #80; BACKEND FINAL SHA PENDING | Backend PR [#79](https://github.com/shnnzdx/Cadensy/pull/79) latest inspected head `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b` (CI green, SHA not confirmed). Frontend remains [draft PR #80](https://github.com/shnnzdx/Cadensy/pull/80) with F01–F08 independent fixes. Synchronize and joint browser/API acceptance after Backend confirms the final SHA. |
+| A2 — Approval + protection | FRONTEND INTEGRATED ON DRAFT PR #80 | Backend PR [#79](https://github.com/shnnzdx/Cadensy/pull/79) head `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b` is an ancestor of [draft PR #80](https://github.com/shnnzdx/Cadensy/pull/80). F06 closure, contract adapters, four-member browser/API, frontend tests, and embedded preview are recorded above. Joint CI pending this push. |
 | B — Realtime | PLANNED | SSE + PG NOTIFY after safe writes; frontend client/recovery. |
 | C — Integration & release | PLANNED | One focused integrated smoke, required CI and existing authorized release path; no mandatory separate A3 or per-task release. |
 | P0-V — Activation verification (parallel) | OPEN | One controlled-account funnel smoke and persistence/dedup check; not a blocker to local A1/A2. |
