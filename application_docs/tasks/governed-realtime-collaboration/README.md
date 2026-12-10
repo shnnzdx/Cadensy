@@ -2,9 +2,9 @@
 
 **Single living task home / 共同治理与实时协作**  
 Updated: 2026-12-09 (America/Chicago).
-Status: Owner-directed V2, PM review received; A0 accepted; A1 and A2 are merged to `main` at `9d4017b88bfbf83c96c86c21cc0e0dda568676d2`. Phase B Backend is locally implemented on `codex/b-realtime-collaboration`; frontend fetch-stream integration, PR/CI, merge, deployment, production migration, AWS, and spend remain pending. Human Owner retains merge, deploy, AWS, and spend authorization.
+Status: Owner-directed V2, PM review received; A0 accepted; A1 and A2 are merged to `main` at `9d4017b88bfbf83c96c86c21cc0e0dda568676d2`. Phase B Backend is implemented on `codex/b-realtime-collaboration` and PR [#82](https://github.com/shnnzdx/Cadensy/pull/82) is open; frontend fetch-stream integration, CI, merge, deployment, production migration, AWS, and spend remain pending. Human Owner retains merge, deploy, AWS, and spend authorization.
 **Current development context: small pre-launch team, zero real users (Owner-confirmed 2026-12-09).**  
-Next: focused Phase B Backend regression/PR, then frontend fetch-stream integration and joint CI. A2 implementation is closed; no A2 redesign is in scope.
+Next: Phase B PR CI, then frontend fetch-stream integration and joint CI. A2 implementation is closed; no A2 redesign is in scope.
 
 ## 0. Development policy — small team first
 
@@ -530,7 +530,7 @@ A0 accepted; no need to repeat whole assessment. V2 requires narrow incremental 
 | A0 | ACCEPTED | Existing assessment above, no repeat. |
 | A1 — Direct editing | MERGED TO MAIN | Direct typed API, Interactive Itinerary Canvas, explicit Manual Add, empty days, replacement metadata, empty-time validation, combined empty-Day drag, and nonempty marker-removal evidence are recorded in this file. Backend `676df2f5d71daf24af64ea338c0c814c3deee1d1` closes the removed-activity Constraint API defect. Stacked PRs #77 then #76 reached `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9`; no deployment or production migration occurred. |
 | A2 — Approval + protection | MERGED TO MAIN | A1/A2 are integrated at `9d4017b88bfbf83c96c86c21cc0e0dda568676d2`; historical PR/evidence remains above. No deployment or production migration is implied. |
-| B — Realtime | BACKEND LOCALLY IMPLEMENTED; FRONTEND PENDING | FastAPI SSE + PostgreSQL `LISTEN/NOTIFY`, post-commit coarse Trip invalidation, per-process listener, reauthorization, reconnect/coalescing, migration, and real two-process local evidence are recorded above. Frontend fetch-stream/reconnect/polling UX, PR/CI, merge, deployment, and production checks remain pending. |
+| B — Realtime | BACKEND PR #82 OPEN; FRONTEND PENDING | FastAPI SSE + PostgreSQL `LISTEN/NOTIFY`, post-commit coarse Trip invalidation, per-process listener, reauthorization, reconnect/coalescing, migration, and real two-process local evidence are recorded above. Frontend fetch-stream/reconnect/polling UX, CI, merge, deployment, and production checks remain pending. |
 | C — Integration & release | PLANNED | One focused integrated smoke, required CI and existing authorized release path; no mandatory separate A3 or per-task release. |
 | P0-V — Activation verification (parallel) | OPEN | One controlled-account funnel smoke and persistence/dedup check; not a blocker to local A1/A2. |
 
