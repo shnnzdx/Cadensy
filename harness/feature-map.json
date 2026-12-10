@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "features": [
+    {
+      "id": "plan.direct-editing",
+      "purpose": "A current trip member directly changes ordinary itinerary items while the server preserves revision, idempotency, protection, and final-state schedule rules.",
+      "entrypoints": [
+        {
+          "path": "trip/src/final/TripAppState.jsx",
+          "needle": "/api/plans/${currentPlanId}/direct-edits",
+          "role": "client mutation and post-write authoritative refresh"
+        },
+        {
+          "path": "trip/src/final/plan-feature/directEditContract.js",
+          "needle": "swapOperations",
+          "role": "client-side operation construction"
+        },
+        {
+          "path": "backend/app/api/main.py",
+          "needle": "@app.post(\"/api/plans/{plan_id}/direct-edits\")",
+          "role": "authenticated HTTP boundary"
+        },
+        {
+          "path": "backend/app/domain/plans/direct_edits.py",
+          "needle": "def execute_direct_edits",
+          "role": "authoritative transactional writer"
+        }
+      ],
+      "tests": [
+        {
+          "path": "frontend/tests/direct-edit-contract.test.mjs",
+          "needle": "a time edit is one update and a swap is one atomic pair",
+          "purpose": "client operation and stale-snapshot contract"
+        },
+        {
+          "path": "backend/tests/test_direct_plan_edits.py",
+          "needle": "test_direct_edit_allows_multiple_moves_when_only_the_intermediate_state_overlaps",
+          "purpose": "final-state batch validation, rollback, constraints, and isolation"
+        }
+      ],
+      "checks": [
+        {
+          "id": "frontend-contract",
+          "kind": "targeted-test",
+          "command": ["node", "--test", "frontend/tests/direct-edit-contract.test.mjs"],
+          "requires": ["Node 18+"],
+          "evidence": "Node contract tests"
+        },
+        {
+          "id": "backend-contract",
+          "kind": "targeted-test",
+          "command": ["python", "-m", "pytest", "-q", "backend/tests/test_direct_plan_edits.py"],
+          "requires": ["backend test dependencies", "safe TEST_DATABASE_URL for PostgreSQL"],
+          "evidence": "transactional API/domain tests"
+        }
+      ],
+      "invariants": [
+        "A batch is accepted or rejected atomically.",
+        "Schedule conflicts are checked against the final active itinerary, not an intermediate operation order.",
+        "A stale revision cannot overwrite a newer plan snapshot.",
+        "A protected or pending-decision item cannot be silently changed through this route."
+      ],
+      "recovery": "On stale revision, refresh authoritative Current Plan and construct a new attempt; only unknown network outcomes retry the same idempotency key."
+    },
+    {
+      "id": "assistant.durable-conversation",
+      "purpose": "Trip-scoped assistant conversations survive refresh and handle scoped, idempotent submissions through an isolated browser acceptance flow.",
+      "entrypoints": [
+        {
+          "path": "backend/app/api/main.py",
+          "needle": "@app.post(\"/api/trips/{trip_id}/conversations\", status_code=201)",
+          "role": "conversation creation boundary"
+        },
+        {
+          "path": "backend/app/api/main.py",
+          "needle": "def submit_conversation_message",
+          "role": "durable submission boundary"
+        },
+        {
+          "path": "backend/scripts/run_pr06b4_local_e2e.ps1",
+          "needle": "cadensy_pr06b4_e2e_",
+          "role": "owned disposable local runtime driver"
+        }
+      ],
+      "tests": [
+        {
+          "path": "backend/tests/test_pr06b4_local_e2e_harness.py",
+          "needle": "test_browser_runner_never_overwrites_an_existing_database",
+          "purpose": "offline proof of disposable database and cleanup guards"
+        },
+        {
+          "path": "frontend/tests/pr06b4-local-browser-e2e.mjs",
+          "needle": "J06 replay survives an interrupted client",
+          "purpose": "browser/API acceptance with deterministic fixture"
+        }
+      ],
+      "checks": [
+        {
+          "id": "runtime-guard-contract",
+          "kind": "targeted-test",
+          "command": ["python", "-m", "pytest", "-q", "backend/tests/test_pr06b4_local_e2e_harness.py"],
+          "requires": ["backend test dependencies"],
+          "evidence": "static safety contract for the runtime driver"
+        }
+      ],
+      "runtime": {
+        "kind": "owned-disposable-runtime",
+        "command": ["powershell", "-ExecutionPolicy", "Bypass", "-File", "backend/scripts/run_pr06b4_local_e2e.ps1"],
+        "requires": ["local PostgreSQL at 127.0.0.1:5432", "backend/.venv", "frontend and trip npm dependencies", "Playwright browser dependencies"],
+        "safety": {
+          "local_only": true,
+          "database_pattern": "cadensy_pr06b4_e2e_*_test",
+          "refuses_existing_database": true,
+          "cleans_only_owned_resources": true
+        },
+        "evidence": "Actual frontend browser interactions, API responses, deterministic fixture assertions, and cleanup."
+      },
+      "invariants": [
+        "Conversation scope and trip membership determine visibility.",
+        "An interrupted submission is idempotent when replayed with the same key.",
+        "A runtime-disabled server reports unavailability instead of using a client-side fake."
+      ],
+      "recovery": "Use the API's submission recovery route or reload the persisted conversation; do not fall back to the retired chat path."
+    }
+  ]
+}

@@ -18,6 +18,7 @@ Application product and engineering documentation has one home: this directory. 
 | Backend | [Backend architecture](architecture/backend-architecture.md) |
 | Trip context | [Trip-independent X-Trip-Id](architecture/trip-independent-x-trip-id.md) |
 | Active task — governed realtime collaboration V2 | [Task home (product, API, A0, roadmap, evidence)](tasks/governed-realtime-collaboration/README.md) |
+| Engineering harness V1 | [Task record (feature map, runtime driver, CI evidence)](tasks/agent-native-engineering-harness/README.md) |
 | Feature designs | [Option C invite](designs/option-c-invite/README.md) |
 | Analytics and privacy | [Activation funnel](analytics/activation-funnel.md) |
 | Known limitations | [Navigation](known-issues/navigation-known-wrong-behavior.md) |
