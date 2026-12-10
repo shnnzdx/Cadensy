@@ -21,6 +21,12 @@ import {
   shouldApplyPlanSnapshot,
   snapshotPending,
 } from './plan-feature/directEditContract.js'
+import {
+  directEditOperationsFromChangePatch,
+  interpretApprovalError,
+  itemCanEdit,
+  normalizeItemCollaboration,
+} from './plan-feature/a2CollaborationContract.js'
 
 const emptyPlanEpoch = tripId => ({
   tripId: tripId || null,
@@ -107,31 +113,39 @@ const normalizeTrip = raw => ({
   organizerPreference: raw.organizerPreference || raw.organizer_preference || null,
 })
 
-const normalizeItem = item => ({
-  id: item.id,
-  kind: item.source || 'plan',
-  time: formatHour(item.start_hour),
-  title: item.title,
-  localTitle: item.local_title || null,
-  place: item.place,
-  description: item.description || item.note || null,
-  status: item.settledness === 'booked' ? 'Booked' : '',
-  locked: item.settledness === 'booked',
-  // Do not display item prices on the itinerary. Backend still returns price_per_person and uses it for budget classification.
-  // Money impact is clearer on the change itself than spread across every plan item.
-  note: '',
-  coords: itemMapCoords(item),
-  dayDate: item.day_date || null,
-  startHour: item.start_hour,
-  durationMin: item.duration_min,
-  pricePerPerson: item.price_per_person ?? null,
-  settledness: item.settledness,
-  photoUrl: item.photoUrl || null,
-  source: item.source || null,
-  tags: item.tags || [],
-  isMeal: Boolean(item.is_meal),
-  mealType: item.meal_type || null,
-})
+const normalizeItem = item => {
+  const collaboration = normalizeItemCollaboration(item)
+  return {
+    id: item.id,
+    kind: item.source || 'plan',
+    time: formatHour(item.start_hour),
+    title: item.title,
+    localTitle: item.local_title || null,
+    place: item.place,
+    description: item.description || item.note || null,
+    status: collaboration.booked ? 'Booked' : '',
+    locked: collaboration.protection.protected,
+    // Do not display item prices on the itinerary. Backend still returns price_per_person and uses it for budget classification.
+    // Money impact is clearer on the change itself than spread across every plan item.
+    note: '',
+    coords: itemMapCoords(item),
+    dayDate: item.day_date || null,
+    startHour: item.start_hour,
+    durationMin: item.duration_min,
+    pricePerPerson: item.price_per_person ?? null,
+    settledness: item.settledness,
+    photoUrl: item.photoUrl || null,
+    source: item.source || null,
+    tags: item.tags || [],
+    isMeal: Boolean(item.is_meal),
+    mealType: item.meal_type || null,
+    itemContentVersion: collaboration.itemContentVersion,
+    approval: collaboration.approval,
+    protection: collaboration.protection,
+    permissions: collaboration.permissions,
+    booked: collaboration.booked,
+  }
+}
 
 const normalizePlan = raw => {
   const days = raw.days || []
@@ -161,6 +175,7 @@ const normalizeUpdate = update => ({
   canObject: Boolean(update.can_object),
   itemId: update.plan_item_id,
   time: 'Just now',
+  interactive: Boolean(update.can_object),
 })
 
 const normalizeCurrentUser = user => ({
@@ -363,6 +378,10 @@ export function TripAppProvider({ children }) {
   } : emptyPreferences)
   const activeTripIdRef = useRef(activeTripId)
   const planIdRef = useRef(planId)
+  const daysRef = useRef(days)
+  const membershipIdRef = useRef(membershipId)
+  const approvalInflightRef = useRef(new Map())
+  const changeRequestInflightRef = useRef(new Map())
   const planEpochRef = useRef(emptyPlanEpoch(activeTripId))
   const planFetchSeqRef = useRef(0)
   const directEditInflightRef = useRef(new Map())
@@ -371,6 +390,8 @@ export function TripAppProvider({ children }) {
   const seenTripIdRef = useRef(activeTripId)
   activeTripIdRef.current = activeTripId
   planIdRef.current = planId
+  daysRef.current = days
+  membershipIdRef.current = membershipId
   if (seenTripIdRef.current !== activeTripId) {
     seenTripIdRef.current = activeTripId
     planEpochRef.current = emptyPlanEpoch(activeTripId)
@@ -1240,22 +1261,132 @@ export function TripAppProvider({ children }) {
   const setItemBooked = useCallback(async (itemId, booked) => {
     setLoading(current => ({ ...current, action: true }))
     setError('')
+    const requestTripId = activeTripIdRef.current
     try {
       const item = await requestJson(`/api/plans/items/${itemId}/booking`, {
         method: 'PATCH',
         body: JSON.stringify({ booked }),
       })
+      if (activeTripIdRef.current !== requestTripId) return item
       await Promise.all([refreshPlan(), refreshUpdates()])
       return item
     } catch (err) {
       const message = friendlyError(err)
-      if (err.status === 409 || err.status === 422) notify(message)
-      else setError(message)
+      if (activeTripIdRef.current === requestTripId) {
+        await refreshPlan().catch(() => null)
+        if (err.status === 409 || err.status === 422) notify(message)
+        else setError(message)
+      }
       throw err
     } finally {
       setLoading(current => ({ ...current, action: false }))
     }
   }, [notify, refreshPlan, refreshUpdates, requestJson])
+
+  const findPlanItem = itemId => {
+    for (const day of daysRef.current || []) {
+      const found = (day.items || []).find(item => item.id === itemId)
+      if (found) return found
+    }
+    return null
+  }
+
+  const setItemApproval = useCallback(async ({ itemId, approved, itemContentVersion, tripId, membershipId }) => {
+    const requestTripId = tripId || activeTripIdRef.current
+    const requestMembershipId = membershipId || membershipIdRef.current
+    const version = Number(itemContentVersion)
+    if (!itemId || !Number.isFinite(version) || typeof approved !== 'boolean') {
+      throw new Error('Approval request is incomplete.')
+    }
+    const key = `${requestTripId}:${requestMembershipId}:${itemId}:${version}:${approved}`
+    const existing = approvalInflightRef.current.get(key)
+    if (existing) return existing
+    const task = (async () => {
+      try {
+        const result = await requestJson(`/api/plan-items/${itemId}/approval`, {
+          method: 'PUT',
+          body: JSON.stringify({ approved, item_content_version: version }),
+        })
+        if (activeTripIdRef.current !== requestTripId || membershipIdRef.current !== requestMembershipId) {
+          return { ignored: true, result }
+        }
+        await refreshPlan()
+        return result
+      } catch (err) {
+        err.approval = interpretApprovalError(err)
+        if (activeTripIdRef.current === requestTripId) {
+          await refreshPlan().catch(() => null)
+          notify(err.approval.message)
+        }
+        throw err
+      } finally {
+        approvalInflightRef.current.delete(key)
+      }
+    })()
+    approvalInflightRef.current.set(key, task)
+    return task
+  }, [notify, refreshPlan, requestJson])
+
+  const createChangeRequest = useCallback(async ({ itemId, body }) => {
+    const requestTripId = activeTripIdRef.current
+    const inflightKey = `${requestTripId}:${itemId}`
+    if (changeRequestInflightRef.current.has(inflightKey)) {
+      throw Object.assign(new Error('This request is already being sent.'), { status: 409 })
+    }
+    changeRequestInflightRef.current.set(inflightKey, true)
+    try {
+      const result = await requestJson(`/api/plan-items/${itemId}/change-requests`, {
+        method: 'POST',
+        body: JSON.stringify({ body }),
+      })
+      if (activeTripIdRef.current !== requestTripId) return { ignored: true, result }
+      return result
+    } catch (err) {
+      if (activeTripIdRef.current === requestTripId) {
+        const message = friendlyError(err)
+        if (err.status === 409 || err.status === 422 || err.status === 403) notify(message)
+        else setError(message)
+      }
+      throw err
+    } finally {
+      changeRequestInflightRef.current.delete(inflightKey)
+    }
+  }, [notify, requestJson])
+
+  const listChangeRequests = useCallback(async ({ status = 'open' } = {}) => {
+    const tripId = activeTripIdRef.current
+    if (!tripId || currentUserRef.current?.role !== 'organizer') return []
+    return requestJson(`/api/trips/${tripId}/change-requests?status=${encodeURIComponent(status)}`)
+  }, [requestJson])
+
+  const markChangeRequestHandled = useCallback(async requestId => {
+    const tripId = activeTripIdRef.current
+    const result = await requestJson(`/api/change-requests/${requestId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ handled: true }),
+    })
+    if (activeTripIdRef.current !== tripId) return { ignored: true, result }
+    return result
+  }, [requestJson])
+
+  const getOfflineChangeSummary = useCallback(async () => {
+    const tripId = activeTripIdRef.current
+    if (!tripId) return { count: 0, through: null }
+    const result = await requestJson(`/api/trips/${tripId}/offline-change-summary`)
+    if (activeTripIdRef.current !== tripId) return { ignored: true }
+    return result
+  }, [requestJson])
+
+  const acknowledgeOfflineChangeSummary = useCallback(async ({ through }) => {
+    const tripId = activeTripIdRef.current
+    if (!through) throw new Error('Missing offline summary boundary.')
+    const result = await requestJson(`/api/trips/${tripId}/offline-change-summary/acknowledge`, {
+      method: 'POST',
+      body: JSON.stringify({ through }),
+    })
+    if (activeTripIdRef.current !== tripId) return { ignored: true, result }
+    return result
+  }, [requestJson])
 
   const noteAcknowledgement = useCallback((submittedPlanId, acknowledgement) => {
     const recorded = recordAcknowledgement(
@@ -1728,37 +1859,50 @@ export function TripAppProvider({ children }) {
     return outcome
   }, [fetchProposal, fetchRound, refreshPlan, refreshUpdates])
 
-  const submitChange = useCallback(async ({ item, actionType, request, verdict, patch, options }) => {
-    let reason = null
-    if (verdict?.needs_reason) {
-      reason = actionType === 'removePlan'
-        ? (request?.trim() || `Remove ${item.title} from the plan`)
-        : window.prompt('Please write a reason for reopening this settled block:')
-      if (!reason?.trim()) {
-        notify('Reopening this block needs a written reason.')
-        return null
+  const submitChange = useCallback(async ({ item, actionType, request, patch, expectedRevision, idempotencyKey, itemContentVersion }) => {
+    const live = findPlanItem(item?.id)
+    const target = live || item
+    if (target && !itemCanEdit(target)) {
+      notify('This activity is protected. Request a change from your trip organizer.')
+      return null
+    }
+    if (
+      live
+      && itemContentVersion != null
+      && Number(live.itemContentVersion) !== Number(itemContentVersion)
+    ) {
+      notify('This activity changed. Review the current stop before applying the suggestion.')
+      await refreshPlan().catch(() => null)
+      return null
+    }
+    const bodyPatch = patch || requestPatch(actionType, item, request)
+    const operations = directEditOperationsFromChangePatch(item.id, bodyPatch)
+    if (!operations) {
+      notify('That suggestion is not a valid itinerary edit.')
+      return null
+    }
+    const result = await submitDirectEdit({
+      operations,
+      idempotencyKey: idempotencyKey || createIdempotencyKey(),
+      expectedRevision,
+      tripId: activeTripIdRef.current,
+      planId: planIdRef.current,
+      kind: 'assistant_apply',
+    })
+    if (result.outcome === 'committed' || result.outcome === 'replayed') {
+      return {
+        ...(result.acknowledgement || {}),
+        applied: true,
+        outcome: result.outcome,
       }
     }
-    setLoading(current => ({ ...current, action: true }))
-    setError('')
-    try {
-      const body = { ...(patch || requestPatch(actionType, item, request)), request, reason }
-      if (options?.length) body.options = options
-      const outcome = await requestJson(`/api/plans/items/${item.id}/changes`, {
-        method: 'POST',
-        body: JSON.stringify(body),
-      })
-      await handleOutcome(outcome, item)
-      return outcome
-    } catch (err) {
-      const message = friendlyError(err)
-      if (err.status === 409 || err.status === 422) notify(message)
-      else setError(message)
-      throw err
-    } finally {
-      setLoading(current => ({ ...current, action: false }))
+    if (result.outcome === 'unknown') {
+      notify(result.failure?.message || 'The plan did not confirm this edit. Retry sends the same request.')
+      return result
     }
-  }, [handleOutcome, notify, requestJson])
+    notify(result.failure?.message || 'The suggestion was not applied.')
+    return null
+  }, [notify, refreshPlan, submitDirectEdit])
 
   const searchReplacementPlaces = useCallback(async ({ itemId, query = '' }) => {
     const params = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''
@@ -1919,10 +2063,16 @@ export function TripAppProvider({ children }) {
     addComment,
     addPlanItem,
     setItemBooked,
+    setItemApproval,
+    createChangeRequest,
+    listChangeRequests,
+    markChangeRequestHandled,
+    getOfflineChangeSummary,
+    acknowledgeOfflineChangeSummary,
     preferencesSubmittedFor,
     submitPreferencesFor: tripId => setPreferencesSubmittedFor(current => current.includes(tripId) ? current : [...current, tripId]),
     notify,
-  }), [createTrip, activeProposal, activeProposals, activeRound, activeRounds, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, castVote, chatWithTrip, classify, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, decisionResolved, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, loading, logout, membershipId, notices, objectToNotice, personalUpdates, pendingA1Write, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, refreshPlan, refreshPlanRecovery, retryPendingA1Write, setItemBooked, generatePlan, remindMember, extendRound, escalateProposal, resolveDeadlock, loadMyPreferences, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, resetDemo, resolveProposal, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus, updateFilter, withdrawProposal])
+  }), [createTrip, activeProposal, activeProposals, activeRound, activeRounds, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, castVote, chatWithTrip, classify, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, decisionResolved, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, loading, logout, membershipId, notices, objectToNotice, personalUpdates, pendingA1Write, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, refreshPlan, refreshPlanRecovery, retryPendingA1Write, setItemBooked, setItemApproval, createChangeRequest, listChangeRequests, markChangeRequestHandled, getOfflineChangeSummary, acknowledgeOfflineChangeSummary, generatePlan, remindMember, extendRound, escalateProposal, resolveDeadlock, loadMyPreferences, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, resetDemo, resolveProposal, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus, updateFilter, withdrawProposal])
 
   if (!currentUser) {
     const isJoinRoute = window.location.hash.startsWith('#/join/')

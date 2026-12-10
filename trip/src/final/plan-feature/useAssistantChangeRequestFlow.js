@@ -2,30 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTripApp } from '../TripAppState.jsx'
 import { useDurableConversation } from '../useDurableConversation.js'
 import { advisoryCandidatesFromPersisted } from '../durablePlanOption.js'
-import { trip } from '../tripContent.js'
-import { serializeWorkspaceRoute } from '../../../../shared/trip-navigation-route/index.js'
 import { assistantChangeErrorText as assistantErrorText } from '../tripContextClientError.js'
-
-const tripHref = (tripId, section) => serializeWorkspaceRoute({ kind: 'trip', tripId, section })
-
-// Only these three fields can move a block, and a round settles exactly one
-// item, so anything aimed elsewhere is dropped here as well as on the server.
-const roundAlternativesFrom = (candidateOptions, targetItemId) =>
-  (candidateOptions || [])
-    .filter(option => option.item_id === targetItemId && option.patch)
-    .map(option => ({
-      item_id: option.item_id,
-      label: option.label || '',
-      title: option.title || '',
-      body: option.body || '',
-      tradeoff: option.tradeoff || '',
-      start_hour: option.patch.start_hour ?? null,
-      day_date: option.patch.day_date ?? null,
-      duration_min: option.patch.duration_min ?? null,
-    }))
-    .filter(option =>
-      option.start_hour !== null || option.day_date !== null || option.duration_min !== null,
-    )
 
 const ASSISTANT_LOADING_MESSAGES = [
   'Reviewing the itinerary...',
@@ -135,6 +112,7 @@ export function useAssistantChangeRequestFlow({ item, mode, onCommand, onResolve
         })
         return
       }
+      const liveItem = itemById[resolved.item_id] || (item.id === resolved.item_id ? item : null)
       updateMessage(message.id, {
         classifyingCandidate: false,
         proposedChange: {
@@ -142,6 +120,8 @@ export function useAssistantChangeRequestFlow({ item, mode, onCommand, onResolve
           item_title: resolved.item_title,
           patch: resolved.patch,
           verdict: resolved.verdict,
+          itemContentVersion: liveItem?.itemContentVersion ?? null,
+          capturedPlanRevision: app.planRevision,
           resolvedOptions: [{
             ...option,
             item_id: resolved.item_id,
@@ -166,27 +146,25 @@ export function useAssistantChangeRequestFlow({ item, mode, onCommand, onResolve
         item: targetItem,
         actionType: mode,
         request: message.request,
-        verdict: proposedChange.verdict,
         patch: proposedChange.patch,
-        options: roundAlternativesFrom(proposedChange.resolvedOptions, targetItem.id),
+        itemContentVersion: proposedChange.itemContentVersion,
+        expectedRevision: proposedChange.capturedPlanRevision ?? app.planRevision,
       })
       if (!outcome) {
         updateMessage(message.id, { applying: false })
         return
       }
-      updateMessage(message.id, { applying: false, applied: true })
       if (outcome.applied) {
+        updateMessage(message.id, { applying: false, applied: true })
         app.notify('Updated')
         onResolvedOutcome?.({ kind: 'focus-item', itemId: targetItem.id, outcome, targetItem })
-      } else if (outcome.path === 'round' || outcome.path === 'reopen_round') {
-        app.notify('Vote opened')
-        onResolvedOutcome?.({ kind: 'focus-round', itemId: targetItem.id, outcome, targetItem })
-      } else {
-        app.setUpdateFilter?.('actions')
-        setPendingRedirect('Affected members need to confirm. Opening trip notes...')
-        const tripId = app.activeTripId || app.trip?.id || trip?.id
-        if (tripId) onCommand?.({ type: 'navigate', to: tripHref(tripId, 'updates'), delayMs: 850 })
+        return
       }
+      if (outcome.outcome === 'unknown') {
+        updateMessage(message.id, { applying: false, applyError: outcome.failure?.message || 'The plan did not confirm this edit.' })
+        return
+      }
+      updateMessage(message.id, { applying: false, applyError: 'The suggestion was not applied.' })
     } catch (err) {
       const applyError = assistantErrorText(err)
       updateMessage(message.id, { applying: false, applyError })

@@ -147,7 +147,11 @@ export function usePlanInteractionRuntime({ currentTrip }) {
   const closeDrawer = useCallback(() => setDrawerItem(null), [])
 
   const toggleBooked = useCallback(async item => {
-    const nextBooked = item.settledness !== 'booked'
+    if (!item?.permissions?.can_manage_booking) {
+      app.notify('Only the organizer can change booking status.')
+      return
+    }
+    const nextBooked = !item.booked
     try {
       await app.setItemBooked(item.id, nextBooked)
       app.notify(nextBooked ? 'Marked as booked' : 'Booked status removed')

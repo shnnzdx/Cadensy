@@ -128,6 +128,15 @@ export function resolveGestureFinish({ action, gesture, drop, liveIdentity }) {
   if (!drop?.operations?.length) {
     return { kind: 'return', submit: false, drop }
   }
+  if (drop.type === 'protected') {
+    return {
+      kind: 'protected',
+      submit: false,
+      drop,
+      operations: drop.operations,
+      label: drop.label,
+    }
+  }
   return {
     kind: 'submit',
     submit: true,

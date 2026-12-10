@@ -9,6 +9,15 @@ import {
   syncLocalAttemptWithPending,
   timeInputFromHour,
 } from './directEditContract.js'
+import {
+  itemCanEdit,
+  itemCanManageBooking,
+  itemCanRequestChange,
+  itemIsProtected,
+  protectionReasonLabel,
+} from './a2CollaborationContract.js'
+import ActivityApprovalControl from './ActivityApprovalControl.jsx'
+import RequestChangeComposer from './RequestChangeComposer.jsx'
 
 const cx = (...classes) => classes.filter(Boolean).join(' ')
 
@@ -22,6 +31,7 @@ const Icon = ({ name }) => {
     lock: 'M8 11V8.5a4 4 0 0 1 8 0V11M6.5 11h11v8h-11z',
     grip: 'M9 7h.01M9 12h.01M9 17h.01M15 7h.01M15 12h.01M15 17h.01',
     add: 'M12 5.5v13M5.5 12h13',
+    check: 'M12 20.5a8.5 8.5 0 1 1 0-17 8.5 8.5 0 0 1 0 17z M8 12.2 10.7 15l5.3-6.2',
   }
   return <svg className="canvasIcon" viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name] || paths.add} /></svg>
 }
@@ -192,7 +202,11 @@ function ReplacePopover({ item, app, onClose }) {
 
 function CanvasRow({ item, day, index, nextItem, view, actions, canvas, renderRounds }) {
   const { app } = view
-  const protectedItem = item.settledness === 'booked' || item.settledness === 'settled'
+  const protectedItem = itemIsProtected(item)
+  const canEdit = itemCanEdit(item)
+  const canManageBooking = itemCanManageBooking(item)
+  const canRequestChange = itemCanRequestChange(item)
+  const protectionLabel = protectionReasonLabel(item)
   const pending = (app.activeRounds || []).some(round => round.status === 'open' && round.itemId === item.id)
     || (app.activeProposals || []).some(proposal => ['waiting_affected_members', 'escalated'].includes(proposal.status) && proposal.sourceItemId === item.id)
   const timeSelected = canvas.isSelected(item.id, 'time')
@@ -221,6 +235,7 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas, renderRo
             step="60"
             aria-label={`Start time for ${item.title}`}
             value={timeInputFromHour(item.startHour)}
+            disabled={!canEdit}
             onChange={event => canvas.onTimeInput(item, event.target.value)}
             onKeyDown={event => canvas.onTimeKeyDown(event, item)}
           />
@@ -242,30 +257,35 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas, renderRo
           </div>
           {usefulLocalName(item) && <p className="canvasLocal">{usefulLocalName(item)}</p>}
           {item.place && <p className="canvasPlace">{item.place}</p>}
-          {(protectedItem || pending) && <p className="canvasLock"><Icon name="lock" />{item.settledness === 'booked' ? 'Booked' : pending ? 'Pending decision' : 'Confirmed'}</p>}
+          {(protectedItem || pending) && <p className="canvasLock"><Icon name="lock" />{pending && !protectedItem ? 'Pending decision' : protectionLabel || 'Protected'}</p>}
+          {canEdit && protectedItem && item.protection?.reason === 'majority_consensus' && <p className="canvasHint">Editing this activity will reset its current approvals.</p>}
+          {canEdit && item.protection?.reason === 'actual_booking' && <p className="canvasHint">This changes the itinerary, not the external reservation.</p>}
           <div className="canvasFacts">
             <label>Date
-              <input type="date" aria-label={`Date for ${item.title}`} value={item.dayDate || ''} min={app.trip?.preferredStartDate || undefined} max={app.trip?.preferredEndDate || undefined} onChange={event => canvas.onDateChange(item, event.target.value)} />
+              <input type="date" aria-label={`Date for ${item.title}`} value={item.dayDate || ''} min={app.trip?.preferredStartDate || undefined} max={app.trip?.preferredEndDate || undefined} disabled={!canEdit} onChange={event => canvas.onDateChange(item, event.target.value)} />
             </label>
             <label>Duration
-              <select aria-label={`Duration for ${item.title}`} value={item.durationMin || 60} onChange={event => canvas.onDurationChange(item, event.target.value)}>
+              <select aria-label={`Duration for ${item.title}`} value={item.durationMin || 60} disabled={!canEdit} onChange={event => canvas.onDurationChange(item, event.target.value)}>
                 {durationChoices(item).map(minutes => <option key={minutes} value={minutes}>{minutes} min</option>)}
               </select>
             </label>
           </div>
           <div className="canvasActions">
+            <ActivityApprovalControl item={item} app={app} />
             <button type="button" className="canvasAction" aria-label={`Discuss ${item.title}`} title="Discuss" onClick={() => actions.toggleCommentComposer(item.id)}><Icon name="discuss" /><span>Discuss</span>{comments.length > 0 && <i>{comments.length}</i>}</button>
             <button type="button" className="canvasAction" aria-label={`Ask Cadensy about ${item.title}`} title="Ask Cadensy" onClick={() => actions.openDrawer(item, 'ask', day)}><Icon name="spark" /><span>Ask Cadensy</span></button>
-            <button type="button" className="canvasAction" aria-label={`Replace place for ${item.title}`} title="Replace place" onClick={() => canvas.openReplace(canvas.replaceItemId === item.id ? null : item.id)}><Icon name="replace" /><span>Replace</span></button>
-            <button type="button" className="canvasAction" aria-label={item.settledness === 'booked' ? `Remove booked status for ${item.title}` : `Mark ${item.title} as booked`} title={item.settledness === 'booked' ? 'Booked' : 'Mark booked'} disabled={app.loading.action} onClick={() => actions.toggleBooked(item)}><Icon name="book" /><span>{item.settledness === 'booked' ? 'Booked' : 'Book'}</span></button>
-            <button type="button" className="canvasAction canvasRemove" aria-label={`Remove ${item.title}`} title="Remove" onClick={() => canvas.requestRemove(item.id)}><Icon name="remove" /><span>Remove</span></button>
+            {canEdit && <button type="button" className="canvasAction" aria-label={`Replace place for ${item.title}`} title="Replace place" onClick={() => canvas.openReplace(canvas.replaceItemId === item.id ? null : item.id)}><Icon name="replace" /><span>Replace</span></button>}
+            {canManageBooking && <button type="button" className="canvasAction" aria-label={item.booked ? `Remove booked status for ${item.title}` : `Mark ${item.title} as booked`} title={item.booked ? 'Booked' : 'Mark booked'} disabled={app.loading.action} onClick={() => actions.toggleBooked(item)}><Icon name="book" /><span>{item.booked ? 'Booked' : 'Book'}</span></button>}
+            {canEdit && <button type="button" className="canvasAction canvasRemove" aria-label={`Remove ${item.title}`} title="Remove" onClick={() => canvas.requestRemove(item.id)}><Icon name="remove" /><span>Remove</span></button>}
+            {canRequestChange && <button type="button" className="canvasAction" aria-label={`Request a change to ${item.title}`} title="Request change" onClick={() => canvas.openRequestChange(canvas.requestChangeItemId === item.id ? null : item.id)}><Icon name="discuss" /><span>Request change</span></button>}
           </div>
           {canvas.confirmRemoveId === item.id && <div className="canvasConfirm" role="group" aria-label="Confirm remove">
-            <p>Remove this stop? The plan changes only if the server accepts it.</p>
+            <p>{item.booked ? 'This changes the itinerary, not the external reservation. The server may reject removing a booked activity.' : 'Remove this stop? The plan changes only if the server accepts it.'}</p>
             <button type="button" onClick={() => canvas.requestRemove(null)}>Keep</button>
             <button type="button" className="canvasRemove" onClick={() => canvas.confirmRemove(item)}>Remove stop</button>
           </div>}
           {canvas.replaceItemId === item.id && <ReplacePopover item={item} app={app} onClose={canvas.closeReplace} />}
+          {canvas.requestChangeItemId === item.id && <RequestChangeComposer item={item} app={app} onClose={() => canvas.openRequestChange(null)} />}
           {comments.length > 0 && <div className="publicThread">{comments.map((comment, commentIndex) => <div key={comment.id || `${item.id}-${commentIndex}`}><span>{comment.initials || comment.name?.slice(0, 2)?.toUpperCase()}</span><p><strong>{comment.name}</strong>{comment.text}</p></div>)}</div>}
           {view.historyOpen === item.id && history.length > 0 && <div className="itemHistoryPanel">
             <div className="itemHistoryHead"><strong>Change history</strong><span>{history.length} records</span></div>

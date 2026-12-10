@@ -2,9 +2,9 @@
 
 **Single living task home / 共同治理与实时协作**  
 Updated: 2026-12-09 (America/Chicago).  
-Status: Owner-directed V2, PM review received; A0 accepted. A1 backend final head is `676df2f5d71daf24af64ea338c0c814c3deee1d1`; its removed-activity Constraint API defect is closed. A1 frontend canvas code head is `c4d549037ed8b77a1f387aa976deaaa2c7a657c7`. Stacked PRs [#77](https://github.com/shnnzdx/Cadensy/pull/77) and [#76](https://github.com/shnnzdx/Cadensy/pull/76) merged to `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9` on 2026-12-09 after their complete CI runs passed. A2 Backend focused closure is complete locally on `codex/a2-governed-item-approval`, pending PR #79 CI and frontend integration; it is not deployed.
+Status: Owner-directed V2, PM review received; A0 accepted. A1 is merged to `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9`. A2 Backend is on `codex/a2-governed-item-approval` at `106e964e7b26583c9c85507ce3426a8249e26f35` (PR [#79](https://github.com/shnnzdx/Cadensy/pull/79)). A2 Frontend is on `codex/a2-frontend-collaboration`, stacked on that backend branch; it is not merged or deployed.
 **Current development context: small pre-launch team, zero real users (Owner-confirmed 2026-12-09).**  
-Next: complete and review the A2 Backend PR, then Frontend Section integrates the actual A2 contract. Human Owner retains merge, deploy, AWS, and spend authorization.
+Next: Frontend Section acceptance of A2, then required CI on the stacked draft PR. Human Owner retains merge, deploy, AWS, and spend authorization.
 
 ## 0. Development policy — small team first
 
@@ -352,7 +352,7 @@ Frozen boundaries kept: `PlanFeature.jsx` remains the public Plan entry, `usePla
 
 ### A2 implemented Backend contract — local branch `codex/a2-governed-item-approval`
 
-**Status: local implementation; Frontend integration pending.** A2 adds one small approval table per activity/member, not a general vote system. `plan_item.content_version` scopes approvals to material item content and `plan_item.consensus_protected_at` makes a formed consensus durable. Migration `a2c1e7d9f204_item_approval_collaboration.py` adds these fields plus `item_approval`, `plan_item_change_request`, and `trip_plan_change_seen`. No production migration, deployment, AWS operation, or data cleanup has occurred.
+**Status: local implementation; Frontend A2 consumes this contract on `codex/a2-frontend-collaboration`.** A2 adds one small approval table per activity/member, not a general vote system. `plan_item.content_version` scopes approvals to material item content and `plan_item.consensus_protected_at` makes a formed consensus durable. Migration `a2c1e7d9f204_item_approval_collaboration.py` adds these fields plus `item_approval`, `plan_item_change_request`, and `trip_plan_change_seen`. No production migration, deployment, AWS operation, or data cleanup has occurred.
 
 | Operation | Actual API contract |
 | --- | --- |
@@ -366,9 +366,36 @@ Frozen boundaries kept: `PlanFeature.jsx` remains the public Plan entry, `usePla
 
 **Focused closure (2026-12-09, local; pending CI).** Membership removal now persists a newly reached strict majority inside the existing protected Trip transaction; that transaction advances `Plan.revision` once. A later join or leave never removes a stored `consensus_protected_at`. Current Plan `can_approve` and the approval API read the same stored protection. Organizer edits of protected items create an anonymous notification naming the activity and safe changed fields (for example, “Time changed”), backed by the same committed `PlanChange`; no private constraint is exposed. The legacy objection entrypoint is frozen, while retained pending rounds/proposals retain settlement endpoints.
 
-**Known limits / front-end work.** Constraint enforcement remains A1’s real-content budget/date/tag checks and its existing schedule conflict validation. No route-distance source exists, so walking-distance is intentionally passed as unknown rather than claiming a measured `0.0 km`. Approval state is REST/polling only; SSE remains Phase B. `settled` and `booked` retain their existing truthful protection meanings; A2 never marks a consensus item as booked. Frontend must render server-owned `can_manage_booking` (not infer it from role), refresh Current Plan after any 409 or success, and must not let a replay response carrying an earlier `plan_revision` overwrite a newer Current Plan snapshot.
+**Known limits.** Constraint enforcement remains A1’s real-content budget/date/tag checks and its existing schedule conflict validation. No route-distance source exists, so walking-distance is intentionally passed as unknown rather than claiming a measured `0.0 km`. Approval state is REST/polling only; SSE remains Phase B. `settled` and `booked` retain their existing truthful protection meanings; A2 never marks a consensus item as booked. Frontend renders server-owned `can_manage_booking` (not inferred from role), refreshes Current Plan after approval 409 or success, and still refuses to let a replay ACK overwrite a newer Current Plan snapshot.
 
 **Local evidence.** Focused PostgreSQL coverage currently passes: 2/4 versus 3/4 strict majority, desired-state duplicate retry/withdrawal, single-member rule, stale content version, non-member protection rejection, Organizer reset/anonymous notice, booked retention/delete rejection, request lifecycle, offline acknowledgement, V2 old-route adapter, and a two-session last-approval/direct-edit race. The verified PR #79 baseline CI reports Backend Legacy Full Regression **1518 passed, 0 failed, 10 warnings**. This focused closure additionally ran `pytest -q tests/test_a2_item_approvals.py tests/test_b2e_unified_writers.py -k "booking or membership_remove or membership_routes or a2_item_approvals or persists_new_majority"`: **18 passed, 34 deselected, 1 warning**. It covers ordinary/protected Booking authorization and removed-item non-restoration, the actual protected membership-removal transaction persisting departure-created consensus, a later join retaining protection, Current Plan/API approval alignment, protected edit notification content, and frozen Notice objection. No full suite was repeated. The legacy migration chain cannot produce offline static SQL because pre-A2 revision `c2a4b6d8e0f1` executes a database preflight under `--sql`; actual disposable-PostgreSQL upgrade/downgrade/re-upgrade plus `alembic check` pass.
+
+### A2 implemented Frontend — branch `codex/a2-frontend-collaboration`
+
+**Status: implementation on stacked draft PR; not merged, not deployed.** Head is based on Backend A2 `106e964e7b26583c9c85507ce3426a8249e26f35`. The frontend consumes server `approval`, `protection`, `permissions` (including `can_manage_booking`), `item_content_version`, and `booked`. It does not recompute strict majority or invent group consensus for a solo trip. `plan_revision`, `item_content_version`, and Option C `itinerary_revision` stay separate. Equal-revision Current Plan snapshots still apply, so approval-count polling is not dropped.
+
+| Slice | Actual frontend behavior |
+| --- | --- |
+| Approval | Check-circle `Approve · N/N` / `Approved · N/N`; `Group approved · N/N` only when the server returns `protection.reason = majority_consensus`. `PUT /api/plan-items/{id}/approval` sends explicit desired state with the original `item_content_version`. Stale content refreshes and asks the user to review; it does not retry `approved=true` on a new version. |
+| Protection + Canvas | Actor `permissions.can_edit` gates date/time/duration/replace/remove. Organizer can still drag a consensus-protected activity. A member drag that includes any non-editable activity is atomic (`type: protected`) and is not submitted. Live permission/content recheck runs before drop submit. Booked delete still goes to the server (`booked_item_delete`). Booking controls require `can_manage_booking`. |
+| Change requests | Members with `can_request_change` get an inline composer (`1–1000` trimmed characters, no auto-retry). Organizers see `Change requests` on Updates (`open`/`handled`, View activity, Mark handled). Mark handled does not edit the plan. |
+| Updates + offline summary | Group notices keep server title/body. Passive notices (`can_object=false`) do not show Object/Vote. Offline banner uses `GET /offline-change-summary` and acknowledges only the presented server `through`. First visit copy is `N itinerary changes to review`; known return is `N changes while you were away`. Local visit records are UI-only and keyed by trip + membership. |
+| AI Apply | `submitChange` no longer posts `/changes` without headers or opens a written-reason prompt. New applies reuse A1 `submitDirectEdit` (`Idempotency-Key`, `X-Expected-Plan-Revision`, ACK vs snapshot). Stale suggestions compare captured `item_content_version`. Historical `handleOutcome` / pending rounds remain for retained decisions. `POST /updates/{id}/object` stays frozen. |
+
+Frozen A1 boundaries kept: `PlanFeature.jsx`, `useItineraryCanvas.js`, `directEditContract.js`, `TripAppState.jsx`, `shared/session-runtime/`, `shared/trip-navigation-policy/`. No SSE, no Canvas rewrite, no visual redesign.
+
+| Evidence | Status |
+| --- | --- |
+| Backend base SHA | **VERIFIED** — `106e964e7b26583c9c85507ce3426a8249e26f35` on `codex/a2-governed-item-approval`. |
+| Frontend tests `cd frontend && node --test tests/*.test.mjs` | **EXECUTED-PASS** — **258 passed, 0 failed**, including new `a2-collaboration-contract.test.mjs`. |
+| `cd frontend && npm test` | **EXECUTED-PASS** — Vinext build then **258 passed, 0 failed**. |
+| `cd frontend && npm run build:trip-preview` | **EXECUTED-PASS** — `frontend/public/trip-app/assets/index-Bj6MZbLW.js`. |
+| Disposable PostgreSQL `pytest -q tests/test_a2_item_approvals.py` | **EXECUTED-PASS** — **11 passed** against `tripsync_test` (peer auth). Confirms the Current Plan / approval / change-request / offline / `/changes` adapter contract the frontend consumes. |
+| Real browser + Vite `:5173` + uvicorn `:8000` multi-member UI | **NOT RUN** — contract and HTTP coverage executed; interactive four-member Canvas/API loop was not repeated in this environment. |
+| Stacked PR CI | **UNKNOWN** until the draft PR checks complete. |
+| Merge / deploy / production migration | **OUT OF SCOPE** |
+
+**Remaining limitations.** SSE is still Phase B. Members have no durable change-request inbox beyond the POST response. Offline summary cannot distinguish first-ever trip history from a cleared browser without the local visit flag, so first-visit copy stays neutral. Booking still uses the existing PATCH contract; A2 does not add extra Booking headers unless the backend B2C gate is on. Historical pending rounds/proposals keep their settlement UI.
 
 ## Realtime (B)
 
@@ -396,7 +423,7 @@ A0 accepted; no need to repeat whole assessment. V2 requires narrow incremental 
 | --- | --- | --- |
 | A0 | ACCEPTED | Existing assessment above, no repeat. |
 | A1 — Direct editing | MERGED TO MAIN | Direct typed API, Interactive Itinerary Canvas, explicit Manual Add, empty days, replacement metadata, empty-time validation, combined empty-Day drag, and nonempty marker-removal evidence are recorded in this file. Backend `676df2f5d71daf24af64ea338c0c814c3deee1d1` closes the removed-activity Constraint API defect. Stacked PRs #77 then #76 reached `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9`; no deployment or production migration occurred. |
-| A2 — Approval + protection | BACKEND LOCAL COMPLETE; FRONTEND/CI PENDING | Versioned likes, strict-majority protection, Organizer reset/Booked retention + notification, lightweight modification request, offline summary, Organizer-only Booking, membership-change consensus persistence, and new routine legacy-write freeze are committed to `codex/a2-governed-item-approval` for PR #79. |
+| A2 — Approval + protection | BACKEND LOCAL COMPLETE; FRONTEND IMPLEMENTATION ON STACKED BRANCH | Backend remains on `codex/a2-governed-item-approval` @ `106e964e7b26583c9c85507ce3426a8249e26f35` (PR #79). Frontend A2 is implemented on `codex/a2-frontend-collaboration` against that head. Required stacked-PR CI is pending. |
 | B — Realtime | PLANNED | SSE + PG NOTIFY after safe writes; frontend client/recovery. |
 | C — Integration & release | PLANNED | One focused integrated smoke, required CI and existing authorized release path; no mandatory separate A3 or per-task release. |
 | P0-V — Activation verification (parallel) | OPEN | One controlled-account funnel smoke and persistence/dedup check; not a blocker to local A1/A2. |

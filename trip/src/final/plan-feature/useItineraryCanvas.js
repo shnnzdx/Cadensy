@@ -8,6 +8,7 @@ import {
   resolveTargetItem,
   workspaceIdentityChanged,
 } from './canvasGestureContract.js'
+import { itemCanEdit, liveEditPermissionRecheck } from './a2CollaborationContract.js'
 import {
   buildDateOperation,
   buildDeleteOperation,
@@ -51,6 +52,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   const [feedback, setFeedback] = useState(null)
   const [conflict, setConflict] = useState(null)
   const [replaceItemId, setReplaceItemId] = useState(null)
+  const [requestChangeItemId, setRequestChangeItemId] = useState(null)
   const [confirmRemoveId, setConfirmRemoveId] = useState(null)
   const gestureRef = useRef(null)
   const selectionRef = useRef(selection)
@@ -133,6 +135,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     setFeedback(cleared.feedback)
     setConflict(cleared.conflict)
     setReplaceItemId(cleared.replaceItemId)
+    setRequestChangeItemId(null)
     setConfirmRemoveId(cleared.confirmRemoveId)
   }, [cancelActiveGesture])
 
@@ -143,8 +146,9 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       activities: current.activities.filter(id => ids.has(id)),
     }))
     if (replaceItemId && !ids.has(replaceItemId)) setReplaceItemId(null)
+    if (requestChangeItemId && !ids.has(requestChangeItemId)) setRequestChangeItemId(null)
     if (confirmRemoveId && !ids.has(confirmRemoveId)) setConfirmRemoveId(null)
-  }, [confirmRemoveId, itemsById, replaceItemId])
+  }, [confirmRemoveId, itemsById, replaceItemId, requestChangeItemId])
 
   const workspaceRef = useRef({ tripId: app.activeTripId, planId: app.planId })
   const identityRef = useRef({
@@ -459,12 +463,41 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
         setFeedback({ tone: 'rejected', text: 'The plan changed. Review, then reapply if you still want this.' })
         return
       }
+      if (finish.kind === 'protected') {
+        returnOverlay(latest, gesture)
+        setFeedback({ tone: 'rejected', text: finish.label || latest.label })
+        window.setTimeout(() => setFeedback(currentFeedback => currentFeedback?.text === (finish.label || latest.label) ? null : currentFeedback), 1800)
+        return
+      }
       if (finish.kind !== 'submit') {
         returnOverlay(latest, gesture)
         if (latest?.type === 'noop' || latest?.type === 'invalid') {
           setFeedback({ tone: 'preview', text: latest.label })
           window.setTimeout(() => setFeedback(currentFeedback => currentFeedback?.text === latest.label ? null : currentFeedback), 1200)
         }
+        return
+      }
+      const liveCheck = liveEditPermissionRecheck({
+        operations: finish.operations,
+        liveItemsById: itemsRef.current,
+        frozenItemsById: gesture.frozen?.itemsById,
+      })
+      if (liveCheck.kind === 'blocked') {
+        returnOverlay(latest, gesture)
+        setFeedback({ tone: 'rejected', text: liveCheck.label })
+        window.setTimeout(() => setFeedback(currentFeedback => currentFeedback?.text === liveCheck.label ? null : currentFeedback), 1800)
+        return
+      }
+      if (liveCheck.kind === 'stale') {
+        setDrag(null)
+        if (finish.operations?.length) {
+          setConflict(conflictFromStaleAttempt({
+            payload: finish.operations,
+            tripId: gesture.frozen?.identity?.tripId || identityRef.current.tripId,
+            planId: gesture.frozen?.identity?.planId || identityRef.current.planId,
+          }, { message: liveCheck.label }))
+        }
+        setFeedback({ tone: 'rejected', text: liveCheck.label })
         return
       }
       setDrag(null)
@@ -561,6 +594,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       setSelection(emptySelection())
       return
     }
+    if (!itemCanEdit(item)) return
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
     event.preventDefault()
     const base = snapQuarterHour(item.startHour)
@@ -571,18 +605,21 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   }, [submitOperations])
 
   const onTimeInput = useCallback((item, value) => {
+    if (!itemCanEdit(item)) return
     const operation = buildTimeOperation(item, hourFromTimeInput(value))
     if (!operation) return
     submitOperations([operation], { expectedRevision: appRef.current.planRevision })
   }, [submitOperations])
 
   const onDurationChange = useCallback((item, minutes) => {
+    if (!itemCanEdit(item)) return
     const operation = buildDurationOperation(item, minutes)
     if (!operation) return
     submitOperations([operation], { expectedRevision: appRef.current.planRevision })
   }, [submitOperations])
 
   const onDateChange = useCallback((item, dayDate) => {
+    if (!itemCanEdit(item)) return
     const operation = buildDateOperation(item, dayDate)
     if (!operation) return
     submitOperations([operation], { expectedRevision: appRef.current.planRevision })
@@ -593,6 +630,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   }, [])
 
   const confirmRemove = useCallback(item => {
+    if (!itemCanEdit(item)) return
     const operation = buildDeleteOperation(item)
     setConfirmRemoveId(null)
     if (!operation) return
@@ -738,6 +776,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     feedback,
     conflict,
     replaceItemId,
+    requestChangeItemId,
     confirmRemoveId,
     beginPointer,
     onTimeKeyDown,
@@ -748,6 +787,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     confirmRemove,
     openReplace: setReplaceItemId,
     closeReplace: () => setReplaceItemId(null),
+    openRequestChange: setRequestChangeItemId,
     dismissFeedback: () => setFeedback(null),
     reviewConflict,
     discardConflict,

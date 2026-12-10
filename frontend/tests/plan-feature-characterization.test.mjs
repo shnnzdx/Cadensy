@@ -120,7 +120,8 @@ test("phase 3 interaction runtime coordinates the itinerary canvas and booking w
   assert.match(source, /const openDrawer = useCallback\(\(item, mode, day\) => \{/);
   assert.match(source, /setDrawerMode\(mode\)/);
   assert.match(source, /const toggleBooked = useCallback\(async item => \{/);
-  assert.match(source, /const nextBooked = item\.settledness !== 'booked'/);
+  assert.match(source, /item\?\.permissions\?\.can_manage_booking/);
+  assert.match(source, /const nextBooked = !item\.booked/);
   assert.match(source, /await app\.setItemBooked\(item\.id, nextBooked\)/);
   assert.match(source, /app\.notify\(nextBooked \? 'Marked as booked' : 'Booked status removed'\)/);
   assert.match(source, /app\.notify\(err\.status === 404 \? 'This plan item no longer exists\.' : 'Could not update booking status\.'\)/);
@@ -164,12 +165,14 @@ test("phase 4 assistant flow currently owns proposal apply state, submitChange b
   assert.match(source, /const applyProposal = async \(message, proposedChange\) => \{/);
   assert.match(source, /const targetItem = itemById\[proposedChange\.item_id\] \|\| \(item\.id === proposedChange\.item_id \? item : \{ id: proposedChange\.item_id, title: proposedChange\.item_title \}\)/);
   assert.match(source, /updateMessage\(message\.id, \{ applying: true, applyError: '' \}\)/);
-  assert.match(source, /const outcome = await app\.submitChange\(\{\s*item: targetItem,\s*actionType: mode,\s*request: message\.request,\s*verdict: proposedChange\.verdict,\s*patch: proposedChange\.patch,\s*options: roundAlternativesFrom\(proposedChange\.resolvedOptions, targetItem\.id\),\s*\}\)/s);
-  assert.match(source, /updateMessage\(message\.id, \{ applying: false, applied: true \}\)/);
-  assert.match(source, /if \(outcome\.applied\) \{\s*app\.notify\('Updated'\)\s*onResolvedOutcome\?\.\(\{ kind: 'focus-item', itemId: targetItem\.id, outcome, targetItem \}\)\s*\}/s);
-  assert.match(source, /else if \(outcome\.path === 'round' \|\| outcome\.path === 'reopen_round'\) \{\s*app\.notify\('Vote opened'\)\s*onResolvedOutcome\?\.\(\{ kind: 'focus-round', itemId: targetItem\.id, outcome, targetItem \}\)\s*\}/s);
-  assert.match(source, /const tripId = app\.activeTripId \|\| app\.trip\?\.id \|\| trip\?\.id/);
-  assert.match(source, /else \{\s*app\.setUpdateFilter\?\.\('actions'\)\s*setPendingRedirect\('Affected members need to confirm\. Opening trip notes\.\.\.'\)\s*const tripId = app\.activeTripId \|\| app\.trip\?\.id \|\| trip\?\.id\s*if \(tripId\) onCommand\?\.\(\{ type: 'navigate', to: tripHref\(tripId, 'updates'\), delayMs: 850 \}\)\s*\}/s);
+  assert.match(source, /itemContentVersion: proposedChange\.itemContentVersion/);
+  assert.match(source, /expectedRevision: proposedChange\.capturedPlanRevision \?\? app\.planRevision/);
+  assert.doesNotMatch(source, /options: roundAlternativesFrom/);
+  assert.doesNotMatch(source, /Vote opened/);
+  assert.doesNotMatch(source, /outcome\.path === 'round'/);
+  assert.match(source, /if \(outcome\.applied\) \{/);
+  assert.match(source, /app\.notify\('Updated'\)/);
+  assert.match(source, /onResolvedOutcome\?\.\(\{ kind: 'focus-item', itemId: targetItem\.id, outcome, targetItem \}\)/);
   assert.match(source, /const applyError = assistantErrorText\(err\)/);
 });
 

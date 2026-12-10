@@ -6,6 +6,8 @@
  * are safe to apply. They do not invent policy.
  */
 
+import { itemBlocksDirectEdit, protectionFeedbackLabel } from './a2CollaborationContract.js'
+
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
 
 export const PIXELS_PER_QUARTER_HOUR = 28
@@ -176,7 +178,7 @@ export function manualAddAttemptPayload(body) {
   }
 }
 
-const isProtectedItem = item => item?.settledness === 'booked' || item?.settledness === 'settled'
+export { itemBlocksDirectEdit, itemCanEdit, itemIsProtected } from './a2CollaborationContract.js'
 
 export function buildTimeOperation(item, startHour) {
   const next = canonicalHour(startHour)
@@ -292,16 +294,14 @@ export function swapOperations(source, target) {
 }
 
 function protectionLabel(sources, target) {
-  const booked = [...sources, target].filter(Boolean).find(item => item.settledness === 'booked')
-  const settled = [...sources, target].filter(Boolean).find(item => item.settledness === 'settled')
-  if (booked) return 'Booked — this edit will be rejected and the plan stays put'
-  if (settled) return 'Confirmed — this edit will be rejected and the plan stays put'
-  if (sources.some(item => item.pending) || target?.pending) return 'Pending decision — the plan stays put if this is blocked'
+  const blocked = [...sources, target].filter(Boolean).find(itemBlocksDirectEdit)
+  if (blocked?.pending) return 'Pending decision — the plan stays put if this is blocked'
+  if (blocked) return protectionFeedbackLabel(blocked)
   return 'Protected'
 }
 
 function withProtection(type, label, operations, sources, target) {
-  const blocked = sources.some(item => isProtectedItem(item) || item.pending) || (target && (isProtectedItem(target) || target.pending))
+  const blocked = sources.some(itemBlocksDirectEdit) || Boolean(target && itemBlocksDirectEdit(target))
   if (blocked && operations?.length) {
     return { type: 'protected', label: protectionLabel(sources, target), operations }
   }
@@ -724,6 +724,15 @@ export function interpretDirectEditError(error) {
       kind: 'protected',
       code,
       message: serverMessage || 'This stop is protected, so the plan was not changed.',
+      retrySameKey: false,
+      currentPlanRevision: null,
+    }
+  }
+  if (error.status === 409 && code === 'booked_item_delete') {
+    return {
+      kind: 'protected',
+      code,
+      message: serverMessage || 'A booked activity cannot be removed. The itinerary and the external reservation stay as they are.',
       retrySameKey: false,
       currentPlanRevision: null,
     }
