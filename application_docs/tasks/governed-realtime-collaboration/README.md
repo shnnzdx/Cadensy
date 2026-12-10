@@ -8,6 +8,8 @@ Next: v0.4.0 — Lean Architecture (legacy removal, release simplification, AWS 
 
 ## Final archive / 面试复盘入口
 
+- [Frontend & cross-functional engineering retrospective](FRONTEND-COORDINATION-RETROSPECTIVE-v0.3.5.md) — 前端交互、A1/A2 Review 全记录、API 协调、实时集成、困难与解决过程、STAR 和双语面试素材。
+
 - [Backend & overall coordination retrospective](BACKEND-COORDINATION-RETROSPECTIVE-v0.3.5.md) — complete technical narrative, trade-offs, actual failure/repair cases, coordination, production release evidence, limitations.
 - [Interview evidence bank](INTERVIEW-EVIDENCE-v0.3.5.md) — bilingual project intro, STAR cases, technical follow-ups and resume wording.
 - [Original delivery record at release source](https://github.com/shnnzdx/Cadensy/blob/be94988705327bffd0ccfe18302bd447700e5b0e/application_docs/tasks/governed-realtime-collaboration/README.md) — immutable point-in-time record; below historical stage descriptions are not current release status.
