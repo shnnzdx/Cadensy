@@ -372,7 +372,7 @@ Frozen boundaries kept: `PlanFeature.jsx` remains the public Plan entry, `usePla
 
 ### A2 implemented Frontend — branch `codex/a2-frontend-collaboration`
 
-**Status: implementation on stacked draft PR; not merged, not deployed.** Code-validated SHA `a04dfde6ea3fef87b40a0d7e32790c356b697795` is based on Backend A2 `106e964e7b26583c9c85507ce3426a8249e26f35`. The frontend consumes server `approval`, `protection`, `permissions` (including `can_manage_booking`), `item_content_version`, and `booked`. It does not recompute strict majority or invent group consensus for a solo trip. `plan_revision`, `item_content_version`, and Option C `itinerary_revision` stay separate. Equal-revision Current Plan snapshots still apply, so approval-count polling is not dropped.
+**Status: implementation on stacked draft PR [#80](https://github.com/shnnzdx/Cadensy/pull/80); not merged, not deployed.** Code-validated SHA `a04dfde6ea3fef87b40a0d7e32790c356b697795` is based on Backend A2 `106e964e7b26583c9c85507ce3426a8249e26f35`. The frontend consumes server `approval`, `protection`, `permissions` (including `can_manage_booking`), `item_content_version`, and `booked`. It does not recompute strict majority or invent group consensus for a solo trip. `plan_revision`, `item_content_version`, and Option C `itinerary_revision` stay separate. Equal-revision Current Plan snapshots still apply, so approval-count polling is not dropped.
 
 | Slice | Actual frontend behavior |
 | --- | --- |
@@ -424,7 +424,7 @@ A0 accepted; no need to repeat whole assessment. V2 requires narrow incremental 
 | --- | --- | --- |
 | A0 | ACCEPTED | Existing assessment above, no repeat. |
 | A1 — Direct editing | MERGED TO MAIN | Direct typed API, Interactive Itinerary Canvas, explicit Manual Add, empty days, replacement metadata, empty-time validation, combined empty-Day drag, and nonempty marker-removal evidence are recorded in this file. Backend `676df2f5d71daf24af64ea338c0c814c3deee1d1` closes the removed-activity Constraint API defect. Stacked PRs #77 then #76 reached `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9`; no deployment or production migration occurred. |
-| A2 — Approval + protection | BACKEND LOCAL COMPLETE; FRONTEND IMPLEMENTATION ON STACKED BRANCH | Backend remains on `codex/a2-governed-item-approval` @ `106e964e7b26583c9c85507ce3426a8249e26f35` (PR #79). Frontend A2 is implemented on `codex/a2-frontend-collaboration` against that head. Required stacked-PR CI is pending. |
+| A2 — Approval + protection | BACKEND LOCAL COMPLETE; FRONTEND STACKED DRAFT PR | Backend remains on `codex/a2-governed-item-approval` @ `106e964e7b26583c9c85507ce3426a8249e26f35` (PR [#79](https://github.com/shnnzdx/Cadensy/pull/79)). Frontend A2 is [draft PR #80](https://github.com/shnnzdx/Cadensy/pull/80) on `codex/a2-frontend-collaboration`. Required stacked-PR CI is pending. |
 | B — Realtime | PLANNED | SSE + PG NOTIFY after safe writes; frontend client/recovery. |
 | C — Integration & release | PLANNED | One focused integrated smoke, required CI and existing authorized release path; no mandatory separate A3 or per-task release. |
 | P0-V — Activation verification (parallel) | OPEN | One controlled-account funnel smoke and persistence/dedup check; not a blocker to local A1/A2. |
