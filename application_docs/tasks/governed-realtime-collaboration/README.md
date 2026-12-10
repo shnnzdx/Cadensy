@@ -372,7 +372,7 @@ Frozen boundaries kept: `PlanFeature.jsx` remains the public Plan entry, `usePla
 
 ### A2 implemented Frontend — branch `codex/a2-frontend-collaboration`
 
-**Status: implementation on stacked draft PR; not merged, not deployed.** Head is based on Backend A2 `106e964e7b26583c9c85507ce3426a8249e26f35`. The frontend consumes server `approval`, `protection`, `permissions` (including `can_manage_booking`), `item_content_version`, and `booked`. It does not recompute strict majority or invent group consensus for a solo trip. `plan_revision`, `item_content_version`, and Option C `itinerary_revision` stay separate. Equal-revision Current Plan snapshots still apply, so approval-count polling is not dropped.
+**Status: implementation on stacked draft PR; not merged, not deployed.** Code-validated SHA `a04dfde6ea3fef87b40a0d7e32790c356b697795` is based on Backend A2 `106e964e7b26583c9c85507ce3426a8249e26f35`. The frontend consumes server `approval`, `protection`, `permissions` (including `can_manage_booking`), `item_content_version`, and `booked`. It does not recompute strict majority or invent group consensus for a solo trip. `plan_revision`, `item_content_version`, and Option C `itinerary_revision` stay separate. Equal-revision Current Plan snapshots still apply, so approval-count polling is not dropped.
 
 | Slice | Actual frontend behavior |
 | --- | --- |
@@ -387,6 +387,7 @@ Frozen A1 boundaries kept: `PlanFeature.jsx`, `useItineraryCanvas.js`, `directEd
 | Evidence | Status |
 | --- | --- |
 | Backend base SHA | **VERIFIED** — `106e964e7b26583c9c85507ce3426a8249e26f35` on `codex/a2-governed-item-approval`. |
+| Frontend code-validated SHA | **VERIFIED** — `a04dfde6ea3fef87b40a0d7e32790c356b697795` on `codex/a2-frontend-collaboration`. |
 | Frontend tests `cd frontend && node --test tests/*.test.mjs` | **EXECUTED-PASS** — **258 passed, 0 failed**, including new `a2-collaboration-contract.test.mjs`. |
 | `cd frontend && npm test` | **EXECUTED-PASS** — Vinext build then **258 passed, 0 failed**. |
 | `cd frontend && npm run build:trip-preview` | **EXECUTED-PASS** — `frontend/public/trip-app/assets/index-Bj6MZbLW.js`. |
