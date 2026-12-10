@@ -47,6 +47,19 @@ older CD-01/CD-02 Release B workflow is historical activation evidence, not the
 current runtime instruction. CD-03 run `40382252075` did not execute real
 Pydantic provider acceptance.
 
+## V2 schema release checkpoint
+
+Phase C prepares the existing protected release path for the V2 target
+`d4e5f6a7b8c9`. Its expected production starting revision is Option C
+`c0b2f9e5a6d3`; Gate M must prove the intervening A2
+`a2c1e7d9f204` and Phase B revisions, then the read-only verifier must pass.
+Before any Owner-authorized dispatch, verify the live RDS revision, backup and
+restore evidence, maintenance window, immutable image digests, ECS task
+definition, ALB SSE streaming/idle timeout, and RDS connection headroom. This
+is release-readiness documentation only; it does not authorize AWS access,
+migration, deployment, or schema downgrade. The exact sequence and local
+evidence live in the [unified task README](../application_docs/tasks/governed-realtime-collaboration/README.md#c--final-integration-and-release-readiness-2026-12-10).
+
 ## Option C invite migration
 
 See the [Option C cleanup runbook](runbooks/option-c-invite/CLEANUP-RUNBOOK.md) for the two revision transaction boundaries and the Owner-gated maintenance requirement. Gate M requires a running backend service; do not scale to zero. This is not authorization to migrate or deploy. Feature design is in [application_docs](../application_docs/designs/option-c-invite/README.md).

@@ -1,4 +1,4 @@
-"""Synthetic PostgreSQL proof that an approved start reaches the pinned head."""
+"""Synthetic PostgreSQL proof that the Option C baseline reaches the V2 head."""
 
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ from tests._db_test_harness import quote_ident, require_safe_test_database_name
 
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
-PARENT_REVISION = "b7d3a1e9c642"
-APPROVED_HEAD = "c0b2f9e5a6d3"
+PARENT_REVISION = "c0b2f9e5a6d3"
+APPROVED_HEAD = "d4e5f6a7b8c9"
 RUNNER_PATH = BACKEND_ROOT / "scripts" / "cd01" / "run_pr06b_schema_migration.py"
 VERIFIER_PATH = BACKEND_ROOT / "scripts" / "cd01" / "verify_pr06b_schema.py"
 
@@ -112,7 +112,7 @@ def _run_runner(url: URL, *arguments: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_b7d3_start_reaches_approved_head_and_verifier_requires_activation_event():
+def test_option_c_start_reaches_v2_head_and_preserves_historical_plan_rows():
     url = _database_url()
     _recreate_database(url)
     engine = create_engine(url, future=True)
@@ -120,8 +120,35 @@ def test_b7d3_start_reaches_approved_head_and_verifier_requires_activation_event
     try:
         _alembic(url, "upgrade", PARENT_REVISION)
         assert _revision(url) == PARENT_REVISION
-        with engine.connect() as connection:
-            assert connection.execute(text("SELECT to_regclass('activation_event')")).scalar_one() is None
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO user_account (id, name, email) "
+                    "VALUES ('phase-c-owner', 'Phase C Owner', 'phase-c-owner@example.test')"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO trip (id, name, destination, expected_group_size, currency, status, created_by_user_id) "
+                    "VALUES ('phase-c-trip', 'Historical Trip', 'Chicago', 2, 'USD', 'draft', 'phase-c-owner')"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO plan (id, trip_id, status, currency, needs_refresh) "
+                    "VALUES ('phase-c-plan', 'phase-c-trip', 'draft', 'USD', false)"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO plan_item "
+                    "(id, plan_id, day_index, day_date, start_hour, duration_min, title, place, price_per_person, "
+                    "tags, dietary_tags, is_meal, source, settledness) "
+                    "VALUES ('phase-c-item', 'phase-c-plan', 0, DATE '2026-12-10', 9.0, 60, "
+                    "'Historical breakfast', 'Cafe', 18.5, CAST('[\"food\"]' AS json), CAST('[]' AS json), "
+                    "true, 'manual', 'active')"
+                )
+            )
 
         mismatched = _run_runner(
             url,
@@ -133,7 +160,7 @@ def test_b7d3_start_reaches_approved_head_and_verifier_requires_activation_event
             "120",
         )
         assert mismatched.returncode != 0
-        assert "refusing migration: expected start c2a4b6d8e0f1, found b7d3a1e9c642" in (
+        assert f"refusing migration: expected start c2a4b6d8e0f1, found {PARENT_REVISION}" in (
             mismatched.stderr + mismatched.stdout
         )
         assert _revision(url) == PARENT_REVISION
@@ -150,6 +177,26 @@ def test_b7d3_start_reaches_approved_head_and_verifier_requires_activation_event
         assert migrated.returncode == 0, f"{migrated.stdout}\n{migrated.stderr}"
         assert _revision(url) == APPROVED_HEAD
         verifier.verify(engine, expected_head=APPROVED_HEAD)
+
+        with engine.connect() as connection:
+            historical = connection.execute(
+                text(
+                    "SELECT trip.name AS trip_name, plan.status AS plan_status, item.title, "
+                    "item.place, item.content_version, item.consensus_protected_at "
+                    "FROM trip "
+                    "JOIN plan ON plan.trip_id = trip.id "
+                    "JOIN plan_item AS item ON item.plan_id = plan.id "
+                    "WHERE trip.id = 'phase-c-trip'"
+                )
+            ).mappings().one()
+        assert dict(historical) == {
+            "trip_name": "Historical Trip",
+            "plan_status": "draft",
+            "title": "Historical breakfast",
+            "place": "Cafe",
+            "content_version": 1,
+            "consensus_protected_at": None,
+        }
 
         with engine.begin() as connection:
             connection.execute(text("ALTER TABLE activation_event DROP CONSTRAINT uq_activation_event_dedup_key"))

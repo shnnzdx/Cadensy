@@ -110,11 +110,11 @@ jobs:
     timeout-minutes: 35
     # This is an artifact contract only. It verifies the image Alembic head
     # and does not migrate or deploy. Production migration and release stay
-    # separately owner-gated and expect c0b2f9e5a6d3. A normal production
-    # start at c8e1d4a90b27 upgrades through c0a1e8d4b5f2. This job does
+    # separately owner-gated and expect d4e5f6a7b8c9. A normal production
+    # start at c0b2f9e5a6d3 upgrades through A2 then Phase B. This job does
     # not migrate or deploy.
     env:
-      BUILD_ALEMBIC_HEAD: c0b2f9e5a6d3
+      BUILD_ALEMBIC_HEAD: d4e5f6a7b8c9
 
     steps:
       - name: Check out the selected immutable source
@@ -140,6 +140,8 @@ jobs:
           test -f backend/alembic/versions/b7d3a1e9c642_pr06b1b_conversation_schema.py
           test -f backend/alembic/versions/c0a1e8d4b5f2_option_c_invite_schema.py
           test -f backend/alembic/versions/c0b2f9e5a6d3_option_c_invite_cleanup.py
+          test -f backend/alembic/versions/a2c1e7d9f204_item_approval_collaboration.py
+          test -f backend/alembic/versions/d4e5f6a7b8c9_phase_b_realtime_collaboration.py
 
       - name: Configure AWS credentials from the Main environment
         uses: aws-actions/configure-aws-credentials@v6

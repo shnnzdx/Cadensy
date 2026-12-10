@@ -33,7 +33,7 @@ ARCHIVED_GATE_M = (
 BUILD_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "artifact-backend-images.yml"
 # Deliberate review gate. This is the sha256 of the Gate M workflow file bytes.
 # Replace it only in the same reviewed change that edits that workflow.
-GATE_M_WORKFLOW_SHA256 = "c276908e2d25dbe3c6eafacb684f44b59dd4968a8b2d94352f34480d92aa01af"
+GATE_M_WORKFLOW_SHA256 = "3528c30de5b05f649df628af5e64cb69826228502e41082b9c8cf56b3294292e"
 
 STALE_RUN_HEAD = "05d92ca703fccf6b8a40af24957c60469079479b"
 MIGRATED_SOURCE = "bb4791fcf17a5678b72fea19c42169bbeb75d732"
@@ -50,16 +50,20 @@ OTHER_TASK_ID = "b" * 32
 OTHER_TASK_ARN = (
     "arn:aws:ecs:us-east-1:448678332746:task/tripsync-cluster/" + OTHER_TASK_ID
 )
-APPROVED_HEAD = "c0b2f9e5a6d3"
+APPROVED_HEAD = "d4e5f6a7b8c9"
 REV1 = "c0a1e8d4b5f2"
 PRODUCTION_START = "c8e1d4a90b27"
+OPTION_C_HEAD = "c0b2f9e5a6d3"
+A2_HEAD = "a2c1e7d9f204"
 OLD_HEAD = "c8e1d4a90b27"
 OLD_PREDECESSOR = "b7d3a1e9c642"
-# Captured from PostgreSQL 16.15, `alembic upgrade c0b2f9e5a6d3`, database
-# already at c8e1d4a90b27. backend/alembic.ini generic formatter.
-CAPTURED_C8E1_TO_C0B2_LINES = [
+# Expected V2 chain from an existing Option C production database. The release
+# tooling requires every pair through A2 and Phase B before accepting evidence.
+CAPTURED_C8E1_TO_V2_LINES = [
     "INFO  [alembic.runtime.migration] Running upgrade c8e1d4a90b27 -> c0a1e8d4b5f2, Option C invite schema, final-plan approval, and itinerary triggers.",
     "INFO  [alembic.runtime.migration] Running upgrade c0a1e8d4b5f2 -> c0b2f9e5a6d3, Option C invite cleanup and one-active-invite index.",
+    "INFO  [alembic.runtime.migration] Running upgrade c0b2f9e5a6d3 -> a2c1e7d9f204, item approval collaboration.",
+    "INFO  [alembic.runtime.migration] Running upgrade a2c1e7d9f204 -> d4e5f6a7b8c9, Phase B realtime collaboration.",
 ]
 
 spec = importlib.util.spec_from_file_location("validate_bound_gate_m_evidence", CHECKER_PATH)
@@ -202,7 +206,7 @@ def _pages(*message_groups: list[str], tokens: list[str] | None = None) -> list[
 
 
 def _messages() -> list[str]:
-    return list(CAPTURED_C8E1_TO_C0B2_LINES)
+    return list(CAPTURED_C8E1_TO_V2_LINES)
 
 
 def _validate(**overrides):
@@ -224,22 +228,21 @@ def test_env_dump_shape_binds_the_option_c_upgrade_chain():
 
     assert _validate() == TASK_ARN
     bare = [
-        "Running upgrade c8e1d4a90b27 -> c0a1e8d4b5f2, Option C invite schema, final-plan approval, and itinerary triggers.",
-        "Running upgrade c0a1e8d4b5f2 -> c0b2f9e5a6d3, Option C invite cleanup and one-active-invite index.",
+        *CAPTURED_C8E1_TO_V2_LINES,
     ]
     assert _validate(cloudwatch_messages=bare) == TASK_ARN
     assert _validate(
         github_logs=_real_log(expected_start=REV1),
-        cloudwatch_messages=[CAPTURED_C8E1_TO_C0B2_LINES[1]],
+        cloudwatch_messages=CAPTURED_C8E1_TO_V2_LINES[1:],
     ) == TASK_ARN
 
 
 def test_option_c_upgrade_chain_fails_closed_for_partial_reordered_and_old_heads():
     """Only the exact chain for the dispatched start is evidence."""
 
-    only_rev1 = [CAPTURED_C8E1_TO_C0B2_LINES[0]]
-    reversed_lines = list(reversed(CAPTURED_C8E1_TO_C0B2_LINES))
-    duplicated = [*CAPTURED_C8E1_TO_C0B2_LINES, CAPTURED_C8E1_TO_C0B2_LINES[1]]
+    only_rev1 = [CAPTURED_C8E1_TO_V2_LINES[0]]
+    reversed_lines = list(reversed(CAPTURED_C8E1_TO_V2_LINES))
+    duplicated = [*CAPTURED_C8E1_TO_V2_LINES, CAPTURED_C8E1_TO_V2_LINES[1]]
     old_head = [
         "INFO  [alembic.runtime.migration] Running upgrade b7d3a1e9c642 -> c8e1d4a90b27, activation events and preference first-submitted time"
     ]
@@ -247,11 +250,11 @@ def test_option_c_upgrade_chain_fails_closed_for_partial_reordered_and_old_heads
         (PRODUCTION_START, only_rev1, APPROVED_HEAD),
         (PRODUCTION_START, reversed_lines, APPROVED_HEAD),
         (PRODUCTION_START, duplicated, APPROVED_HEAD),
-        (REV1, list(CAPTURED_C8E1_TO_C0B2_LINES), APPROVED_HEAD),
-        (PRODUCTION_START, [CAPTURED_C8E1_TO_C0B2_LINES[1]], APPROVED_HEAD),
+        (REV1, list(CAPTURED_C8E1_TO_V2_LINES), APPROVED_HEAD),
+        (PRODUCTION_START, [CAPTURED_C8E1_TO_V2_LINES[1]], APPROVED_HEAD),
         (PRODUCTION_START, old_head, APPROVED_HEAD),
-        (PRODUCTION_START, list(CAPTURED_C8E1_TO_C0B2_LINES), OLD_HEAD),
-        (OLD_PREDECESSOR, list(CAPTURED_C8E1_TO_C0B2_LINES), APPROVED_HEAD),
+        (PRODUCTION_START, list(CAPTURED_C8E1_TO_V2_LINES), OLD_HEAD),
+        (OLD_PREDECESSOR, list(CAPTURED_C8E1_TO_V2_LINES), APPROVED_HEAD),
     ]
     for expected_start, messages, head in cases:
         with pytest.raises(checker.ContractError, match="CloudWatch"):
@@ -513,13 +516,14 @@ def test_head_pins_stay_coupled_to_the_option_c_upgrade_chains():
     assert approved == build["jobs"]["build-and-push"]["env"]["BUILD_ALEMBIC_HEAD"]
     assert approved == gate["env"]["PR06B_ALEMBIC_HEAD"]
     assert approved == APPROVED_HEAD
-    assert checker.APPROVED_UPGRADE_CHAINS == {
-        PRODUCTION_START: (
-            (PRODUCTION_START, REV1),
-            (REV1, APPROVED_HEAD),
-        ),
-        REV1: ((REV1, APPROVED_HEAD),),
-    }
+    assert checker.APPROVED_UPGRADE_CHAINS[OPTION_C_HEAD] == (
+        (OPTION_C_HEAD, A2_HEAD),
+        (A2_HEAD, APPROVED_HEAD),
+    )
+    assert checker.APPROVED_UPGRADE_CHAINS[PRODUCTION_START][-2:] == (
+        (OPTION_C_HEAD, A2_HEAD),
+        (A2_HEAD, APPROVED_HEAD),
+    )
     assert gate["env"]["OPTION_C_PRODUCTION_START"] == PRODUCTION_START
     assert gate["env"]["OPTION_C_REV1_HEAD"] == REV1
     options = gate["on"]["workflow_dispatch"]["inputs"]["expected_start_revision"]["options"]
@@ -530,6 +534,7 @@ def test_head_pins_stay_coupled_to_the_option_c_upgrade_chains():
         "b7d3a1e9c642",
         PRODUCTION_START,
         REV1,
+        OPTION_C_HEAD,
     ]
     build_script = "\n".join(
         step.get("run", "")
@@ -544,6 +549,8 @@ def test_head_pins_stay_coupled_to_the_option_c_upgrade_chains():
     for filename in (
         "c0a1e8d4b5f2_option_c_invite_schema.py",
         "c0b2f9e5a6d3_option_c_invite_cleanup.py",
+        "a2c1e7d9f204_item_approval_collaboration.py",
+        "d4e5f6a7b8c9_phase_b_realtime_collaboration.py",
     ):
         assert filename in build_script
         assert filename in gate_script

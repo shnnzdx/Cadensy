@@ -39,6 +39,7 @@ RECOVERY_STARTS = frozenset(
         "b7d3a1e9c642",
         "c8e1d4a90b27",
         "c0a1e8d4b5f2",
+        "c0b2f9e5a6d3",
     }
 )
 APPROVED_STARTS = frozenset({INITIAL_START, *RECOVERY_STARTS})

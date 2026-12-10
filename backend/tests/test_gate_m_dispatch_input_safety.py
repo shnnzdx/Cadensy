@@ -467,5 +467,15 @@ def test_cd01_tooling_location_is_resolved_after_ancestry():
         assert "CD01_SCRIPT_DIR=scripts/cd01" in resolver
         assert "CD01 tooling directory missing" in resolver
         assert 'echo "CD01_SCRIPT_DIR=${CD01_SCRIPT_DIR}" >> "${GITHUB_ENV}"' in resolver
-        assert not (REPOSITORY_ROOT / "scripts" / "cd01").exists()
+        # A developer may retain ignored local compatibility tooling. GitHub
+        # Actions checks out tracked files only, so assert the repository
+        # contract instead of making this offline test depend on a workstation.
+        tracked_legacy = subprocess.run(
+            ["git", "ls-files", "--", "scripts/cd01"],
+            cwd=REPOSITORY_ROOT,
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        assert not tracked_legacy.stdout.strip()
         assert (REPOSITORY_ROOT / ".github" / "scripts" / "cd01").is_dir()

@@ -16,10 +16,11 @@ Accepted evidence is:
 - the ordered CloudWatch upgrade chain for that dispatched start.
 
 Alembic logs one ``Running upgrade A -> B`` line per revision. The last line
-alone is not enough. A normal production start ``c8e1d4a90b27`` requires
-exactly ``c8e1d4a90b27 -> c0a1e8d4b5f2`` then ``c0a1e8d4b5f2 -> c0b2f9e5a6d3``.
-A Rev 1 recovery start ``c0a1e8d4b5f2`` requires exactly
-``c0a1e8d4b5f2 -> c0b2f9e5a6d3``. Any other start or sequence fails closed.
+alone is not enough. A normal V2 production start ``c0b2f9e5a6d3`` requires
+exactly ``c0b2f9e5a6d3 -> a2c1e7d9f204`` then
+``a2c1e7d9f204 -> d4e5f6a7b8c9``. Earlier approved checkpoints require every
+remaining pair in the same linear chain. Any other start or sequence fails
+closed.
 
 GitHub's step log keeps ``echo "- Git commit: ${SOURCE_SHA}"`` and
 ``echo "- Verified final revision: ${PR06B_ALEMBIC_HEAD}"`` unexpanded. Those
@@ -29,8 +30,8 @@ per-step env dump (timestamp, three spaces, ``KEY: value``) and the task ARN
 substituted into the summary script.
 
 ``BUILD_ALEMBIC_HEAD``, ``APPROVED_ALEMBIC_HEAD``, and Gate M
-``PR06B_ALEMBIC_HEAD`` are ``c0b2f9e5a6d3``. The 2026-11-22 upgrade to
-``c8e1d4a90b27`` does not prove this head.
+``PR06B_ALEMBIC_HEAD`` are ``d4e5f6a7b8c9``. The historical Option C upgrade
+to ``c0b2f9e5a6d3`` does not prove the A2 and Phase B schema head.
 """
 
 from __future__ import annotations
@@ -70,13 +71,26 @@ GATE_M_STEP_NAME = "Run bounded migration and read-only catalog verification"
 PRODUCTION_START = "c8e1d4a90b27"
 REV1_REVISION = "c0a1e8d4b5f2"
 OPTION_C_HEAD = "c0b2f9e5a6d3"
-# Exact ordered (start, target) pairs for the start Gate M dispatched.
+A2_HEAD = "a2c1e7d9f204"
+V2_HEAD = "d4e5f6a7b8c9"
+# Exact ordered (start, target) pairs for each dispatcher-approved start.
+# Keep every historical recovery start coupled to the current V2 head; allowing
+# a start in Gate M but accepting a partial chain here would create a release
+# evidence bypass.
+APPROVED_REVISIONS = (
+    "c2a4b6d8e0f1",
+    "9db6f1a1041b",
+    "7a6c8e1d5f04",
+    "b7d3a1e9c642",
+    PRODUCTION_START,
+    REV1_REVISION,
+    OPTION_C_HEAD,
+    A2_HEAD,
+    V2_HEAD,
+)
 APPROVED_UPGRADE_CHAINS: dict[str, tuple[tuple[str, str], ...]] = {
-    PRODUCTION_START: (
-        (PRODUCTION_START, REV1_REVISION),
-        (REV1_REVISION, OPTION_C_HEAD),
-    ),
-    REV1_REVISION: ((REV1_REVISION, OPTION_C_HEAD),),
+    revision: tuple(zip(APPROVED_REVISIONS[index:], APPROVED_REVISIONS[index + 1 :]))
+    for index, revision in enumerate(APPROVED_REVISIONS[:-1])
 }
 
 
