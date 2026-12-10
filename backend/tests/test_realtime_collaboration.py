@@ -23,10 +23,23 @@ from app.domain import auth as auth_service
 from app.domain.plans import direct_edits
 from app.realtime.notifications import install_realtime_notification_ddl
 from app.realtime.runtime import PostgresTripListener, RealtimeHub
+from tests._db_test_harness import purge_roots_created_since, snapshot_root_ids
 
 
 def _factory(engine):
     return sessionmaker(bind=engine, expire_on_commit=False, future=True)
+
+
+@pytest.fixture(autouse=True)
+def _remove_committed_rows(test_engine):
+    """The two-process test commits through independent sessions; keep it isolated."""
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        before = snapshot_root_ids(db)
+    yield
+    api.app.dependency_overrides.clear()
+    with factory.begin() as db:
+        purge_roots_created_since(db, before)
 
 
 def _seed_committed_trip(engine) -> tuple[str, str]:

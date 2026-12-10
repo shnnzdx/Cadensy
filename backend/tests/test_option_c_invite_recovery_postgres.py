@@ -38,7 +38,7 @@ from tests._db_test_harness import quote_ident, require_safe_test_database_name
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 REV1 = "c0a1e8d4b5f2"
 REV2 = "c0b2f9e5a6d3"
-CURRENT_HEAD = "a2c1e7d9f204"
+CURRENT_HEAD = "d4e5f6a7b8c9"
 PRIOR = "c8e1d4a90b27"
 
 
