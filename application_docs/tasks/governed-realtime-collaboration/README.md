@@ -2,9 +2,9 @@
 
 **Single living task home / 共同治理与实时协作**  
 Updated: 2026-12-10 (America/Chicago).  
-Status: Owner-directed V2, PM review received; A0 accepted. A1 is merged to `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9`. A2 Backend PR [#79](https://github.com/shnnzdx/Cadensy/pull/79) head `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b` is the integrated Backend SHA on stacked draft PR [#80](https://github.com/shnnzdx/Cadensy/pull/80) (`codex/a2-frontend-collaboration`). F06 Apply result-order closure, final-contract adapter alignment, four-member browser/API acceptance, frontend regression, and the embedded `/trip` preview are recorded below. Joint stacked-PR CI is the remaining verification after this push. Human Owner retains merge, deploy, AWS, and spend authorization.
+Status: Owner-directed V2, PM review received; A0 accepted. A1 is merged to `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9`. A2 Backend PR [#79](https://github.com/shnnzdx/Cadensy/pull/79) head `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b` is the integrated Backend SHA on stacked draft PR [#80](https://github.com/shnnzdx/Cadensy/pull/80) (`codex/a2-frontend-collaboration`). F06 Apply result-order closure, final-contract adapter alignment, four-member browser/API acceptance, frontend regression, the embedded `/trip` preview, and joint stacked-PR CI are recorded below. Human Owner retains merge, deploy, AWS, and spend authorization.
 **Current development context: small pre-launch team, zero real users (Owner-confirmed 2026-12-09).**  
-Next: required stacked-PR CI on the integrated revision. No further independent frontend development phase.
+Next: Owner merge/deploy authorization when ready. No further independent frontend development phase. No SSE / Phase B in this increment.
 
 ## 0. Development policy — small team first
 
@@ -428,14 +428,14 @@ Frozen A1 boundaries kept: `PlanFeature.jsx`, `useItineraryCanvas.js`, `directEd
 | Evidence | Status |
 | --- | --- |
 | Final accepted / integrated Backend SHA | **INTEGRATED** — `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b` on PR [#79](https://github.com/shnnzdx/Cadensy/pull/79). Independently verified CI run [48441292299](https://github.com/shnnzdx/Cadensy/actions/runs/48441292299): Legacy Full Regression 1525 passed, 0 failed; all seven checks passed. This SHA is an ancestor of the integrated frontend head. Previous integrated base `106e964e7b26583c9c85507ce3426a8249e26f35` is superseded. |
-| Final integrated Frontend code SHA | **VERIFIED** — `fc82bd2a17b8085c9f0f3b84d5b9c74fc9827853` on `codex/a2-frontend-collaboration` (F06 classifier, Backend merge, change-request error mapping, embedded preview). Documentation head is the following docs commit. |
+| Final integrated Frontend code SHA | **VERIFIED** — `fc82bd2a17b8085c9f0f3b84d5b9c74fc9827853` on `codex/a2-frontend-collaboration` (F06 classifier, Backend merge, change-request error mapping, embedded preview). Joint CI was observed on documentation head `14f8ff589d4ddce1d8abc7097cf5ff9e43eb4664`. |
 | F06 result-handling closure | **EXECUTED-PASS** — focused tests: rejected mutation + failed refresh is not “saved”; committed + ignored/missing refresh is not applied; committed + applied snapshot is Applied. Immediate Apply and recovered follow-up share `classifyAssistantApplyResult`. |
 | Actual final contract adaptations | **EXECUTED** — outcome-first Apply classification; `applied` only when refresh is `applied`; change-request 409 uses `interpretChangeRequestError`. No other adapter change. Backend source/tests were not modified. |
 | Focused A2 contract tests | **EXECUTED-PASS** — F01–F08 plus F06 closure cases and change-request `item_not_protected` copy. |
 | `cd frontend && npm test` | **EXECUTED-PASS** — **276 passed, 0 failed, 0 skipped**. |
 | `cd frontend && npm run build:trip-preview` | **EXECUTED-PASS** — `frontend/public/trip-app/assets/index-HwgNdhxP.js` (`syncedAt` 2026-12-10T02:40:42.168Z). |
 | Four-member browser + Vite `:5173` + uvicorn `:8000` + disposable PostgreSQL `tripsync_a2_joint` | **EXECUTED** — see the four-member table below. Headless Chromium, four Account memberships, actual UI clicks plus API checks. |
-| Stacked PR CI | **PENDING** this integration push. Historical 24 Backend failures on `106e964` are no longer the baseline. |
+| Stacked PR CI | **EXECUTED-PASS** — [CI Regression Gates run 48458659322](https://github.com/shnnzdx/Cadensy/actions/runs/48458659322) on `14f8ff589d4ddce1d8abc7097cf5ff9e43eb4664` (`pull_request`, conclusion `success`). Frontend Regression **276 passed, 0 failed**. Backend Legacy Full Regression **1525 passed, 0 failed**. All 14 checks on PR #80 passed, including required Frontend, Backend Legacy Full, and Pydantic AI gates. Historical 24 failures on `106e964` are no longer the baseline. |
 | Merge / deploy / production migration | **OUT OF SCOPE** |
 
 #### Four-member representative scenario (2026-12-10, local)
@@ -470,7 +470,7 @@ Four eligible memberships (Organizer Alex, Participants Blair / Casey / Drew). L
 | Frozen legacy objection | API | **EXECUTED-PASS** — `POST /api/updates/{notice_id}/object` → `410` |
 | Historical pending decision settlement | — | **NOT RUN** — no retained pending Round/Confirm was seeded; settlement UI is preserved |
 
-**Remaining genuine blockers.** Stacked PR CI on this integrated revision is not yet observed. Cadensy drawer Apply of a live reviewed suggestion was not exercised because local assistant delivery was unavailable; Direct Editing compatibility and F06 classifier tests cover the mutation contract. No live historical pending Round was seeded. SSE remains Phase B. Booking still uses the existing PATCH contract and server `can_manage_booking`.
+**Remaining genuine blockers.** Cadensy drawer Apply of a live reviewed suggestion was not exercised because local assistant delivery was unavailable; Direct Editing compatibility and F06 classifier tests cover the mutation contract. No live historical pending Round was seeded. SSE remains Phase B. Booking still uses the existing PATCH contract and server `can_manage_booking`. Merge, deploy, production migration, AWS, and spend remain Owner-gated.
 
 ## Realtime (B)
 
@@ -498,7 +498,7 @@ A0 accepted; no need to repeat whole assessment. V2 requires narrow incremental 
 | --- | --- | --- |
 | A0 | ACCEPTED | Existing assessment above, no repeat. |
 | A1 — Direct editing | MERGED TO MAIN | Direct typed API, Interactive Itinerary Canvas, explicit Manual Add, empty days, replacement metadata, empty-time validation, combined empty-Day drag, and nonempty marker-removal evidence are recorded in this file. Backend `676df2f5d71daf24af64ea338c0c814c3deee1d1` closes the removed-activity Constraint API defect. Stacked PRs #77 then #76 reached `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9`; no deployment or production migration occurred. |
-| A2 — Approval + protection | FRONTEND INTEGRATED ON DRAFT PR #80 | Backend PR [#79](https://github.com/shnnzdx/Cadensy/pull/79) head `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b` is an ancestor of [draft PR #80](https://github.com/shnnzdx/Cadensy/pull/80). F06 closure, contract adapters, four-member browser/API, frontend tests, and embedded preview are recorded above. Joint CI pending this push. |
+| A2 — Approval + protection | FRONTEND INTEGRATED ON DRAFT PR #80; JOINT CI GREEN | Backend PR [#79](https://github.com/shnnzdx/Cadensy/pull/79) head `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b` is an ancestor of [draft PR #80](https://github.com/shnnzdx/Cadensy/pull/80). F06 closure, contract adapters, four-member browser/API, frontend tests, embedded preview, and joint CI (Frontend 276 / Backend Legacy 1525) are recorded above. |
 | B — Realtime | PLANNED | SSE + PG NOTIFY after safe writes; frontend client/recovery. |
 | C — Integration & release | PLANNED | One focused integrated smoke, required CI and existing authorized release path; no mandatory separate A3 or per-task release. |
 | P0-V — Activation verification (parallel) | OPEN | One controlled-account funnel smoke and persistence/dedup check; not a blocker to local A1/A2. |
