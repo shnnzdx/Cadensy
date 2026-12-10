@@ -163,10 +163,11 @@ test("phase 4 assistant flow currently owns proposal apply state, submitChange b
   const source = await loadAssistantFlowSource();
 
   assert.match(source, /const applyProposal = async \(message, proposedChange\) => \{/);
-  assert.match(source, /const targetItem = itemById\[proposedChange\.item_id\] \|\| \(item\.id === proposedChange\.item_id \? item : \{ id: proposedChange\.item_id, title: proposedChange\.item_title \}\)/);
-  assert.match(source, /updateMessage\(message\.id, \{ applying: true, applyError: '' \}\)/);
-  assert.match(source, /itemContentVersion: proposedChange\.itemContentVersion/);
-  assert.match(source, /expectedRevision: proposedChange\.capturedPlanRevision \?\? app\.planRevision/);
+  assert.match(source, /bindAssistantApplyContext/);
+  assert.match(source, /itemContentVersion: binding\.itemContentVersion/);
+  assert.match(source, /expectedRevision: nextAttempt\.expectedRevision/);
+  assert.match(source, /idempotencyKey: nextAttempt\.idempotencyKey/);
+  assert.doesNotMatch(source, /capturedPlanRevision \?\? app\.planRevision/);
   assert.doesNotMatch(source, /options: roundAlternativesFrom/);
   assert.doesNotMatch(source, /Vote opened/);
   assert.doesNotMatch(source, /outcome\.path === 'round'/);

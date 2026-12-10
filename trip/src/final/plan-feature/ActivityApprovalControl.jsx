@@ -1,8 +1,13 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   approvalControlCopy,
+  approvalDesiredState,
+  beginApprovalAction,
+  canBeginApprovalAction,
+  completeApprovalAction,
+  createApprovalAttempt,
+  emptyApprovalControlState,
   itemCanApprove,
-  interpretApprovalError,
 } from './a2CollaborationContract.js'
 
 const CheckCircle = () => (
@@ -15,36 +20,71 @@ const CheckCircle = () => (
 export default function ActivityApprovalControl({ item, app }) {
   const copy = approvalControlCopy(item)
   const canApprove = itemCanApprove(item)
-  const [pending, setPending] = useState(false)
-  const [message, setMessage] = useState('')
-  const inflightRef = useRef(null)
+  const [state, setState] = useState(emptyApprovalControlState)
+  const stateRef = useRef(state)
+  stateRef.current = state
+
+  useEffect(() => {
+    const next = emptyApprovalControlState()
+    stateRef.current = next
+    setState(next)
+  }, [item?.id, app.activeTripId, app.membershipId])
 
   if (!item?.id || item.itemContentVersion == null) return null
 
-  const desiredApproved = copy.state === 'idle'
+  const identity = {
+    tripId: app.activeTripId,
+    membershipId: app.membershipId,
+    itemId: item.id,
+  }
 
-  const submit = async () => {
-    if (!canApprove || pending || inflightRef.current) return
-    const request = {
-      itemId: item.id,
-      approved: desiredApproved,
-      itemContentVersion: item.itemContentVersion,
-      tripId: app.activeTripId,
-      membershipId: app.membershipId,
-    }
-    inflightRef.current = request
-    setPending(true)
-    setMessage('')
+  const run = async attempt => {
+    if (!attempt || !canBeginApprovalAction(stateRef.current, { canApprove })) return
+    const next = beginApprovalAction(stateRef.current, attempt)
+    stateRef.current = next
+    setState(next)
+    const seq = next.seq
     try {
-      await app.setItemApproval(request)
-      setMessage('')
-    } catch (err) {
-      const failure = interpretApprovalError(err)
-      setMessage(failure.message)
-      if (failure.retrySameState) inflightRef.current = request
-      else inflightRef.current = null
-    } finally {
-      setPending(false)
+      const result = await app.setItemApproval(attempt)
+      const completed = completeApprovalAction(stateRef.current, { seq, identity, result })
+      stateRef.current = completed
+      setState(completed)
+    } catch (error) {
+      const completed = completeApprovalAction(stateRef.current, { seq, identity, error })
+      stateRef.current = completed
+      setState(completed)
+      if (completed.refreshPlan) await app.refreshPlan?.().catch(() => null)
+    }
+  }
+
+  const submit = () => run(createApprovalAttempt({
+    itemId: item.id,
+    approved: approvalDesiredState(item),
+    itemContentVersion: item.itemContentVersion,
+    tripId: app.activeTripId,
+    membershipId: app.membershipId,
+  }))
+
+  const retry = () => {
+    const attempt = state.recovery?.kind === 'retry' ? state.recovery.attempt : null
+    if (!attempt) return
+    return run(attempt)
+  }
+
+  const refresh = async () => {
+    if (state.pending || state.recovery?.kind !== 'refresh') return
+    setState(current => ({ ...current, pending: true, message: '' }))
+    try {
+      await app.refreshPlanRecovery?.()
+      const next = { ...emptyApprovalControlState(), seq: stateRef.current.seq }
+      stateRef.current = next
+      setState(next)
+    } catch {
+      setState(current => ({
+        ...current,
+        pending: false,
+        message: 'Refresh the itinerary to see the saved approval.',
+      }))
     }
   }
 
@@ -65,13 +105,23 @@ export default function ActivityApprovalControl({ item, app }) {
         aria-label={copy.name}
         aria-pressed={copy.state === 'approved'}
         title={copy.state === 'approved' ? 'Withdraw approval' : copy.hint}
-        disabled={pending || app.loading.action}
+        disabled={state.pending || app.loading.action}
         onClick={submit}
       >
         <CheckCircle />
         <span>{copy.label}</span>
       </button>
-      {message && <span className="canvasApprovalNote" role="status">{message}</span>}
+      {state.recovery?.kind === 'retry' && (
+        <button type="button" className="canvasApprovalNoteAction" disabled={state.pending} onClick={retry}>
+          Retry same approval
+        </button>
+      )}
+      {state.recovery?.kind === 'refresh' && (
+        <button type="button" className="canvasApprovalNoteAction" disabled={state.pending} onClick={refresh}>
+          Refresh itinerary
+        </button>
+      )}
+      {state.message && <span className="canvasApprovalNote" role="status">{state.message}</span>}
     </span>
   )
 }

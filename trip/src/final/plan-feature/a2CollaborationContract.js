@@ -1,13 +1,12 @@
 /**
  * A2 collaboration helpers for Current Plan fields, approval copy,
- * change requests, and offline summary visit records.
+ * change requests, and offline summary last-seen coordination.
  *
  * Server authorization stays on the backend. These functions only normalize
  * and present the values the API already computed.
  */
 
 const CHANGE_REQUEST_MAX = 1000
-const PLAN_VISIT_PREFIX = 'cadensy:plan-visit:'
 
 export function normalizeItemCollaboration(raw = {}) {
   const approvalRaw = raw.approval && typeof raw.approval === 'object' ? raw.approval : {}
@@ -133,43 +132,238 @@ export function changeRequestBody(text) {
   return trimmed
 }
 
-export function planVisitStorageKey(tripId, membershipId) {
-  if (!tripId || !membershipId) return null
-  return `${PLAN_VISIT_PREFIX}${tripId}:${membershipId}`
+export function workspaceIdentityMatches(left = {}, right = {}) {
+  if (!left.tripId || !right.tripId) return false
+  if (left.tripId !== right.tripId) return false
+  if (left.membershipId && right.membershipId && left.membershipId !== right.membershipId) return false
+  if (left.planId && right.planId && left.planId !== right.planId) return false
+  return true
 }
 
-export function hasKnownPlanVisit(tripId, membershipId, storage = globalThis.localStorage) {
-  const key = planVisitStorageKey(tripId, membershipId)
-  if (!key || !storage?.getItem) return false
-  try {
-    return storage.getItem(key) === '1'
-  } catch {
-    return false
+export function createApprovalAttempt({ itemId, approved, itemContentVersion, tripId, membershipId }) {
+  if (itemContentVersion == null || !itemId || !tripId || !membershipId || typeof approved !== 'boolean') {
+    return null
+  }
+  const version = Number(itemContentVersion)
+  if (!Number.isFinite(version)) return null
+  return { itemId, approved, itemContentVersion: version, tripId, membershipId }
+}
+
+export function approvalDesiredState(item) {
+  return approvalControlCopy(item).state === 'idle'
+}
+
+export function sameApprovalAttempt(left, right) {
+  return Boolean(
+    left
+    && right
+    && left.itemId === right.itemId
+    && left.approved === right.approved
+    && Number(left.itemContentVersion) === Number(right.itemContentVersion)
+    && left.tripId === right.tripId
+    && left.membershipId === right.membershipId,
+  )
+}
+
+export function emptyApprovalControlState() {
+  return {
+    pending: false,
+    inflight: null,
+    recovery: null,
+    message: '',
+    seq: 0,
+    refreshPlan: false,
   }
 }
 
-export function markPlanVisit(tripId, membershipId, storage = globalThis.localStorage) {
-  const key = planVisitStorageKey(tripId, membershipId)
-  if (!key || !storage?.setItem) return false
-  try {
-    storage.setItem(key, '1')
-    return true
-  } catch {
-    return false
+export function canBeginApprovalAction(state, { canApprove } = {}) {
+  return Boolean(canApprove && state && !state.pending)
+}
+
+export function beginApprovalAction(state, attempt) {
+  if (!attempt || state?.pending) return state
+  return {
+    ...state,
+    pending: true,
+    inflight: attempt,
+    recovery: null,
+    message: '',
+    refreshPlan: false,
+    seq: (state?.seq || 0) + 1,
   }
 }
 
-export function offlineSummaryCopy({ count, knownReturn }) {
+export function completeApprovalAction(state, { seq, identity, result, error } = {}) {
+  if (!state || seq !== state.seq) return state
+  if (result?.ignored || (state.inflight && identity && !workspaceIdentityMatches(state.inflight, identity))) {
+    return { ...state, pending: false }
+  }
+  if (error) {
+    const failure = error.approval || interpretApprovalError(error)
+    if (failure.kind === 'refresh_failed') {
+      return {
+        ...state,
+        pending: false,
+        inflight: null,
+        recovery: { kind: 'refresh' },
+        message: failure.message,
+        refreshPlan: false,
+      }
+    }
+    if (failure.retrySameState) {
+      return {
+        ...state,
+        pending: false,
+        inflight: state.inflight,
+        recovery: { kind: 'retry', attempt: state.inflight },
+        message: failure.message,
+        refreshPlan: false,
+      }
+    }
+    return {
+      ...state,
+      pending: false,
+      inflight: null,
+      recovery: null,
+      message: failure.message,
+      refreshPlan: failure.kind === 'stale' || failure.kind === 'locked',
+    }
+  }
+  return {
+    ...state,
+    pending: false,
+    inflight: null,
+    recovery: null,
+    message: '',
+    refreshPlan: false,
+  }
+}
+
+export function normalizeOfflineSummary(raw = {}) {
+  if (!raw || raw.ignored) return null
+  return {
+    initialized: raw.initialized === true,
+    count: Number(raw.count) || 0,
+    through: Object.prototype.hasOwnProperty.call(raw, 'through') ? raw.through : null,
+  }
+}
+
+export function offlineSummaryCopy({ count } = {}) {
   const n = Number(count) || 0
   if (n <= 0) return null
   const noun = n === 1 ? 'change' : 'changes'
-  if (knownReturn) return `${n} ${noun} while you were away`
-  return `${n} itinerary ${noun} to review`
+  return `${n} ${noun} while you were away`
 }
 
-export function shouldAcknowledgeOfflineSummary({ displayed, requestedThrough }) {
-  if (!displayed?.through || !requestedThrough) return false
-  return displayed.through === requestedThrough
+export function shouldAcknowledgeOfflineSummary({ displayedThrough, requestedThrough } = {}) {
+  if (displayedThrough === undefined) return false
+  return Object.is(displayedThrough, requestedThrough)
+}
+
+export function ackKeyForThrough(tripId, membershipId, through) {
+  if (!tripId || !membershipId) return null
+  return `${tripId}:${membershipId}:${through === null ? 'null' : String(through)}`
+}
+
+export function decideOfflineSummaryAction({
+  summary,
+  planPresented,
+  planPending,
+  workspaceVisible,
+  identityMatches,
+  displayedUnread,
+  isFirstVisibleRead,
+  ackInFlight,
+} = {}) {
+  if (!workspaceVisible || !identityMatches || ackInFlight) return { kind: 'idle' }
+  if (!summary) return { kind: 'idle' }
+  if (planPending || !planPresented) return { kind: 'wait_for_plan' }
+  if (displayedUnread) return { kind: 'keep_banner', through: displayedUnread.through, count: displayedUnread.count }
+  if (!summary.initialized) return { kind: 'silent_ack', through: summary.through }
+  if (summary.count > 0) {
+    if (isFirstVisibleRead) {
+      return { kind: 'show_banner', through: summary.through, count: summary.count }
+    }
+    return { kind: 'silent_ack', through: summary.through }
+  }
+  return { kind: 'idle' }
+}
+
+export function shouldApplyChangeRequestList({ request, current } = {}) {
+  if (!request || !current) return false
+  if (!workspaceIdentityMatches(request, current)) return false
+  if (request.status !== current.status) return false
+  if (request.seq !== current.latestSeq) return false
+  return true
+}
+
+export function canMarkChangeRequestHandled(role) {
+  return role === 'organizer'
+}
+
+export function changeRequestListCopy(role) {
+  if (role === 'organizer') {
+    return {
+      title: 'Change requests',
+      hint: 'Mark handled after you have reviewed the request. That does not approve or change the itinerary.',
+    }
+  }
+  return {
+    title: 'My change requests',
+    hint: 'Handled means the organizer reviewed your note. It does not mean the itinerary changed.',
+  }
+}
+
+export function bindAssistantApplyContext({
+  itemId,
+  itemTitle,
+  patch,
+  itemContentVersion,
+  capturedPlanRevision,
+  tripId,
+  planId,
+  membershipId,
+} = {}) {
+  if (!itemId || !tripId || !planId || !membershipId) {
+    return { ok: false, reason: 'unbound' }
+  }
+  if (capturedPlanRevision == null || itemContentVersion == null) {
+    return { ok: false, reason: 'unbound' }
+  }
+  const revision = Number(capturedPlanRevision)
+  const version = Number(itemContentVersion)
+  if (!Number.isFinite(revision) || !Number.isFinite(version)) {
+    return { ok: false, reason: 'unbound' }
+  }
+  if (!patch || typeof patch !== 'object') {
+    return { ok: false, reason: 'unbound' }
+  }
+  return {
+    ok: true,
+    itemId,
+    itemTitle: itemTitle || null,
+    patch,
+    itemContentVersion: version,
+    capturedPlanRevision: revision,
+    tripId,
+    planId,
+    membershipId,
+  }
+}
+
+export function assistantApplyFollowup({ pending, attempt, workspace } = {}) {
+  if (!attempt?.idempotencyKey) return { kind: 'idle' }
+  const pendingMatch = Boolean(
+    pending
+    && pending.idempotencyKey === attempt.idempotencyKey
+    && workspaceIdentityMatches(pending, workspace || attempt),
+  )
+  if (pendingMatch && pending.status === 'unknown') return { kind: 'unknown' }
+  if (pendingMatch && pending.status === 'refresh_pending') return { kind: 'refresh' }
+  if (!pendingMatch && attempt.status === 'unknown' && workspaceIdentityMatches(attempt, workspace)) {
+    return { kind: 'cleared' }
+  }
+  return { kind: 'idle' }
 }
 
 export function liveEditPermissionRecheck({ operations, liveItemsById, frozenItemsById }) {

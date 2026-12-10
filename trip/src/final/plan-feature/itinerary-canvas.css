@@ -299,6 +299,15 @@
   color:#6d5144;
   font-size:12px;
 }
+.canvasApprovalNoteAction{
+  min-height:28px;
+  padding:0 8px;
+  border:1px solid #E1E5DF;
+  border-radius:6px;
+  background:#fff;
+  color:#28566A;
+  font-size:12px;
+}
 .requestChangeComposer,
 .changeRequestRow{
   display:grid;

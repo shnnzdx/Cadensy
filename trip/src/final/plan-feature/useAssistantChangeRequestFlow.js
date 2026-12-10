@@ -3,6 +3,15 @@ import { useTripApp } from '../TripAppState.jsx'
 import { useDurableConversation } from '../useDurableConversation.js'
 import { advisoryCandidatesFromPersisted } from '../durablePlanOption.js'
 import { assistantChangeErrorText as assistantErrorText } from '../tripContextClientError.js'
+import {
+  assistantApplyFollowup,
+  bindAssistantApplyContext,
+  directEditOperationsFromChangePatch,
+} from './a2CollaborationContract.js'
+import {
+  pendingWriteForWorkspace,
+  seedWorkspaceAttempt,
+} from './directEditContract.js'
 
 const ASSISTANT_LOADING_MESSAGES = [
   'Reviewing the itinerary...',
@@ -113,21 +122,35 @@ export function useAssistantChangeRequestFlow({ item, mode, onCommand, onResolve
         return
       }
       const liveItem = itemById[resolved.item_id] || (item.id === resolved.item_id ? item : null)
+      const binding = bindAssistantApplyContext({
+        itemId: resolved.item_id,
+        itemTitle: resolved.item_title,
+        patch: resolved.patch,
+        itemContentVersion: liveItem?.itemContentVersion,
+        capturedPlanRevision: app.planRevision,
+        tripId: app.activeTripId,
+        planId: app.planId,
+        membershipId: app.membershipId,
+      })
       updateMessage(message.id, {
         classifyingCandidate: false,
-        proposedChange: {
+        proposedChange: binding.ok ? {
           item_id: resolved.item_id,
           item_title: resolved.item_title,
           patch: resolved.patch,
           verdict: resolved.verdict,
-          itemContentVersion: liveItem?.itemContentVersion ?? null,
-          capturedPlanRevision: app.planRevision,
+          itemContentVersion: binding.itemContentVersion,
+          capturedPlanRevision: binding.capturedPlanRevision,
+          capturedTripId: binding.tripId,
+          capturedPlanId: binding.planId,
+          capturedMembershipId: binding.membershipId,
           resolvedOptions: [{
             ...option,
             item_id: resolved.item_id,
             patch: resolved.patch,
           }],
-        },
+        } : null,
+        applyError: binding.ok ? '' : 'Review this suggestion against the current itinerary before applying it.',
       })
     } catch (err) {
       updateMessage(message.id, {
@@ -138,36 +161,126 @@ export function useAssistantChangeRequestFlow({ item, mode, onCommand, onResolve
     }
   }
 
+  useEffect(() => {
+    const workspace = { tripId: app.activeTripId, planId: app.planId, membershipId: app.membershipId }
+    const pending = pendingWriteForWorkspace(app.pendingA1Write, workspace)
+    setMessageDetails(current => {
+      let changed = false
+      const next = { ...current }
+      for (const [id, details] of Object.entries(current)) {
+        const attempt = details.applyAttempt
+        if (!attempt) continue
+        const followup = assistantApplyFollowup({ pending, attempt, workspace })
+        if (followup.kind === 'cleared' && !details.applied) {
+          next[id] = { ...details, applying: false, applied: true, applyError: '', applyAttempt: { ...attempt, status: 'done' } }
+          changed = true
+        } else if (followup.kind === 'refresh' && details.applyError !== 'The suggestion was saved. Refresh the itinerary to see it.') {
+          next[id] = { ...details, applying: false, applyError: 'The suggestion was saved. Refresh the itinerary to see it.' }
+          changed = true
+        }
+      }
+      return changed ? next : current
+    })
+  }, [app.activeTripId, app.membershipId, app.pendingA1Write, app.planId])
+
   const applyProposal = async (message, proposedChange) => {
-    const targetItem = itemById[proposedChange.item_id] || (item.id === proposedChange.item_id ? item : { id: proposedChange.item_id, title: proposedChange.item_title })
-    updateMessage(message.id, { applying: true, applyError: '' })
+    const binding = bindAssistantApplyContext({
+      itemId: proposedChange?.item_id,
+      itemTitle: proposedChange?.item_title,
+      patch: proposedChange?.patch,
+      itemContentVersion: proposedChange?.itemContentVersion,
+      capturedPlanRevision: proposedChange?.capturedPlanRevision,
+      tripId: proposedChange?.capturedTripId,
+      planId: proposedChange?.capturedPlanId,
+      membershipId: proposedChange?.capturedMembershipId,
+    })
+    if (!binding.ok) {
+      updateMessage(message.id, {
+        applying: false,
+        applyError: 'Review this suggestion against the current itinerary before applying it.',
+      })
+      return
+    }
+    if (
+      binding.tripId !== app.activeTripId
+      || binding.planId !== app.planId
+      || binding.membershipId !== app.membershipId
+    ) {
+      updateMessage(message.id, {
+        applying: false,
+        applyError: 'This suggestion belongs to another itinerary. Review it again here if you still want it.',
+      })
+      return
+    }
+    const operations = directEditOperationsFromChangePatch(binding.itemId, binding.patch)
+    if (!operations) {
+      updateMessage(message.id, { applying: false, applyError: 'That suggestion is not a valid itinerary edit.' })
+      return
+    }
+    const targetItem = itemById[binding.itemId] || (item.id === binding.itemId ? item : { id: binding.itemId, title: binding.itemTitle })
+    const currentDetails = messageDetails[message.id] || {}
+    const decision = seedWorkspaceAttempt(app.pendingA1Write, currentDetails.applyAttempt, {
+      kind: 'assistant_apply',
+      tripId: binding.tripId,
+      planId: binding.planId,
+      expectedRevision: binding.capturedPlanRevision,
+      payload: operations,
+    })
+    if (decision.blocked) {
+      updateMessage(message.id, {
+        applying: false,
+        applyError: decision.reason === 'snapshot_pending'
+          ? 'Refresh the itinerary before applying this suggestion.'
+          : 'Finish or retry the current edit first.',
+        applyAttempt: decision.attempt,
+      })
+      return
+    }
+    const nextAttempt = decision.attempt
+    updateMessage(message.id, { applying: true, applyError: '', applyAttempt: nextAttempt })
     try {
       const outcome = await app.submitChange({
         item: targetItem,
         actionType: mode,
         request: message.request,
-        patch: proposedChange.patch,
-        itemContentVersion: proposedChange.itemContentVersion,
-        expectedRevision: proposedChange.capturedPlanRevision ?? app.planRevision,
+        patch: binding.patch,
+        itemContentVersion: binding.itemContentVersion,
+        expectedRevision: nextAttempt.expectedRevision,
+        idempotencyKey: nextAttempt.idempotencyKey,
+        tripId: nextAttempt.tripId,
+        planId: nextAttempt.planId,
+        membershipId: binding.membershipId,
       })
-      if (!outcome) {
-        updateMessage(message.id, { applying: false })
+      if (!outcome || outcome.ignored) {
+        updateMessage(message.id, { applying: false, applyAttempt: nextAttempt })
         return
       }
       if (outcome.applied) {
-        updateMessage(message.id, { applying: false, applied: true })
+        updateMessage(message.id, { applying: false, applied: true, applyAttempt: { ...nextAttempt, status: 'done' } })
         app.notify('Updated')
         onResolvedOutcome?.({ kind: 'focus-item', itemId: targetItem.id, outcome, targetItem })
         return
       }
       if (outcome.outcome === 'unknown') {
-        updateMessage(message.id, { applying: false, applyError: outcome.failure?.message || 'The plan did not confirm this edit.' })
+        updateMessage(message.id, {
+          applying: false,
+          applyError: outcome.failure?.message || 'The plan did not confirm this edit. Retry sends the same request.',
+          applyAttempt: { ...nextAttempt, status: 'unknown' },
+        })
         return
       }
-      updateMessage(message.id, { applying: false, applyError: 'The suggestion was not applied.' })
+      if (outcome.refresh === 'failed' || outcome.refresh === 'pending') {
+        updateMessage(message.id, {
+          applying: false,
+          applyError: 'The suggestion was saved. Refresh the itinerary to see it.',
+          applyAttempt: { ...nextAttempt, status: 'refresh_pending' },
+        })
+        return
+      }
+      updateMessage(message.id, { applying: false, applyError: 'The suggestion was not applied.', applyAttempt: { ...nextAttempt, done: true } })
     } catch (err) {
       const applyError = assistantErrorText(err)
-      updateMessage(message.id, { applying: false, applyError })
+      updateMessage(message.id, { applying: false, applyError, applyAttempt: nextAttempt })
     }
   }
 

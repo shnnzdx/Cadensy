@@ -528,8 +528,9 @@ export function reuseOrCreateAttempt(current, next) {
   }
 }
 
-export function pendingWriteForWorkspace(pending, { tripId, planId } = {}) {
+export function pendingWriteForWorkspace(pending, { tripId, planId, membershipId } = {}) {
   if (!pending || pending.tripId !== tripId || pending.planId !== planId) return null
+  if (membershipId && pending.membershipId && pending.membershipId !== membershipId) return null
   return pending
 }
 

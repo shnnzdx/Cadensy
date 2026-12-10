@@ -6,19 +6,22 @@ export default function RequestChangeComposer({ item, app, onClose }) {
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(null)
   const [error, setError] = useState('')
+  const [unknown, setUnknown] = useState(false)
   const body = changeRequestBody(text)
 
   const send = async () => {
     if (!body || sending || sent) return
     setSending(true)
     setError('')
+    setUnknown(false)
     try {
       const result = await app.createChangeRequest({ itemId: item.id, body })
+      if (result?.ignored) return
       setSent(result)
     } catch (err) {
       const failure = interpretChangeRequestError(err)
       setError(failure.message)
-      if (failure.kind !== 'unknown') setText(text)
+      if (failure.kind === 'unknown') setUnknown(true)
     } finally {
       setSending(false)
     }
@@ -28,7 +31,7 @@ export default function RequestChangeComposer({ item, app, onClose }) {
     return (
       <div className="requestChangeComposer" role="status">
         <strong>Request sent to organizer.</strong>
-        <p>The itinerary has not changed. The organizer can review your suggestion from Updates.</p>
+        <p>The itinerary has not changed. You can follow its status from Updates under My change requests.</p>
         <button type="button" onClick={onClose}>Done</button>
       </div>
     )
@@ -50,9 +53,14 @@ export default function RequestChangeComposer({ item, app, onClose }) {
         />
       </label>
       {error && <p className="formError">{error}</p>}
+      {unknown && (
+        <p className="canvasHint">
+          Check Updates → My change requests to see whether this note arrived before sending another.
+        </p>
+      )}
       <div>
         <button type="button" onClick={onClose}>Cancel</button>
-        <button type="button" disabled={!body || sending} onClick={send}>
+        <button type="button" disabled={!body || sending || unknown} onClick={send}>
           {sending ? 'Sending…' : 'Send request'}
         </button>
       </div>

@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './itinerary-canvas.css'
 import { Link } from 'react-router-dom'
-import { formatChangeRequestTime } from './a2CollaborationContract.js'
+import {
+  canMarkChangeRequestHandled,
+  changeRequestListCopy,
+  formatChangeRequestTime,
+  shouldApplyChangeRequestList,
+} from './a2CollaborationContract.js'
 import { serializeWorkspaceRoute } from '../../../../shared/trip-navigation-route/index.js'
 
 const tripHref = (tripId, section) => serializeWorkspaceRoute({ kind: 'trip', tripId, section })
@@ -13,8 +18,15 @@ const tripPlanHref = (tripId, focusItemId) => {
 export default function OrganizerChangeRequests({ app, tripId }) {
   const [status, setStatus] = useState('open')
   const [rows, setRows] = useState([])
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
+  const requestSeqRef = useRef(0)
+  const handleSeqRef = useRef(0)
+  const membershipId = app.membershipId
+  const role = app.currentUser?.role
+  const copy = changeRequestListCopy(role)
+  const canHandle = canMarkChangeRequestHandled(role)
   const itemById = useMemo(() => {
     const map = {}
     for (const day of app.days || []) {
@@ -27,46 +39,88 @@ export default function OrganizerChangeRequests({ app, tripId }) {
   appRef.current = app
 
   useEffect(() => {
-    if (appRef.current.currentUser?.role !== 'organizer' || !tripId) return undefined
+    setRows([])
+    setError('')
+    setBusyId('')
+    requestSeqRef.current += 1
+  }, [tripId, membershipId])
+
+  useEffect(() => {
+    if (!tripId || !membershipId) return undefined
+    const seq = ++requestSeqRef.current
+    const requestedStatus = status
     let cancelled = false
-    appRef.current.listChangeRequests?.({ status }).then(result => {
-      if (!cancelled && appRef.current.activeTripId === tripId) setRows(result || [])
+    setLoading(true)
+    setError('')
+    appRef.current.listChangeRequests?.({ status: requestedStatus }).then(result => {
+      if (cancelled) return
+      if (!shouldApplyChangeRequestList({
+        request: { tripId, membershipId, status: requestedStatus, seq },
+        current: {
+          tripId: appRef.current.activeTripId,
+          membershipId: appRef.current.membershipId,
+          status,
+          latestSeq: requestSeqRef.current,
+        },
+      })) return
+      setRows(Array.isArray(result) ? result : [])
+      setLoading(false)
     }).catch(err => {
-      if (!cancelled) setError(err.message || 'Could not load change requests.')
+      if (cancelled || requestSeqRef.current !== seq) return
+      setRows([])
+      setError(err.message || 'Could not load change requests.')
+      setLoading(false)
     })
     return () => {
       cancelled = true
     }
-  }, [status, tripId, app.currentUser?.role])
+  }, [status, tripId, membershipId, app.changeRequestEpoch, app.collaborationSeq])
 
-  if (app.currentUser?.role !== 'organizer') return null
+  if (!tripId || !membershipId) return null
 
   const markHandled = async request => {
-    if (busyId) return
+    if (!canHandle || busyId || request.status === 'handled') return
+    const handleSeq = ++handleSeqRef.current
+    const requestTripId = tripId
+    const requestMembershipId = membershipId
     setBusyId(request.id)
     setError('')
     try {
       const updated = await app.markChangeRequestHandled(request.id)
-      setRows(current => current.map(row => row.id === updated.id ? updated : row).filter(row => status === 'handled' || row.status === status))
+      if (
+        handleSeq !== handleSeqRef.current
+        || app.activeTripId !== requestTripId
+        || app.membershipId !== requestMembershipId
+        || updated?.ignored
+      ) return
+      setRows(current => current
+        .map(row => row.id === updated.id ? updated : row)
+        .filter(row => status === 'handled' || row.status === status))
     } catch (err) {
-      setError(err.message || 'Could not mark this request handled.')
+      if (handleSeq !== handleSeqRef.current) return
+      if (app.activeTripId === requestTripId && app.membershipId === requestMembershipId) {
+        setError(err.message || 'Could not mark this request handled.')
+      }
     } finally {
-      setBusyId('')
+      if (handleSeq === handleSeqRef.current) setBusyId('')
     }
   }
 
   return (
-    <section className="changeRequestList" aria-label="Change requests">
+    <section className="changeRequestList" aria-label={copy.title}>
       <div className="changeRequestHead">
-        <h2>Change requests</h2>
+        <h2>{copy.title}</h2>
         <div>
           <button type="button" className={status === 'open' ? 'active' : ''} onClick={() => setStatus('open')}>Open</button>
           <button type="button" className={status === 'handled' ? 'active' : ''} onClick={() => setStatus('handled')}>Handled</button>
         </div>
       </div>
-      <p className="canvasHint">Mark handled after you have reviewed the request. That does not approve or change the itinerary.</p>
+      <p className="canvasHint">{copy.hint}</p>
       {error && <p className="formError">{error}</p>}
-      {!rows.length && <p className="canvasHint">{status === 'open' ? 'No open change requests.' : 'No handled change requests.'}</p>}
+      {loading && !rows.length && <p className="canvasHint">Loading change requests…</p>}
+      {!loading && !error && !rows.length && (
+        <p className="canvasHint">{status === 'open' ? 'No open change requests.' : 'No handled change requests.'}</p>
+      )}
       {rows.map(request => {
         const item = itemById[request.plan_item_id]
         return (
@@ -74,13 +128,17 @@ export default function OrganizerChangeRequests({ app, tripId }) {
             <div>
               <strong>{item?.title || 'Activity unavailable'}</strong>
               <p>{request.body}</p>
-              <small>{request.requested_by} · {formatChangeRequestTime(request.created_at)} · {request.status === 'handled' ? 'Handled' : 'Open'}</small>
+              <small>
+                {request.requested_by || 'Member'}
+                {formatChangeRequestTime(request.created_at) ? ` · ${formatChangeRequestTime(request.created_at)}` : ''}
+                {` · ${request.status === 'handled' ? 'Handled' : 'Open'}`}
+              </small>
             </div>
             <div className="changeRequestActions">
               {item
                 ? <Link to={tripPlanHref(tripId, item.id)}>View activity</Link>
                 : <span>Activity unavailable</span>}
-              {request.status !== 'handled' && (
+              {canHandle && request.status !== 'handled' && (
                 <button type="button" disabled={busyId === request.id} onClick={() => markHandled(request)}>
                   {busyId === request.id ? 'Saving…' : 'Mark handled'}
                 </button>
