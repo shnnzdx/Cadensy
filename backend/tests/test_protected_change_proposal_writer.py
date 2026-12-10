@@ -589,6 +589,15 @@ def test_change_production_gate_rejects_before_legacy_or_protected_writer(test_e
     monkeypatch.setenv("CADENSY_B2C_PROTECTED_CHANGE_PROPOSAL_WRITES", "1")
     monkeypatch.setenv("CADENSY_B2C_HMAC_KEY", "change-route-test-key")
     monkeypatch.setenv("APP_ENV", "production")
+    assert api._b2c_change_proposal_gate_enabled() is False
+    # Under A2, the public /changes route is unconditionally frozen onto the V2
+    # direct-edit writer rather than creating legacy B2C/B3 proposals.
+    called = False
+    monkeypatch.setattr(
+        protected_changes,
+        "execute_protected_change_proposal",
+        lambda **_kwargs: (_ for _ in ()).throw(AssertionError("retired B2C route must not run")),
+    )
     headers = {
         "Authorization": f"Bearer {seed.account_token}",
         "X-Trip-Id": seed.trip_id,
@@ -599,12 +608,16 @@ def test_change_production_gate_rejects_before_legacy_or_protected_writer(test_e
         response = client.post(
             f"/api/plans/items/{seed.item_id}/changes",
             headers=headers,
-            json={"title": "Must not apply"},
+            json={"title": "V2 direct apply"},
         )
-    assert response.status_code == 503
+    assert called is False
+    assert response.status_code == 200
     with _factory(test_engine)() as db:
-        assert db.get(Plan, seed.plan_id).revision == 0
-        assert db.query(PlanChange).filter(PlanChange.plan_id == seed.plan_id).count() == 0
+        assert db.get(Plan, seed.plan_id).revision == 1
+        assert db.query(ChangeProposal).filter(ChangeProposal.plan_item_id == seed.item_id).count() == 0
+        assert db.query(DecisionRound).filter(DecisionRound.plan_item_id == seed.item_id).count() == 0
+        changes = db.query(PlanChange).filter(PlanChange.plan_id == seed.plan_id).all()
+        assert [c.origin for c in changes] == ["direct_edit"]
 
 
 @pytest.mark.parametrize(
@@ -622,27 +635,25 @@ def test_change_production_gate_rejects_before_legacy_or_protected_writer(test_e
     ],
 )
 def test_change_route_maps_typed_errors_without_diagnostics(test_engine, monkeypatch, failure, status):
+    from fastapi import HTTPException
+
     seed, factory = _seed(test_engine), _factory(test_engine)
     monkeypatch.setattr(api, "SessionLocal", factory)
     monkeypatch.setattr(db_session, "SessionLocal", factory)
-    monkeypatch.setenv("CADENSY_B2C_PROTECTED_CHANGE_PROPOSAL_WRITES", "1")
     monkeypatch.setenv("CADENSY_B2C_HMAC_KEY", "change-route-test-key")
 
     def fail(**_kwargs):
         raise failure
 
     monkeypatch.setattr(protected_changes, "execute_protected_change_proposal", fail)
-    headers = {
-        "Authorization": f"Bearer {seed.account_token}",
-        "X-Trip-Id": seed.trip_id,
-        "Idempotency-Key": "typed-change-error",
-        "X-Expected-Plan-Revision": "0",
-    }
-    with TestClient(api.app) as client:
-        response = client.post(
-            f"/api/plans/items/{seed.item_id}/changes",
-            headers=headers,
-            json={"title": "Safe error"},
+    with pytest.raises(HTTPException) as exc_info:
+        api._protected_submit_change(
+            item_id=seed.item_id,
+            body=api.ChangeRequest(title="Safe error"),
+            scope=_scope(seed),
+            authorization=f"Bearer {seed.account_token}",
+            idempotency_key="typed-change-error",
+            expected_plan_revision="0",
         )
-    assert response.status_code == status
-    assert "private-db-detail" not in response.text
+    assert exc_info.value.status_code == status
+    assert "private-db-detail" not in str(exc_info.value.detail)

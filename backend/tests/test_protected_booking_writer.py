@@ -62,7 +62,7 @@ def _seed(engine, *, with_foreign: bool = False) -> Seed:
         db.add_all((account, owner)); db.flush()
         trip = Trip(name="Booking trip", destination="Chicago", created_by_user_id=owner.id)
         db.add(trip); db.flush()
-        account_member = TripMembership(trip_id=trip.id, user_id=account.id, role="participant", status="joined")
+        account_member = TripMembership(trip_id=trip.id, user_id=account.id, role="organizer", status="joined")
         guest_member = TripMembership(trip_id=trip.id, user_id=None, guest_display_name="Booking guest", role="participant", join_method="invite_guest", status="joined")
         plan = Plan(trip_id=trip.id)
         db.add_all((account_member, guest_member, plan)); db.flush()
@@ -245,11 +245,14 @@ def test_guest_booking_route_uses_real_auth_and_revocation_checks(test_engine, m
     monkeypatch.setattr(db_session, "SessionLocal", factory)
     monkeypatch.setenv("CADENSY_B2C_PROTECTED_BOOKING_WRITES", "1")
     monkeypatch.setenv("CADENSY_B2C_HMAC_KEY", "booking-route-test-key")
+    organizer_headers = {"Authorization": f"Bearer {seed.account_token}", "X-Trip-Id": seed.trip_id, "Idempotency-Key": "org-booking", "X-Expected-Plan-Revision": "0"}
     headers = {"Authorization": f"Bearer {seed.guest_token}", "X-Trip-Id": seed.trip_id, "Idempotency-Key": "guest-booking", "X-Expected-Plan-Revision": "0"}
     with TestClient(api.app) as client:
-        first = client.patch(f"/api/plans/items/{seed.item_id}/booking", headers=headers, json={"booked": True})
-        replay = client.patch(f"/api/plans/items/{seed.item_id}/booking", headers=headers, json={"booked": True})
+        first = client.patch(f"/api/plans/items/{seed.item_id}/booking", headers=organizer_headers, json={"booked": True})
+        replay = client.patch(f"/api/plans/items/{seed.item_id}/booking", headers=organizer_headers, json={"booked": True})
+        guest_denied = client.patch(f"/api/plans/items/{seed.item_id}/booking", headers={**headers, "X-Expected-Plan-Revision": "1"}, json={"booked": False})
     assert first.status_code == replay.status_code == 200 and first.json() == replay.json()
+    assert guest_denied.status_code == 403
     with factory.begin() as db:
         db.get(GuestSession, seed.guest_session_id).revoked_at = datetime.now(timezone.utc)
     with TestClient(api.app) as client:

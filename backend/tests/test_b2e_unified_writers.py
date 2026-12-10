@@ -55,6 +55,7 @@ def _cleanup_seeded_rows(test_engine):
             db.query(ProposalDecision).filter(ProposalDecision.proposal_id.in_(proposal_ids)).delete(synchronize_session=False)
             db.query(DecisionRound).filter(DecisionRound.plan_item_id.in_(item_ids)).delete(synchronize_session=False)
             db.query(ChangeProposal).filter(ChangeProposal.plan_item_id.in_(item_ids)).delete(synchronize_session=False)
+            db.query(ItemApproval).filter(ItemApproval.plan_item_id.in_(item_ids)).delete(synchronize_session=False)
             db.query(PlanChange).filter(PlanChange.plan_id.in_(plan_ids)).delete(synchronize_session=False)
             db.query(GuestSession).filter(GuestSession.trip_id == trip_id).delete(synchronize_session=False)
             db.query(PlanItem).filter(PlanItem.plan_id.in_(plan_ids)).delete(synchronize_session=False)
@@ -134,6 +135,7 @@ def test_protected_membership_removal_persists_new_majority_consensus(test_engin
         joiner = User(name="Fourth", email=f"fourth-{seed['trip']}@test.local")
         db.add(joiner)
         db.flush()
+        _seeded.append((seed["trip"], (joiner.id,)))
         fourth = TripMembership(trip_id=seed["trip"], user_id=joiner.id, role="participant", status="joined")
         db.add(fourth)
         db.add_all((
