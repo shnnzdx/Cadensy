@@ -602,7 +602,7 @@ function MembersPage() {
       })
       .catch(() => { if (!cancelled) setRoster([]) })
     return () => { cancelled = true }
-  }, [app.loadMembers])
+  }, [app.collaborationSeq, app.loadMembers])
 
   const list = roster || []
   const submitted = list.filter(member => member.preferencesSubmitted).length
@@ -1081,7 +1081,7 @@ function PreferencesPage() {
       .catch(() => {})
       .finally(() => { if (!cancelled) setLoaded(true) })
     return () => { cancelled = true }
-  }, [app.loadMyPreferences, currentTrip, tripRange])
+  }, [app.collaborationSeq, app.loadMyPreferences, currentTrip, tripRange])
 
   const set = (key, value) => setForm(current => ({ ...current, [key]: value }))
   const toggleStyle = style => setForm(current => {

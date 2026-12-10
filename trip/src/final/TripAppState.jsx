@@ -10,6 +10,11 @@ import { createInviteAttemptGate, INVITE_UNAVAILABLE_MESSAGE } from './inviteCre
 import { requestInviteWithTokenFallback } from './inviteTokenTransport.js'
 import { clearAllInviteLinks } from './inviteLinkCache.js'
 import {
+  consumeTripEventStream,
+  createInvalidationRefreshCoalescer,
+  tripEventsPath,
+} from './realtimeTripEvents.js'
+import {
   appliedSnapshotEpoch,
   canSubmitAgainstSnapshot,
   createIdempotencyKey,
@@ -434,6 +439,7 @@ export function TripAppProvider({ children }) {
   const pollTimerRef = useRef(null)
   const pollFailuresRef = useRef(0)
   const pollDelayRef = useRef(5000)
+  const realtimeRefreshRef = useRef(null)
   const inviteCreationRef = useRef(null)
   if (inviteCreationRef.current === null) inviteCreationRef.current = createInviteAttemptGate()
   const technicalSessionFactsRef = useRef(null)
@@ -756,6 +762,27 @@ export function TripAppProvider({ children }) {
     }
   }, [activeTripId, hasAccountSession, membershipId, refreshAccountUser, refreshActions, refreshCurrentUser, refreshPlan, refreshTrip, refreshTripSummaries, refreshUpdates])
 
+  const refreshRealtimeAuthoritativeState = useCallback(async () => {
+    const requestTripId = activeTripIdRef.current
+    const requestMembershipId = membershipIdRef.current
+    if (!requestTripId || (!hasAccountSession && !requestMembershipId)) return
+    await Promise.all([
+      refreshCurrentUser(),
+      refreshTrip(),
+      refreshPlan(),
+      refreshUpdates(),
+      refreshActions(),
+      hasAccountSession ? refreshTripSummaries().catch(() => null) : Promise.resolve(null),
+    ])
+    if (
+      activeTripIdRef.current !== requestTripId
+      || membershipIdRef.current !== requestMembershipId
+    ) return
+    setChangeRequestEpoch(current => current + 1)
+    setCollaborationSeq(current => current + 1)
+  }, [hasAccountSession, refreshActions, refreshCurrentUser, refreshPlan, refreshTrip, refreshTripSummaries, refreshUpdates])
+  realtimeRefreshRef.current = refreshRealtimeAuthoritativeState
+
   useEffect(() => {
     if (!hasAccountSession) {
       setTripSummaries([])
@@ -809,6 +836,79 @@ export function TripAppProvider({ children }) {
       document.removeEventListener('visibilitychange', handleVisibility)
     }
   }, [activeTripId, hasAccountSession, membershipId, refreshAll])
+
+  useEffect(() => {
+    if ((!hasAccountSession && !membershipId) || !activeTripId) return undefined
+    const identity = sessionRuntime.requestIdentityFor('trip', technicalSessionFacts)
+    if (!identity.ok || identity.headers['X-Trip-Id'] !== activeTripId) return undefined
+
+    let stopped = false
+    let retryTimer = null
+    let controller = null
+    let retryAttempt = 0
+    let retryMs = 3000
+    const tripId = activeTripId
+    const coalescer = createInvalidationRefreshCoalescer({
+      refresh: () => realtimeRefreshRef.current?.() || Promise.resolve(),
+    })
+    const stopForRevokedAccess = () => {
+      stopped = true
+      controller?.abort()
+      applyTechnicalSessionInvalidation(
+        SESSION_RUNTIME_CODES.invalidation.MEMBERSHIP_CREDENTIALS_INVALID,
+        'Trip access is no longer available.',
+      )
+    }
+    const scheduleReconnect = delay => {
+      if (stopped) return
+      const boundedDelay = Math.min(30000, Math.max(1000, Number(delay) || 3000))
+      retryTimer = window.setTimeout(connect, boundedDelay)
+    }
+    const connect = () => {
+      if (stopped) return
+      controller = new AbortController()
+      consumeTripEventStream({
+        url: `${API_BASE_URL}${tripEventsPath(tripId)}`,
+        headers: identity.headers,
+        signal: controller.signal,
+        onEvent: ({ event, data }) => {
+          if (stopped || data?.trip_id !== tripId) return
+          if (event === 'access_revoked') {
+            stopForRevokedAccess()
+            return
+          }
+          if (event === 'ready') {
+            retryAttempt = 0
+            coalescer.invalidate().catch(() => null)
+            return
+          }
+          if (event === 'invalidate') {
+            coalescer.invalidate().catch(() => null)
+          }
+        },
+      }).then(outcome => {
+        if (stopped) return
+        retryMs = outcome.retryMs || retryMs
+        retryAttempt = Math.min(retryAttempt + 1, 4)
+        scheduleReconnect(retryMs * (2 ** retryAttempt))
+      }).catch(error => {
+        if (stopped || error?.name === 'AbortError') return
+        if (error?.status === 401 || error?.status === 403) {
+          stopForRevokedAccess()
+          return
+        }
+        retryAttempt = Math.min(retryAttempt + 1, 4)
+        scheduleReconnect(retryMs * (2 ** retryAttempt))
+      })
+    }
+
+    connect()
+    return () => {
+      stopped = true
+      if (retryTimer) window.clearTimeout(retryTimer)
+      controller?.abort()
+    }
+  }, [activeTripId, applyTechnicalSessionInvalidation, hasAccountSession, membershipId, sessionRuntime, technicalSessionFacts])
 
   const readInviteAdoption = useCallback(token => {
     if (!token) return null
