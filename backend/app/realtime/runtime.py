@@ -1,0 +1,146 @@
+"""Per-process PostgreSQL LISTEN fan-out for safe SSE invalidations."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from dataclasses import dataclass
+from threading import Event, Lock, Thread
+
+import psycopg
+from sqlalchemy.engine import make_url
+
+from .notifications import REALTIME_CHANNEL
+
+
+@dataclass(frozen=True)
+class Invalidation:
+    trip_id: str
+    scopes: tuple[str, ...] = ("trip",)
+
+
+class RealtimeHub:
+    """Local, bounded subscriber queues; a full queue already means "dirty"."""
+
+    def __init__(self) -> None:
+        self._subscriptions: dict[str, set[asyncio.Queue[Invalidation]]] = {}
+
+    async def subscribe(self, trip_id: str) -> asyncio.Queue[Invalidation]:
+        queue: asyncio.Queue[Invalidation] = asyncio.Queue(maxsize=1)
+        self._subscriptions.setdefault(trip_id, set()).add(queue)
+        return queue
+
+    async def unsubscribe(self, trip_id: str, queue: asyncio.Queue[Invalidation]) -> None:
+        subscribers = self._subscriptions.get(trip_id)
+        if subscribers is None:
+            return
+        subscribers.discard(queue)
+        if not subscribers:
+            self._subscriptions.pop(trip_id, None)
+
+    async def publish(self, invalidation: Invalidation) -> None:
+        for queue in tuple(self._subscriptions.get(invalidation.trip_id, ())):
+            try:
+                queue.put_nowait(invalidation)
+            except asyncio.QueueFull:
+                # Coalesce bursts: the queued invalidate already makes the client dirty.
+                pass
+
+    async def publish_all(self) -> None:
+        for trip_id in tuple(self._subscriptions):
+            await self.publish(Invalidation(trip_id))
+
+
+def _psycopg_connection_string(sqlalchemy_url: str) -> str:
+    url = make_url(sqlalchemy_url)
+    if url.get_backend_name() != "postgresql":
+        raise ValueError("Realtime collaboration requires PostgreSQL")
+    return url.set(drivername="postgresql").render_as_string(hide_password=False)
+
+
+class PostgresTripListener:
+    """Exactly one LISTEN thread/connection per backend process, with reconnect invalidation."""
+
+    def __init__(self, connection_string: str, hub: RealtimeHub, *, reconnect_delay: float = 0.5) -> None:
+        self._connection_string = connection_string
+        self._hub = hub
+        self._reconnect_delay = reconnect_delay
+        self._thread: Thread | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._stopping = Event()
+        self._connection_lock = Lock()
+        self._connection: psycopg.Connection | None = None
+        self.connected = asyncio.Event()
+
+    @classmethod
+    def from_sqlalchemy_url(cls, sqlalchemy_url: str, hub: RealtimeHub) -> "PostgresTripListener":
+        return cls(_psycopg_connection_string(sqlalchemy_url), hub)
+
+    async def start(self) -> None:
+        if self._thread is None:
+            self._loop = asyncio.get_running_loop()
+            self._stopping.clear()
+            self._thread = Thread(
+                target=self._run,
+                name="cadensy-pg-realtime-listener",
+                daemon=True,
+            )
+            self._thread.start()
+
+    async def stop(self) -> None:
+        thread, self._thread = self._thread, None
+        self._stopping.set()
+        with self._connection_lock:
+            if self._connection is not None:
+                self._connection.close()
+        self.connected.clear()
+        if thread is None:
+            return
+        await asyncio.to_thread(thread.join, 2)
+
+    def _run(self) -> None:
+        reconnected = False
+        while not self._stopping.is_set():
+            try:
+                with psycopg.connect(self._connection_string, autocommit=True) as connection:
+                    with self._connection_lock:
+                        self._connection = connection
+                    connection.execute(f"LISTEN {REALTIME_CHANNEL}")
+                    self._call_loop(self.connected.set)
+                    if reconnected:
+                        self._call_loop(self._create_publish_all_task)
+                    reconnected = True
+                    while not self._stopping.is_set():
+                        for notification in connection.notifies(timeout=0.25, stop_after=1):
+                            invalidation = self._parse(notification.payload)
+                            if invalidation is not None:
+                                self._call_loop(self._create_publish_task, invalidation)
+            except Exception:
+                if not self._stopping.wait(self._reconnect_delay):
+                    self._call_loop(self.connected.clear)
+            finally:
+                with self._connection_lock:
+                    self._connection = None
+                self._call_loop(self.connected.clear)
+
+    def _call_loop(self, callback, *args) -> None:
+        if self._loop is not None and not self._loop.is_closed():
+            self._loop.call_soon_threadsafe(callback, *args)
+
+    def _create_publish_task(self, invalidation: Invalidation) -> None:
+        asyncio.create_task(self._hub.publish(invalidation))
+
+    def _create_publish_all_task(self) -> None:
+        asyncio.create_task(self._hub.publish_all())
+
+    @staticmethod
+    def _parse(payload: str) -> Invalidation | None:
+        try:
+            decoded = json.loads(payload)
+            trip_id = decoded["trip_id"]
+            scopes = tuple(decoded.get("scopes", ("trip",)))
+        except (TypeError, ValueError, KeyError):
+            return None
+        if not isinstance(trip_id, str) or not trip_id or scopes != ("trip",):
+            return None
+        return Invalidation(trip_id=trip_id, scopes=scopes)

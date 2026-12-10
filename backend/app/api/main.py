@@ -8,13 +8,15 @@ object selector only and is never accepted as authentication."""
 
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
-from fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import or_, select
@@ -43,7 +45,7 @@ from ..db.models import (
     User,
     Vote,
 )
-from ..db.session import SessionLocal, get_session
+from ..db.session import DATABASE_URL, SessionLocal, get_session
 from ..domain.access import ForeignTripAccess, ScopedResourceNotFound, for_membership
 from ..domain import auth as auth_service
 from ..domain.membership_policy import current_participant_membership_clause
@@ -70,6 +72,7 @@ from ..domain.analytics.activation import InviteOpenContext
 from ..domain.trips import final_plan as final_plan_service
 from ..domain.trips import service as trip_service
 from ..observability.invite_access_log import install_invite_access_log_redaction
+from ..realtime.runtime import PostgresTripListener, RealtimeHub
 from ..domain.trips import cover_service as trip_cover_service
 from ..observability.telemetry import (
     ChatRequestCompleted,
@@ -180,12 +183,20 @@ async def lifespan(app: FastAPI):
     _validate_auth_configuration()
     from ..jobs import scheduler
 
+    realtime_hub = RealtimeHub()
+    realtime_listener = PostgresTripListener.from_sqlalchemy_url(DATABASE_URL, realtime_hub)
+    app.state.realtime_hub = realtime_hub
+    app.state.realtime_listener = realtime_listener
+    await realtime_listener.start()
     task = None
     if os.getenv("DISABLE_SCHEDULER") != "1":
         task = scheduler.start(app)
-    yield
-    if task:
-        task.cancel()
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+        await realtime_listener.stop()
 
 
 app = FastAPI(title="TripSync API", version="0.1.0", lifespan=lifespan)
@@ -1533,6 +1544,92 @@ def get_current_plan(
 ) -> dict:
     _require_scoped_trip(db, me, trip_id)
     return _plan_out(db, trip_id, me)
+
+
+_SSE_REAUTH_SECONDS = 15.0
+
+
+def _authorize_realtime_subscription(
+    trip_id: str, authorization: str | None, x_trip_id: str | None
+) -> str:
+    """Authenticate one short-lived database read; never retain a request Session."""
+    if x_trip_id != trip_id:
+        raise HTTPException(403, "X-Trip-Id must match the requested trip")
+    with SessionLocal() as db:
+        membership = current_membership(
+            db=db, authorization=authorization, x_trip_id=x_trip_id
+        )
+        _require_scoped_trip(db, membership, trip_id)
+        return membership.id
+
+
+def _sse_event(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n"
+
+
+@app.get("/api/trips/{trip_id}/events")
+async def stream_trip_events(
+    trip_id: str,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_trip_id: str | None = Header(default=None),
+) -> StreamingResponse:
+    """Trip-scoped SSE invalidations; clients re-read existing authorized REST data."""
+    membership_id = await asyncio.to_thread(
+        _authorize_realtime_subscription, trip_id, authorization, x_trip_id
+    )
+    hub: RealtimeHub = app.state.realtime_hub
+
+    async def event_stream():
+        subscription = await hub.subscribe(trip_id)
+        try:
+            yield "retry: 3000\n" + _sse_event(
+                "ready",
+                {
+                    "trip_id": trip_id,
+                    "scopes": ["trip"],
+                    "listener_connected": app.state.realtime_listener.connected.is_set(),
+                },
+            )
+            while not await request.is_disconnected():
+                try:
+                    invalidation = await asyncio.wait_for(
+                        subscription.get(), timeout=_SSE_REAUTH_SECONDS
+                    )
+                except TimeoutError:
+                    invalidation = None
+
+                # Re-check on every send and heartbeat. Removal, quarantine, or
+                # session revocation therefore cannot leave a stale stream open.
+                try:
+                    current_membership_id = await asyncio.to_thread(
+                        _authorize_realtime_subscription,
+                        trip_id,
+                        authorization,
+                        x_trip_id,
+                    )
+                except HTTPException:
+                    yield _sse_event("access_revoked", {"trip_id": trip_id})
+                    break
+                if current_membership_id != membership_id:
+                    yield _sse_event("access_revoked", {"trip_id": trip_id})
+                    break
+
+                if invalidation is None:
+                    yield _sse_event("heartbeat", {"trip_id": trip_id})
+                else:
+                    yield _sse_event(
+                        "invalidate",
+                        {"trip_id": invalidation.trip_id, "scopes": list(invalidation.scopes)},
+                    )
+        finally:
+            await hub.unsubscribe(trip_id, subscription)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.put("/api/plan-items/{item_id}/approval")
