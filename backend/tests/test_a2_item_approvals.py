@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from queue import Queue
 from threading import Barrier, Thread
 
@@ -256,14 +256,35 @@ def test_change_request_and_offline_summary_are_trip_scoped_and_acknowledged(tes
         with _client(test_engine, member_id) as client:
             assert _approve(client, seed.item_id).status_code == 200
 
+    # Member 3 initializes baseline on first visit (empty PlanChange history).
     with _client(test_engine, seed.member_ids[3]) as client:
+        initial = client.get(f"/api/trips/{seed.trip_id}/offline-change-summary")
+        assert initial.status_code == 200
+        assert initial.json() == {"initialized": False, "count": 0, "through": None}
+        init_ack = client.post(
+            f"/api/trips/{seed.trip_id}/offline-change-summary/acknowledge",
+            json={"through": initial.json()["through"]},
+        )
+        assert init_ack.status_code == 200
+        assert init_ack.json() == {"initialized": True, "acknowledged_through": None}
+
         created = client.post(
             f"/api/plan-items/{seed.item_id}/change-requests",
             json={"body": "Could we move this later?"},
         )
-        forbidden = client.get(f"/api/trips/{seed.trip_id}/change-requests")
+        own_open = client.get(f"/api/trips/{seed.trip_id}/change-requests")
+        self_handle = client.patch(
+            f"/api/change-requests/{created.json()['id']}", json={"handled": True}
+        )
     assert created.status_code == 200, created.text
-    assert forbidden.status_code == 403
+    assert [row["id"] for row in own_open.json()] == [created.json()["id"]]
+    assert self_handle.status_code == 403
+
+    # Another participant cannot see Member 3's request.
+    with _client(test_engine, seed.member_ids[1]) as client:
+        other_open = client.get(f"/api/trips/{seed.trip_id}/change-requests")
+    assert other_open.status_code == 200
+    assert other_open.json() == []
 
     with _client(test_engine, seed.member_ids[0]) as client:
         pending = client.get(f"/api/trips/{seed.trip_id}/change-requests")
@@ -276,15 +297,25 @@ def test_change_request_and_offline_summary_are_trip_scoped_and_acknowledged(tes
     assert handled.json()["status"] == "handled"
 
     with _client(test_engine, seed.member_ids[3]) as client:
+        own_after_handle_open = client.get(f"/api/trips/{seed.trip_id}/change-requests?status=open")
+        own_after_handle = client.get(f"/api/trips/{seed.trip_id}/change-requests?status=handled")
         summary = client.get(f"/api/trips/{seed.trip_id}/offline-change-summary")
         acknowledged = client.post(
             f"/api/trips/{seed.trip_id}/offline-change-summary/acknowledge",
             json={"through": summary.json()["through"]},
         )
         after = client.get(f"/api/trips/{seed.trip_id}/offline-change-summary")
+    assert own_after_handle_open.json() == []
+    assert [row["id"] for row in own_after_handle.json()] == [created.json()["id"]]
+    assert own_after_handle.json()[0]["status"] == "handled"
+    assert summary.json()["initialized"] is True
     assert summary.json()["count"] == 1
     assert acknowledged.status_code == 200, acknowledged.text
-    assert after.json() == {"count": 0, "through": None}
+    assert acknowledged.json() == {
+        "initialized": True,
+        "acknowledged_through": summary.json()["through"],
+    }
+    assert after.json() == {"initialized": True, "count": 0, "through": None}
 
 
 def test_approval_is_idempotent_withdrawable_before_consensus_and_stale_by_content(test_engine):
@@ -477,3 +508,226 @@ def test_legacy_notice_objection_is_frozen_without_creating_a_decision(test_engi
     assert response.status_code == 410
     with factory() as db:
         assert db.query(DecisionRound).count() == 0
+
+
+def test_change_request_visibility_isolates_participants_guests_organizer_and_trips(test_engine):
+    seed = _seed_four_members(test_engine)
+    other_seed = _seed_four_members(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.get(PlanItem, seed.item_id).settledness = "booked"
+        guest = TripMembership(
+            trip_id=seed.trip_id,
+            user_id=None,
+            guest_display_name="Guest requester",
+            role="participant",
+            join_method="invite_guest",
+            status="joined",
+        )
+        db.add(guest)
+        db.flush()
+        guest_id = guest.id
+
+    with _client(test_engine, seed.member_ids[1]) as client:
+        blank = client.post(
+            f"/api/plan-items/{seed.item_id}/change-requests",
+            json={"body": "   "},
+        )
+        participant_req = client.post(
+            f"/api/plan-items/{seed.item_id}/change-requests",
+            json={"body": "Could we shift this by 30 minutes?"},
+        )
+    assert blank.status_code == 422
+    assert participant_req.status_code == 200
+
+    with _client(test_engine, guest_id) as client:
+        guest_req = client.post(
+            f"/api/plan-items/{seed.item_id}/change-requests",
+            json={"body": "Guest asks for an earlier slot"},
+        )
+        guest_open = client.get(f"/api/trips/{seed.trip_id}/change-requests?status=open")
+        guest_handle_attempt = client.patch(
+            f"/api/change-requests/{guest_req.json()['id']}", json={"handled": True}
+        )
+    assert guest_req.status_code == 200
+    assert [row["id"] for row in guest_open.json()] == [guest_req.json()["id"]]
+    assert guest_open.json()[0]["requested_by"] == "Guest requester"
+    assert guest_handle_attempt.status_code == 403
+
+    # Participant 1 sees only their own request; Participant 2 sees none; cross-Trip is isolated.
+    with _client(test_engine, seed.member_ids[1]) as client:
+        p1_open = client.get(f"/api/trips/{seed.trip_id}/change-requests?status=open")
+        cross_trip_list = client.get(f"/api/trips/{other_seed.trip_id}/change-requests")
+    with _client(test_engine, seed.member_ids[2]) as client:
+        p2_open = client.get(f"/api/trips/{seed.trip_id}/change-requests?status=open")
+    with _client(test_engine, other_seed.member_ids[0]) as client:
+        cross_trip_create = client.post(
+            f"/api/plan-items/{seed.item_id}/change-requests",
+            json={"body": "Cross-trip create"},
+        )
+        cross_trip_handle = client.patch(
+            f"/api/change-requests/{participant_req.json()['id']}", json={"handled": True}
+        )
+    assert [row["id"] for row in p1_open.json()] == [participant_req.json()["id"]]
+    assert p2_open.json() == []
+    assert cross_trip_list.status_code == 403
+    assert cross_trip_create.status_code == 404
+    assert cross_trip_handle.status_code == 404
+
+    # Organizer sees all open requests and marks one handled without mutating the itinerary.
+    with _client(test_engine, seed.member_ids[0]) as client:
+        org_open = client.get(f"/api/trips/{seed.trip_id}/change-requests?status=open")
+        before_plan = client.get(f"/api/trips/{seed.trip_id}/plans/current").json()
+        handled_first = client.patch(
+            f"/api/change-requests/{participant_req.json()['id']}", json={"handled": True}
+        )
+        handled_repeat = client.patch(
+            f"/api/change-requests/{participant_req.json()['id']}", json={"handled": True}
+        )
+        after_plan = client.get(f"/api/trips/{seed.trip_id}/plans/current").json()
+        org_open_after = client.get(f"/api/trips/{seed.trip_id}/change-requests?status=open")
+        org_handled_after = client.get(f"/api/trips/{seed.trip_id}/change-requests?status=handled")
+
+    assert [row["id"] for row in org_open.json()] == [
+        participant_req.json()["id"],
+        guest_req.json()["id"],
+    ]
+    assert handled_first.status_code == handled_repeat.status_code == 200
+    assert handled_first.json()["handled_at"] == handled_repeat.json()["handled_at"]
+    assert after_plan["plan_revision"] == before_plan["plan_revision"]
+    assert after_plan["days"][0]["items"][0]["start_hour"] == 10.0
+    assert [row["id"] for row in org_open_after.json()] == [guest_req.json()["id"]]
+    assert [row["id"] for row in org_handled_after.json()] == [participant_req.json()["id"]]
+
+    # Participant 1 now sees their request under handled, while Guest still sees theirs under open.
+    with _client(test_engine, seed.member_ids[1]) as client:
+        assert client.get(f"/api/trips/{seed.trip_id}/change-requests?status=open").json() == []
+        p1_handled = client.get(f"/api/trips/{seed.trip_id}/change-requests?status=handled")
+    assert [row["id"] for row in p1_handled.json()] == [participant_req.json()["id"]]
+
+
+def test_offline_summary_first_visit_with_history_browsing_and_monotonic_acknowledge(test_engine):
+    seed = _seed_four_members(test_engine)
+
+    # Pre-visit history exists before Member 1 ever enters the Trip.
+    with _client(test_engine, seed.member_ids[0]) as client:
+        assert _move_item(client, seed, revision=0, key="previsit-1").status_code == 200
+        assert client.post(
+            f"/api/plans/{seed.plan_id}/direct-edits",
+            headers={"Idempotency-Key": "previsit-2", "X-Expected-Plan-Revision": "1"},
+            json={
+                "operations": [
+                    {"action": "update", "item_id": seed.item_id, "patch": {"start_hour": 12.0}}
+                ]
+            },
+        ).status_code == 200
+
+    # First visit for Member 1: initialized is False, count is 0 (history not shown as offline),
+    # and through carries the latest committed boundary so the client can establish its baseline.
+    with _client(test_engine, seed.member_ids[1]) as client:
+        first_visit = client.get(f"/api/trips/{seed.trip_id}/offline-change-summary")
+        assert first_visit.status_code == 200
+        baseline_through = first_visit.json()["through"]
+        assert first_visit.json() == {
+            "initialized": False,
+            "count": 0,
+            "through": baseline_through,
+        }
+        assert baseline_through is not None
+        established = client.post(
+            f"/api/trips/{seed.trip_id}/offline-change-summary/acknowledge",
+            json={"through": baseline_through},
+        )
+        steady = client.get(f"/api/trips/{seed.trip_id}/offline-change-summary")
+    assert established.status_code == 200
+    assert established.json() == {"initialized": True, "acknowledged_through": baseline_through}
+    assert steady.json() == {"initialized": True, "count": 0, "through": None}
+
+    # Normal browsing: a live-displayed change (hour -> 13.0) advances the seen boundary.
+    with _client(test_engine, seed.member_ids[0]) as client:
+        assert client.post(
+            f"/api/plans/{seed.plan_id}/direct-edits",
+            headers={"Idempotency-Key": "browsing-live", "X-Expected-Plan-Revision": "2"},
+            json={
+                "operations": [
+                    {"action": "update", "item_id": seed.item_id, "patch": {"start_hour": 13.0}}
+                ]
+            },
+        ).status_code == 200
+    with _client(test_engine, seed.member_ids[1]) as client:
+        live_summary = client.get(f"/api/trips/{seed.trip_id}/offline-change-summary")
+        live_through = live_summary.json()["through"]
+        assert live_summary.json() == {"initialized": True, "count": 1, "through": live_through}
+        assert client.post(
+            f"/api/trips/{seed.trip_id}/offline-change-summary/acknowledge",
+            json={"through": live_through},
+        ).status_code == 200
+
+    # Member 1 leaves. Change A happens (14.0); Member 1 returns and reads summary (through=T_A);
+    # BEFORE Member 1 acknowledges T_A, Change B happens (15.0). Acknowledging T_A must NOT swallow Change B!
+    with _client(test_engine, seed.member_ids[0]) as client:
+        assert client.post(
+            f"/api/plans/{seed.plan_id}/direct-edits",
+            headers={"Idempotency-Key": "offline-a", "X-Expected-Plan-Revision": "3"},
+            json={
+                "operations": [
+                    {"action": "update", "item_id": seed.item_id, "patch": {"start_hour": 14.0}}
+                ]
+            },
+        ).status_code == 200
+    with _client(test_engine, seed.member_ids[1]) as client:
+        upon_return = client.get(f"/api/trips/{seed.trip_id}/offline-change-summary")
+        through_a = upon_return.json()["through"]
+        assert upon_return.json() == {"initialized": True, "count": 1, "through": through_a}
+
+    with _client(test_engine, seed.member_ids[0]) as client:
+        assert client.post(
+            f"/api/plans/{seed.plan_id}/direct-edits",
+            headers={"Idempotency-Key": "offline-b", "X-Expected-Plan-Revision": "4"},
+            json={
+                "operations": [
+                    {"action": "update", "item_id": seed.item_id, "patch": {"start_hour": 15.0}}
+                ]
+            },
+        ).status_code == 200
+
+    with _client(test_engine, seed.member_ids[1]) as client:
+        ack_a = client.post(
+            f"/api/trips/{seed.trip_id}/offline-change-summary/acknowledge",
+            json={"through": through_a},
+        )
+        remaining = client.get(f"/api/trips/{seed.trip_id}/offline-change-summary")
+        through_b = remaining.json()["through"]
+        assert ack_a.status_code == 200
+        assert remaining.json() == {"initialized": True, "count": 1, "through": through_b}
+
+        # Monotonic & duplicate-safe: acknowledging T_B, repeating T_B, sending older T_A,
+        # or sending through=None never regresses the boundary; future/forged timestamps return 422.
+        ack_b = client.post(
+            f"/api/trips/{seed.trip_id}/offline-change-summary/acknowledge",
+            json={"through": through_b},
+        )
+        repeat_b = client.post(
+            f"/api/trips/{seed.trip_id}/offline-change-summary/acknowledge",
+            json={"through": through_b},
+        )
+        older_a = client.post(
+            f"/api/trips/{seed.trip_id}/offline-change-summary/acknowledge",
+            json={"through": through_a},
+        )
+        null_regress = client.post(
+            f"/api/trips/{seed.trip_id}/offline-change-summary/acknowledge",
+            json={"through": None},
+        )
+        forged_future = client.post(
+            f"/api/trips/{seed.trip_id}/offline-change-summary/acknowledge",
+            json={"through": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()},
+        )
+        final_summary = client.get(f"/api/trips/{seed.trip_id}/offline-change-summary")
+
+    for resp in (ack_b, repeat_b, older_a, null_regress):
+        assert resp.status_code == 200
+        assert resp.json() == {"initialized": True, "acknowledged_through": through_b}
+    assert forged_future.status_code == 422
+    assert final_summary.json() == {"initialized": True, "count": 0, "through": None}
+

@@ -660,7 +660,7 @@ class ChangeRequestHandledIn(BaseModel):
 class OfflineSummaryAcknowledgeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    through: datetime
+    through: datetime | None = None
 
 
 class AddPlanItemRequest(BaseModel):
@@ -1576,6 +1576,14 @@ def set_item_approval(
     }
 
 
+def _utc_iso(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.isoformat()
+    return value.astimezone(timezone.utc).isoformat()
+
+
 def _change_request_out(db: Session, request: PlanItemChangeRequest) -> dict:
     requester = db.get(TripMembership, request.requested_by_membership_id)
     return {
@@ -1584,8 +1592,8 @@ def _change_request_out(db: Session, request: PlanItemChangeRequest) -> dict:
         "body": request.body,
         "status": request.status,
         "requested_by": _member_name(db, requester) if requester else "Member",
-        "created_at": request.created_at.isoformat() if request.created_at else None,
-        "handled_at": request.handled_at.isoformat() if request.handled_at else None,
+        "created_at": _utc_iso(request.created_at),
+        "handled_at": _utc_iso(request.handled_at),
     }
 
 
@@ -1602,10 +1610,13 @@ def create_item_change_request(
         raise HTTPException(409, {"code": "item_not_protected"})
     if me.role == "organizer":
         raise HTTPException(403, "Organizers can edit protected activities directly")
+    text = body.body.strip()
+    if not text:
+        raise HTTPException(422, "Change request body cannot be blank")
     request = PlanItemChangeRequest(
         plan_item_id=item.id,
         requested_by_membership_id=me.id,
-        body=body.body.strip(),
+        body=text,
     )
     db.add(request)
     db.commit()
@@ -1621,15 +1632,16 @@ def list_item_change_requests(
     me: TripMembership = Depends(current_membership),
 ) -> list[dict]:
     _require_scoped_trip(db, me, trip_id)
-    if me.role != "organizer":
-        raise HTTPException(403, "Only the organizer can review change requests")
-    rows = db.scalars(
+    statement = (
         select(PlanItemChangeRequest)
         .join(PlanItem, PlanItem.id == PlanItemChangeRequest.plan_item_id)
         .join(Plan, Plan.id == PlanItem.plan_id)
         .where(Plan.trip_id == trip_id, PlanItemChangeRequest.status == status)
         .order_by(PlanItemChangeRequest.created_at, PlanItemChangeRequest.id)
-    ).all()
+    )
+    if me.role != "organizer":
+        statement = statement.where(PlanItemChangeRequest.requested_by_membership_id == me.id)
+    rows = db.scalars(statement).all()
     return [_change_request_out(db, row) for row in rows]
 
 
@@ -1686,11 +1698,28 @@ def offline_change_summary(
             TripPlanChangeSeen.trip_membership_id == me.id,
         )
     )
-    rows = _offline_change_rows(db, trip_id, seen.last_seen_at if seen else None)
+    if seen is None:
+        # First visit: do not surface pre-visit historical PlanChange rows as
+        # missed offline edits.  Expose the latest committed boundary (or null
+        # when no PlanChange exists yet) so the client can initialize its baseline.
+        latest = db.scalar(
+            select(PlanChange.applied_at)
+            .join(Plan, Plan.id == PlanChange.plan_id)
+            .where(Plan.trip_id == trip_id)
+            .order_by(PlanChange.applied_at.desc(), PlanChange.id.desc())
+            .limit(1)
+        )
+        return {
+            "initialized": False,
+            "count": 0,
+            "through": _utc_iso(latest),
+        }
+    rows = _offline_change_rows(db, trip_id, seen.last_seen_at)
     through = rows[-1].applied_at if rows else None
     return {
+        "initialized": True,
         "count": len(rows),
-        "through": through.isoformat() if through else None,
+        "through": _utc_iso(through),
     }
 
 
@@ -1702,16 +1731,28 @@ def acknowledge_offline_change_summary(
     me: TripMembership = Depends(current_membership),
 ) -> dict:
     _require_scoped_trip(db, me, trip_id)
-    # A client may only acknowledge a committed boundary that exists in this
-    # Trip.  It cannot submit an arbitrary future time and swallow later work.
-    boundary = db.scalar(
-        select(PlanChange.applied_at)
-        .join(Plan, Plan.id == PlanChange.plan_id)
-        .where(Plan.trip_id == trip_id, PlanChange.applied_at == body.through)
-        .limit(1)
+    # Lock the caller's membership row first so concurrent first-visit
+    # acknowledgements serialize cleanly on (trip_id, trip_membership_id).
+    db.scalar(
+        select(TripMembership)
+        .where(TripMembership.id == me.id)
+        .with_for_update()
     )
-    if boundary is None:
-        raise HTTPException(422, "Offline summary boundary is not available")
+    # A client may establish an empty-history baseline (through=None) or
+    # advance to a committed PlanChange boundary that exists in this Trip.
+    # It cannot submit an arbitrary future time and swallow later work.
+    boundary: datetime | None = None
+    if body.through is not None:
+        if body.through.tzinfo is None:
+            raise HTTPException(422, "Offline summary boundary must include a timezone")
+        boundary = db.scalar(
+            select(PlanChange.applied_at)
+            .join(Plan, Plan.id == PlanChange.plan_id)
+            .where(Plan.trip_id == trip_id, PlanChange.applied_at == body.through)
+            .limit(1)
+        )
+        if boundary is None:
+            raise HTTPException(422, "Offline summary boundary is not available")
     seen = db.scalar(
         select(TripPlanChangeSeen)
         .where(
@@ -1723,10 +1764,13 @@ def acknowledge_offline_change_summary(
     if seen is None:
         seen = TripPlanChangeSeen(trip_id=trip_id, trip_membership_id=me.id, last_seen_at=boundary)
         db.add(seen)
-    elif seen.last_seen_at is None or boundary > seen.last_seen_at:
+    elif boundary is not None and (seen.last_seen_at is None or boundary > seen.last_seen_at):
         seen.last_seen_at = boundary
     db.commit()
-    return {"acknowledged_through": seen.last_seen_at.isoformat() if seen.last_seen_at else None}
+    return {
+        "initialized": True,
+        "acknowledged_through": _utc_iso(seen.last_seen_at),
+    }
 
 
 @app.post("/api/plans/{plan_id}/items")

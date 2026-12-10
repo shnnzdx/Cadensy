@@ -1009,8 +1009,8 @@ def test_booking_access_is_scoped_to_plan_item(
     client: TestClient, api_session: Session
 ):
     user = _user(api_session, "Mia")
-    trip_a, auth_a = _trip_with_member(api_session, user, name="Trip A")
-    trip_b, _ = _trip_with_member(api_session, user, name="Trip B")
+    trip_a, auth_a = _trip_with_member(api_session, user, name="Trip A", role="organizer")
+    trip_b, _ = _trip_with_member(api_session, user, name="Trip B", role="organizer")
     _, item_a = _plan_item(api_session, trip_a)
     _, item_b = _plan_item(api_session, trip_b)
 
@@ -1075,10 +1075,9 @@ def test_notice_object_access_is_scoped_to_notice(
 
     api_session.refresh(notice_a)
     api_session.refresh(notice_b)
-    assert same.status_code == 200
-    assert same.json()["path"] == "round"
-    assert notice_a.can_object is False
-    assert persisted_rounds == 1
+    assert same.status_code == 410
+    assert notice_a.can_object is True
+    assert persisted_rounds == 0
     assert foreign.status_code == 404
     assert missing.status_code == 404
     assert notice_b.can_object is True
@@ -1432,7 +1431,7 @@ def test_marking_an_item_booked_and_unbooked_is_persistent(
     client: TestClient, api_session: Session
 ):
     user = _user(api_session, "Mia")
-    trip, membership = _trip_with_member(api_session, user)
+    trip, membership = _trip_with_member(api_session, user, role="organizer")
     _, item = _plan_item(api_session, trip)
 
     booked = client.patch(

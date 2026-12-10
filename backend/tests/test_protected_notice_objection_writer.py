@@ -101,11 +101,12 @@ def test_real_guest_route_replay_revocation_and_removed_membership(test_engine, 
     seed, factory = _seed(test_engine), _factory(test_engine); monkeypatch.setattr(api, "SessionLocal", factory); monkeypatch.setattr(db_session, "SessionLocal", factory); monkeypatch.setenv("CADENSY_B2C_PROTECTED_NOTICE_OBJECTION_WRITES", "1"); monkeypatch.setenv("CADENSY_B2C_HMAC_KEY", "notice-route-key")
     account_headers = {"Authorization": f"Bearer {seed.account_token}", "X-Trip-Id": seed.trip_id, "Idempotency-Key": "account", "X-Expected-Plan-Revision": "0"}
     with TestClient(api.app) as client: account = client.post(f"/api/updates/{seed.notice_id}/object", headers=account_headers)
-    assert account.status_code == 200
+    # A2 freezes notice-objection HTTP escalation while keeping auth/revocation/scope checks.
+    assert account.status_code == 410
     seed = _seed(test_engine)
     headers = {"Authorization": f"Bearer {seed.guest_token}", "X-Trip-Id": seed.trip_id, "Idempotency-Key": "guest", "X-Expected-Plan-Revision": "0"}
     with TestClient(api.app) as client: first = client.post(f"/api/updates/{seed.notice_id}/object", headers=headers); replay = client.post(f"/api/updates/{seed.notice_id}/object", headers=headers)
-    assert first.status_code == replay.status_code == 200 and first.json() == replay.json()
+    assert first.status_code == replay.status_code == 410
     with factory.begin() as db: db.get(GuestSession, seed.guest_session_id).revoked_at = datetime.now(timezone.utc)
     with TestClient(api.app) as client: revoked = client.post(f"/api/updates/{seed.notice_id}/object", headers={**headers, "Idempotency-Key": "revoked", "X-Expected-Plan-Revision": "1"})
     assert revoked.status_code == 401
@@ -120,14 +121,15 @@ def test_feature_off_malformed_header_production_rejection_and_protected_header_
         try:
             with TestClient(api.app) as client: legacy = client.post(f"/api/updates/{seed.notice_id}/object", headers={"X-Expected-Plan-Revision": "not-an-int"})
         finally: api.app.dependency_overrides.clear()
-    assert legacy.status_code == 200
+    assert legacy.status_code == 410
     seed = _seed(test_engine); monkeypatch.setattr(api, "SessionLocal", factory); monkeypatch.setattr(db_session, "SessionLocal", factory); monkeypatch.setenv("CADENSY_B2C_PROTECTED_NOTICE_OBJECTION_WRITES", "1"); monkeypatch.setenv("CADENSY_B2C_HMAC_KEY", "notice-route-key")
     headers = {"Authorization": f"Bearer {seed.account_token}", "X-Trip-Id": seed.trip_id, "Idempotency-Key": "production", "X-Expected-Plan-Revision": "0"}; monkeypatch.setenv("APP_ENV", "production")
+    assert api._b2c_notice_objection_gate_enabled() is False
     with TestClient(api.app) as client: production = client.post(f"/api/updates/{seed.notice_id}/object", headers=headers)
-    assert production.status_code == 503
+    assert production.status_code == 410
     monkeypatch.setenv("APP_ENV", "development")
     with TestClient(api.app) as client: missing = client.post(f"/api/updates/{seed.notice_id}/object", headers={"Authorization": f"Bearer {seed.account_token}", "X-Trip-Id": seed.trip_id}); malformed = client.post(f"/api/updates/{seed.notice_id}/object", headers={**headers, "Idempotency-Key": "malformed", "X-Expected-Plan-Revision": "nope"})
-    assert missing.status_code == 428 and malformed.status_code == 422
+    assert missing.status_code == 410 and malformed.status_code == 410
 
 def test_failure_after_authoritative_mutation_rolls_back_notice_round_revision_and_ledger(test_engine, monkeypatch):
     seed = _seed(test_engine); original = protected_notices.DurableCommandKernel._checkpoint

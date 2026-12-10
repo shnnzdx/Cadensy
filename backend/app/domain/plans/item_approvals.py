@@ -184,14 +184,19 @@ def approve_item(
     return item, state, changed
 
 
-def persist_majority_protection_after_membership_change(db: Session, *, plan: Plan) -> None:
+def persist_majority_protection_after_membership_change(
+    db: Session, *, plan: Plan | None
+) -> None:
     """Persist consensus newly reached after a protected roster change.
 
     The membership transaction already owns the Trip, roster and Plan locks and
     advances the Plan revision once.  This helper therefore only locks active
     items and makes the derived protection durable; it deliberately does not
-    advance another revision.
+    advance another revision.  Trips without a Plan yet are a no-op.
     """
+
+    if plan is None:
+        return
 
     items = db.scalars(
         select(PlanItem)
