@@ -562,6 +562,12 @@ jobs:
             frontend/package-lock.json
             trip/package-lock.json
 
+      - name: Validate agent-native engineering harness
+        run: |
+          node harness/cli.mjs validate
+          node --test harness/harness-lib.test.mjs
+          node harness/context-audit.mjs self-test
+
       - name: Install Trip workspace dependencies
         working-directory: trip
         run: npm ci

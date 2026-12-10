@@ -19,6 +19,7 @@ Application product and engineering documentation has one home: this directory. 
 | Trip context | [Trip-independent X-Trip-Id](architecture/trip-independent-x-trip-id.md) |
 | Active task — lean architecture v0.4.0 | [Task home (scope, B1–B5, migration preflight, API manifest)](tasks/lean-architecture-v040/README.md) |
 | Active task — governed realtime collaboration V2 | [Task home (product, API, A0, roadmap, evidence)](tasks/governed-realtime-collaboration/README.md) |
+| Engineering harness V1 | [Task record (feature map, runtime driver, CI evidence)](tasks/agent-native-engineering-harness/README.md) |
 | Feature designs | [Option C invite](designs/option-c-invite/README.md) |
 | Analytics and privacy | [Activation funnel](analytics/activation-funnel.md) |
 | Known limitations | [Navigation](known-issues/navigation-known-wrong-behavior.md) |
