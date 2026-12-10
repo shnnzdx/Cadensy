@@ -1,10 +1,17 @@
-# Cadensy — Governed Real-Time Collaboration (V2)
+# Cadensy v0.3.5 — Governed Real-Time Collaboration (V2)
 
 **Single living task home / 共同治理与实时协作**  
 Updated: 2026-12-10 (America/Chicago).
-Status: Owner-directed V2, PM review received; A0 accepted; A1 and A2 are merged to `main` at `9d4017b88bfbf83c96c86c21cc0e0dda568676d2`. Phase B Backend remains on `codex/b-realtime-collaboration` at `19ceaa3b8776559cb315901e1943f397b6b4cd7f` (PR [#82](https://github.com/shnnzdx/Cadensy/pull/82)). Stacked frontend PR [#83](https://github.com/shnnzdx/Cadensy/pull/83) (`codex/b-frontend-realtime`) completed disposable-runtime dual-browser joint acceptance on 2026-12-10; prior stacked CI [48477397233](https://github.com/shnnzdx/Cadensy/actions/runs/48477397233) passed (Frontend 280, Backend 1532, 7/7). Follow-up stacked CI [48479886893](https://github.com/shnnzdx/Cadensy/actions/runs/48479886893) passed at `6be1ada` (7/7). Merge, deployment, production migration, AWS, and spend remain pending. Human Owner retains merge, deploy, AWS, and spend authorization.
+Status: **CLOSED — v0.3.5, Owner-confirmed product completion 2026-12-10.** A0/A1/A2/B/C are merged. Final application release source `be94988705327bffd0ccfe18302bd447700e5b0e`; [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/48586140213), [Gate M](https://github.com/shnnzdx/Cadensy/actions/runs/48614176328), [Backend Release](https://github.com/shnnzdx/Cadensy/actions/runs/48618192022), [Frontend Release](https://github.com/shnnzdx/Cadensy/actions/runs/48619513560) succeeded. Exact post-release smoke, live AI/provider and production activation-persistence details not independently available to archival reviewer. Historical sections below remain point-in-time evidence.
 **Current development context: small pre-launch team, zero real users (Owner-confirmed 2026-12-09).**  
-Next: Human Owner merge of stacked Phase B PRs. No further Phase B frontend development. A2 implementation is closed; no A1/A2 redesign is in scope.
+Next: v0.4.0 — Lean Architecture (legacy removal, release simplification, AWS cost optimization); proposed, not started by this archive. Git tag v0.3.5 should pin the released application SHA above; archive commit is documentation only.
+
+## Final archive / 面试复盘入口
+
+- [Backend & overall coordination retrospective](BACKEND-COORDINATION-RETROSPECTIVE-v0.3.5.md) — complete technical narrative, trade-offs, actual failure/repair cases, coordination, production release evidence, limitations.
+- [Interview evidence bank](INTERVIEW-EVIDENCE-v0.3.5.md) — bilingual project intro, STAR cases, technical follow-ups and resume wording.
+- [Original delivery record at release source](https://github.com/shnnzdx/Cadensy/blob/be94988705327bffd0ccfe18302bd447700e5b0e/application_docs/tasks/governed-realtime-collaboration/README.md) — immutable point-in-time record; below historical stage descriptions are not current release status.
+- [November decision history](DECISION-HISTORY-2026-11-23.md) and [Frontend design record](FRONTEND-DESIGN-RECORD.md) remain unchanged.
 
 ## 0. Development policy — small team first
 
@@ -576,7 +583,7 @@ A0 accepted; no need to repeat whole assessment. V2 requires narrow incremental 
 | A1 — Direct editing | MERGED TO MAIN | Direct typed API, Interactive Itinerary Canvas, explicit Manual Add, empty days, replacement metadata, empty-time validation, combined empty-Day drag, and nonempty marker-removal evidence are recorded in this file. Backend `676df2f5d71daf24af64ea338c0c814c3deee1d1` closes the removed-activity Constraint API defect. Stacked PRs #77 then #76 reached `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9`; no deployment or production migration occurred. |
 | A2 — Approval + protection | MERGED TO MAIN | A1/A2 are integrated at `9d4017b88bfbf83c96c86c21cc0e0dda568676d2`; historical PR/evidence remains above. No deployment or production migration is implied. |
 | B — Realtime | MERGED TO MAIN | FastAPI SSE + PostgreSQL `LISTEN/NOTIFY`, session-header fetch streaming, dirty-form / late-response guards, and retained polling are merged in the current V2 baseline. The disposable `tripsync_b_joint` dual-browser joint acceptance passed 2026-12-10; deployment and production checks remain Owner-gated. |
-| C — Integration & release | LOCAL READY; PR PENDING | Phase C updates the existing artifact, Gate M, evidence, migration-runner, and verifier contracts from Option C to the V2 Alembic head. Focused local smoke and disposable PostgreSQL proof are recorded below; GitHub PR CI and Owner-authorized production checks remain. |
+| C — Integration & release | MERGED; DEPLOYED; OWNER CLOSED | PR #84, final Main CI, Gate M and both releases succeeded; exact production smoke scope remains unverified by archival reviewer. See final retrospective. |
 | P0-V — Activation verification (parallel) | LOCAL EXECUTED | Controlled-account funnel persistence, deduplication, association, and privacy checks passed on disposable PostgreSQL. Production persistence and real-user adoption remain NOT RUN / NOT AVAILABLE. |
 
 A1 can ship independently only if useful: preserve existing settled/booked/pending protections until A2, no exposed bypass. Prefer one coordinated V2 release if it avoids extra transitional code/testing; there are no real users awaiting A1. A1 alone uses polling, not instant cross-client sync. No forced separate A0.1, A3, design or QA PR; merge tasks or PRs when simpler. Use contract-first collaboration: frontend design/mock now, actual API as each slice lands.
