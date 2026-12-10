@@ -20,6 +20,7 @@ import {
   directEditOperationsFromChangePatch,
   emptyApprovalControlState,
   interpretApprovalError,
+  interpretChangeRequestError,
   itemCanEdit,
   liveEditPermissionRecheck,
   normalizeItemCollaboration,
@@ -548,6 +549,16 @@ test('committed mutation with an applied snapshot is applied', () => {
   assert.equal(classifyAssistantApplyResult({ outcome: 'committed', refresh: 'failed' }).kind, 'refresh')
 })
 
+test('change-request 409 item_not_protected is not a vote or written-reason prompt', () => {
+  const result = interpretChangeRequestError({
+    status: 409,
+    body: { detail: { code: 'item_not_protected' } },
+  })
+  assert.equal(result.kind, 'not_protected')
+  assert.doesNotMatch(result.message, /vote/)
+  assert.doesNotMatch(result.message, /written reason/)
+})
+
 test('stale AI proposal cannot silently use a newer revision', () => {
   assert.equal(bindAssistantApplyContext({
     itemId: 'item-1',
@@ -720,4 +731,5 @@ test('TripAppState consumes A2 fields and routes new writes through Direct Editi
   assert.match(source, /lastA1WriteResult/)
   assert.match(source, /terminalWriteResult/)
   assert.match(source, /applied: result\.refresh === 'applied'/)
+  assert.match(source, /interpretChangeRequestError\(err\)\.message/)
 })

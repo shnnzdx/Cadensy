@@ -26,6 +26,7 @@ import {
 import {
   directEditOperationsFromChangePatch,
   interpretApprovalError,
+  interpretChangeRequestError,
   itemCanEdit,
   normalizeItemCollaboration,
 } from './plan-feature/a2CollaborationContract.js'
@@ -1450,7 +1451,7 @@ export function TripAppProvider({ children }) {
       return result
     } catch (err) {
       if (activeTripIdRef.current === requestTripId && membershipIdRef.current === requestMembershipId) {
-        const message = friendlyError(err)
+        const message = interpretChangeRequestError(err).message
         if (err.status === 409 || err.status === 422 || err.status === 403) notify(message)
         else setError(message)
       }
