@@ -85,7 +85,7 @@ export function usePlanInteractionRuntime({ currentTrip }) {
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [app.loadComments, days.length])
+  }, [app.collaborationSeq, app.loadComments, days.length])
 
   useEffect(() => {
     if (!app.loadChangeLog || !app.planId || !days.length) {
@@ -105,7 +105,7 @@ export function usePlanInteractionRuntime({ currentTrip }) {
     return () => {
       cancelled = true
     }
-  }, [app.loadChangeLog, app.planId, days])
+  }, [app.collaborationSeq, app.loadChangeLog, app.planId, days])
 
   const toggleDay = useCallback(id => {
     openDaysTouched.current = true

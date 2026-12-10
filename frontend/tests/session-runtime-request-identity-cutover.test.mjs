@@ -21,7 +21,7 @@ test("phase 5 scope mapping keeps trip summaries and createTrip on account scope
 
   assert.match(source, /const raw = await accountRequestJson\(`\/api\/trips\$\{priorityQuery\}`\)/);
   assert.match(source, /const created = await accountRequestJson\('\/api\/trips', \{/);
-  assert.match(source, /const raw = await requestJson\(`\/api\/trips\/\$\{activeTripId\}`\)/);
+  assert.match(source, /const raw = await requestJson\(`\/api\/trips\/\$\{requestTripId\}`\)/);
   assert.match(source, /const raw = await requestJson\('\/api\/me'\)/);
   assert.match(source, /return requestJson\(`\/api\/trips\/\$\{tripId\}\/preferences\/me`\)/);
   assert.doesNotMatch(source, /requestIdentityFor\('membership-compat'/);

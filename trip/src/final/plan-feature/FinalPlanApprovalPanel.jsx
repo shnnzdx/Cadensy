@@ -45,7 +45,7 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
     return () => {
       cancelled = true
     }
-  }, [reload])
+  }, [app?.collaborationSeq, reload])
 
   const approve = async () => {
     if (!status) return

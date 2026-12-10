@@ -602,7 +602,7 @@ function MembersPage() {
       })
       .catch(() => { if (!cancelled) setRoster([]) })
     return () => { cancelled = true }
-  }, [app.loadMembers])
+  }, [app.collaborationSeq, app.loadMembers])
 
   const list = roster || []
   const submitted = list.filter(member => member.preferencesSubmitted).length
@@ -1036,6 +1036,8 @@ function PreferencesPage() {
   const [loaded, setLoaded] = useState(false)
   const [laterOpen, setLaterOpen] = useState(false)
   const [budgetError, setBudgetError] = useState('')
+  const dirtyPrefFormRef = useRef(false)
+  const loadedPrefTripIdRef = useRef(null)
   // A plan record can exist before the first generation attempt. Preferences
   // become read-only only once the current plan has actual itinerary items.
   const planGenerated = Boolean(app.planId && (app.days || []).some(day => (day.items || []).length > 0))
@@ -1043,6 +1045,13 @@ function PreferencesPage() {
     start: fromISODate(currentTrip?.preferredStartDate),
     end: fromISODate(currentTrip?.preferredEndDate),
   }), [currentTrip?.preferredEndDate, currentTrip?.preferredStartDate])
+
+  useEffect(() => {
+    if (loadedPrefTripIdRef.current !== currentTrip?.id) {
+      dirtyPrefFormRef.current = false
+      loadedPrefTripIdRef.current = currentTrip?.id || null
+    }
+  }, [currentTrip?.id])
 
   useEffect(() => {
     if (!currentTrip) {
@@ -1054,6 +1063,7 @@ function PreferencesPage() {
       .then(data => {
         if (cancelled) return
         setConstraints(data.constraints || [])
+        if (dirtyPrefFormRef.current) return
         const pref = data.preference
         if ((pref?.top_interests || []).length || (data.constraints || []).length) setLaterOpen(true)
         const savedAvailability = {
@@ -1081,15 +1091,21 @@ function PreferencesPage() {
       .catch(() => {})
       .finally(() => { if (!cancelled) setLoaded(true) })
     return () => { cancelled = true }
-  }, [app.loadMyPreferences, currentTrip, tripRange])
+  }, [app.collaborationSeq, app.loadMyPreferences, currentTrip, tripRange])
 
-  const set = (key, value) => setForm(current => ({ ...current, [key]: value }))
-  const toggleStyle = style => setForm(current => {
-    const selected = current.interests || []
-    if (selected.includes(style)) return { ...current, interests: selected.filter(item => item !== style) }
-    if (selected.length >= 3) return { ...current, interests: [...selected.slice(1), style] }
-    return { ...current, interests: [...selected, style] }
-  })
+  const set = (key, value) => {
+    dirtyPrefFormRef.current = true
+    setForm(current => ({ ...current, [key]: value }))
+  }
+  const toggleStyle = style => {
+    dirtyPrefFormRef.current = true
+    setForm(current => {
+      const selected = current.interests || []
+      if (selected.includes(style)) return { ...current, interests: selected.filter(item => item !== style) }
+      if (selected.length >= 3) return { ...current, interests: [...selected.slice(1), style] }
+      return { ...current, interests: [...selected, style] }
+    })
+  }
 
   const startDraft = kind => {
     setPicking(false)
@@ -1144,6 +1160,7 @@ function PreferencesPage() {
         travel_style: form.pace,
         top_interests: form.interests || [],
       })
+      dirtyPrefFormRef.current = false
       app.submitPreferencesFor(currentTrip.id)
       app.notify('Preferences saved · shared anonymously')
       navigate(tripHref(currentTrip.id, 'plan'), { replace: true })
@@ -1158,8 +1175,8 @@ function PreferencesPage() {
       <section className="preferenceCard preferenceFlow">
         <div className="wide tripDatesCard"><span>Trip Dates</span><strong>{formatDateRange(tripRange)}</strong><small>Set by trip organizer</small></div>
         <fieldset className="wide availabilityChoice"><legend>Are you available for the full trip?</legend>
-          <label><input type="radio" name="availability" checked={availabilityMode === 'full'} onChange={() => { setAvailabilityMode('full'); set('availableRange', tripRange) }}/><span><strong>Yes, all dates</strong><small>I am available for the full Trip Dates.</small></span></label>
-          <label><input type="radio" name="availability" checked={availabilityMode === 'limited'} onChange={() => { setAvailabilityMode('limited'); set('availableRange', { start: null, end: null }) }}/><span><strong>No, I have limited availability</strong><small>I will choose a window inside the Trip Dates.</small></span></label>
+          <label><input type="radio" name="availability" checked={availabilityMode === 'full'} onChange={() => { dirtyPrefFormRef.current = true; setAvailabilityMode('full'); set('availableRange', tripRange) }}/><span><strong>Yes, all dates</strong><small>I am available for the full Trip Dates.</small></span></label>
+          <label><input type="radio" name="availability" checked={availabilityMode === 'limited'} onChange={() => { dirtyPrefFormRef.current = true; setAvailabilityMode('limited'); set('availableRange', { start: null, end: null }) }}/><span><strong>No, I have limited availability</strong><small>I will choose a window inside the Trip Dates.</small></span></label>
         </fieldset>
         {availabilityMode === 'limited' && <div className="wide"><AvailabilityPicker tripRange={tripRange} value={form.availableRange} onChange={range => set('availableRange', range)}/></div>}
         <div className="wide fieldPair">
