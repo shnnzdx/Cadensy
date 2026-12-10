@@ -83,6 +83,14 @@ class WrongTrip(Exception):
     """This identity does not belong to this trip."""
 
 
+class BookingOrganizerRequired(Exception):
+    """Only the Trip organizer may record real-world booking state."""
+
+
+class BookingRemovedItem(Exception):
+    """A removed activity is historical and must never be restored by Booking."""
+
+
 class ProtectedItem(Exception):
     """A V2-protected activity cannot enter a new legacy decision workflow."""
 
@@ -642,6 +650,12 @@ def set_booking_status_for_actor(
     Plan before reaching this function.  They pass primitive actor facts rather
     than letting a request-owned ``TripMembership`` escape into that transaction.
     """
+
+    actor = db.get(TripMembership, actor_membership_id)
+    if actor is None or actor.trip_id != trip_id or actor.role != "organizer":
+        raise BookingOrganizerRequired("Only the organizer can manage bookings")
+    if item.settledness == "removed":
+        raise BookingRemovedItem("A removed activity cannot be booked")
 
     before = item.settledness
     after = Settledness.BOOKED.value if booked else Settledness.SETTLED.value

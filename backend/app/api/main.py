@@ -966,6 +966,7 @@ def _plan_out(db: Session, trip_id: str, me: TripMembership | None = None) -> di
             "can_edit": not approval.protected or bool(me and me.role == "organizer"),
             "can_approve": not approval.protected,
             "can_request_change": bool(me and me.role != "organizer" and approval.protected),
+            "can_manage_booking": bool(me and me.role == "organizer"),
         }
         item_out["booked"] = item.settledness == "booked"
         days.setdefault(item.day_index, []).append(item_out)
@@ -3102,34 +3103,8 @@ def submit_change(
     expected_plan_revision: str | None = Header(default=None, alias="X-Expected-Plan-Revision"),
 ) -> dict:
     """Submit a real change. Classification and execution happen together."""
-    b3_state = _b3_preview_apply_gate_state()
-    if b3_state != "off":
-        if b3_state != "enabled":
-            raise HTTPException(503, "Protected Apply is not available")
-        # B.3 Apply intentionally composes the existing protected Change
-        # Proposal command.  Extract scope before closing the request Session;
-        # the writer then opens and owns its fresh Trip-first transaction.
-        scope = _preliminary_actor_scope(me)
-        db.close()
-        return _protected_submit_change(
-            item_id=item_id,
-            body=body,
-            scope=scope,
-            authorization=authorization,
-            idempotency_key=idempotency_key,
-            expected_plan_revision=expected_plan_revision,
-        )
-    if _b2c_change_proposal_gate_requested() and os.getenv("APP_ENV", "development").strip().lower() in PRODUCTION_ENVIRONMENTS:
-        raise HTTPException(503, "Protected change writes are not available in production")
-    if _b2c_change_proposal_gate_enabled():
-        return _protected_submit_change(
-            item_id=item_id,
-            body=body,
-            scope=_preliminary_actor_scope(me),
-            authorization=authorization,
-            idempotency_key=idempotency_key,
-            expected_plan_revision=expected_plan_revision,
-        )
+    # A2 freezes B2C/B3 proposal creation.  This retained route is the V2
+    # direct-edit compatibility seam regardless of legacy feature-gate values.
     item = _require_scoped_plan_item(db, me, item_id)
     if not idempotency_key:
         raise HTTPException(428, "V2 changes require Idempotency-Key")
@@ -3352,8 +3327,10 @@ def set_item_booking(
     before_settledness = item.settledness
     try:
         updated = orch.set_booking_status(db, item, me, body.booked)
-    except orch.WrongTrip as exc:
+    except (orch.WrongTrip, orch.BookingOrganizerRequired) as exc:
         raise HTTPException(403, str(exc)) from exc
+    except orch.BookingRemovedItem as exc:
+        raise HTTPException(409, str(exc)) from exc
     if updated.settledness != before_settledness:
         # Booking is an active legacy PlanItem writer.  Advancing the same
         # token keeps a browser's direct-edit snapshot from overwriting this
@@ -3427,8 +3404,10 @@ def _protected_item_booking(
         raise HTTPException(422, "Protected booking command is invalid") from exc
     except InvalidCredential as exc:
         raise HTTPException(401, "Protected booking authorization failed") from exc
-    except MembershipNotAuthorized as exc:
+    except (MembershipNotAuthorized, orch.BookingOrganizerRequired) as exc:
         raise HTTPException(403, "Protected booking authorization failed") from exc
+    except orch.BookingRemovedItem as exc:
+        raise HTTPException(409, str(exc)) from exc
     except (MissingPlan, TripNotFound) as exc:
         raise HTTPException(404, "Plan item not found") from exc
     except (DuplicatePlans, UnsupportedOutcomeContract, UnknownHmacKeyVersion, UnsafeDurableOutcome) as exc:
@@ -3451,26 +3430,9 @@ def object_to_notice(
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     expected_plan_revision: str | None = Header(default=None, alias="X-Expected-Plan-Revision"),
 ) -> dict:
-    """Clicking "I have a different idea" on a notice escalates it to a vote."""
-    if _b2c_notice_objection_gate_requested() and os.getenv("APP_ENV", "development").strip().lower() in PRODUCTION_ENVIRONMENTS:
-        raise HTTPException(503, "Protected notice objections are not available in production")
-    if _b2c_notice_objection_gate_enabled():
-        return _protected_notice_objection(
-            notice_id=notice_id,
-            membership=me,
-            authorization=authorization,
-            idempotency_key=idempotency_key,
-            expected_plan_revision=expected_plan_revision,
-        )
-    notice = _require_scoped_notice(db, me, notice_id)
-    if not notice.can_object:
-        raise HTTPException(404, "Nothing to object to")
-    try:
-        outcome = orch.object_to_notice(db, notice)
-    except orch.AlreadyPending as exc:
-        raise HTTPException(409, str(exc)) from exc
-    db.commit()
-    return _outcome_out(outcome)
+    """Frozen A2 legacy entry point; existing pending decisions still settle elsewhere."""
+    _require_scoped_notice(db, me, notice_id)
+    raise HTTPException(410, "Legacy notice objections are frozen; use Current Plan direct editing")
 
 
 def _protected_notice_objection(

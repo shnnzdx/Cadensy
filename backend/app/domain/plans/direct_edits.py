@@ -207,7 +207,7 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
     requested_items: list[PlanItem] = []
     deleted_item_ids: list[str] = []
     pending_logs: list[tuple[PlanItem, dict[str, object]]] = []
-    protected_organizer_edits: list[PlanItem] = []
+    protected_organizer_edits: list[tuple[PlanItem, dict[str, object]]] = []
     state_changed = False
     for step in planned:
         if isinstance(step, _PlannedUpdate):
@@ -221,7 +221,7 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
                 item_approvals.invalidate_for_content_change(db, item)
                 pending_logs.append((item, applied))
                 if protection_before.protected and actor.role == "organizer":
-                    protected_organizer_edits.append(item)
+                    protected_organizer_edits.append((item, applied))
                 state_changed = True
             requested_items.append(item)
             continue
@@ -275,7 +275,7 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
             item_approvals.invalidate_for_content_change(db, item)
             pending_logs.append((item, applied))
             if protection_before.protected and actor.role == "organizer":
-                protected_organizer_edits.append(item)
+                protected_organizer_edits.append((item, applied))
             state_changed = True
             deleted_item_ids.append(item.id)
         items_by_id.pop(item.id, None)
@@ -288,14 +288,14 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
             plan.estimated_total_per_person = known_total if total_is_complete else None
         for item, applied in pending_logs:
             orch._log(db, item, "direct_edit", applied, actor_membership_id=actor.id)
-        for item in protected_organizer_edits:
+        for item, applied in protected_organizer_edits:
             db.add(
                 UpdateNotice(
                     trip_id=trip.id,
                     plan_item_id=item.id,
                     kind="plan",
-                    title="A protected activity was updated",
-                    body="An organizer updated a protected activity. Review the Current Plan.",
+                    title=f"{item.title} was updated",
+                    body=_protected_update_notice_body(applied),
                     can_object=False,
                 )
             )
@@ -330,6 +330,24 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
     )
     db.flush()
     return DirectEditResult(payload=payload, plan_revision=plan.revision, replayed=False)
+
+
+def _protected_update_notice_body(applied: Mapping[str, object]) -> str:
+    """Describe the public PlanChange patch without exposing private constraints."""
+
+    if applied.get("remove"):
+        detail = "Activity removed"
+    else:
+        labels = {
+            "day_date": "Date changed", "start_hour": "Time changed",
+            "duration_min": "Duration changed", "title": "Activity details changed",
+            "place": "Location changed", "price_per_person": "Price changed",
+            "tags": "Activity tags changed", "dietary_tags": "Dietary tags changed",
+            "is_meal": "Meal setting changed",
+        }
+        changes = [label for field, label in labels.items() if field in applied]
+        detail = "; ".join(changes) if changes else "Activity details changed"
+    return f"{detail}. Review the Current Plan for the updated itinerary."
 
 
 def _validate_command(command: DirectEditCommand) -> None:

@@ -182,7 +182,72 @@ def test_protected_item_blocks_member_and_organizer_edit_reopens_approval(test_e
     assert item["item_content_version"] == 2
     assert item["approval"]["count"] == 0
     assert item["protection"] == {"protected": False, "reason": None}
-    assert any(row["plan_item_id"] == seed.item_id for row in notices.json())
+    notice = next(row for row in notices.json() if row["plan_item_id"] == seed.item_id)
+    assert notice["title"] == "Art Institute was updated"
+    assert "Time changed" in notice["body"]
+
+
+def test_booking_is_organizer_only_and_cannot_restore_removed_item(test_engine):
+    seed = _seed_four_members(test_engine)
+
+    with _client(test_engine, seed.member_ids[1]) as client:
+        denied = client.patch(f"/api/plans/items/{seed.item_id}/booking", json={"booked": True})
+        current = client.get(f"/api/trips/{seed.trip_id}/plans/current")
+    assert denied.status_code == 403
+    assert current.json()["days"][0]["items"][0]["permissions"]["can_manage_booking"] is False
+
+    with _client(test_engine, seed.member_ids[0]) as client:
+        booked = client.patch(f"/api/plans/items/{seed.item_id}/booking", json={"booked": True})
+        current = client.get(f"/api/trips/{seed.trip_id}/plans/current")
+    assert booked.status_code == 200, booked.text
+    assert current.json()["days"][0]["items"][0]["permissions"]["can_manage_booking"] is True
+
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.get(PlanItem, seed.item_id).settledness = "removed"
+    with _client(test_engine, seed.member_ids[0]) as client:
+        rejected = client.patch(f"/api/plans/items/{seed.item_id}/booking", json={"booked": True})
+    # The ordinary scoped lookup hides removed activities; the protected
+    # adapter also rejects them in the domain service before any restoration.
+    assert rejected.status_code == 404
+    with factory() as db:
+        assert db.get(PlanItem, seed.item_id).settledness == "removed"
+
+
+def test_membership_majority_is_persisted_and_new_member_cannot_unlock_it(test_engine):
+    seed = _seed_four_members(test_engine)
+    for member_id in seed.member_ids[:2]:
+        with _client(test_engine, member_id) as client:
+            assert _approve(client, seed.item_id).status_code == 200
+
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.get(TripMembership, seed.member_ids[3]).status = "removed"
+        item_approvals.persist_majority_protection_after_membership_change(
+            db, plan=db.get(Plan, seed.plan_id)
+        )
+        item = db.get(PlanItem, seed.item_id)
+        assert item.consensus_protected_at is not None
+        later_user = User(name="Later member", email=f"a2-later-{seed.item_id}@example.com")
+        db.add(later_user)
+        db.flush()
+        later = TripMembership(
+            trip_id=seed.trip_id,
+            user_id=later_user.id,
+            role="participant",
+            status="joined",
+        )
+        db.add(later)
+        db.flush()
+        later_id = later.id
+
+    with _client(test_engine, later_id) as client:
+        current = client.get(f"/api/trips/{seed.trip_id}/plans/current")
+        locked = _approve(client, seed.item_id)
+    item = current.json()["days"][0]["items"][0]
+    assert item["protection"] == {"protected": True, "reason": "majority_consensus"}
+    assert item["permissions"]["can_approve"] is False
+    assert locked.status_code == 409
 
 
 def test_change_request_and_offline_summary_are_trip_scoped_and_acknowledged(test_engine):
@@ -389,3 +454,26 @@ def test_legacy_changes_entrypoint_adapts_to_direct_edit_without_new_decision_ro
         assert db.query(UpdateNotice).count() == 0
         changes = db.query(PlanChange).filter(PlanChange.plan_id == seed.plan_id).all()
     assert [change.origin for change in changes] == ["direct_edit"]
+
+
+def test_legacy_notice_objection_is_frozen_without_creating_a_decision(test_engine):
+    seed = _seed_four_members(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        notice = UpdateNotice(
+            trip_id=seed.trip_id,
+            plan_item_id=seed.item_id,
+            kind="plan",
+            title="Legacy notice",
+            body="Legacy interaction",
+            can_object=True,
+        )
+        db.add(notice)
+        db.flush()
+        notice_id = notice.id
+
+    with _client(test_engine, seed.member_ids[1]) as client:
+        response = client.post(f"/api/updates/{notice_id}/object")
+    assert response.status_code == 410
+    with factory() as db:
+        assert db.query(DecisionRound).count() == 0

@@ -184,6 +184,31 @@ def approve_item(
     return item, state, changed
 
 
+def persist_majority_protection_after_membership_change(db: Session, *, plan: Plan) -> None:
+    """Persist consensus newly reached after a protected roster change.
+
+    The membership transaction already owns the Trip, roster and Plan locks and
+    advances the Plan revision once.  This helper therefore only locks active
+    items and makes the derived protection durable; it deliberately does not
+    advance another revision.
+    """
+
+    items = db.scalars(
+        select(PlanItem)
+        .where(PlanItem.plan_id == plan.id, PlanItem.settledness != "removed")
+        .order_by(PlanItem.id)
+        .execution_options(populate_existing=True)
+        .with_for_update()
+    ).all()
+    for item in items:
+        if item.consensus_protected_at is not None:
+            continue
+        state = state_for_item(db, item, actor_membership_id=None, lock=True)
+        if state.reason == "majority_consensus":
+            item.consensus_protected_at = datetime.now(timezone.utc)
+    db.flush()
+
+
 def invalidate_for_content_change(db: Session, item: PlanItem) -> None:
     """Discard only this item's old approvals after a material content edit."""
 
