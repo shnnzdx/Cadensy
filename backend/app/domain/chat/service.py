@@ -310,7 +310,7 @@ def _respond_with_agent_branch(
         items=items,
         membership=membership,
         outcome=result.outcome,
-        tool_evidence=result.tool_evidence,
+        tool_evidence=result.tool_execution_evidence,
         expected_item_id=expected_item_id,
         telemetry_context=telemetry_context,
     )

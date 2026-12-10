@@ -17,12 +17,10 @@ update_notice.can_object), while preserving:
   memberships, final-plan approvals, and idempotency ledger rows.
 
 Fail-closed data-disposition preflight:
-- Always refuses if any unresolved decision_round (status='open') or
-  change_proposal (status IN ('waiting_affected_members', 'escalated')) exists.
-- Refuses if any historical rows exist in the 4 legacy tables or any plan_item
-  has settledness='settled' / settled_at / settled_by_round_id unless
-  CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1 is explicitly set after Owner
-  review of production row counts.
+- Empty legacy data permits the migration.
+- Any legacy row, including open rounds and pending proposals, requires the
+  explicit CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1 opt-in.
+- Schema incompatibility still fails independently of the disposal opt-in.
 """
 
 from __future__ import annotations
@@ -157,29 +155,22 @@ EXECUTE PROCEDURE cadensy_plan_item_bump_itinerary()
 
 
 def _preflight_legacy_data_disposition(conn: sa.Connection) -> None:
-    """Fail closed on unresolved legacy decisions or unapproved legacy data."""
-
-    open_rounds = int(
-        conn.execute(
-            sa.text("SELECT COUNT(*) FROM decision_round WHERE status = 'open'")
-        ).scalar_one()
-    )
-    pending_proposals = int(
-        conn.execute(
-            sa.text(
-                "SELECT COUNT(*) FROM change_proposal "
-                "WHERE status IN ('waiting_affected_members', 'escalated')"
-            )
-        ).scalar_one()
-    )
-    if open_rounds > 0 or pending_proposals > 0:
-        raise RuntimeError(
-            "v0.4.0 migration blocked (fail-closed): unresolved legacy decisions exist "
-            f"(open decision_round={open_rounds}, pending/escalated change_proposal={pending_proposals}). "
-            "Resolve or close them before running this migration."
-        )
+    """Require explicit disposal authorization for every retained legacy row."""
 
     legacy_counts = {
+        "open_decision_round": int(
+            conn.execute(
+                sa.text("SELECT COUNT(*) FROM decision_round WHERE status = 'open'")
+            ).scalar_one()
+        ),
+        "pending_change_proposal": int(
+            conn.execute(
+                sa.text(
+                    "SELECT COUNT(*) FROM change_proposal "
+                    "WHERE status IN ('waiting_affected_members', 'escalated')"
+                )
+            ).scalar_one()
+        ),
         "vote": int(conn.execute(sa.text("SELECT COUNT(*) FROM vote")).scalar_one()),
         "proposal_decision": int(
             conn.execute(sa.text("SELECT COUNT(*) FROM proposal_decision")).scalar_one()

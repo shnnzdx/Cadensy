@@ -9,8 +9,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.api import main as api
+from app.agents.runtime_contract import AgentReplyOnly, RuntimeObservation, RuntimeResult, ToolExecutionEvidence
 from app.db.models import PlanItem, TripMembership, User
 from app.domain import auth
+from app.domain.chat import service as chat_service
 from app.domain.plans import booking as plan_booking
 from app.jobs import scheduler
 
@@ -110,3 +112,45 @@ def test_retention_scheduler_runs_hourly_purge_only(monkeypatch):
     assert scheduler.INTERVAL_SECONDS == 3600
     assert scheduler.run_once() == {"conversation_purge": {"expired": 0, "purged": 0, "overdue": 0}}
     assert calls == [True]
+
+
+def test_retained_non_durable_chat_path_passes_runtime_tool_execution_evidence(
+    db: Session, trip_setup, monkeypatch
+):
+    """The supported offline evaluation seam must use RuntimeResult's real field name."""
+
+    item: PlanItem = trip_setup["item"]
+    organizer: TripMembership = trip_setup["organizer"]
+    evidence = ToolExecutionEvidence(tool_name="get_current_plan", status="succeeded")
+    captured: dict[str, object] = {}
+
+    class StaticRuntime:
+        def run(self, *_args, **_kwargs):
+            return RuntimeResult(
+                reply="I can prepare that change.",
+                outcome=AgentReplyOnly(),
+                candidate_options=(),
+                observation=RuntimeObservation(
+                    trace_id="offline-evaluation", round_count=1, total_tokens=1, total_elapsed_ms=1
+                ),
+                tool_execution_evidence=(evidence,),
+            )
+
+    monkeypatch.setattr(chat_service, "build_chat_runtime", lambda **_kwargs: StaticRuntime())
+
+    def capture_evidence(**kwargs):
+        captured["tool_evidence"] = kwargs["tool_evidence"]
+        return None
+
+    monkeypatch.setattr(chat_service, "_proposed_change_from_runtime_suggestion", capture_evidence)
+
+    result = chat_service.respond_to_trip_chat(
+        db,
+        trip_id=trip_setup["trip"].id,
+        membership=organizer,
+        message="Move this later",
+        item_id=item.id,
+    )
+
+    assert result.proposed_change is None
+    assert captured["tool_evidence"] == (evidence,)

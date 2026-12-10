@@ -60,6 +60,10 @@ def build_chat_runtime(
             raise ChatRuntimeConfigurationError(
                 "local E2E runtime is available only in APP_ENV=test"
             )
+        if not base.is_mocked():
+            raise ChatRuntimeConfigurationError(
+                "local E2E runtime is available only when MOCK_AI=1"
+            )
         from .e2e_runtime import LocalE2ERuntime
 
         return LocalE2ERuntime()

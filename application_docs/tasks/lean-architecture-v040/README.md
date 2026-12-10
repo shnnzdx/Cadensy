@@ -1,8 +1,19 @@
 # Cadensy v0.4.0 — Lean Architecture
 
-Status: V040-B local implementation complete (G1 — pending Lead review; unmerged, uncommitted)  
+Status: V040-C in progress on the locally integrated harness baseline
 Last updated: 2026-12-10  
 Active local branch: `codex/v040-lean-core`
+
+---
+
+## V040-C implementation record (2026-12-10)
+
+- **VERIFIED — integration baseline:** merged remote `main` at `0386394762d23284f6cf673ef4415bc66c317f0b` (including harness v1) into V040-B `5c4d506dc04dfd0a4f129886b50f2e29e557918b`; local merge commit `d23cf80a8c3501cd5020cda479769daae6bc6998` is the C starting point. The original checkout and its unrelated dirty files were not used.
+- **EXECUTED-PASS — harness:** `node --test harness/harness-lib.test.mjs` -> 4 passed.
+- **EXECUTED-PASS — B closeout corrections:** corrected the retained evaluation-only `respond_to_trip_chat` path to use `RuntimeResult.tool_execution_evidence`; added regression coverage. `build_chat_runtime()` now enforces the same `MOCK_AI=1` prerequisite as readiness before it permits the `APP_ENV=test` local E2E runtime. The V040 migration now permits explicit disposal of all legacy test data, including open rounds and pending proposals, while still rejecting any legacy data without `CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1`.
+- **EXECUTED-PASS — focused PostgreSQL regression:** runtime composition, V040 lean core, and V040 schema migration tests -> **14 passed**. The disposable migration fixture now explicitly creates UTF-8 databases from `template0`, avoiding a Windows `template1` encoding mismatch.
+- **EXECUTED-PASS — activation migration runner:** `backend/tests/test_cd01_activation_gate_postgres.py` -> **1 passed** after advancing the runner default target to `e5f6a7b8c9d0`.
+- **NOT RUN — Bash delivery evidence:** Docker Desktop's daemon is unavailable, and its only WSL distro has no Bash. The Bash/JQ proof will be run by the Linux CI environment; it is not being marked passed locally.
 
 ---
 
@@ -72,8 +83,9 @@ Out of scope under V040-B (G1): commit/push/PR/merge, CI/CD workflow consolidati
 ### B4 — Database Schema Cleanup Migration (`e5f6a7b8c9d0`) (`EXECUTED-PASS`)
 - Authored `backend/alembic/versions/e5f6a7b8c9d0_v040_lean_schema_cleanup.py` (`down_revision = "d4e5f6a7b8c9"`):
   - **Fail-closed preflight:**
-    1. Always aborts if any `decision_round` has `status = 'open'` or any `change_proposal` has `status IN ('waiting_affected_members', 'escalated')`.
-    2. Aborts if any historical rows exist in `vote`, `proposal_decision`, `decision_round`, `change_proposal`, or `plan_item` (`settledness = 'settled'` or non-null `settled_at`/`settled_by_round_id`) unless `CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1` is explicitly set after Owner row-count sign-off.
+    1. Empty legacy data permits migration.
+    2. Any legacy row, including open rounds and pending proposals, aborts unless `CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1` is explicitly set. The opt-in authorizes disposal of the complete disposable legacy dataset.
+    3. Invalid or incompatible schema still rejects regardless of the disposal opt-in.
   - **Safe DDL sequence (no `CASCADE`):**
     1. Drop 4 legacy realtime triggers and replace `cadensy_notify_trip_change()` (16 active tables).
     2. Replace `cadensy_plan_item_bump_itinerary()` and recreate `cadensy_plan_item_bump_trg` without `settled_at` or `'settled'`.
@@ -102,8 +114,8 @@ UNION ALL SELECT 'plan_item_settled_without_v2', COUNT(*) FROM plan_item WHERE s
 UNION ALL SELECT 'plan_item_settled_with_v2', COUNT(*) FROM plan_item WHERE settledness = 'settled' AND consensus_protected_at IS NOT NULL;
 ```
 
-- If `open_rounds > 0` or `pending_proposals > 0`: migration refuses to run even with `CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1`.
-- If any historical row count `> 0`: Owner must explicitly authorize disposal and set `CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1` for that migration run after taking a verified RDS snapshot.
+- If any listed legacy row count `> 0`, including `open_rounds` or `pending_proposals`, migration requires the explicitly authorized `CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1` opt-in.
+- Production migration execution remains unauthorized; a verified recovery snapshot is required by the release procedure before the authorized forward migration.
 
 ---
 

@@ -60,6 +60,16 @@ def test_local_e2e_runtime_is_allowed_only_in_mocked_test_environment(monkeypatc
         build_chat_runtime(system_prompt="test prompt")
 
 
+def test_local_e2e_runtime_rejects_non_mocked_test_environment(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("MOCK_AI", "0")
+    monkeypatch.setenv("CADENSY_E2E_FAKE_RUNTIME", "1")
+
+    assert chat_runtime_configuration_ready(system_prompt="test prompt") is False
+    with pytest.raises(ChatRuntimeConfigurationError, match="MOCK_AI=1"):
+        build_chat_runtime(system_prompt="test prompt")
+
+
 def test_production_fails_closed_when_deepseek_api_key_is_missing(monkeypatch):
     monkeypatch.delenv("CHAT_AGENT_RUNTIME", raising=False)
     monkeypatch.delenv("CADENSY_E2E_FAKE_RUNTIME", raising=False)

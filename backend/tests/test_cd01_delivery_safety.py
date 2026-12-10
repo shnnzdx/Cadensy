@@ -737,7 +737,7 @@ def test_migration_runner_approves_b7d3_start_and_rejects_unknown_revisions():
             "c0b2f9e5a6d3",
         }
     )
-    assert runner.DEFAULT_TARGET == "d4e5f6a7b8c9"
+    assert runner.DEFAULT_TARGET == "e5f6a7b8c9d0"
     script = REPOSITORY_ROOT / "backend" / "scripts" / "cd01" / "run_pr06b_schema_migration.py"
     rejected = subprocess.run(
         [

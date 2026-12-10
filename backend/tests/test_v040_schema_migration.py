@@ -45,7 +45,10 @@ def _disposable_pg_db(prefix: str = "tripsync_v040_mig"):
     )
     quoted = quote_ident(db_name)
     with admin_engine.connect() as conn:
-        conn.execute(text(f"CREATE DATABASE {quoted} ENCODING 'UTF8'"))
+            # template1 follows the local Windows cluster encoding on some developer
+            # machines.  Pin template0 so the disposable migration database is UTF-8
+            # everywhere, matching the main pytest harness.
+            conn.execute(text(f"CREATE DATABASE {quoted} TEMPLATE template0 ENCODING 'UTF8'"))
     try:
         yield target_url
     finally:
@@ -291,15 +294,15 @@ def test_empty_to_v035_and_v040_schema_parity_triggers_and_realtime():
             engine.dispose()
 
 
-def test_seeded_v035_migration_fail_closed_and_v2_preservation():
-    """Checks 3, 4, 9: fail-closed on unresolved/unapproved legacy data; V2 rows preserved."""
+def test_seeded_v035_migration_requires_disposal_opt_in_and_preserves_v2_data():
+    """Legacy rows require opt-in; then all legacy states are disposed together."""
     with _disposable_pg_db("tripsync_v040_seeded") as target_url:
         assert _run_alembic(target_url, "upgrade", V035_HEAD).returncode == 0
         engine = create_engine(target_url, poolclass=NullPool)
         try:
             with engine.begin() as conn:
                 ids = _seed_v035_trip(conn)
-                # Insert an OPEN decision_round -> must fail closed even WITH disposal env var
+                # Open rounds are disposable historical test data under V040-C.
                 conn.execute(
                     text(
                         "INSERT INTO decision_round (id, plan_item_id, kind, options, deadline, status) "
@@ -308,28 +311,14 @@ def test_seeded_v035_migration_fail_closed_and_v2_preservation():
                     {"item": ids["item_loose"]},
                 )
 
-            # 4a. Unresolved open round blocks migration even with opt-in env var
-            res_open = _run_alembic(
-                target_url,
-                "upgrade",
-                V040_HEAD,
-                extra_env={"CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL": "1"},
-            )
-            assert res_open.returncode != 0
-            assert "unresolved legacy decisions" in (res_open.stderr + res_open.stdout)
-
-            # Close the round, keep closed historical row -> must STILL block without opt-in env var
-            with engine.begin() as conn:
-                conn.execute(text("UPDATE decision_round SET status = 'closed' WHERE id = 'r_open'"))
-
-            # 4b. Historical legacy rows block without explicit Owner opt-in
+            # Every retained legacy row, including the open round, blocks without opt-in.
             res_unapproved = _run_alembic(target_url, "upgrade", V040_HEAD)
             assert res_unapproved.returncode != 0
             assert "CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1" in (
                 res_unapproved.stderr + res_unapproved.stdout
             )
 
-            # 3. With explicit opt-in, migration succeeds cleanly
+            # With explicit opt-in, the migration disposes the old test data and succeeds.
             res_ok = _run_alembic(
                 target_url,
                 "upgrade",
