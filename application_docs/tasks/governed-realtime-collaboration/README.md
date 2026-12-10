@@ -1,10 +1,10 @@
 # Cadensy — Governed Real-Time Collaboration (V2)
 
 **Single living task home / 共同治理与实时协作**  
-Updated: 2026-12-10 (America/Chicago).  
-Status: Owner-directed V2, PM review received; A0 accepted. A1 is merged to `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9`. A2 Backend PR [#79](https://github.com/shnnzdx/Cadensy/pull/79) head `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b` is the integrated Backend SHA on stacked draft PR [#80](https://github.com/shnnzdx/Cadensy/pull/80) (`codex/a2-frontend-collaboration`). F06 Apply result-order closure, four-member browser/API acceptance, Cadensy drawer Apply verification, frontend regression, the embedded `/trip` preview, and joint stacked-PR CI are recorded below. Human Owner retains merge, deploy, AWS, and spend authorization.
+Updated: 2026-12-09 (America/Chicago).
+Status: Owner-directed V2, PM review received; A0 accepted; A1 and A2 are merged to `main` at `9d4017b88bfbf83c96c86c21cc0e0dda568676d2`. Phase B Backend is locally implemented on `codex/b-realtime-collaboration`; frontend fetch-stream integration, PR/CI, merge, deployment, production migration, AWS, and spend remain pending. Human Owner retains merge, deploy, AWS, and spend authorization.
 **Current development context: small pre-launch team, zero real users (Owner-confirmed 2026-12-09).**  
-Next: Owner merge/deploy authorization when ready. A2 implementation is closed. No further independent frontend development phase. No SSE / Phase B in this increment.
+Next: focused Phase B Backend regression/PR, then frontend fetch-stream integration and joint CI. A2 implementation is closed; no A2 redesign is in scope.
 
 ## 0. Development policy — small team first
 
@@ -474,7 +474,38 @@ Four eligible memberships (Organizer Alex, Participants Blair / Casey / Drew). L
 
 ## Realtime (B)
 
-FastAPI SSE + PostgreSQL LISTEN/NOTIFY, one PG listener per serving process, authenticated fetch-stream with existing session headers, scoped/coalesced invalidation then authoritative REST read. Committed changes only; reconnect/revalidate, logout/trip switch cleanup, bounded queues, polling fallback. No query-string bearer, raw private payload, long-held request DB transaction or per-browser listener. NOTIFY is ephemeral; durable notification stays in DB. Choose app vs trigger based on simplest complete writer coverage. No Redis, WebSocket/AppSync, CRDT/OT, presence, durable replay or new service unless actual need. Aim for commit-to-visible P95 ≤ 1s; measure, not SLA.
+### B Backend — locally implemented, frontend integration pending
+
+Phase B adds a deliberately coarse, PostgreSQL-backed invalidation path. REST remains authoritative: an event never carries itinerary, comments, private constraints, actor identity, or booking data. It tells an already-authorized client only that its Trip is dirty, after which the client re-reads the relevant existing REST resource.
+
+#### Actual API contract
+
+`GET /api/trips/{trip_id}/events` is a `text/event-stream` endpoint. It accepts the existing request identity headers only:
+
+```http
+Authorization: Bearer <existing account-or-guest-session-token>
+X-Trip-Id: <trip_id in the path>
+```
+
+- Query-string bearer tokens are ignored; missing/invalid header credentials receive the ordinary `401`/`403` response before a stream is established. `X-Trip-Id` must equal the path Trip. The endpoint performs a short authorization DB read at open and before each event/heartbeat; it does not retain a request-scoped SQLAlchemy session for the stream.
+- The server emits `retry: 3000`, then `ready`, `invalidate`, `heartbeat`, or terminal `access_revoked` events. Every data payload contains only `trip_id` and the coarse scope `['trip']` (the `ready` event also has `listener_connected`). `access_revoked` ends the stream. The server reauthorizes at most every 15 seconds and before an invalidation is sent, so removed/quarantined/revoked identities do not receive a later change.
+- On `ready`, `invalidate`, reconnect, or polling fallback, the frontend must re-read the resource it is currently showing — at minimum `GET /api/trips/{trip_id}/plans/current`; Updates, requests, members, approvals, preferences/constraints, and Option C/final-approval views re-read their own existing authorized REST endpoints when mounted. It must retain existing stale-response ordering protections. No mutation contract, revision header, or Current Plan response shape changed.
+- A frontend uses `fetch()` streaming (not `EventSource`) so it can send the existing headers. It reconnects after the SSE retry delay, closes the stream on logout/Trip switch, and retains existing polling as the fallback if the stream cannot be opened or loses connectivity. This frontend work is not yet implemented in this Backend increment.
+
+#### PostgreSQL mechanism, coverage, and lifecycle
+
+- Alembic revision `d4e5f6a7b8c9` installs `cadensy_notify_trip_change()` plus row triggers on the Trip-scoped mutation tables. The trigger calls `pg_notify('cadensy_trip_change', '{"trip_id": ..., "scopes": ["trip"]}')`; PostgreSQL makes it visible only after the transaction commits, so rollback is silent.
+- The trigger covers direct edits/Manual Add/AI generation or apply through `plan` and `plan_item`; activity approvals, bookings, change requests and comments; memberships, invites, final approvals and Option C-sensitive plan writes; preferences and constraints; and retained legacy settlement/update tables (`PlanChange`, rounds, votes, proposals, decisions, notices). Replays that do not mutate rows produce no new invalidation. Trigger payloads deliberately do not expose private source data.
+- Each FastAPI process starts exactly one blocking psycopg `LISTEN` connection in a dedicated thread and fans notifications into its own async hub. This avoids blocking the FastAPI event loop (and is compatible with the Windows Proactor loop). Subscriber queues have capacity one: a full queue is already dirty and coalesces a burst rather than growing unbounded.
+- A listener reconnect publishes one local generic invalidation to subscribed Trips so the client re-reads after any listener gap. PostgreSQL `NOTIFY` is not durable; reconnect plus frontend polling are the recovery path. Backend shutdown closes the listener and joins the thread. No Redis, WebSocket/AppSync, CRDT/OT, presence service, durable replay store, or new booking/notification system is introduced.
+
+#### Local evidence (2026-12-09)
+
+- **EXECUTED-PASS:** `pytest -q tests/test_realtime_collaboration.py` — 7 passed, 1 existing TestClient deprecation warning. It proves a committed activity mutation crosses real PostgreSQL connections; rollback is silent; an idempotent Direct Editing replay does not re-invalidate; bearer-in-query and cross-Trip subscriptions are rejected; queues coalesce burst invalidations; and two independent local uvicorn backend processes perform Manual Add on process A → PostgreSQL commit → SSE `invalidate` from process B → Current Plan REST from B contains the new activity.
+- **EXECUTED-PASS:** `pytest -q tests/test_direct_plan_edits.py tests/test_a2_item_approvals.py tests/test_realtime_collaboration.py tests/test_activation_migration_postgres.py` — 68 passed, 1 existing TestClient deprecation warning. This includes A1/A2 writer regression, the disposable-PostgreSQL migration upgrade/downgrade, and the final realtime vertical slice.
+- **NOT RUN:** deployed ALB streaming/idle-timeout and RDS connection-headroom validation; no AWS, production migration, artifact publication, or deployment occurred.
+
+FastAPI SSE + PostgreSQL LISTEN/NOTIFY, one PG listener per serving process, authenticated fetch-stream with existing session headers, scoped/coalesced invalidation then authoritative REST read. Committed changes only; reconnect/revalidate, logout/trip switch cleanup, bounded queues, polling fallback. No query-string bearer, raw private payload, long-held request DB transaction or per-browser listener. NOTIFY is ephemeral; durable notification stays in DB. No Redis, WebSocket/AppSync, CRDT/OT, presence, durable replay or new service unless actual need. Aim for commit-to-visible P95 ≤ 1s; measure, not SLA.
 
 ## 3. A0 — current-state assessment (accepted)
 
@@ -498,8 +529,8 @@ A0 accepted; no need to repeat whole assessment. V2 requires narrow incremental 
 | --- | --- | --- |
 | A0 | ACCEPTED | Existing assessment above, no repeat. |
 | A1 — Direct editing | MERGED TO MAIN | Direct typed API, Interactive Itinerary Canvas, explicit Manual Add, empty days, replacement metadata, empty-time validation, combined empty-Day drag, and nonempty marker-removal evidence are recorded in this file. Backend `676df2f5d71daf24af64ea338c0c814c3deee1d1` closes the removed-activity Constraint API defect. Stacked PRs #77 then #76 reached `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9`; no deployment or production migration occurred. |
-| A2 — Approval + protection | FRONTEND INTEGRATED ON DRAFT PR #80; JOINT CI GREEN; DRAWER APPLY VERIFIED | Backend PR [#79](https://github.com/shnnzdx/Cadensy/pull/79) head `eb3d7c3144706ac10bbfb9b3ddc09b1ddfb1d53b` is an ancestor of [draft PR #80](https://github.com/shnnzdx/Cadensy/pull/80). F06 closure, four-member browser/API, Cadensy drawer Apply (fixture + real Direct Editing), frontend tests, embedded preview, and joint CI (Frontend 276 / Backend Legacy 1525) are recorded above. |
-| B — Realtime | PLANNED | SSE + PG NOTIFY after safe writes; frontend client/recovery. |
+| A2 — Approval + protection | MERGED TO MAIN | A1/A2 are integrated at `9d4017b88bfbf83c96c86c21cc0e0dda568676d2`; historical PR/evidence remains above. No deployment or production migration is implied. |
+| B — Realtime | BACKEND LOCALLY IMPLEMENTED; FRONTEND PENDING | FastAPI SSE + PostgreSQL `LISTEN/NOTIFY`, post-commit coarse Trip invalidation, per-process listener, reauthorization, reconnect/coalescing, migration, and real two-process local evidence are recorded above. Frontend fetch-stream/reconnect/polling UX, PR/CI, merge, deployment, and production checks remain pending. |
 | C — Integration & release | PLANNED | One focused integrated smoke, required CI and existing authorized release path; no mandatory separate A3 or per-task release. |
 | P0-V — Activation verification (parallel) | OPEN | One controlled-account funnel smoke and persistence/dedup check; not a blocker to local A1/A2. |
 
