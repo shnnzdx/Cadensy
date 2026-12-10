@@ -2063,11 +2063,9 @@ export function TripAppProvider({ children }) {
       return { ignored: true, ...result }
     }
     if (result.outcome === 'committed' || result.outcome === 'replayed') {
-      const awaitingSnapshot = result.refresh === 'failed' || result.refresh === 'pending'
-      const ignoredRefresh = result.refresh === 'ignored'
       return {
         ...(result.acknowledgement || {}),
-        applied: !awaitingSnapshot && !ignoredRefresh,
+        applied: result.refresh === 'applied',
         outcome: result.outcome,
         refresh: result.refresh,
       }

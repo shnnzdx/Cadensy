@@ -12,6 +12,7 @@ import {
   canBeginApprovalAction,
   changeRequestBody,
   changeRequestListCopy,
+  classifyAssistantApplyResult,
   completeApprovalAction,
   completeApprovalRefresh,
   createApprovalAttempt,
@@ -507,6 +508,46 @@ test('unknown AI Apply uses the A1 terminal result, not pending-write disappeara
   }).kind, 'discarded')
 })
 
+test('rejected mutation followed by failed refresh is not displayed as saved', () => {
+  const result = classifyAssistantApplyResult({
+    outcome: 'rejected',
+    refresh: 'failed',
+    failure: { message: 'This stop is protected, so the plan was not changed.' },
+  })
+  assert.equal(result.kind, 'rejected')
+  const patch = applyAssistantFollowupPatch({
+    applyAttempt: { idempotencyKey: 'apply-1', status: 'unknown' },
+    applied: false,
+    applying: true,
+  }, result)
+  assert.equal(patch.applied, false)
+  assert.match(patch.applyError, /protected/)
+  assert.doesNotMatch(patch.applyError, /saved/)
+})
+
+test('committed mutation with ignored or missing refresh is not applied', () => {
+  const ignored = classifyAssistantApplyResult({ outcome: 'committed', refresh: 'ignored' })
+  assert.equal(ignored.kind, 'discarded')
+  const ignoredPatch = applyAssistantFollowupPatch({
+    applyAttempt: { idempotencyKey: 'apply-1' },
+    applied: false,
+  }, ignored)
+  assert.equal(ignoredPatch.applied, false)
+  assert.doesNotMatch(ignoredPatch.applyError || '', /saved/)
+  assert.equal(classifyAssistantApplyResult({ outcome: 'replayed' }).kind, 'discarded')
+})
+
+test('committed mutation with an applied snapshot is applied', () => {
+  const result = classifyAssistantApplyResult({ outcome: 'committed', refresh: 'applied' })
+  assert.equal(result.kind, 'applied')
+  assert.equal(applyAssistantFollowupPatch({
+    applyAttempt: { idempotencyKey: 'apply-1' },
+    applied: false,
+  }, result).applied, true)
+  assert.equal(classifyAssistantApplyResult({ outcome: 'replayed', refresh: 'applied' }).kind, 'applied')
+  assert.equal(classifyAssistantApplyResult({ outcome: 'committed', refresh: 'failed' }).kind, 'refresh')
+})
+
 test('stale AI proposal cannot silently use a newer revision', () => {
   assert.equal(bindAssistantApplyContext({
     itemId: 'item-1',
@@ -678,5 +719,5 @@ test('TripAppState consumes A2 fields and routes new writes through Direct Editi
   assert.match(source, /through: through === undefined \? null : through/)
   assert.match(source, /lastA1WriteResult/)
   assert.match(source, /terminalWriteResult/)
-  assert.match(source, /applied: !awaitingSnapshot && !ignoredRefresh/)
+  assert.match(source, /applied: result\.refresh === 'applied'/)
 })

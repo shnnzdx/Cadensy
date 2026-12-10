@@ -442,47 +442,38 @@ export function bindAssistantApplyContext({
   }
 }
 
-export function assistantApplyFollowup({ pending, attempt, workspace, terminal } = {}) {
-  if (!attempt?.idempotencyKey) return { kind: 'idle' }
-  const identity = workspace || attempt
-  const pendingMatch = Boolean(
-    pending
-    && pending.idempotencyKey === attempt.idempotencyKey
-    && workspaceIdentityMatches(pending, identity),
-  )
-  if (pendingMatch && pending.status === 'unknown') return { kind: 'unknown' }
-  if (pendingMatch && pending.status === 'refresh_pending') return { kind: 'refresh' }
-
-  const terminalMatch = Boolean(
-    terminal
-    && terminal.idempotencyKey === attempt.idempotencyKey
-    && workspaceIdentityMatches(terminal, identity),
-  )
-  if (terminalMatch) {
-    if (terminal.outcome === 'committed' || terminal.outcome === 'replayed') {
-      if (terminal.refresh === 'failed' || terminal.refresh === 'pending') return { kind: 'refresh' }
-      if (terminal.refresh === 'ignored') {
-        return {
-          kind: 'discarded',
-          message: 'This suggestion was not applied on the current itinerary.',
-        }
-      }
-      return { kind: 'applied' }
-    }
-    if (terminal.outcome === 'rejected') {
-      return {
-        kind: 'rejected',
-        message: terminal.failure?.message || 'The suggestion was not applied.',
-      }
-    }
-    if (terminal.outcome === 'discarded' || terminal.outcome === 'ignored') {
-      return {
-        kind: 'discarded',
-        message: 'This suggestion was not applied on the current itinerary.',
-      }
+export function classifyAssistantApplyResult({
+  outcome,
+  refresh,
+  ignored,
+  failure,
+} = {}) {
+  if (ignored === true || outcome === 'ignored' || outcome === 'discarded') {
+    return {
+      kind: 'discarded',
+      message: 'This suggestion was not applied on the current itinerary.',
     }
   }
-  if (!workspaceIdentityMatches(attempt, identity)) {
+  if (outcome === 'unknown') {
+    return {
+      kind: 'unknown',
+      message: failure?.message || 'The plan did not confirm this edit. Retry sends the same request.',
+    }
+  }
+  if (outcome === 'rejected') {
+    return {
+      kind: 'rejected',
+      message: failure?.message || 'The suggestion was not applied.',
+    }
+  }
+  if (outcome === 'committed' || outcome === 'replayed') {
+    if (refresh === 'failed' || refresh === 'pending') {
+      return {
+        kind: 'refresh',
+        message: 'The suggestion was saved. Refresh the itinerary to see it.',
+      }
+    }
+    if (refresh === 'applied') return { kind: 'applied' }
     return {
       kind: 'discarded',
       message: 'This suggestion was not applied on the current itinerary.',
@@ -491,9 +482,50 @@ export function assistantApplyFollowup({ pending, attempt, workspace, terminal }
   return { kind: 'idle' }
 }
 
+export function assistantApplyFollowup({ pending, attempt, workspace, terminal } = {}) {
+  if (!attempt?.idempotencyKey) return { kind: 'idle' }
+  const identity = workspace || attempt
+  const pendingMatch = Boolean(
+    pending
+    && pending.idempotencyKey === attempt.idempotencyKey
+    && workspaceIdentityMatches(pending, identity),
+  )
+  if (pendingMatch && pending.status === 'unknown') {
+    return classifyAssistantApplyResult({ outcome: 'unknown' })
+  }
+  if (pendingMatch && pending.status === 'refresh_pending') {
+    return classifyAssistantApplyResult({ outcome: 'committed', refresh: 'pending' })
+  }
+
+  const terminalMatch = Boolean(
+    terminal
+    && terminal.idempotencyKey === attempt.idempotencyKey
+    && workspaceIdentityMatches(terminal, identity),
+  )
+  if (terminalMatch) {
+    return classifyAssistantApplyResult(terminal)
+  }
+  if (!workspaceIdentityMatches(attempt, identity)) {
+    return classifyAssistantApplyResult({ outcome: 'discarded' })
+  }
+  return { kind: 'idle' }
+}
+
 export function applyAssistantFollowupPatch(details, followup) {
-  if (!details?.applyAttempt || !followup || followup.kind === 'idle' || followup.kind === 'unknown') {
+  if (!details?.applyAttempt || !followup || followup.kind === 'idle') {
     return details
+  }
+  if (followup.kind === 'unknown') {
+    if (!details.applied && !details.applying && details.applyAttempt?.status === 'unknown') {
+      return details
+    }
+    return {
+      ...details,
+      applying: false,
+      applied: false,
+      applyError: details.applyError || followup.message || 'The plan did not confirm this edit. Retry sends the same request.',
+      applyAttempt: { ...details.applyAttempt, status: 'unknown' },
+    }
   }
   if (followup.kind === 'applied') {
     if (details.applied && !details.applying) return details

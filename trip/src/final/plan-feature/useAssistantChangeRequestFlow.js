@@ -7,6 +7,7 @@ import {
   applyAssistantFollowupPatch,
   assistantApplyFollowup,
   bindAssistantApplyContext,
+  classifyAssistantApplyResult,
   directEditOperationsFromChangePatch,
 } from './a2CollaborationContract.js'
 import {
@@ -252,44 +253,22 @@ export function useAssistantChangeRequestFlow({ item, mode, onCommand, onResolve
         planId: nextAttempt.planId,
         membershipId: binding.membershipId,
       })
-      if (!outcome || outcome.ignored) {
-        updateMessage(message.id, {
-          applying: false,
-          applied: false,
-          applyAttempt: { ...nextAttempt, status: outcome?.ignored ? 'discarded' : nextAttempt.status },
-        })
-        return
-      }
-      if (outcome.outcome === 'unknown') {
-        updateMessage(message.id, {
-          applying: false,
-          applied: false,
-          applyError: outcome.failure?.message || 'The plan did not confirm this edit. Retry sends the same request.',
-          applyAttempt: { ...nextAttempt, status: 'unknown' },
-        })
-        return
-      }
-      if (outcome.refresh === 'failed' || outcome.refresh === 'pending') {
-        updateMessage(message.id, {
-          applying: false,
-          applied: false,
-          applyError: 'The suggestion was saved. Refresh the itinerary to see it.',
-          applyAttempt: { ...nextAttempt, status: 'refresh_pending' },
-        })
-        return
-      }
-      if (outcome.outcome === 'committed' || outcome.outcome === 'replayed' || outcome.applied) {
-        updateMessage(message.id, { applying: false, applied: true, applyError: '', applyAttempt: { ...nextAttempt, status: 'done', done: true } })
+      const followup = classifyAssistantApplyResult({
+        outcome: outcome?.outcome,
+        refresh: outcome?.refresh,
+        ignored: !outcome || outcome.ignored,
+        failure: outcome?.failure,
+      })
+      updateMessage(message.id, applyAssistantFollowupPatch({
+        applying: true,
+        applied: false,
+        applyError: '',
+        applyAttempt: nextAttempt,
+      }, followup))
+      if (followup.kind === 'applied') {
         app.notify('Updated')
         onResolvedOutcome?.({ kind: 'focus-item', itemId: targetItem.id, outcome, targetItem })
-        return
       }
-      updateMessage(message.id, {
-        applying: false,
-        applied: false,
-        applyError: outcome.failure?.message || 'The suggestion was not applied.',
-        applyAttempt: { ...nextAttempt, status: 'rejected', done: true },
-      })
     } catch (err) {
       const applyError = assistantErrorText(err)
       updateMessage(message.id, { applying: false, applyError, applyAttempt: nextAttempt })
