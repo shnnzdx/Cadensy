@@ -90,3 +90,27 @@ test('workspace owns one abortable fetch stream through the session-runtime iden
   assert.match(source, /controller\?\.abort\(\)/)
   assert.doesNotMatch(source, /EventSource\s*\(/)
 })
+
+test('late Trip A refreshes do not apply Trip, current user, or actions onto Trip B', async () => {
+  const source = await readFile(new URL('../../trip/src/final/TripAppState.jsx', import.meta.url), 'utf8')
+
+  assert.match(source, /const tripFetchSeqRef = useRef\(0\)/)
+  assert.match(source, /const actionsFetchSeqRef = useRef\(0\)/)
+  assert.match(source, /const meFetchSeqRef = useRef\(0\)/)
+  assert.match(source, /tripFetchSeqRef\.current \+= 1/)
+  assert.match(source, /actionsFetchSeqRef\.current \+= 1/)
+  assert.match(source, /meFetchSeqRef\.current \+= 1/)
+  assert.match(source, /if \(activeTripIdRef\.current !== requestTripId \|\| seq !== tripFetchSeqRef\.current\) return null/)
+  assert.match(source, /if \(activeTripIdRef\.current !== requestTripId \|\| seq !== actionsFetchSeqRef\.current\) return null/)
+  assert.match(source, /normalized\.tripId !== requestTripId/)
+})
+
+test('unsaved Preferences edits survive collaborationSeq reloads of the same trip', async () => {
+  const source = await readFile(new URL('../../trip/src/final/FinalApp.jsx', import.meta.url), 'utf8')
+
+  assert.match(source, /const dirtyPrefFormRef = useRef\(false\)/)
+  assert.match(source, /dirtyPrefFormRef\.current = false/)
+  assert.match(source, /dirtyPrefFormRef\.current = true/)
+  assert.match(source, /if \(dirtyPrefFormRef\.current\) return/)
+  assert.match(source, /app\.collaborationSeq/)
+})

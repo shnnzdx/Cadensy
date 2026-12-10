@@ -408,6 +408,9 @@ export function TripAppProvider({ children }) {
   const planEpochRef = useRef(emptyPlanEpoch(activeTripId))
   const planFetchSeqRef = useRef(0)
   const updatesFetchSeqRef = useRef(0)
+  const tripFetchSeqRef = useRef(0)
+  const actionsFetchSeqRef = useRef(0)
+  const meFetchSeqRef = useRef(0)
   const a2ActionGenRef = useRef(0)
   const directEditInflightRef = useRef(new Map())
   const activeWriteRef = useRef(null)
@@ -422,6 +425,10 @@ export function TripAppProvider({ children }) {
     seenTripIdRef.current = activeTripId
     planEpochRef.current = emptyPlanEpoch(activeTripId)
     planFetchSeqRef.current += 1
+    updatesFetchSeqRef.current += 1
+    tripFetchSeqRef.current += 1
+    actionsFetchSeqRef.current += 1
+    meFetchSeqRef.current += 1
     if (pendingA1WriteRef.current) {
       publishWriteTerminal(lastA1WriteResultRef, setLastA1WriteResult, pendingA1WriteRef.current, { outcome: 'discarded' })
     } else {
@@ -583,17 +590,30 @@ export function TripAppProvider({ children }) {
   }, [requestJson, resolveActiveTripId])
 
   const refreshTrip = useCallback(async () => {
-    if (!activeTripId) throw new Error('Missing trip session')
-    const raw = await requestJson(`/api/trips/${activeTripId}`)
+    const requestTripId = activeTripIdRef.current
+    if (!requestTripId) throw new Error('Missing trip session')
+    const seq = ++tripFetchSeqRef.current
+    const raw = await requestJson(`/api/trips/${requestTripId}`)
+    if (activeTripIdRef.current !== requestTripId || seq !== tripFetchSeqRef.current) return null
     const normalizedTrip = normalizeTrip(raw)
     setTrip(normalizedTrip)
     setTrips(current => current.map(item => item.id === normalizedTrip.id ? normalizedTrip : item))
     return raw
-  }, [activeTripId, requestJson])
+  }, [requestJson])
 
   const refreshCurrentUser = useCallback(async () => {
+    const requestTripId = activeTripIdRef.current
+    const requestMembershipId = membershipIdRef.current
+    const seq = ++meFetchSeqRef.current
     const raw = await requestJson('/api/me')
-    setCurrentUser(normalizeCurrentUser(raw))
+    if (
+      activeTripIdRef.current !== requestTripId
+      || membershipIdRef.current !== requestMembershipId
+      || seq !== meFetchSeqRef.current
+    ) return null
+    const normalized = normalizeCurrentUser(raw)
+    if (normalized.tripId && requestTripId && normalized.tripId !== requestTripId) return null
+    setCurrentUser(normalized)
     return raw
   }, [requestJson])
 
@@ -693,14 +713,17 @@ export function TripAppProvider({ children }) {
   }, [requestJson])
 
   const refreshActions = useCallback(async () => {
-    if (!activeTripId) throw new Error('Missing trip session')
-    const raw = await requestJson(`/api/trips/${activeTripId}/actions`)
+    const requestTripId = activeTripIdRef.current
+    if (!requestTripId) throw new Error('Missing trip session')
+    const seq = ++actionsFetchSeqRef.current
+    const raw = await requestJson(`/api/trips/${requestTripId}/actions`)
+    if (activeTripIdRef.current !== requestTripId || seq !== actionsFetchSeqRef.current) return null
     const rounds = (raw.rounds || []).map(round => normalizeRound(round, myVotes))
     const proposals = (raw.proposals || []).map(proposal => normalizeProposal(proposal))
     setActiveRounds(current => mergeRounds(rounds, current))
     setActiveProposals(current => mergeProposals(proposals, current))
     return raw
-  }, [activeTripId, myVotes, requestJson])
+  }, [myVotes, requestJson])
 
   const refreshTripSummaries = useCallback(async () => {
     if (!hasAccountSession) {
