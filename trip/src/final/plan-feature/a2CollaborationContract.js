@@ -13,7 +13,7 @@ export function normalizeItemCollaboration(raw = {}) {
   const protectionRaw = raw.protection && typeof raw.protection === 'object' ? raw.protection : {}
   const permissionsRaw = raw.permissions && typeof raw.permissions === 'object' ? raw.permissions : null
   const booked = raw.booked === true || raw.settledness === 'booked'
-  const settledProtected = raw.settledness === 'booked' || raw.settledness === 'settled'
+  const removed = raw.settledness === 'removed'
   return {
     itemContentVersion: Number.isFinite(Number(raw.item_content_version))
       ? Number(raw.item_content_version)
@@ -27,11 +27,11 @@ export function normalizeItemCollaboration(raw = {}) {
     protection: {
       protected: typeof protectionRaw.protected === 'boolean'
         ? protectionRaw.protected
-        : settledProtected,
-      reason: protectionRaw.reason || (booked ? 'actual_booking' : raw.settledness === 'settled' ? 'settled_item' : null),
+        : booked,
+      reason: protectionRaw.reason || (booked ? 'actual_booking' : null),
     },
     permissions: {
-      can_edit: permissionsRaw ? Boolean(permissionsRaw.can_edit) : !settledProtected,
+      can_edit: permissionsRaw ? Boolean(permissionsRaw.can_edit) : !booked && !removed,
       can_approve: permissionsRaw ? Boolean(permissionsRaw.can_approve) : false,
       can_request_change: permissionsRaw ? Boolean(permissionsRaw.can_request_change) : false,
       can_manage_booking: permissionsRaw ? Boolean(permissionsRaw.can_manage_booking) : false,
@@ -44,7 +44,7 @@ export function itemCanEdit(item) {
   if (item?.permissions && typeof item.permissions.can_edit === 'boolean') {
     return item.permissions.can_edit
   }
-  return item?.settledness !== 'booked' && item?.settledness !== 'settled'
+  return item?.settledness !== 'booked' && item?.settledness !== 'removed'
 }
 
 export function itemCanApprove(item) {
@@ -63,7 +63,7 @@ export function itemIsProtected(item) {
   if (item?.protection && typeof item.protection.protected === 'boolean') {
     return item.protection.protected
   }
-  return item?.settledness === 'booked' || item?.settledness === 'settled'
+  return item?.settledness === 'booked'
 }
 
 export function itemBlocksDirectEdit(item) {
@@ -76,7 +76,6 @@ export function protectionReasonLabel(item) {
   const reason = item?.protection?.reason
   if (reason === 'majority_consensus') return 'Group approved'
   if (reason === 'actual_booking' || item?.booked || item?.settledness === 'booked') return 'Booked'
-  if (reason === 'settled_item' || item?.settledness === 'settled') return 'Confirmed'
   if (itemIsProtected(item)) return 'Protected'
   return null
 }
@@ -86,9 +85,6 @@ export function protectionFeedbackLabel(item) {
   if (item?.pending) return 'Pending decision — the plan stays put if this is blocked'
   if (reason === 'Booked') {
     return 'Booked — this activity is protected. Request a change from your trip organizer.'
-  }
-  if (reason === 'Confirmed') {
-    return 'Confirmed — this activity is protected. Request a change from your trip organizer.'
   }
   if (reason === 'Group approved') {
     return 'Group approved — this activity is protected. Request a change from your trip organizer.'
@@ -689,10 +685,6 @@ export function interpretChangeRequestError(error) {
     return { kind: 'not_protected', message: 'This activity is editable, so a change request is not needed.' }
   }
   return { kind: 'rejected', message: serverMessage || 'The change request was not sent.' }
-}
-
-export function isInteractiveLegacyNotice(notice) {
-  return Boolean(notice?.canObject)
 }
 
 export function formatChangeRequestTime(value) {

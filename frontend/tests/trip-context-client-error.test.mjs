@@ -4,7 +4,6 @@ import test from "node:test";
 import {
   addStopWarningText,
   assistantChangeErrorText,
-  extendRoundFailureNotice,
   friendlyError,
   generateItineraryErrorText,
   messageFromResponseBody,
@@ -50,35 +49,12 @@ test("friendlyError keeps generic 409 and 400 copy for every other string", () =
   );
   assert.equal(
     friendlyError({ status: 409, message: "vote_already_open" }),
-    "A vote is already open for this time block.",
+    "vote_already_open",
   );
   assert.equal(friendlyError({ status: 400, message: "budget_too_low" }), "budget_too_low");
   assert.equal(friendlyError({ status: 422, message: "Need a reason" }), "Need a reason");
   assert.equal(friendlyError({ status: 500, message: "db down" }), "db down");
   assert.equal(friendlyError(new Error("offline")), "Could not reach the backend.");
-});
-
-test("both extend presenters keep the domain sentence for other 409 details", () => {
-  assert.equal(
-    extendRoundFailureNotice({ status: 409, message: "trip_context_mismatch" }),
-    "The selected trip does not match this page.",
-  );
-  assert.notEqual(
-    extendRoundFailureNotice({ status: 409, message: "trip_context_mismatch" }),
-    "This round has already been extended once.",
-  );
-  assert.equal(
-    extendRoundFailureNotice({ status: 409, message: "round_already_extended" }),
-    "This round has already been extended once.",
-  );
-  assert.equal(
-    extendRoundFailureNotice({ status: 400, message: "trip_context_required" }),
-    "This action needs a selected trip.",
-  );
-  assert.equal(
-    extendRoundFailureNotice({ status: 400, message: "something_else" }),
-    "Could not extend this round.",
-  );
 });
 
 test("assistant, add-stop, and generate handlers do not swallow the decided strings", () => {
@@ -88,7 +64,7 @@ test("assistant, add-stop, and generate handlers do not swallow the decided stri
   );
   assert.equal(
     assistantChangeErrorText({ status: 409, message: "vote_open" }),
-    "A vote is already open for this time block.",
+    "vote_open",
   );
   assert.equal(
     assistantChangeErrorText({ status: 400, message: "trip_context_required" }),

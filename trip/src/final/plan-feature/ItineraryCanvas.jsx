@@ -200,15 +200,13 @@ function ReplacePopover({ item, app, onClose }) {
   </div>
 }
 
-function CanvasRow({ item, day, index, nextItem, view, actions, canvas, renderRounds }) {
+function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
   const { app } = view
   const protectedItem = itemIsProtected(item)
   const canEdit = itemCanEdit(item)
   const canManageBooking = itemCanManageBooking(item)
   const canRequestChange = itemCanRequestChange(item)
   const protectionLabel = protectionReasonLabel(item)
-  const pending = (app.activeRounds || []).some(round => round.status === 'open' && round.itemId === item.id)
-    || (app.activeProposals || []).some(proposal => ['waiting_affected_members', 'escalated'].includes(proposal.status) && proposal.sourceItemId === item.id)
   const timeSelected = canvas.isSelected(item.id, 'time')
   const activitySelected = canvas.isSelected(item.id, 'activity')
   const dropType = canvas.drag?.targetItemId === item.id ? canvas.drag.type : null
@@ -257,7 +255,7 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas, renderRo
           </div>
           {usefulLocalName(item) && <p className="canvasLocal">{usefulLocalName(item)}</p>}
           {item.place && <p className="canvasPlace">{item.place}</p>}
-          {(protectedItem || pending) && <p className="canvasLock"><Icon name="lock" />{pending && !protectedItem ? 'Pending decision' : protectionLabel || 'Protected'}</p>}
+          {protectedItem && <p className="canvasLock"><Icon name="lock" />{protectionLabel || 'Protected'}</p>}
           {canEdit && protectedItem && item.protection?.reason === 'majority_consensus' && <p className="canvasHint">Editing this activity will reset its current approvals.</p>}
           {canEdit && item.protection?.reason === 'actual_booking' && <p className="canvasHint">This changes the itinerary, not the external reservation.</p>}
           <div className="canvasFacts">
@@ -293,7 +291,6 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas, renderRo
           </div>}
           {history.length > 0 && <button type="button" className="canvasTextButton" onClick={() => actions.toggleHistory(item.id)}>{view.historyOpen === item.id ? 'Hide history' : 'History'}</button>}
           {view.commenting === item.id && <div className="publicComposer"><label>Group note<textarea rows="2" value={view.commentDraft} onChange={event => actions.updateCommentDraft(event.target.value)} placeholder="The whole group can see this note." /></label>{view.commentError && <p className="formError">{view.commentError}</p>}<div><button type="button" onClick={actions.cancelCommentComposer}>Cancel</button><button type="button" disabled={app.loading.action || !view.commentDraft.trim()} onClick={() => actions.submitComment(item.id)}>{app.loading.action ? 'Posting…' : 'Post note'}</button></div></div>}
-          {renderRounds?.(item)}
         </div>
       </article>
     </div>
@@ -308,7 +305,7 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas, renderRo
   </div>
 }
 
-export default function ItineraryCanvas({ view, actions, canvas, renderRounds }) {
+export default function ItineraryCanvas({ view, actions, canvas }) {
   useEffect(() => {
     const nodes = [...document.querySelectorAll('.itineraryCanvas [data-day-viewport]')]
     const stops = nodes.map(node => {
@@ -395,7 +392,7 @@ export default function ItineraryCanvas({ view, actions, canvas, renderRounds })
               <span>Start of day</span>
               <button type="button" onClick={() => actions.openAddStop(day, { position: 'before', beforeItem: day.items[0] })}><Icon name="add" />Add stop</button>
             </div>}
-            {day.items.map((item, index) => <CanvasRow key={item.id} item={item} day={day} index={index} nextItem={day.items[index + 1]} view={view} actions={actions} canvas={canvas} renderRounds={renderRounds} />)}
+            {day.items.map((item, index) => <CanvasRow key={item.id} item={item} day={day} index={index} nextItem={day.items[index + 1]} view={view} actions={actions} canvas={canvas} />)}
           </div>
         </div></div>}
       </section>

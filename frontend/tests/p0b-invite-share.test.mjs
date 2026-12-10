@@ -87,14 +87,14 @@ test("invite join resume is a one-shot return flag", () => {
   assert.equal(inviteJoinResumeMatches("invite-token"), false);
 });
 
-test("join messages distinguish expired, revoked, forbidden, and an open decision", () => {
+test("join messages distinguish expired, revoked, and forbidden", () => {
   assert.equal(describeInviteJoinError({ status: 410, message: "invite_expired" }).message.includes("expired"), true);
   assert.equal(describeInviteJoinError({ status: 410, message: "invite_revoked" }).message.includes("revoked"), true);
   assert.equal(describeInviteJoinError({ status: 404, message: "invite_invalid" }).kind, "invite");
   assert.equal(describeInviteJoinError({ status: 403, message: "invite_join_forbidden" }).kind, "forbidden");
-  assert.match(
-    describeInviteJoinError({ status: 409, message: "membership_change_pending_decision" }).message,
-    /vote or confirmation/,
+  assert.equal(
+    describeInviteJoinError({ status: 409, message: "membership_change_pending_decision" }).kind,
+    "other",
   );
   const rejoined = validateInviteJoinResult(
     { membership_id: "m1", trip_id: "t1", already_member: true, role: "participant" },

@@ -70,19 +70,6 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   openDaysRef.current = openDays
   daysRef.current = days
 
-  const pendingIds = useMemo(() => {
-    const ids = new Set()
-    for (const round of app.activeRounds || []) {
-      if (round.status === 'open' && round.itemId) ids.add(round.itemId)
-    }
-    for (const proposal of app.activeProposals || []) {
-      if (['waiting_affected_members', 'escalated'].includes(proposal.status) && proposal.sourceItemId) {
-        ids.add(proposal.sourceItemId)
-      }
-    }
-    return ids
-  }, [app.activeProposals, app.activeRounds])
-
   const itemsById = useMemo(() => {
     const map = {}
     for (const day of days || []) {
@@ -92,12 +79,11 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
           dayId: day.id,
           dayLabel: day.label,
           dayDate: item.dayDate || day.dayDate || null,
-          pending: pendingIds.has(item.id),
         }
       }
     }
     return map
-  }, [days, pendingIds])
+  }, [days])
   itemsRef.current = itemsById
 
   const daysById = useMemo(() => Object.fromEntries((days || []).map(day => [day.id, day])), [days])

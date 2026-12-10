@@ -32,25 +32,18 @@ export const friendlyError = err => {
   if (err?.message === 'ideal_budget_exceeds_maximum') {
     return 'Ideal budget must be less than or equal to the maximum budget.'
   }
-  if (err?.status === 409) return 'A vote is already open for this time block.'
-  if (err?.status === 422) return err.message || 'Reopening this block needs a written reason.'
+  if (err?.status === 409) return err.message || 'The trip changed before this request finished. Refresh and try again.'
+  if (err?.status === 422) return err.message || 'This request needs a correction before it can be saved.'
   if (err?.status >= 500) return err.message || 'The backend hit an error while processing this request.'
   if (!err?.status) return 'Could not reach the backend.'
   return err.message || 'Something went wrong.'
 }
 
-export const extendRoundFailureNotice = err => (
-  tripContextClientText(err)
-  || (err?.status === 409
-    ? 'This round has already been extended once.'
-    : 'Could not extend this round.')
-)
-
 export const assistantChangeErrorText = err => {
   const tripContext = tripContextClientText(err)
   if (tripContext) return tripContext
-  if (err?.status === 409) return 'A vote is already open for this time block.'
-  if (err?.status === 422) return 'Reopening this block needs a written reason.'
+  if (err?.status === 409) return err.message || 'The plan changed before this request finished. Refresh and try again.'
+  if (err?.status === 422) return err.message || 'This change needs a correction before it can be applied.'
   if (err?.status >= 500) return 'The backend hit an error while applying this change. Try again or check the backend logs.'
   return 'I could not reach the backend. Try again in a moment.'
 }

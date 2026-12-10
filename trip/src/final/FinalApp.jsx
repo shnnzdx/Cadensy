@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { TripAppProvider, useTripApp } from './TripAppState.jsx'
 import { useDurableConversation } from './useDurableConversation.js'
-import { trip, tripMembers, tripStyles } from './tripContent.js'
+import { trip, tripStyles } from './tripContent.js'
 import PlanFeature from './plan-feature/PlanFeature.jsx'
 import OrganizerChangeRequests from './plan-feature/OrganizerChangeRequests.jsx'
 import { serializeWorkspaceRoute } from '../../../shared/trip-navigation-route/index.js'
@@ -20,7 +20,6 @@ import { clearInviteLink, readInviteLink, rememberInviteLink } from './inviteLin
 import { wechatShareTemplate, writeClipboard } from './inviteShare.js'
 import { clearInviteJoinResume, inviteJoinResumeMatches, markInviteJoinResume } from './inviteJoinResume.js'
 import { preferenceBudgetError } from './preferenceBudget.js'
-import { extendRoundFailureNotice } from './tripContextClientError.js'
 import { invitePageRenderModel, visibleInviteForRoute } from './invitePageDisplay.js'
 import { membershipAdoptionForRouteTrip, selectDisplayedTrip } from './route-trip-selection.js'
 
@@ -223,31 +222,6 @@ function Account() {
   return <div className="account"><ProfileMenu/></div>
 }
 
-function ActionBell() {
-  const app = useTripApp()
-  const [open, setOpen] = useState(false)
-  const ref = useClickOutside(open, () => setOpen(false))
-  const currentTrip = app.trip || trip || null
-  const updatesHref = currentTrip ? tripHref(currentTrip.id, 'updates') : workspaceHomeHref()
-  const actions = []
-  if (currentTrip) {
-    app.activeRounds?.filter(round => round.status === 'open').forEach(round => actions.push({ trip: currentTrip.name, text: `${round.itemTitle || 'A block'} has a group round open`, to: updatesHref }))
-    app.activeProposals?.filter(proposal => ['waiting_affected_members', 'escalated'].includes(proposal.status)).forEach(proposal => actions.push({ trip: currentTrip.name, text: proposal.status === 'escalated' ? `${proposal.before?.title || 'A proposal'} is with the organizer` : `${proposal.before?.title || 'A proposal'} is waiting for confirmation`, to: updatesHref }))
-  }
-  return <div className="actionBellWrap" ref={ref}>
-    <button className={cx('actionBell', actions.length && 'hasActions')} type="button" onClick={() => setOpen(current => !current)} aria-label="Action inbox">🔔</button>
-    {open && <div className="actionInbox">
-      <div className="actionInboxHead"><span>Actions</span><small>{actions.length ? `${actions.length} waiting` : 'Clear'}</small></div>
-      {actions.length === 0 && <div className="actionInboxEmpty">No trip actions right now.</div>}
-      {actions.map(action => <Link key={action.text} to={action.to} className="actionInboxItem">
-        <strong>{action.trip}</strong>
-        <span>{action.text}</span>
-      </Link>)}
-      {actions.length > 0 && <Link className="actionInboxFooter" to={updatesHref}>Open trip actions →</Link>}
-    </div>}
-  </div>
-}
-
 function ProfileMenu() {
   const app = useTripApp()
   const currentUser = app.currentUser
@@ -439,8 +413,6 @@ function Home() {
   }
   // Guests have no account or cross-trip dashboard; direct links send them back to their trip.
   const currentTrip = app.trip || trip || null
-  const roundOpen = Boolean(currentTrip && app.activeRounds?.some(round => round.status === 'open'))
-  const proposalPending = Boolean(currentTrip && app.activeProposals?.some(proposal => ['waiting_affected_members', 'escalated'].includes(proposal.status)))
   const dashboardTrips = [...(app.tripSummaries || []), ...(app.trips || [])]
     .filter((item, index, all) => item?.id && all.findIndex(candidate => candidate?.id === item.id) === index)
     .filter(item => !currentTrip || item.id !== currentTrip.id)
@@ -461,7 +433,7 @@ function Home() {
     })
   }
   return <main className="homePage">
-    <header className="editorialNav"><Logo/><nav><Link className="active" to={workspaceHomeHref()}>MY TRIPS</Link><Link to={workspaceCreateHref()}>NEW TRIP</Link></nav><div className="editorialActions"><ActionBell/><ProfileMenu/></div></header>
+    <header className="editorialNav"><Logo/><nav><Link className="active" to={workspaceHomeHref()}>MY TRIPS</Link><Link to={workspaceCreateHref()}>NEW TRIP</Link></nav><div className="editorialActions"><ProfileMenu/></div></header>
     <section className="homeContent">
       <div className="dashboardMasthead">
         <div><span className="eyebrow">My trips</span><h1>Your shared plans</h1><p>Continue the trip that needs you, or revisit another plan.</p></div>
@@ -469,14 +441,7 @@ function Home() {
       </div>
       {currentTrip && <section className="dashboardSection dashboardContinue">
         <div className="dashboardSectionHead"><span>Continue planning</span><small>Current workspace</small></div>
-        <DashboardCard title={currentTrip.name} location={currentTrip.destination} dates={currentTrip.dates || 'Dates not set'} status={currentTrip.status} tone="purple" tripCover={currentTrip} detail={roundOpen ? 'Round open' : proposalPending ? 'Confirmation needed' : 'Current plan'} action={roundOpen ? 'Choose an option' : proposalPending ? 'Review change' : 'Review current plan'} variant="featured" to={tripHref(currentTrip.id, 'plan')} />
-      </section>}
-      {currentTrip && (roundOpen || proposalPending) && <section className="dashboardSection dashboardAttention">
-        <div className="dashboardSectionHead"><span>Needs your attention</span><small>Open decisions</small></div>
-        <div className="dashboardAttentionList">
-          {roundOpen && <Link className="dashboardAlert" to={tripHref(currentTrip.id, 'updates')}><span>01</span><div><strong>A group round is open</strong><p>One block is contested. Pick an option before the round closes.</p></div><b>Choose →</b></Link>}
-          {proposalPending && <Link className="dashboardAlert" to={tripHref(currentTrip.id, 'updates')}><span>02</span><div><strong>Your confirmation is needed</strong><p>The Current Plan stays active until affected members respond.</p></div><b>Review →</b></Link>}
-        </div>
+        <DashboardCard title={currentTrip.name} location={currentTrip.destination} dates={currentTrip.dates || 'Dates not set'} status={currentTrip.status} tone="purple" tripCover={currentTrip} detail="Current plan" action="Review current plan" variant="featured" to={tripHref(currentTrip.id, 'plan')} />
       </section>}
       <section className="dashboardSection dashboardOthers">
         <div className="dashboardSectionHead"><span>Other trips</span><small>{dashboardTrips.length} workspaces</small></div>
@@ -533,8 +498,6 @@ function MissingTripShell() {
 }
 
 function LoadedTripShell({ children, app, currentUser, currentTrip, location }) {
-  const pending = (app.activeRounds || []).filter(round => round.status === 'open').length +
-    (app.activeProposals || []).filter(proposal => ['waiting_affected_members', 'escalated'].includes(proposal.status)).length
   const navigation = useMemo(() => buildWorkspaceNavigationModel({
     currentRoutePath: location.pathname,
     currentUser,
@@ -556,7 +519,6 @@ function LoadedTripShell({ children, app, currentUser, currentTrip, location }) 
         <div className="tripUnifiedTitleRow"><h1>{currentTrip.name || 'Untitled trip'}</h1><nav className="tripUnifiedTabs" aria-label={`${currentTrip.name || 'Trip'} sections`}>
           {navigation.entries.map(entry => <Link key={entry.id} className={entry.active ? 'active' : ''} to={entry.href}>
             {tripNavigationLabels[entry.id] || entry.id}
-            {entry.id === 'updates' && pending > 0 && <i>{pending}</i>}
           </Link>)}
         </nav></div>
       </div>
@@ -651,95 +613,6 @@ function MembersPage() {
 }
 
 // Countdown ring: remaining time as a share of the full window.
-function DeadlineRing({ round, closed }) {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    if (closed) return
-    const timer = window.setInterval(() => setNow(Date.now()), 30000)
-    return () => window.clearInterval(timer)
-  }, [closed])
-  const remaining = Math.max(0, (round.closesAt || now) - now)
-  const fraction = closed ? 0 : Math.max(0, Math.min(1, remaining / round.windowMs))
-  const hours = Math.floor(remaining / 3600000)
-  const minutes = Math.floor((remaining % 3600000) / 60000)
-  const label = closed ? 'Applied' : hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`
-  const radius = 15
-  const circumference = 2 * Math.PI * radius
-  return <div className={cx('deadlineRing', closed && 'done')}>
-    <svg viewBox="0 0 36 36" aria-hidden="true">
-      <circle className="ringTrack" cx="18" cy="18" r={radius}/>
-      <circle className="ringFill" cx="18" cy="18" r={radius} strokeDasharray={circumference} strokeDashoffset={circumference * (1 - fraction)}/>
-    </svg>
-    <div><small>{closed ? 'Round' : 'Closes in'}</small><strong>{label}</strong></div>
-  </div>
-}
-
-// Path B UI: a parallel response card, not chat.
-function DecisionRoundCard({ round, compact }) {
-  const app = useTripApp()
-  const navigate = useNavigate()
-  const currentTrip = useCurrentTrip()
-  const isOrganizer = app.currentUser.role === 'organizer'
-  const myVote = round.myVote
-  const voteCount = round.responded || 0
-  const closed = round.status === 'closed'
-  const winner = closed ? round.options.find(option => option.id === round.winningOptionId) : null
-  const tally = round.tally || {}
-  const leading = Math.max(1, ...Object.values(tally))
-  const isReopen = round.kind === 'reopen'
-  const planTarget = tripPlanHref(currentTrip.id, round.itemId)
-  const extend = async () => {
-    try {
-      await app.extendRound(round.id)
-      app.notify('Round extended')
-    } catch (err) {
-      app.notify(extendRoundFailureNotice(err))
-    }
-  }
-  return <article id={`round-card-${round.id}`} data-round-item-id={round.itemId || ''} className={cx('roundCard', compact && 'roundCardCompact', closed && 'roundClosed')}>
-    <div className="roundHead">
-      <div>
-        <Badge tone={closed ? 'green' : 'blue'}>{closed ? 'Round closed' : isReopen ? 'Reopen round' : 'Group round'}</Badge>
-        <h3>{closed ? `Settled: ${winner?.title}` : `This block is contested: ${round.itemTitle}`}</h3>
-        <p>{closed
-          ? 'Applied to the Current Plan. Members who did not respond are recorded as no preference, never as agreement.'
-          : isReopen ? 'No response counts as keeping the current decision, so a change needs a clear majority.' : 'Vote on the option, not the person. Ideas stay anonymous while the group chooses what happens to this block.'}</p>
-        {isReopen && round.reason && <p><strong>Reason:</strong> {round.reason}</p>}
-      </div>
-      <DeadlineRing round={round} closed={closed}/>
-    </div>
-    <div className="roundTally">
-      <div className="voterDots" aria-label={`${voteCount} of ${round.totalMembers} responded`}>
-        {Array.from({ length: round.totalMembers }, (_, i) => <i key={i} className={cx(i < voteCount && 'filled')}/>)}
-      </div>
-      <span>{voteCount} of {round.totalMembers} responded{!closed && (isReopen ? ' · no response counts as keeping the current decision' : ' · silence counts as no preference')}</span>
-    </div>
-    <div className="roundOptions">
-      {round.options.map(option => {
-        const count = tally[option.id] || 0
-        return <button key={option.id} type="button" className={cx('roundOption', myVote === option.id && 'chosen', closed && round.winningOptionId === option.id && 'won')} disabled={closed || app.loading.action} onClick={() => app.castVote(round.id, option.id)}>
-          <span className="roundOptionTop"><span className="roundOptionLabel">{option.label}</span>{myVote === option.id && <em>Your pick</em>}</span>
-          <strong>{option.title}</strong>
-          <small>{option.body}</small>
-          <span className="voteBar"><i style={{ width: `${(count / leading) * 100}%` }}/></span>
-          <span className="voteCount">{count === 0 ? 'No votes yet' : count === 1 ? '1 vote' : `${count} votes`}</span>
-        </button>
-      })}
-    </div>
-    {!closed && <div className="roundFooter">
-      <span>Anonymous — cards are choices, not members.</span>
-      <div className="roundFooterActions">
-        {isOrganizer && <button type="button" className="roundDiscuss" disabled={app.loading.action} onClick={extend}>{app.loading.action ? 'Extending...' : 'Extend'}</button>}
-        <button type="button" className="roundDiscuss" onClick={() => navigate(tripHref(currentTrip.id, 'conflict'))}>None of these work — discuss instead</button>
-      </div>
-    </div>}
-    {closed && <div className="roundFooter">
-      <span>The round has been settled.</span>
-      <Link className="btn btnSecondary" to={planTarget}>View result in plan →</Link>
-    </div>}
-  </article>
-}
-
 function PlanRoute() {
   const navigate = useNavigate()
   const handlePlanFeatureCommand = useCallback(command => {
@@ -765,29 +638,17 @@ function ChatBubble({ from, children }) {
   </div>
 }
 
-function ChatWorkspace({ thread }) {
-  const app = useTripApp()
+function ChatWorkspace() {
   const currentTrip = useCurrentTrip()
-  const showTradeoff = Boolean(app.activeProposal && ['waiting_affected_members', 'escalated'].includes(app.activeProposal.status))
   return <TripShell>
     <div className="chatLayout">
       <aside className="conversationList">
         <div className="conversationHead"><span className="eyebrow">Conversations</span><h2>Chat</h2></div>
-        <Link className={cx('conversation', thread === 'personal' && 'active')} to={tripHref(currentTrip.id, 'chat')}><span className="aiAvatar">C</span><div><strong>Cadensy</strong><small>Personal planning assistant</small></div></Link>
-        {showTradeoff && <Link className={cx('conversation', thread === 'tradeoff' && 'active')} to={tripHref(currentTrip.id, 'conflict')}><span className="pairAvatar anon">◍</span><div><strong>Decision needed</strong><small>Private constraints · affected members only</small></div></Link>}
+        <Link className="conversation active" to={tripHref(currentTrip.id, 'chat')}><span className="aiAvatar">C</span><div><strong>Cadensy</strong><small>Personal planning assistant</small></div></Link>
       </aside>
-      {thread === 'tradeoff' && showTradeoff ? <TradeoffThread/> : thread === 'tradeoff' ? <EmptyTradeoffPanel tripId={currentTrip.id}/> : <PersonalThread/>}
+      <PersonalThread/>
     </div>
   </TripShell>
-}
-
-function EmptyTradeoffPanel({ tripId }) {
-  return <section className="chatPanel">
-    <header><div><span className="pairAvatar anon">◍</span><div><h2>Decision needed</h2><p>No active decision</p></div></div></header>
-    <div className="messages">
-      <div className="emptyState quietEmptyState"><span></span><h2>Nothing to resolve</h2><p>Most changes never need this panel. It opens only when a change touches a hard constraint that needs confirmation or organizer resolution.</p><Link className="btn btnSecondary" to={tripHref(tripId, 'plan')}>Back to plan</Link></div>
-    </div>
-  </section>
 }
 
 function PersonalThread() {
@@ -825,91 +686,17 @@ function PersonalThread() {
   </section>
 }
 
-// Path C: only affected members plus AI. Everyone except the current user is anonymous.
-function TradeoffThread() {
-  const app = useTripApp()
-  const currentTrip = useCurrentTrip()
-  const navigate = useNavigate()
-  const isOrganizer = app.currentUser.role === 'organizer'
-  const proposal = app.activeProposal
-  if (!proposal) return null
-  const { before, after, affectedMembers } = proposal
-  const planTarget = tripPlanHref(currentTrip.id, proposal.sourceItemId)
-  const applied = app.decisionResolved || proposal.status === 'applied'
-  const unchanged = ['declined', 'withdrawn', 'expired'].includes(proposal.status)
-  const escalated = proposal.status === 'escalated'
-  const pending = !applied && !unchanged && proposal.status === 'waiting_affected_members'
-  const canRespond = pending && proposal.canDecide && proposal.myStatus !== 'accepted'
-  const alreadyAccepted = pending && proposal.myStatus === 'accepted'
-  const resolveDeadlock = async action => {
-    try {
-      await app.resolveDeadlock(proposal.id, action)
-      const labels = {
-        keep: 'Current plan kept',
-        split: 'Block split',
-        clear: 'Activity removed',
-      }
-      app.notify(labels[action] || 'Block resolved')
-      navigate(tripHref(currentTrip.id, 'updates'))
-    } catch {
-      app.notify('Could not resolve this block.')
-    }
-  }
-  return <section className="chatPanel">
-    <header><div><span className="pairAvatar anon">◍</span><div><h2>Decision needed</h2><p>{affectedMembers.length} affected members · private constraints hidden</p></div></div><Badge tone={applied ? 'green' : unchanged ? 'blue' : 'orange'}>{applied ? 'Resolved' : unchanged ? 'Closed' : escalated ? 'With organizer' : 'Awaiting confirmation'}</Badge></header>
-    <div className="messages conflictMessages">
-      <div className="anonBanner"><span>◍</span><p>{proposal.privacyNote}</p></div>
-      <div className="message ai"><span>✦</span><div><p>{proposal.headline}. {proposal.detail}</p><p>This is a confirmation step, not a group chat. The Current Plan stays unchanged until the affected members accept or the organizer chooses a resolution.</p></div></div>
-      <div className="changeCompare conflictCompare"><div><small>Current{before.dayLabel ? ` · ${before.dayLabel}` : ''}</small><strong>{before.time} · {before.title}</strong><span>{before.place}</span></div><b>→</b><div className="new"><small>Proposed{after.dayLabel ? ` · ${after.dayLabel}` : ''}</small><strong>{after.time} · {after.title}</strong><span>{after.place}</span></div></div>
-      <div className="impactRow conflictImpactRow">{affectedMembers.map(member => <span key={member.id}>{applied || member.status === 'accepted' ? `${member.label}: accepted` : unchanged ? `${member.label}: closed` : `${member.label}: needs decision`}{member.isMe ? ' (you)' : ''}</span>)}<span>Names hidden</span><span>Personal reasons hidden</span></div>
-      {canRespond && <div className="message ai"><span>✦</span><div><p>Choose one response. Your private reason is not shown to the group.</p><div className="messageActions conflictDecisionActions"><Button secondary disabled={app.loading.action} onClick={() => app.resolveProposal(proposal.id, 'accepted')}>Accept</Button><Button ghost disabled={app.loading.action} onClick={async () => { await app.resolveProposal(proposal.id, 'declined'); app.notify('Current plan kept') }}>Decline change</Button></div></div></div>}
-      {alreadyAccepted && <div className="message ai"><span>✦</span><div><p>Your response is accepted. The Current Plan will update after the remaining affected members accept.</p></div></div>}
-      {pending && !proposal.canDecide && <div className="message ai"><span>✦</span><div><p>This confirmation is waiting on another affected member. You can review it, but you cannot accept on their behalf.</p></div></div>}
-      {escalated && isOrganizer && <div className="message ai"><span>✦</span><div><p>The affected members could not agree. Resolve this without accepting the blocked proposal for anyone else.</p><div className="messageActions conflictDecisionActions"><Button secondary disabled={app.loading.action} onClick={() => resolveDeadlock('keep')}>Keep current</Button><Button ghost disabled={app.loading.action} onClick={() => resolveDeadlock('split')}>Split group</Button><Button ghost disabled={app.loading.action} onClick={() => resolveDeadlock('clear')}>Clear activity</Button></div></div></div>}
-      {escalated && !isOrganizer && <div className="message ai"><span>✦</span><div><p>Waiting for the organizer to choose keep current, split group, or clear this activity.</p></div></div>}
-      {applied && <div className="message ai resolvedMessage"><span>✓</span><div><p>Every affected member confirmed. The Current Plan is updated and the booking is unchanged.</p><Link className="inlineAction" to={planTarget}>Back to updated plan →</Link></div></div>}
-      {unchanged && <div className="message ai resolvedMessage"><span>↩</span><div><p>The proposal is closed. The Current Plan did not change.</p><Link className="inlineAction" to={planTarget}>Back to Current Plan →</Link></div></div>}
-    </div>
-  </section>
-}
-
 function UpdatesPage() {
   const app = useTripApp()
-  const navigate = useNavigate()
   const currentTrip = useCurrentTrip()
-  const openRounds = (app.activeRounds || []).filter(round => round.status === 'open')
-  const pendingProposals = (app.activeProposals || []).filter(proposal => ['waiting_affected_members', 'escalated'].includes(proposal.status))
-  const hasActions = openRounds.length > 0 || pendingProposals.length > 0
   return <TripShell>
       <div className="pageHeading editorialPageHeading"><div><h1>Trip notes</h1></div></div>
-    <div className="updateFilters editorialUpdateTabs">
-      <button className={app.updateFilter === 'all' ? 'active' : ''} onClick={() => app.setUpdateFilter('all')}>All</button>
-      <button className={app.updateFilter === 'forYou' ? 'active' : ''} onClick={() => app.setUpdateFilter('forYou')}>For you</button>
-      <button className={app.updateFilter === 'actions' ? 'active' : ''} onClick={() => app.setUpdateFilter('actions')}>Actions {hasActions && <i>{openRounds.length + pendingProposals.length}</i>}</button>
-    </div>
-    {app.loading.initial && <div className="planNotice"><span>…</span><div><strong>Loading updates</strong><p>Fetching actions and notices from the backend.</p></div></div>}
+    {app.loading.initial && <div className="planNotice"><span>…</span><div><strong>Loading updates</strong><p>Fetching notices and change requests from the backend.</p></div></div>}
     {app.error && <div className="planNotice"><span>!</span><div><strong>Backend request failed</strong><p>{app.error}</p></div><button type="button" onClick={app.refreshAll}>Retry</button></div>}
     <section className="updatesList">
-      {app.updateFilter === 'actions' && <>
-        {!hasActions && <div className="emptyState quietEmptyState"><span></span><h2>You're all caught up.</h2><p>No decisions need your attention right now.</p><small>New votes, confirmations, or conflicts will appear here.</small></div>}
-        {openRounds.map(round => <DecisionRoundCard key={round.id} round={round}/>)}
-        {pendingProposals.map(proposal => <article className="decisionCard" key={proposal.id}>
-          <div className="decisionTop"><div><Badge tone="orange">{proposal.status === 'escalated' ? 'With organizer' : 'Needs confirmation'}</Badge><h2>{proposal.headline}</h2><p>{proposal.status === 'escalated' ? 'The affected members could not agree. The organizer can keep current, split group, or clear this activity.' : `${proposal.detail} You proposed this, so you already count as accepted.`}</p></div><span>{proposal.createdAt}</span></div>
-          <div className="changeCompare"><div><small>Current{proposal.before.dayLabel ? ` · ${proposal.before.dayLabel}` : ''}</small><strong>{proposal.before.time} · {proposal.before.title}</strong><span>{proposal.before.place}</span></div><b>→</b><div className="new"><small>Proposed{proposal.after.dayLabel ? ` · ${proposal.after.dayLabel}` : ''}</small><strong>{proposal.after.time} · {proposal.after.title}</strong><span>{proposal.after.place}</span></div></div>
-          <div className="impactRow">{proposal.affectedMembers.map(member => <span key={member.id}>{member.label}: {member.status === 'accepted' ? 'accepted' : 'needs decision'}</span>)}<span>Names hidden</span></div>
-          <div className="decisionActions"><Button onClick={() => navigate(tripHref(currentTrip.id, 'conflict'))}>Review decision</Button>{proposal.status !== 'escalated' && <Button ghost onClick={() => { app.withdrawProposal(proposal.id); app.notify('Hidden — current plan kept') }}>Hide</Button>}</div>
-        </article>)}
-      </>}
-      {app.updateFilter === 'all' && <>
-        <OrganizerChangeRequests app={app} tripId={currentTrip.id} />
-        {(app.baseUpdates || []).length ? (app.baseUpdates || []).map(item => <article className="updateRow" key={item.id}><span className={`updateIcon ${item.kind}`}>{item.icon}</span><div><h3>{item.title}</h3><p>{item.body}</p>{item.canObject && item.interactive && <button className="objectLink" onClick={async () => { await app.objectToNotice(item); app.setUpdateFilter('actions'); app.notify('Escalated to a group round') }}>I have a different idea →</button>}{item.itemId && <Link className="objectLink" to={tripPlanHref(currentTrip.id, item.itemId)}>View activity →</Link>}</div><time>{item.time}</time></article>)
-          : <div className="emptyState quietEmptyState"><span></span><h2>No updates yet</h2><p>Activity for this trip will appear here once members join and preferences arrive.</p></div>}
-      </>}
-      {app.updateFilter === 'forYou' && <>
-        {(app.personalUpdates || []).length ? <>
-          {app.personalUpdates.map(item => <article className="updateRow" key={item.id}><span className={`updateIcon ${item.kind}`}>{item.icon}</span><div><h3>{item.title}</h3><p>{item.body}</p></div><time>{item.time}</time></article>)}
-        </> : <div className="emptyState quietEmptyState"><span></span><h2>Nothing for you yet</h2><p>Mentions and replies that involve you will appear here.</p></div>}
-      </>}
+      <OrganizerChangeRequests app={app} tripId={currentTrip.id} />
+      {(app.baseUpdates || []).length ? (app.baseUpdates || []).map(item => <article className="updateRow" key={item.id}><span className={`updateIcon ${item.kind}`}>{item.icon}</span><div><h3>{item.title}</h3><p>{item.body}</p>{item.itemId && <Link className="objectLink" to={tripPlanHref(currentTrip.id, item.itemId)}>View activity →</Link>}</div><time>{item.time}</time></article>)
+        : <div className="emptyState quietEmptyState"><span></span><h2>No updates yet</h2><p>Activity for this trip will appear here once members join and preferences arrive.</p></div>}
     </section>
   </TripShell>
 }
@@ -1227,11 +1014,11 @@ function PreferencesPage() {
           <p>Nothing was changed. You can adjust those blocks, or relax this requirement — that call is yours.</p>
           <ul>{conflicts.map((entry, index) => <li key={`${entry.constraint_id}-${index}`}>
             <span>{entry.item_title || 'The trip total'}</span>
-            <small>{entry.day_date ? formatChangeDay(entry.day_date) : 'Whole trip'}{entry.settledness === 'booked' ? ' · already booked' : entry.settledness === 'settled' ? ' · already settled' : ''}</small>
+            <small>{entry.day_date ? formatChangeDay(entry.day_date) : 'Whole trip'}{entry.settledness === 'booked' ? ' · already booked' : entry.settledness === 'removed' ? ' · removed' : ''}</small>
           </li>)}</ul>
         </div>}
 
-        <div className="formFooter"><span>{loaded ? (planGenerated ? 'You can still update these. The current plan stays in place and is marked to refresh. Settled group decisions are not rewritten.' : '') : 'Loading your preferences...'}</span><Button disabled={app.loading.action} onClick={save}>{app.loading.action ? 'Saving...' : 'Save preferences'}</Button></div>
+        <div className="formFooter"><span>{loaded ? (planGenerated ? 'You can still update these. The current plan stays in place and is marked to refresh. Group-approved activities stay protected.' : '') : 'Loading your preferences...'}</span><Button disabled={app.loading.action} onClick={save}>{app.loading.action ? 'Saving...' : 'Save preferences'}</Button></div>
       </section>
     </div>
   </TripShell>
@@ -1291,7 +1078,7 @@ function AccountPage({ section = 'profile' }) {
   }
   const content = pages[section] || pages.profile
   return <div className="simplePage accountPage">
-    <header className="editorialNav glassTop"><Logo/><nav><Link to={workspaceHomeHref()}>MY TRIPS</Link><Link to={workspaceCreateHref()}>NEW TRIP</Link></nav><div className="editorialActions"><ActionBell/><ProfileMenu/></div></header>
+    <header className="editorialNav glassTop"><Logo/><nav><Link to={workspaceHomeHref()}>MY TRIPS</Link><Link to={workspaceCreateHref()}>NEW TRIP</Link></nav><div className="editorialActions"><ProfileMenu/></div></header>
     <main className="accountShell">
       <aside className="accountSide">
         <span className="profilePhoto accountPhoto">{currentUser.initials}</span>
@@ -1343,7 +1130,7 @@ function CreateTrip() {
       setCreating(false)
     }
   }
-  return <div className="simplePage createPage"><header className="editorialNav glassTop"><Logo/><nav><Link to={workspaceHomeHref()}>MY TRIPS</Link><Link className="active" to={workspaceCreateHref()}>NEW TRIP</Link></nav><div className="editorialActions"><ActionBell/><ProfileMenu/></div></header><main className="createEditorial">
+  return <div className="simplePage createPage"><header className="editorialNav glassTop"><Logo/><nav><Link to={workspaceHomeHref()}>MY TRIPS</Link><Link className="active" to={workspaceCreateHref()}>NEW TRIP</Link></nav><div className="editorialActions"><ProfileMenu/></div></header><main className="createEditorial">
     <section className="createHero"><div><span className="roleChip">Organizer</span><h1>Create the trip frame.</h1><p>Set the destination, date window, group size, and shared assumptions. Guests add their preferences after joining.</p></div><div className="createHeroPhoto"><Badge tone="blue">New trip</Badge></div></section>
     <section className="preferenceCard createGrid createFlow">
       <div className="formChapter wide"><span>01</span><h2>Where and why</h2></div>
@@ -1779,8 +1566,8 @@ export default function FinalApp() {
       <Route path="/account/notifications" element={<AccountPage section="notifications"/>}/>
       <Route path="/account/settings" element={<AccountPage section="settings"/>}/>
       <Route path="/trip/:tripId/plan" element={<PlanRoute/>}/>
-      <Route path="/trip/:tripId/chat" element={<ChatWorkspace thread="personal"/>}/>
-      <Route path="/trip/:tripId/conflict" element={<ChatWorkspace thread="tradeoff"/>}/>
+      <Route path="/trip/:tripId/chat" element={<ChatWorkspace/>}/>
+      <Route path="/trip/:tripId/conflict" element={<UpdatesPage/>}/>
       <Route path="/trip/:tripId/updates" element={<UpdatesPage/>}/>
       <Route path="/trip/:tripId/preferences" element={<PreferencesPage/>}/>
       <Route path="/trip/:tripId/members" element={<MembersPage/>}/>

@@ -134,8 +134,10 @@ test("phase 7 TripAppState invalidates technical session on authoritative 401 wi
 
   const planFeature = await readFile(new URL("../../trip/src/final/plan-feature/PlanFeature.jsx", import.meta.url), "utf8");
   const finalApp = await readFile(new URL("../../trip/src/final/FinalApp.jsx", import.meta.url), "utf8");
-  assert.match(planFeature, /app\.notify\(extendRoundFailureNotice\(err\)\)/);
-  assert.match(finalApp, /app\.notify\(extendRoundFailureNotice\(err\)\)/);
-  assert.doesNotMatch(planFeature, /already been extended/);
-  assert.doesNotMatch(finalApp, /already been extended/);
+  assert.doesNotMatch(planFeature, /\/api\/rounds\//);
+  assert.doesNotMatch(finalApp, /\/api\/rounds\//);
+  assert.doesNotMatch(planFeature, /extendRound/);
+  assert.doesNotMatch(finalApp, /extendRound/);
+  assert.doesNotMatch(planFeature, /invalidateTechnicalSession/);
+  assert.doesNotMatch(finalApp, /invalidateTechnicalSession/);
 });

@@ -44,16 +44,14 @@ export function usePlanInteractionRuntime({ currentTrip }) {
   const itemDayById = useMemo(() => Object.fromEntries(days.flatMap(day => day.items.map(item => [item.id, day.id]))), [days])
   const railDays = useMemo(() => railDay === 'all' ? days : days.filter(day => day.id === railDay), [days, railDay])
 
-  const focusPlanItem = useCallback((itemId, target = 'item') => {
+  const focusPlanItem = useCallback((itemId) => {
     if (!itemId) return
     setSelectedTripItemId(itemId)
     setHighlightedItemId(itemId)
     const dayId = itemDayById[itemId]
     if (dayId) setOpenDays(current => current.includes(dayId) ? current : [...current, dayId])
     window.setTimeout(() => {
-      const roundCard = target === 'round' ? document.querySelector(`[data-round-item-id="${itemId}"]`) : null
-      const itemCard = document.getElementById(`trip-item-${itemId}`)
-      ;(roundCard || itemCard)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      document.getElementById(`trip-item-${itemId}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     }, 120)
     window.setTimeout(() => setHighlightedItemId(current => current === itemId ? null : current), 1800)
   }, [itemDayById])

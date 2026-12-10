@@ -178,3 +178,40 @@ UNION ALL SELECT 'plan_item_settled_with_v2', COUNT(*) FROM plan_item WHERE sett
 1. **Production Legacy Data Disposition:** Confirm production row counts in `decision_round`, `change_proposal`, `vote`, `proposal_decision`, and `plan_item (settledness='settled')` before authorizing `e5f6a7b8c9d0` with `CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1`.
 2. **Coordinated Frontend Cutover:** Schedule Frontend Section retirement of the 13 removed endpoints and `"can_object"`/`"settled"` references before integrated merge/deploy.
 3. **AWS Billing Baseline:** Authorize Cost Explorer read access (or console export) if actual 30/90-day AWS cost breakdown is still desired.
+
+---
+
+## 9. Frontend B5 cutover (Frontend Section)
+
+Status: implemented on `codex/v040-lean-frontend` from baseline `b54e8f2411d69f380a164f41e4d4034142fca249`. Backend source, AWS, delivery workflows, `OLD`, and the `v0.3.5` tag were not changed. This section is the frontend record. Sections 1–8 remain the Backend Agent record.
+
+### Retired on the client
+
+- Deleted `trip/legacy/` after confirming no active imports.
+- Removed Round, Proposal, Vote, Objection, Settlement, and Conflict UI/state, including `/actions` polling and the SSE refresh of that payload.
+- Removed the non-durable `/chat`, `/classify`, and item `/changes` consumers, and `UpdateNotice.can_object`.
+- Plan item lifecycle on the client is `loose | booked | removed`. Protection still comes from the server `protection` and `permissions` objects. `"settled"` and `"touched"` are not treated as protection.
+- Updates shows A2 notices plus organizer change requests.
+- `/trip/:id/conflict` still parses, and shared navigation policy redirects it to Updates. The codec comment records that this is a retired deep link, not a nav tab.
+- `membership_change_pending_decision` is no longer a special join message.
+
+### Shared contract changes for Lead / Backend coordination
+
+- `shared/trip-navigation-policy/index.js`: retired `conflict` destinations redirect to `updates` with code `section-retired`.
+- `shared/trip-navigation-route/index.js`: `conflict` remains parseable so that redirect can run.
+- `frontend/tests/trip-navigation-characterization.test.mjs`: the join characterization no longer requires `require_no_decision_window`, which is already absent at this baseline.
+- `harness/feature-map.json` was not changed. The direct-edit and durable-conversation anchors still match.
+
+### Preserved
+
+Session runtime, navigation policy ownership, PlanFeature boundary, direct edits and canvas recovery, manual add, replace, booking, item approval, change requests, offline summaries, SSE, final-plan approval, durable Conversation, membership and invite lifecycle, preference reminders, and activation surfaces.
+
+### Evidence
+
+- **EXECUTED-PASS** — `node harness/cli.mjs validate`; `node --test harness/harness-lib.test.mjs` (4 passed); `node harness/context-audit.mjs self-test` (16 passed).
+- **EXECUTED-PASS** — `cd trip && npm run build`.
+- **EXECUTED-PASS** — `cd frontend && npm run build:trip-preview`.
+- **EXECUTED-PASS** — `cd frontend && npm test` (Vinext production build, then 281 passed, 0 failed).
+- **EXECUTED-PASS** — backend `pytest tests/test_direct_plan_edits.py` against local disposable PostgreSQL: 47 passed. `test_retired_legacy_changes_and_objection_routes_return_404`: 1 passed. These are API tests, not browser proof.
+- **EXECUTED-PASS — fake runtime, not a live provider** — local uvicorn with `APP_ENV=test`, `MOCK_AI=1`, `CADENSY_E2E_FAKE_RUNTIME=1` on disposable database `cadensy_pr06b4_e2e_v040b5_test`. Two authenticated browser sessions loaded the plan, a duration edit appeared in the second session without reload, manual add and replace completed, a stale edit showed review/reapply recovery, `/conflict` redirected to `/updates`, and a deterministic `[E2E-DIRECT-CANDIDATE]` suggestion was confirmed in the drawer. The browser network log recorded zero retired-endpoint calls and zero `/actions` 404s.
+- **NOT RUN** — live DeepSeek or other paid provider calls. **NOT RUN** — the Windows `run_pr06b4_local_e2e.ps1` driver; the Linux check above used the same fake runtime and fixture seeder. **NOT RUN** — CI on this branch until the push is observed.
