@@ -2,15 +2,18 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import {
+  applyAssistantFollowupPatch,
   approvalControlCopy,
   approvalDesiredState,
   assistantApplyFollowup,
   beginApprovalAction,
+  beginApprovalRefresh,
   bindAssistantApplyContext,
   canBeginApprovalAction,
   changeRequestBody,
   changeRequestListCopy,
   completeApprovalAction,
+  completeApprovalRefresh,
   createApprovalAttempt,
   decideOfflineSummaryAction,
   directEditOperationsFromChangePatch,
@@ -22,11 +25,14 @@ import {
   normalizeOfflineSummary,
   offlineSummaryCopy,
   protectionFeedbackLabel,
+  reconcileApprovalControlState,
   shouldAcknowledgeOfflineSummary,
   shouldApplyChangeRequestList,
+  shouldClearDisplayedOfflineSummary,
+  shouldCompleteFirstVisibleRead,
   workspaceIdentityMatches,
 } from '../../trip/src/final/plan-feature/a2CollaborationContract.js'
-import { describeDrop, shouldApplyPlanSnapshot } from '../../trip/src/final/plan-feature/directEditContract.js'
+import { describeDrop, shouldApplyPlanSnapshot, terminalWriteResult } from '../../trip/src/final/plan-feature/directEditContract.js'
 import {
   freezeGestureContext,
   pointerEndAction,
@@ -436,13 +442,15 @@ test('late A2 results after workspace switch are ignored', () => {
   }), false)
 })
 
-test('unknown AI Apply resolved by the existing A1 recovery mechanism', () => {
+test('unknown AI Apply uses the A1 terminal result, not pending-write disappearance', () => {
   const attempt = {
     kind: 'assistant_apply',
     idempotencyKey: 'apply-1',
     tripId: 'trip-1',
     planId: 'plan-1',
     membershipId: 'mem-1',
+    expectedRevision: 4,
+    payload: [{ action: 'update', item_id: 'item-1', patch: { start_hour: 11 } }],
     status: 'unknown',
   }
   const workspace = { tripId: 'trip-1', planId: 'plan-1', membershipId: 'mem-1' }
@@ -455,7 +463,48 @@ test('unknown AI Apply resolved by the existing A1 recovery mechanism', () => {
     pending: null,
     attempt,
     workspace,
-  }).kind, 'cleared')
+  }).kind, 'idle')
+
+  const committed = terminalWriteResult({ attempt, outcome: 'committed', refresh: 'applied' })
+  assert.equal(assistantApplyFollowup({
+    pending: null,
+    attempt,
+    workspace,
+    terminal: committed,
+  }).kind, 'applied')
+  assert.equal(applyAssistantFollowupPatch({ applyAttempt: attempt, applied: false }, { kind: 'applied' }).applied, true)
+
+  const rejected = terminalWriteResult({
+    attempt,
+    outcome: 'rejected',
+    failure: { kind: 'stale', message: 'The plan changed. Review the latest itinerary, then reapply this edit if you still want it.' },
+  })
+  const rejectedFollowup = assistantApplyFollowup({
+    pending: null,
+    attempt,
+    workspace,
+    terminal: rejected,
+  })
+  assert.equal(rejectedFollowup.kind, 'rejected')
+  const rejectedPatch = applyAssistantFollowupPatch({ applyAttempt: attempt, applied: false, applying: false }, rejectedFollowup)
+  assert.equal(rejectedPatch.applied, false)
+  assert.match(rejectedPatch.applyError, /Review the latest itinerary/)
+
+  const refreshTerminal = terminalWriteResult({ attempt, outcome: 'committed', refresh: 'failed' })
+  assert.equal(assistantApplyFollowup({
+    pending: null,
+    attempt,
+    workspace,
+    terminal: refreshTerminal,
+  }).kind, 'refresh')
+  assert.equal(applyAssistantFollowupPatch({ applyAttempt: attempt, applied: false }, { kind: 'refresh' }).applied, false)
+
+  assert.equal(assistantApplyFollowup({
+    pending: null,
+    attempt,
+    workspace: { tripId: 'trip-2', planId: 'plan-9', membershipId: 'mem-9' },
+    terminal: committed,
+  }).kind, 'discarded')
 })
 
 test('stale AI proposal cannot silently use a newer revision', () => {
@@ -490,6 +539,129 @@ test('stale approval desired-state is not retried on a new content version', () 
   assert.equal(unknown.retrySameState, true)
 })
 
+test('unsuccessful approval refresh keeps refresh-only recovery', () => {
+  const identity = { tripId: 'trip-1', membershipId: 'mem-1' }
+  let state = beginApprovalAction(emptyApprovalControlState(), createApprovalAttempt({
+    itemId: 'item-1',
+    approved: true,
+    itemContentVersion: 1,
+    tripId: 'trip-1',
+    membershipId: 'mem-1',
+  }))
+  const frozen = state.inflight
+  state = completeApprovalAction(state, {
+    seq: state.seq,
+    identity,
+    error: {
+      approval: {
+        kind: 'refresh_failed',
+        retrySameState: false,
+        refreshOnly: true,
+        message: 'Approval saved. Refresh the itinerary to see it.',
+      },
+    },
+  })
+  assert.equal(state.recovery.kind, 'refresh')
+  assert.deepEqual(state.recovery.attempt, frozen)
+  state = beginApprovalRefresh(state)
+  assert.equal(state.pending, true)
+  state = completeApprovalRefresh(state, { seq: state.seq, identity, result: { ok: false } })
+  assert.equal(state.recovery.kind, 'refresh')
+  assert.deepEqual(state.recovery.attempt, frozen)
+  assert.match(state.message, /Refresh the itinerary/)
+  assert.equal(canBeginApprovalAction(state, {
+    canApprove: true,
+    attempt: createApprovalAttempt({
+      itemId: 'item-1',
+      approved: false,
+      itemContentVersion: 1,
+      tripId: 'trip-1',
+      membershipId: 'mem-1',
+    }),
+  }), false)
+})
+
+test('unresolved approval retry is not replaced by a new desired state', () => {
+  const identity = { tripId: 'trip-1', membershipId: 'mem-1' }
+  const original = createApprovalAttempt({
+    itemId: 'item-1',
+    approved: true,
+    itemContentVersion: 2,
+    tripId: 'trip-1',
+    membershipId: 'mem-1',
+  })
+  let state = beginApprovalAction(emptyApprovalControlState(), original)
+  state = completeApprovalAction(state, { seq: state.seq, identity, error: { status: 0 } })
+  assert.equal(state.recovery.kind, 'retry')
+  assert.equal(state.recovery.attempt.approved, true)
+  assert.equal(state.recovery.attempt.itemContentVersion, 2)
+  const replacement = createApprovalAttempt({
+    itemId: 'item-1',
+    approved: false,
+    itemContentVersion: 3,
+    tripId: 'trip-1',
+    membershipId: 'mem-1',
+  })
+  assert.equal(canBeginApprovalAction(state, { canApprove: true, attempt: replacement }), false)
+  const blocked = beginApprovalAction(state, replacement)
+  assert.equal(blocked, state)
+  assert.equal(canBeginApprovalAction(state, { canApprove: true, attempt: original }), true)
+  const retried = beginApprovalAction(state, original)
+  assert.equal(retried.inflight.approved, true)
+  assert.equal(retried.inflight.itemContentVersion, 2)
+
+  const liveNewer = {
+    id: 'item-1',
+    itemContentVersion: 3,
+    approval: { approved_by_me: false, count: 0, eligible_member_count: 4, threshold: 3 },
+    permissions: { can_approve: true, can_edit: true },
+  }
+  const afterPoll = reconcileApprovalControlState(state, { item: liveNewer, identity })
+  assert.equal(afterPoll.recovery.kind, 'retry')
+  assert.equal(afterPoll.recovery.attempt.itemContentVersion, 2)
+})
+
+test('failed Current Plan presentation does not complete the first visible offline read', () => {
+  const through = '2026-09-01T14:00:00.000000+00:00'
+  const waiting = decideOfflineSummaryAction({
+    summary: { initialized: true, count: 2, through },
+    planPresented: false,
+    planPending: false,
+    workspaceVisible: true,
+    identityMatches: true,
+    displayedUnread: null,
+    isFirstVisibleRead: true,
+    ackInFlight: false,
+  })
+  assert.equal(waiting.kind, 'wait_for_plan')
+  assert.equal(shouldCompleteFirstVisibleRead({ planPresented: false, decision: waiting }), false)
+
+  const later = decideOfflineSummaryAction({
+    summary: { initialized: true, count: 2, through },
+    planPresented: true,
+    planPending: false,
+    workspaceVisible: true,
+    identityMatches: true,
+    displayedUnread: null,
+    isFirstVisibleRead: true,
+    ackInFlight: false,
+  })
+  assert.equal(later.kind, 'show_banner')
+  assert.equal(shouldCompleteFirstVisibleRead({ planPresented: true, decision: later }), true)
+  assert.equal(shouldClearDisplayedOfflineSummary({
+    displayed: { through, count: 2 },
+    acknowledgedThrough: '2026-09-01T15:00:00.000000+00:00',
+    requestIdentity: { tripId: 'trip-1', membershipId: 'mem-1' },
+    currentIdentity: { tripId: 'trip-1', membershipId: 'mem-1' },
+  }), false)
+  assert.equal(shouldClearDisplayedOfflineSummary({
+    displayed: { through, count: 2 },
+    acknowledgedThrough: through,
+    requestIdentity: { tripId: 'trip-1', membershipId: 'mem-1' },
+    currentIdentity: { tripId: 'trip-1', membershipId: 'mem-1' },
+  }), true)
+})
+
 test('TripAppState consumes A2 fields and routes new writes through Direct Editing', async () => {
   const source = await readFile(new URL('../../trip/src/final/TripAppState.jsx', import.meta.url), 'utf8')
   assert.match(source, /itemContentVersion: collaboration\.itemContentVersion/)
@@ -504,4 +676,7 @@ test('TripAppState consumes A2 fields and routes new writes through Direct Editi
   assert.match(source, /listChangeRequests = useCallback\(async \(\{ status = 'open' \} = \{\}\) => \{/)
   assert.match(source, /initialized: false/)
   assert.match(source, /through: through === undefined \? null : through/)
+  assert.match(source, /lastA1WriteResult/)
+  assert.match(source, /terminalWriteResult/)
+  assert.match(source, /applied: !awaitingSnapshot && !ignoredRefresh/)
 })

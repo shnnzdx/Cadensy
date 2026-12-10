@@ -487,6 +487,7 @@ export function createWriteAttempt({
   kind,
   tripId,
   planId,
+  membershipId,
   expectedRevision,
   payload,
   idempotencyKey,
@@ -495,6 +496,7 @@ export function createWriteAttempt({
     kind,
     tripId: tripId || null,
     planId: planId || null,
+    membershipId: membershipId || null,
     expectedRevision: Number.isFinite(Number(expectedRevision)) ? Number(expectedRevision) : null,
     payload,
     idempotencyKey: idempotencyKey || createIdempotencyKey(),
@@ -556,6 +558,31 @@ export function resolvePendingAfterWrite({ attempt, outcome, refresh, currentTri
     return { ...attempt, status: 'refresh_pending', done: true }
   }
   return null
+}
+
+export function terminalWriteResult({ attempt, outcome, refresh, failure } = {}) {
+  if (!attempt?.idempotencyKey || !outcome) return null
+  return {
+    idempotencyKey: attempt.idempotencyKey,
+    kind: attempt.kind || null,
+    tripId: attempt.tripId || null,
+    planId: attempt.planId || null,
+    membershipId: attempt.membershipId || null,
+    expectedRevision: attempt.expectedRevision ?? null,
+    payload: attempt.payload,
+    outcome,
+    refresh: refresh || null,
+    failure: failure || null,
+  }
+}
+
+export function markTerminalRefreshApplied(terminal, { tripId, planId, membershipId } = {}) {
+  if (!terminal) return null
+  if (terminal.tripId !== tripId || terminal.planId !== planId) return terminal
+  if (membershipId && terminal.membershipId && terminal.membershipId !== membershipId) return terminal
+  if (terminal.outcome !== 'committed' && terminal.outcome !== 'replayed') return terminal
+  if (terminal.refresh !== 'failed' && terminal.refresh !== 'pending') return terminal
+  return { ...terminal, refresh: 'applied' }
 }
 
 export function summarizeOperations(operations) {

@@ -176,12 +176,21 @@ export function emptyApprovalControlState() {
   }
 }
 
-export function canBeginApprovalAction(state, { canApprove } = {}) {
-  return Boolean(canApprove && state && !state.pending)
+export function canBeginApprovalAction(state, { canApprove, attempt } = {}) {
+  if (!state || state.pending) return false
+  if (state.recovery?.kind === 'refresh') return false
+  if (state.recovery?.kind === 'retry') {
+    return Boolean(attempt && sameApprovalAttempt(state.recovery.attempt, attempt))
+  }
+  return Boolean(canApprove)
 }
 
 export function beginApprovalAction(state, attempt) {
   if (!attempt || state?.pending) return state
+  if (state?.recovery?.kind === 'refresh') return state
+  if (state?.recovery?.kind === 'retry' && !sameApprovalAttempt(state.recovery.attempt, attempt)) {
+    return state
+  }
   return {
     ...state,
     pending: true,
@@ -205,7 +214,7 @@ export function completeApprovalAction(state, { seq, identity, result, error } =
         ...state,
         pending: false,
         inflight: null,
-        recovery: { kind: 'refresh' },
+        recovery: { kind: 'refresh', attempt: state.inflight },
         message: failure.message,
         refreshPlan: false,
       }
@@ -237,6 +246,71 @@ export function completeApprovalAction(state, { seq, identity, result, error } =
     message: '',
     refreshPlan: false,
   }
+}
+
+export function beginApprovalRefresh(state) {
+  if (!state || state.pending || state.recovery?.kind !== 'refresh') return state
+  return {
+    ...state,
+    pending: true,
+    message: '',
+    seq: (state.seq || 0) + 1,
+  }
+}
+
+export function completeApprovalRefresh(state, { seq, identity, result } = {}) {
+  if (!state || seq !== state.seq) return state
+  if (state.recovery?.attempt && identity && !workspaceIdentityMatches(state.recovery.attempt, identity)) {
+    return { ...state, pending: false }
+  }
+  if (result?.ok) {
+    return {
+      ...state,
+      pending: false,
+      inflight: null,
+      recovery: null,
+      message: '',
+      refreshPlan: false,
+    }
+  }
+  return {
+    ...state,
+    pending: false,
+    recovery: state.recovery?.kind === 'refresh' ? state.recovery : { kind: 'refresh', attempt: state.recovery?.attempt || null },
+    message: 'Refresh the itinerary to see the saved approval.',
+    refreshPlan: false,
+  }
+}
+
+export function reconcileApprovalControlState(state, { item, identity } = {}) {
+  if (!state) return state
+  const attempt = state.inflight || state.recovery?.attempt
+  if (attempt && identity && !workspaceIdentityMatches(attempt, identity)) {
+    return emptyApprovalControlState()
+  }
+  if (state.pending || !state.recovery || !item || !attempt) return state
+  const liveVersion = Number(item.itemContentVersion)
+  const frozenVersion = Number(attempt.itemContentVersion)
+  const approvalVisible = Boolean(item.approval?.approved_by_me) === Boolean(attempt.approved)
+  if (state.recovery.kind === 'retry') {
+    if (Number.isFinite(liveVersion) && liveVersion === frozenVersion && approvalVisible) {
+      return { ...state, recovery: null, inflight: null, message: '' }
+    }
+    return state
+  }
+  if (state.recovery.kind === 'refresh') {
+    const protectedNow = itemIsProtected(item)
+    if (
+      Number.isFinite(liveVersion)
+      && Number.isFinite(frozenVersion)
+      && liveVersion >= frozenVersion
+      && (approvalVisible || (attempt.approved && protectedNow))
+    ) {
+      return { ...state, recovery: null, inflight: null, message: '' }
+    }
+    return state
+  }
+  return state
 }
 
 export function normalizeOfflineSummary(raw = {}) {
@@ -287,6 +361,23 @@ export function decideOfflineSummaryAction({
     return { kind: 'silent_ack', through: summary.through }
   }
   return { kind: 'idle' }
+}
+
+export function shouldCompleteFirstVisibleRead({ planPresented, decision } = {}) {
+  if (!planPresented) return false
+  return Boolean(decision) && decision.kind !== 'wait_for_plan'
+}
+
+export function shouldClearDisplayedOfflineSummary({
+  displayed,
+  acknowledgedThrough,
+  requestIdentity,
+  currentIdentity,
+} = {}) {
+  if (!displayed || !currentIdentity || !requestIdentity) return false
+  if (requestIdentity.tripId !== currentIdentity.tripId) return false
+  if (requestIdentity.membershipId !== currentIdentity.membershipId) return false
+  return Object.is(displayed.through, acknowledgedThrough)
 }
 
 export function shouldApplyChangeRequestList({ request, current } = {}) {
@@ -351,19 +442,105 @@ export function bindAssistantApplyContext({
   }
 }
 
-export function assistantApplyFollowup({ pending, attempt, workspace } = {}) {
+export function assistantApplyFollowup({ pending, attempt, workspace, terminal } = {}) {
   if (!attempt?.idempotencyKey) return { kind: 'idle' }
+  const identity = workspace || attempt
   const pendingMatch = Boolean(
     pending
     && pending.idempotencyKey === attempt.idempotencyKey
-    && workspaceIdentityMatches(pending, workspace || attempt),
+    && workspaceIdentityMatches(pending, identity),
   )
   if (pendingMatch && pending.status === 'unknown') return { kind: 'unknown' }
   if (pendingMatch && pending.status === 'refresh_pending') return { kind: 'refresh' }
-  if (!pendingMatch && attempt.status === 'unknown' && workspaceIdentityMatches(attempt, workspace)) {
-    return { kind: 'cleared' }
+
+  const terminalMatch = Boolean(
+    terminal
+    && terminal.idempotencyKey === attempt.idempotencyKey
+    && workspaceIdentityMatches(terminal, identity),
+  )
+  if (terminalMatch) {
+    if (terminal.outcome === 'committed' || terminal.outcome === 'replayed') {
+      if (terminal.refresh === 'failed' || terminal.refresh === 'pending') return { kind: 'refresh' }
+      if (terminal.refresh === 'ignored') {
+        return {
+          kind: 'discarded',
+          message: 'This suggestion was not applied on the current itinerary.',
+        }
+      }
+      return { kind: 'applied' }
+    }
+    if (terminal.outcome === 'rejected') {
+      return {
+        kind: 'rejected',
+        message: terminal.failure?.message || 'The suggestion was not applied.',
+      }
+    }
+    if (terminal.outcome === 'discarded' || terminal.outcome === 'ignored') {
+      return {
+        kind: 'discarded',
+        message: 'This suggestion was not applied on the current itinerary.',
+      }
+    }
+  }
+  if (!workspaceIdentityMatches(attempt, identity)) {
+    return {
+      kind: 'discarded',
+      message: 'This suggestion was not applied on the current itinerary.',
+    }
   }
   return { kind: 'idle' }
+}
+
+export function applyAssistantFollowupPatch(details, followup) {
+  if (!details?.applyAttempt || !followup || followup.kind === 'idle' || followup.kind === 'unknown') {
+    return details
+  }
+  if (followup.kind === 'applied') {
+    if (details.applied && !details.applying) return details
+    return {
+      ...details,
+      applying: false,
+      applied: true,
+      applyError: '',
+      applyAttempt: { ...details.applyAttempt, status: 'done', done: true },
+    }
+  }
+  if (followup.kind === 'refresh') {
+    const message = 'The suggestion was saved. Refresh the itinerary to see it.'
+    if (!details.applied && details.applyError === message && !details.applying) return details
+    return {
+      ...details,
+      applying: false,
+      applied: false,
+      applyError: message,
+      applyAttempt: { ...details.applyAttempt, status: 'refresh_pending' },
+    }
+  }
+  if (followup.kind === 'rejected') {
+    if (details.applied) return details
+    const message = followup.message || 'The suggestion was not applied.'
+    if (details.applyError === message && !details.applying) return details
+    return {
+      ...details,
+      applying: false,
+      applied: false,
+      applyError: message,
+      applyAttempt: { ...details.applyAttempt, status: 'rejected', done: true },
+    }
+  }
+  if (followup.kind === 'discarded') {
+    if (details.applied) return details
+    const message = followup.message || 'This suggestion was not applied on the current itinerary.'
+    if (details.applyError === message && !details.applying) return details
+    return {
+      ...details,
+      applying: false,
+      applied: false,
+      applyError: message,
+      applyAttempt: { ...details.applyAttempt, status: 'discarded', done: true },
+    }
+  }
+  return details
 }
 
 export function liveEditPermissionRecheck({ operations, liveItemsById, frozenItemsById }) {

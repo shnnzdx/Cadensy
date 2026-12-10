@@ -6,6 +6,8 @@ import {
   normalizeOfflineSummary,
   offlineSummaryCopy,
   shouldAcknowledgeOfflineSummary,
+  shouldClearDisplayedOfflineSummary,
+  shouldCompleteFirstVisibleRead,
 } from './a2CollaborationContract.js'
 import { serializeWorkspaceRoute } from '../../../../shared/trip-navigation-route/index.js'
 
@@ -29,6 +31,7 @@ export default function OfflineChangeSummaryBanner({ tripId, membershipId, app }
     firstVisibleRef.current = true
     ackInFlightRef.current = null
     ackedRef.current = new Set()
+    setBusy(false)
     requestRef.current += 1
   }, [tripId, membershipId])
 
@@ -51,8 +54,8 @@ export default function OfflineChangeSummaryBanner({ tripId, membershipId, app }
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false
       ackInFlightRef.current = key
       try {
-        await appRef.current.acknowledgeOfflineChangeSummary({ through })
-        if (!identityMatches()) return false
+        const result = await appRef.current.acknowledgeOfflineChangeSummary({ through })
+        if (!identityMatches() || result?.ignored) return false
         ackedRef.current.add(key)
         return true
       } catch {
@@ -79,7 +82,7 @@ export default function OfflineChangeSummaryBanner({ tripId, membershipId, app }
       } catch {
         return
       }
-      if (!identityMatches()) return
+      if (!identityMatches() || snapshot?.ignored) return
       const planPresented = Boolean(snapshot) && !appRef.current.planSnapshotPending
       const decision = decideOfflineSummaryAction({
         summary,
@@ -91,14 +94,16 @@ export default function OfflineChangeSummaryBanner({ tripId, membershipId, app }
         isFirstVisibleRead: firstVisibleRef.current,
         ackInFlight: Boolean(ackInFlightRef.current),
       })
-      firstVisibleRef.current = false
+      if (shouldCompleteFirstVisibleRead({ planPresented, decision })) {
+        firstVisibleRef.current = false
+      }
       if (decision.kind === 'show_banner') {
         const next = { through: decision.through, count: decision.count, tripId, membershipId }
         displayedRef.current = next
         setDisplayed(next)
         return
       }
-      if (decision.kind === 'silent_ack') {
+      if (decision.kind === 'silent_ack' && planPresented) {
         await acknowledge(decision.through)
       }
     })()
@@ -113,20 +118,31 @@ export default function OfflineChangeSummaryBanner({ tripId, membershipId, app }
   if (!copy) return null
 
   const dismiss = async () => {
+    const live = appRef.current
     const presented = displayedRef.current
     if (!shouldAcknowledgeOfflineSummary({
       displayedThrough: presented?.through,
       requestedThrough: presented?.through,
     })) return
     if (presented.tripId !== tripId || presented.membershipId !== membershipId) return
+    if (live.activeTripId !== tripId || live.membershipId !== membershipId) return
     setBusy(true)
     try {
-      await app.acknowledgeOfflineChangeSummary({ through: presented.through })
-      if (app.activeTripId !== tripId || app.membershipId !== membershipId) return
+      const result = await live.acknowledgeOfflineChangeSummary({ through: presented.through })
+      const identity = { tripId: appRef.current.activeTripId, membershipId: appRef.current.membershipId }
+      if (result?.ignored) return
+      if (!shouldClearDisplayedOfflineSummary({
+        displayed: displayedRef.current,
+        acknowledgedThrough: presented.through,
+        requestIdentity: { tripId, membershipId },
+        currentIdentity: identity,
+      })) return
       ackedRef.current.add(ackKeyForThrough(tripId, membershipId, presented.through))
       displayedRef.current = null
       setDisplayed(null)
     } catch {
+      // Keep the displayed unread summary until acknowledgement succeeds.
+    } finally {
       setBusy(false)
     }
   }

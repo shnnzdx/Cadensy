@@ -15,11 +15,13 @@ import {
   createIdempotencyKey,
   interpretDirectEditError,
   itemMapCoords,
+  markTerminalRefreshApplied,
   pendingWriteForWorkspace,
   recordAcknowledgement,
   resolvePendingAfterWrite,
   shouldApplyPlanSnapshot,
   snapshotPending,
+  terminalWriteResult,
 } from './plan-feature/directEditContract.js'
 import {
   directEditOperationsFromChangePatch,
@@ -34,6 +36,18 @@ const emptyPlanEpoch = tripId => ({
   revision: null,
   acknowledgedRevision: null,
 })
+
+const publishWriteTerminal = (ref, setResult, attempt, result) => {
+  const terminal = terminalWriteResult({
+    attempt,
+    outcome: result?.outcome,
+    refresh: result?.refresh,
+    failure: result?.failure,
+  })
+  ref.current = terminal
+  setResult(terminal)
+  return terminal
+}
 
 const TripAppContext = createContext(null)
 
@@ -347,6 +361,7 @@ export function TripAppProvider({ children }) {
   const [planNeedsRefresh, setPlanNeedsRefresh] = useState(false)
   const [planSnapshotPending, setPlanSnapshotPending] = useState(false)
   const [pendingA1Write, setPendingA1Write] = useState(null)
+  const [lastA1WriteResult, setLastA1WriteResult] = useState(null)
   const [collaborationSeq, setCollaborationSeq] = useState(0)
   const [changeRequestEpoch, setChangeRequestEpoch] = useState(0)
   const [notices, setNotices] = useState([])
@@ -391,6 +406,7 @@ export function TripAppProvider({ children }) {
   const directEditInflightRef = useRef(new Map())
   const activeWriteRef = useRef(null)
   const pendingA1WriteRef = useRef(null)
+  const lastA1WriteResultRef = useRef(null)
   const seenTripIdRef = useRef(activeTripId)
   activeTripIdRef.current = activeTripId
   planIdRef.current = planId
@@ -400,6 +416,12 @@ export function TripAppProvider({ children }) {
     seenTripIdRef.current = activeTripId
     planEpochRef.current = emptyPlanEpoch(activeTripId)
     planFetchSeqRef.current += 1
+    if (pendingA1WriteRef.current) {
+      publishWriteTerminal(lastA1WriteResultRef, setLastA1WriteResult, pendingA1WriteRef.current, { outcome: 'discarded' })
+    } else {
+      lastA1WriteResultRef.current = null
+      setLastA1WriteResult(null)
+    }
     pendingA1WriteRef.current = null
     activeWriteRef.current = null
     setDays([])
@@ -590,6 +612,9 @@ export function TripAppProvider({ children }) {
         requestTripId,
       )
       if (previous.planId && previous.planId !== raw.plan_id) {
+        if (pendingA1WriteRef.current) {
+          publishWriteTerminal(lastA1WriteResultRef, setLastA1WriteResult, pendingA1WriteRef.current, { outcome: 'discarded' })
+        }
         pendingA1WriteRef.current = null
         activeWriteRef.current = null
         setPendingA1Write(null)
@@ -597,6 +622,20 @@ export function TripAppProvider({ children }) {
         pendingA1WriteRef.current?.status === 'refresh_pending'
         && !snapshotPending(planEpochRef.current)
       ) {
+        const pending = pendingA1WriteRef.current
+        const previousTerminal = lastA1WriteResultRef.current
+        const applied = markTerminalRefreshApplied(
+          previousTerminal?.idempotencyKey === pending.idempotencyKey
+            ? previousTerminal
+            : terminalWriteResult({ attempt: pending, outcome: 'committed', refresh: 'failed' }),
+          {
+            tripId: requestTripId,
+            planId: raw.plan_id,
+            membershipId: membershipIdRef.current,
+          },
+        )
+        lastA1WriteResultRef.current = applied
+        setLastA1WriteResult(applied)
         pendingA1WriteRef.current = null
         setPendingA1Write(null)
       }
@@ -611,6 +650,9 @@ export function TripAppProvider({ children }) {
       if (requestTripId !== activeTripIdRef.current || seq !== planFetchSeqRef.current) return null
       if (err.status === 404) {
         planEpochRef.current = emptyPlanEpoch(requestTripId)
+        if (pendingA1WriteRef.current) {
+          publishWriteTerminal(lastA1WriteResultRef, setLastA1WriteResult, pendingA1WriteRef.current, { outcome: 'discarded' })
+        }
         pendingA1WriteRef.current = null
         activeWriteRef.current = null
         setPlanId(null)
@@ -783,6 +825,12 @@ export function TripAppProvider({ children }) {
     setPlanId(null)
     setPlanRevision(null)
     planEpochRef.current = emptyPlanEpoch(activeTripIdRef.current)
+    if (pendingA1WriteRef.current) {
+      publishWriteTerminal(lastA1WriteResultRef, setLastA1WriteResult, pendingA1WriteRef.current, { outcome: 'discarded' })
+    } else {
+      lastA1WriteResultRef.current = null
+      setLastA1WriteResult(null)
+    }
     pendingA1WriteRef.current = null
     activeWriteRef.current = null
     setPlanBlockedReason('')
@@ -882,6 +930,12 @@ export function TripAppProvider({ children }) {
       setPlanId(null)
       setPlanRevision(null)
       planEpochRef.current = emptyPlanEpoch(created.id)
+      if (pendingA1WriteRef.current) {
+        publishWriteTerminal(lastA1WriteResultRef, setLastA1WriteResult, pendingA1WriteRef.current, { outcome: 'discarded' })
+      } else {
+        lastA1WriteResultRef.current = null
+        setLastA1WriteResult(null)
+      }
       pendingA1WriteRef.current = null
       activeWriteRef.current = null
       setPlanSnapshotPending(false)
@@ -1613,7 +1667,13 @@ export function TripAppProvider({ children }) {
           currentTripId: activeTripIdRef.current,
           currentPlanId: planIdRef.current,
         })
+        if (result.outcome && result.outcome !== 'unknown') {
+          publishWriteTerminal(lastA1WriteResultRef, setLastA1WriteResult, attemptRecord, result)
+        }
         if (attemptRecord.tripId !== activeTripIdRef.current || attemptRecord.planId !== planIdRef.current) {
+          if (result.outcome === 'unknown' || result.outcome === 'ignored') {
+            publishWriteTerminal(lastA1WriteResultRef, setLastA1WriteResult, attemptRecord, { outcome: 'discarded' })
+          }
           if (pendingA1WriteRef.current?.idempotencyKey === idempotencyKey) {
             pendingA1WriteRef.current = null
             setPendingA1Write(null)
@@ -1744,7 +1804,13 @@ export function TripAppProvider({ children }) {
           currentTripId: activeTripIdRef.current,
           currentPlanId: planIdRef.current,
         })
+        if (result.outcome && result.outcome !== 'unknown') {
+          publishWriteTerminal(lastA1WriteResultRef, setLastA1WriteResult, attemptRecord, result)
+        }
         if (attemptRecord.tripId !== activeTripIdRef.current || attemptRecord.planId !== planIdRef.current) {
+          if (result.outcome === 'unknown' || result.outcome === 'ignored') {
+            publishWriteTerminal(lastA1WriteResultRef, setLastA1WriteResult, attemptRecord, { outcome: 'discarded' })
+          }
           if (pendingA1WriteRef.current?.idempotencyKey === key) {
             pendingA1WriteRef.current = null
             setPendingA1Write(null)
@@ -1997,9 +2063,11 @@ export function TripAppProvider({ children }) {
       return { ignored: true, ...result }
     }
     if (result.outcome === 'committed' || result.outcome === 'replayed') {
+      const awaitingSnapshot = result.refresh === 'failed' || result.refresh === 'pending'
+      const ignoredRefresh = result.refresh === 'ignored'
       return {
         ...(result.acknowledgement || {}),
-        applied: true,
+        applied: !awaitingSnapshot && !ignoredRefresh,
         outcome: result.outcome,
         refresh: result.refresh,
       }
@@ -2104,7 +2172,7 @@ export function TripAppProvider({ children }) {
   const activeProposal = activeProposals.find(proposal => ['waiting_affected_members', 'escalated'].includes(proposal.status)) || activeProposals[0] || null
 
   const value = useMemo(() => ({
-    trip, currentUser, days, planId, planRevision, planBlockedReason, planNeedsRefresh, planSnapshotPending, pendingA1Write,
+    trip, currentUser, days, planId, planRevision, planBlockedReason, planNeedsRefresh, planSnapshotPending, pendingA1Write, lastA1WriteResult,
     collaborationSeq, changeRequestEpoch,
     hasAccountSession,
     membershipId,
@@ -2189,7 +2257,7 @@ export function TripAppProvider({ children }) {
     preferencesSubmittedFor,
     submitPreferencesFor: tripId => setPreferencesSubmittedFor(current => current.includes(tripId) ? current : [...current, tripId]),
     notify,
-  }), [createTrip, activeProposal, activeProposals, activeRound, activeRounds, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, changeRequestEpoch, collaborationSeq, castVote, chatWithTrip, classify, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, decisionResolved, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, loading, logout, membershipId, notices, objectToNotice, personalUpdates, pendingA1Write, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, refreshPlan, refreshPlanRecovery, retryPendingA1Write, setItemBooked, setItemApproval, createChangeRequest, listChangeRequests, markChangeRequestHandled, getOfflineChangeSummary, acknowledgeOfflineChangeSummary, generatePlan, remindMember, extendRound, escalateProposal, resolveDeadlock, loadMyPreferences, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, resetDemo, resolveProposal, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus, updateFilter, withdrawProposal])
+  }), [createTrip, activeProposal, activeProposals, activeRound, activeRounds, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, changeRequestEpoch, collaborationSeq, castVote, chatWithTrip, classify, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, decisionResolved, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, lastA1WriteResult, loading, logout, membershipId, notices, objectToNotice, personalUpdates, pendingA1Write, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, refreshPlan, refreshPlanRecovery, retryPendingA1Write, setItemBooked, setItemApproval, createChangeRequest, listChangeRequests, markChangeRequestHandled, getOfflineChangeSummary, acknowledgeOfflineChangeSummary, generatePlan, remindMember, extendRound, escalateProposal, resolveDeadlock, loadMyPreferences, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, resetDemo, resolveProposal, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus, updateFilter, withdrawProposal])
 
   if (!currentUser) {
     const isJoinRoute = window.location.hash.startsWith('#/join/')

@@ -4,10 +4,10 @@
   "frameSrc": "/trip-app/index.html#/",
   "sourceApp": "tripsync",
   "sourceVersion": "0.4.0",
-  "syncedAt": "2026-12-10T01:20:51.531Z",
+  "syncedAt": "2026-12-10T01:51:00.650Z",
   "files": [
+    "assets/index-CQSDJKap.js",
     "assets/index-Dku_5xSi.css",
-    "assets/index-DoQea714.js",
     "images/cadensy-mark.png",
     "images/cadensy-wordmark.png",
     "index.html"

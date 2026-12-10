@@ -4,6 +4,7 @@ import { useDurableConversation } from '../useDurableConversation.js'
 import { advisoryCandidatesFromPersisted } from '../durablePlanOption.js'
 import { assistantChangeErrorText as assistantErrorText } from '../tripContextClientError.js'
 import {
+  applyAssistantFollowupPatch,
   assistantApplyFollowup,
   bindAssistantApplyContext,
   directEditOperationsFromChangePatch,
@@ -164,24 +165,23 @@ export function useAssistantChangeRequestFlow({ item, mode, onCommand, onResolve
   useEffect(() => {
     const workspace = { tripId: app.activeTripId, planId: app.planId, membershipId: app.membershipId }
     const pending = pendingWriteForWorkspace(app.pendingA1Write, workspace)
+    const terminal = app.lastA1WriteResult
     setMessageDetails(current => {
       let changed = false
       const next = { ...current }
       for (const [id, details] of Object.entries(current)) {
         const attempt = details.applyAttempt
         if (!attempt) continue
-        const followup = assistantApplyFollowup({ pending, attempt, workspace })
-        if (followup.kind === 'cleared' && !details.applied) {
-          next[id] = { ...details, applying: false, applied: true, applyError: '', applyAttempt: { ...attempt, status: 'done' } }
-          changed = true
-        } else if (followup.kind === 'refresh' && details.applyError !== 'The suggestion was saved. Refresh the itinerary to see it.') {
-          next[id] = { ...details, applying: false, applyError: 'The suggestion was saved. Refresh the itinerary to see it.' }
+        const followup = assistantApplyFollowup({ pending, attempt, workspace, terminal })
+        const patched = applyAssistantFollowupPatch(details, followup)
+        if (patched !== details) {
+          next[id] = patched
           changed = true
         }
       }
       return changed ? next : current
     })
-  }, [app.activeTripId, app.membershipId, app.pendingA1Write, app.planId])
+  }, [app.activeTripId, app.lastA1WriteResult, app.membershipId, app.pendingA1Write, app.planId])
 
   const applyProposal = async (message, proposedChange) => {
     const binding = bindAssistantApplyContext({
@@ -223,6 +223,7 @@ export function useAssistantChangeRequestFlow({ item, mode, onCommand, onResolve
       kind: 'assistant_apply',
       tripId: binding.tripId,
       planId: binding.planId,
+      membershipId: binding.membershipId,
       expectedRevision: binding.capturedPlanRevision,
       payload: operations,
     })
@@ -252,18 +253,17 @@ export function useAssistantChangeRequestFlow({ item, mode, onCommand, onResolve
         membershipId: binding.membershipId,
       })
       if (!outcome || outcome.ignored) {
-        updateMessage(message.id, { applying: false, applyAttempt: nextAttempt })
-        return
-      }
-      if (outcome.applied) {
-        updateMessage(message.id, { applying: false, applied: true, applyAttempt: { ...nextAttempt, status: 'done' } })
-        app.notify('Updated')
-        onResolvedOutcome?.({ kind: 'focus-item', itemId: targetItem.id, outcome, targetItem })
+        updateMessage(message.id, {
+          applying: false,
+          applied: false,
+          applyAttempt: { ...nextAttempt, status: outcome?.ignored ? 'discarded' : nextAttempt.status },
+        })
         return
       }
       if (outcome.outcome === 'unknown') {
         updateMessage(message.id, {
           applying: false,
+          applied: false,
           applyError: outcome.failure?.message || 'The plan did not confirm this edit. Retry sends the same request.',
           applyAttempt: { ...nextAttempt, status: 'unknown' },
         })
@@ -272,12 +272,24 @@ export function useAssistantChangeRequestFlow({ item, mode, onCommand, onResolve
       if (outcome.refresh === 'failed' || outcome.refresh === 'pending') {
         updateMessage(message.id, {
           applying: false,
+          applied: false,
           applyError: 'The suggestion was saved. Refresh the itinerary to see it.',
           applyAttempt: { ...nextAttempt, status: 'refresh_pending' },
         })
         return
       }
-      updateMessage(message.id, { applying: false, applyError: 'The suggestion was not applied.', applyAttempt: { ...nextAttempt, done: true } })
+      if (outcome.outcome === 'committed' || outcome.outcome === 'replayed' || outcome.applied) {
+        updateMessage(message.id, { applying: false, applied: true, applyError: '', applyAttempt: { ...nextAttempt, status: 'done', done: true } })
+        app.notify('Updated')
+        onResolvedOutcome?.({ kind: 'focus-item', itemId: targetItem.id, outcome, targetItem })
+        return
+      }
+      updateMessage(message.id, {
+        applying: false,
+        applied: false,
+        applyError: outcome.failure?.message || 'The suggestion was not applied.',
+        applyAttempt: { ...nextAttempt, status: 'rejected', done: true },
+      })
     } catch (err) {
       const applyError = assistantErrorText(err)
       updateMessage(message.id, { applying: false, applyError, applyAttempt: nextAttempt })

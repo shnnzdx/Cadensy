@@ -171,8 +171,9 @@ test("phase 4 assistant flow currently owns proposal apply state, submitChange b
   assert.doesNotMatch(source, /options: roundAlternativesFrom/);
   assert.doesNotMatch(source, /Vote opened/);
   assert.doesNotMatch(source, /outcome\.path === 'round'/);
-  assert.match(source, /if \(outcome\.applied\) \{/);
+  assert.match(source, /if \(outcome\.outcome === 'committed' \|\| outcome\.outcome === 'replayed' \|\| outcome\.applied\) \{/);
   assert.match(source, /app\.notify\('Updated'\)/);
+  assert.doesNotMatch(source, /followup\.kind === 'cleared'/);
   assert.match(source, /onResolvedOutcome\?\.\(\{ kind: 'focus-item', itemId: targetItem\.id, outcome, targetItem \}\)/);
   assert.match(source, /const applyError = assistantErrorText\(err\)/);
 });

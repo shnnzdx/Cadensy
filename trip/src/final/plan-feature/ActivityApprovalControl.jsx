@@ -3,11 +3,14 @@ import {
   approvalControlCopy,
   approvalDesiredState,
   beginApprovalAction,
+  beginApprovalRefresh,
   canBeginApprovalAction,
   completeApprovalAction,
+  completeApprovalRefresh,
   createApprovalAttempt,
   emptyApprovalControlState,
   itemCanApprove,
+  reconcileApprovalControlState,
 } from './a2CollaborationContract.js'
 
 const CheckCircle = () => (
@@ -24,23 +27,39 @@ export default function ActivityApprovalControl({ item, app }) {
   const stateRef = useRef(state)
   stateRef.current = state
 
+  const identity = {
+    tripId: app.activeTripId,
+    membershipId: app.membershipId,
+    planId: app.planId,
+    itemId: item?.id,
+  }
+
   useEffect(() => {
     const next = emptyApprovalControlState()
     stateRef.current = next
     setState(next)
-  }, [item?.id, app.activeTripId, app.membershipId])
+  }, [item?.id, app.activeTripId, app.membershipId, app.planId])
+
+  useEffect(() => {
+    const next = reconcileApprovalControlState(stateRef.current, {
+      item,
+      identity: {
+        tripId: app.activeTripId,
+        membershipId: app.membershipId,
+        planId: app.planId,
+      },
+    })
+    if (next === stateRef.current) return
+    stateRef.current = next
+    setState(next)
+  }, [app.activeTripId, app.membershipId, app.planId, item])
 
   if (!item?.id || item.itemContentVersion == null) return null
 
-  const identity = {
-    tripId: app.activeTripId,
-    membershipId: app.membershipId,
-    itemId: item.id,
-  }
-
   const run = async attempt => {
-    if (!attempt || !canBeginApprovalAction(stateRef.current, { canApprove })) return
+    if (!attempt || !canBeginApprovalAction(stateRef.current, { canApprove, attempt })) return
     const next = beginApprovalAction(stateRef.current, attempt)
+    if (next === stateRef.current) return
     stateRef.current = next
     setState(next)
     const seq = next.seq
@@ -72,23 +91,19 @@ export default function ActivityApprovalControl({ item, app }) {
   }
 
   const refresh = async () => {
-    if (state.pending || state.recovery?.kind !== 'refresh') return
-    setState(current => ({ ...current, pending: true, message: '' }))
-    try {
-      await app.refreshPlanRecovery?.()
-      const next = { ...emptyApprovalControlState(), seq: stateRef.current.seq }
-      stateRef.current = next
-      setState(next)
-    } catch {
-      setState(current => ({
-        ...current,
-        pending: false,
-        message: 'Refresh the itinerary to see the saved approval.',
-      }))
-    }
+    const started = beginApprovalRefresh(stateRef.current)
+    if (started === stateRef.current) return
+    stateRef.current = started
+    setState(started)
+    const seq = started.seq
+    const result = await app.refreshPlanRecovery?.().catch(() => ({ ok: false }))
+    const completed = completeApprovalRefresh(stateRef.current, { seq, identity, result })
+    stateRef.current = completed
+    setState(completed)
   }
 
-  if (copy.state === 'consensus' || !canApprove) {
+  const showLocked = (copy.state === 'consensus' || !canApprove) && !state.recovery && !state.pending
+  if (showLocked) {
     return (
       <span className={`canvasApproval is-${copy.state}`} title={copy.hint}>
         <CheckCircle />
@@ -97,20 +112,30 @@ export default function ActivityApprovalControl({ item, app }) {
     )
   }
 
+  const showActionButton = canApprove && state.recovery?.kind !== 'refresh'
+  const actionDisabled = state.pending || app.loading.action || Boolean(state.recovery)
+
   return (
     <span className={`canvasApprovalWrap is-${copy.state}`}>
-      <button
-        type="button"
-        className={`canvasAction canvasApproval is-${copy.state}`}
-        aria-label={copy.name}
-        aria-pressed={copy.state === 'approved'}
-        title={copy.state === 'approved' ? 'Withdraw approval' : copy.hint}
-        disabled={state.pending || app.loading.action}
-        onClick={submit}
-      >
-        <CheckCircle />
-        <span>{copy.label}</span>
-      </button>
+      {showActionButton ? (
+        <button
+          type="button"
+          className={`canvasAction canvasApproval is-${copy.state}`}
+          aria-label={copy.name}
+          aria-pressed={copy.state === 'approved'}
+          title={copy.state === 'approved' ? 'Withdraw approval' : copy.hint}
+          disabled={actionDisabled}
+          onClick={submit}
+        >
+          <CheckCircle />
+          <span>{copy.label}</span>
+        </button>
+      ) : (
+        <span className={`canvasApproval is-${copy.state}`} title={copy.hint}>
+          <CheckCircle />
+          <span>{copy.label}</span>
+        </span>
+      )}
       {state.recovery?.kind === 'retry' && (
         <button type="button" className="canvasApprovalNoteAction" disabled={state.pending} onClick={retry}>
           Retry same approval
