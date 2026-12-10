@@ -51,7 +51,7 @@ env:
   ECS_CLUSTER: tripsync-cluster
   ECS_SERVICE: tripsync-backend-service
   CONTAINER_NAME: tripsync-backend
-  APPROVED_ALEMBIC_HEAD: c0b2f9e5a6d3
+  APPROVED_ALEMBIC_HEAD: d4e5f6a7b8c9
   PRODUCTION_API_BASE_URL: https://app.cadensy.top
   BACKEND_LOG_GROUP: /ecs/tripsync-backend
 

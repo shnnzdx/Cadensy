@@ -531,7 +531,7 @@ def test_pr06b_build_artifacts_require_the_reviewed_head_without_authorizing_rel
     build_job = build["jobs"]["build-and-push"]
     build_script = _workflow_script(build)
 
-    assert build_job["env"]["BUILD_ALEMBIC_HEAD"] == "c0b2f9e5a6d3"
+    assert build_job["env"]["BUILD_ALEMBIC_HEAD"] == "d4e5f6a7b8c9"
     assert 'backend/alembic/versions/b7d3a1e9c642_pr06b1b_conversation_schema.py' in build_script
     assert "c0a1e8d4b5f2_option_c_invite_schema.py" in build_script
     assert "c0b2f9e5a6d3_option_c_invite_cleanup.py" in build_script
@@ -587,8 +587,11 @@ def test_pr06b_gate_m_is_manual_protected_and_cannot_promote_ecs():
         "b7d3a1e9c642",
         "c8e1d4a90b27",
         "c0a1e8d4b5f2",
+        "c0b2f9e5a6d3",
     ]
-    assert migration["env"]["PR06B_ALEMBIC_HEAD"] == "c0b2f9e5a6d3"
+    assert migration["env"]["PR06B_ALEMBIC_HEAD"] == "d4e5f6a7b8c9"
+    assert migration["env"]["OPTION_C_HEAD"] == "c0b2f9e5a6d3"
+    assert migration["env"]["A2_ALEMBIC_HEAD"] == "a2c1e7d9f204"
     assert migration["env"]["OPTION_C_PRODUCTION_START"] == "c8e1d4a90b27"
     assert migration["env"]["OPTION_C_REV1_HEAD"] == "c0a1e8d4b5f2"
     assert migration["env"]["PR06B_CONVERSATION_HEAD"] == "b7d3a1e9c642"
@@ -600,6 +603,8 @@ def test_pr06b_gate_m_is_manual_protected_and_cannot_promote_ecs():
     assert "c8e1d4a90b27_activation_event_and_first_submitted.py" in migration_script
     assert "c0a1e8d4b5f2_option_c_invite_schema.py" in migration_script
     assert "c0b2f9e5a6d3_option_c_invite_cleanup.py" in migration_script
+    assert "a2c1e7d9f204_item_approval_collaboration.py" in migration_script
+    assert "d4e5f6a7b8c9_phase_b_realtime_collaboration.py" in migration_script
     assert migration["jobs"]["migrate"]["environment"] == "Main"
     assert migration["jobs"]["migrate"]["needs"] == "assert-migration-approval"
     assert migration["jobs"]["migrate"]["steps"][0]["with"]["ref"] == "${{ inputs.source_sha }}"
@@ -729,9 +734,10 @@ def test_migration_runner_approves_b7d3_start_and_rejects_unknown_revisions():
             "b7d3a1e9c642",
             "c8e1d4a90b27",
             "c0a1e8d4b5f2",
+            "c0b2f9e5a6d3",
         }
     )
-    assert runner.DEFAULT_TARGET == "c0b2f9e5a6d3"
+    assert runner.DEFAULT_TARGET == "d4e5f6a7b8c9"
     script = REPOSITORY_ROOT / "backend" / "scripts" / "cd01" / "run_pr06b_schema_migration.py"
     rejected = subprocess.run(
         [
@@ -740,7 +746,7 @@ def test_migration_runner_approves_b7d3_start_and_rejects_unknown_revisions():
             "--expected-start",
             "aaaaaaaaaaaa",
             "--target",
-            "c0b2f9e5a6d3",
+            "d4e5f6a7b8c9",
         ],
         cwd=REPOSITORY_ROOT / "backend",
         text=True,

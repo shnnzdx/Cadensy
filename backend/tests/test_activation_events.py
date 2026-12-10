@@ -356,6 +356,91 @@ def test_member_joined_only_for_new_membership(client: TestClient, api_session: 
     assert len(_events(api_session, "member_joined", created.trip.id)) == 3
 
 
+def test_phase_c_activation_controlled_account_flow_records_deduped_private_safe_rows(
+    client: TestClient, api_session: Session
+):
+    """P0-V: the public HTTP funnel persists only the approved activation facts."""
+
+    organizer = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Phase C Organizer",
+            "email": "phase-c-organizer@example.test",
+            "password": "12345678",
+        },
+    )
+    assert organizer.status_code == 201
+    organizer_token = organizer.json()["token"]
+    created = client.post(
+        "/api/trips",
+        headers={"Authorization": f"Bearer {organizer_token}"},
+        json={"name": "Phase C activation", "destination": "Chicago"},
+    )
+    assert created.status_code == 200
+    trip_id = created.json()["id"]
+    organizer_membership_id = created.json()["membership_id"]
+    organizer_headers = {
+        "Authorization": f"Bearer {organizer_token}",
+        "X-Trip-Id": trip_id,
+        "X-Membership-Id": organizer_membership_id,
+    }
+    invite = client.post(f"/api/trips/{trip_id}/invite", headers=organizer_headers)
+    assert invite.status_code == 200
+    invite_body = invite.json()
+    raw_token = invite_body["token"]
+    assert client.get(f"/api/invites/{raw_token}").status_code == 200
+    assert client.get(f"/api/invites/{raw_token}").status_code == 200
+
+    participant = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Phase C Participant",
+            "email": "phase-c-participant@example.test",
+            "password": "12345678",
+        },
+    )
+    assert participant.status_code == 201
+    participant_token = participant.json()["token"]
+    joined = client.post(
+        f"/api/invites/{raw_token}/account-join",
+        headers={"Authorization": f"Bearer {participant_token}"},
+        json={},
+    )
+    replay = client.post(
+        f"/api/invites/{raw_token}/account-join",
+        headers={"Authorization": f"Bearer {participant_token}"},
+        json={},
+    )
+    assert joined.status_code == replay.status_code == 200
+    participant_membership_id = joined.json()["membership_id"]
+    assert participant_membership_id == replay.json()["membership_id"]
+    participant_headers = {
+        "Authorization": f"Bearer {participant_token}",
+        "X-Trip-Id": trip_id,
+        "X-Membership-Id": participant_membership_id,
+    }
+    preferences = client.put(
+        f"/api/trips/{trip_id}/preferences/me",
+        headers=participant_headers,
+        json={"ideal_budget": 125, "maximum_budget": 200},
+    )
+    assert preferences.status_code == 200
+
+    events = _events(api_session, trip_id=trip_id)
+    event_names = [event.event_name for event in events]
+    assert event_names.count("trip_created") == 1
+    assert event_names.count("invite_created") == 1
+    assert event_names.count("invite_opened") == 1
+    assert event_names.count("member_joined") == 1
+    assert event_names.count("preferences_submitted") == 1
+    assert len({event.dedup_key for event in events}) == len(events)
+    stored = " ".join(f"{event.dedup_key} {event.event_metadata}" for event in events)
+    assert raw_token not in stored
+    assert organizer.json()["user"]["email"] not in stored
+    assert participant.json()["user"]["email"] not in stored
+    assert "125" not in stored
+
+
 def test_preferences_submitted_once_and_first_submitted_at_preserved(db: Session):
     created = _create(db)
     first = pref_service.save_mine(

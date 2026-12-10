@@ -10,9 +10,11 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.pool import NullPool
 
 
-PR06B_HEAD = "c0b2f9e5a6d3"
+PR06B_HEAD = "d4e5f6a7b8c9"
 REV1_REVISION = "c0a1e8d4b5f2"
 PRIOR_REVISION = "c8e1d4a90b27"
+OPTION_C_HEAD = "c0b2f9e5a6d3"
+A2_HEAD = "a2c1e7d9f204"
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 REQUIRED_TABLES = (
     "conversation",
@@ -23,6 +25,9 @@ REQUIRED_TABLES = (
     "activation_event",
     "final_plan_approval",
     "cadensy_invite_cleanup_marker",
+    "item_approval",
+    "plan_item_change_request",
+    "trip_plan_change_seen",
 )
 # Columns created by Rev 1. Length is None unless the column is varchar.
 # (table, column, data_type, character_maximum_length, is_nullable, column_default)
@@ -41,6 +46,8 @@ REQUIRED_COLUMNS = (
     ("final_plan_approval", "bound_itinerary_revision", "bigint", None, "NO", None),
     ("cadensy_invite_cleanup_marker", "name", "text", None, "NO", None),
     ("cadensy_invite_cleanup_marker", "completed_at", "timestamp with time zone", None, "NO", None),
+    ("plan_item", "content_version", "bigint", None, "NO", "1"),
+    ("plan_item", "consensus_protected_at", "timestamp with time zone", None, "YES", None),
 )
 # Definitions are pg_get_constraintdef on PostgreSQL 16.
 REQUIRED_CONSTRAINTS = (
@@ -101,6 +108,7 @@ REQUIRED_FUNCTIONS = (
     ("cadensy_bump_one_plan", "p text", "void"),
     ("cadensy_bump_plans", "plan_ids text[]", "void"),
     ("cadensy_plan_item_bump_itinerary", "", "trigger"),
+    ("cadensy_notify_trip_change", "", "trigger"),
 )
 # pg_get_triggerdef with the schema qualifier removed. PostgreSQL 16 rewrites
 # EXECUTE PROCEDURE to EXECUTE FUNCTION.
@@ -123,6 +131,28 @@ REQUIRED_TRIGGERS = (
 )
 ACTIVE_ACCOUNT_INDEX = "ux_trip_membership_active_account"
 ACTIVATION_DEDUP_INDEX = "uq_activation_event_dedup_key"
+REALTIME_TRIGGER_TABLES = (
+    ("cadensy_realtime_trip", "trip"),
+    ("cadensy_realtime_trip_membership", "trip_membership"),
+    ("cadensy_realtime_invite_link", "invite_link"),
+    ("cadensy_realtime_final_plan_approval", "final_plan_approval"),
+    ("cadensy_realtime_preference", "preference"),
+    ("cadensy_realtime_member_constraint", "member_constraint"),
+    ("cadensy_realtime_member_constraint_private", "member_constraint_private"),
+    ("cadensy_realtime_plan", "plan"),
+    ("cadensy_realtime_mutation_idempotency", "mutation_idempotency"),
+    ("cadensy_realtime_plan_item", "plan_item"),
+    ("cadensy_realtime_item_approval", "item_approval"),
+    ("cadensy_realtime_change_request", "plan_item_change_request"),
+    ("cadensy_realtime_plan_change_seen", "trip_plan_change_seen"),
+    ("cadensy_realtime_plan_item_comment", "plan_item_comment"),
+    ("cadensy_realtime_plan_change", "plan_change"),
+    ("cadensy_realtime_decision_round", "decision_round"),
+    ("cadensy_realtime_vote", "vote"),
+    ("cadensy_realtime_change_proposal", "change_proposal"),
+    ("cadensy_realtime_proposal_decision", "proposal_decision"),
+    ("cadensy_realtime_update_notice", "update_notice"),
+)
 
 
 class SchemaVerificationError(RuntimeError):
@@ -140,12 +170,14 @@ def _normalize(value: str) -> str:
     return "".join(value.split())
 
 
-def _assert_option_c_revision_chain() -> None:
-    """QA residual: the shipped files must keep the reviewed parent links."""
+def _assert_v2_revision_chain() -> None:
+    """The release target must retain the reviewed Option C → A2 → B chain."""
 
     versions = BACKEND_ROOT / "alembic" / "versions"
     rev1 = (versions / "c0a1e8d4b5f2_option_c_invite_schema.py").read_text(encoding="utf-8")
     rev2 = (versions / "c0b2f9e5a6d3_option_c_invite_cleanup.py").read_text(encoding="utf-8")
+    a2 = (versions / "a2c1e7d9f204_item_approval_collaboration.py").read_text(encoding="utf-8")
+    phase_b = (versions / "d4e5f6a7b8c9_phase_b_realtime_collaboration.py").read_text(encoding="utf-8")
     if (
         'revision: str = "c0a1e8d4b5f2"' not in rev1
         or 'down_revision: str | Sequence[str] | None = "c8e1d4a90b27"' not in rev1
@@ -154,12 +186,19 @@ def _assert_option_c_revision_chain() -> None:
             f"Rev 1 down_revision is not {PRIOR_REVISION}"
         )
     if (
-        'revision: str = "c0b2f9e5a6d3"' not in rev2
+        f'revision: str = "{OPTION_C_HEAD}"' not in rev2
         or 'down_revision: str | Sequence[str] | None = "c0a1e8d4b5f2"' not in rev2
     ):
         raise SchemaVerificationError(
             f"head migration down_revision is not {REV1_REVISION}"
         )
+    if (
+        f'revision: str = "{A2_HEAD}"' not in a2
+        or f'down_revision: str | Sequence[str] | None = "{OPTION_C_HEAD}"' not in a2
+        or f'revision: str = "{PR06B_HEAD}"' not in phase_b
+        or f'down_revision: str | Sequence[str] | None = "{A2_HEAD}"' not in phase_b
+    ):
+        raise SchemaVerificationError("A2 and Phase B migrations do not form the reviewed V2 chain")
 
 
 def _require_column(connection, table: str, column: str, data_type: str, length: int | None, nullable: str, default: str | None) -> None:  # type: ignore[no-untyped-def]
@@ -284,7 +323,28 @@ def _require_trigger(connection, name: str, table: str, definition: str) -> None
         raise SchemaVerificationError(f"{name} is not the reviewed trigger")
 
 
-def _verify_option_c_catalog(connection) -> None:  # type: ignore[no-untyped-def]
+def _require_realtime_trigger(connection, name: str, table: str) -> None:  # type: ignore[no-untyped-def]
+    row = connection.execute(
+        text(
+            """
+            SELECT proc.proname
+            FROM pg_trigger AS trigger_row
+            JOIN pg_class AS relation ON relation.oid = trigger_row.tgrelid
+            JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+            JOIN pg_proc AS proc ON proc.oid = trigger_row.tgfoid
+            WHERE namespace.nspname = current_schema()
+              AND relation.relname = :table_name
+              AND trigger_row.tgname = :trigger_name
+              AND NOT trigger_row.tgisinternal
+            """
+        ),
+        {"table_name": table, "trigger_name": name},
+    ).scalar_one_or_none()
+    if row != "cadensy_notify_trip_change":
+        raise SchemaVerificationError(f"{name} is not the reviewed realtime trigger")
+
+
+def _verify_v2_catalog(connection) -> None:  # type: ignore[no-untyped-def]
     for table, column, data_type, length, nullable, default in REQUIRED_COLUMNS:
         _require_column(connection, table, column, data_type, length, nullable, default)
     for table, name, definition in REQUIRED_CONSTRAINTS:
@@ -295,12 +355,14 @@ def _verify_option_c_catalog(connection) -> None:  # type: ignore[no-untyped-def
         _require_function(connection, name, arguments, result)
     for name, table, definition in REQUIRED_TRIGGERS:
         _require_trigger(connection, name, table, definition)
+    for name, table in REALTIME_TRIGGER_TABLES:
+        _require_realtime_trigger(connection, name, table)
 
 
 def verify(engine, *, expected_head: str = PR06B_HEAD) -> None:  # type: ignore[no-untyped-def]
     """Verify revision and catalog facts whose absence would make release unsafe."""
 
-    _assert_option_c_revision_chain()
+    _assert_v2_revision_chain()
     with engine.connect() as connection:
         revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one_or_none()
         if revision != expected_head:
@@ -389,7 +451,7 @@ def verify(engine, *, expected_head: str = PR06B_HEAD) -> None:  # type: ignore[
             raise SchemaVerificationError(
                 "activation_event dedup_key unique index is not the reviewed definition"
             )
-        _verify_option_c_catalog(connection)
+        _verify_v2_catalog(connection)
 
 
 def main() -> None:
