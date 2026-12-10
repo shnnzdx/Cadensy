@@ -33,7 +33,9 @@ ARCHIVED_GATE_M = (
 BUILD_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "artifact-backend-images.yml"
 # Deliberate review gate. This is the sha256 of the Gate M workflow file bytes.
 # Replace it only in the same reviewed change that edits that workflow.
-GATE_M_WORKFLOW_SHA256 = "3528c30de5b05f649df628af5e64cb69826228502e41082b9c8cf56b3294292e"
+# GitHub Actions checks out LF. Normalize a Windows worktree's CRLF before
+# hashing so this deliberate content review gate is platform-independent.
+GATE_M_WORKFLOW_SHA256 = "418d1a31e1c6743f9f23df8210ab360800f6b0778f68f9d4463f8c628aa8182d"
 
 STALE_RUN_HEAD = "05d92ca703fccf6b8a40af24957c60469079479b"
 MIGRATED_SOURCE = "bb4791fcf17a5678b72fea19c42169bbeb75d732"
@@ -575,7 +577,7 @@ def test_gate_m_workflow_stays_manual_and_cannot_promote_ecs():
 def test_gate_m_workflow_sha256_pin_is_a_deliberate_review_gate():
     """Byte pin for the Gate M workflow. Semantic checks above stay in force."""
 
-    digest = hashlib.sha256(GATE_M_WORKFLOW.read_bytes()).hexdigest()
+    digest = hashlib.sha256(GATE_M_WORKFLOW.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
     assert digest == GATE_M_WORKFLOW_SHA256, (
         "Gate M workflow sha256 pin mismatch for "
         ".github/workflows/cd01-pr06b-schema-migration.yml. "
