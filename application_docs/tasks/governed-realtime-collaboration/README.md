@@ -2,7 +2,7 @@
 
 **Single living task home / 共同治理与实时协作**  
 Updated: 2026-12-10 (America/Chicago).
-Status: Owner-directed V2, PM review received; A0 accepted; A1 and A2 are merged to `main` at `9d4017b88bfbf83c96c86c21cc0e0dda568676d2`. Phase B Backend remains on `codex/b-realtime-collaboration` at `19ceaa3b8776559cb315901e1943f397b6b4cd7f` (PR [#82](https://github.com/shnnzdx/Cadensy/pull/82)). Stacked frontend PR [#83](https://github.com/shnnzdx/Cadensy/pull/83) (`codex/b-frontend-realtime`) completed disposable-runtime dual-browser joint acceptance on 2026-12-10; prior stacked CI [48477397233](https://github.com/shnnzdx/Cadensy/actions/runs/48477397233) passed (Frontend 280, Backend 1532, 7/7). A follow-up joint CI run is required for the dirty-form / identity-guard commit recorded below. Merge, deployment, production migration, AWS, and spend remain pending. Human Owner retains merge, deploy, AWS, and spend authorization.
+Status: Owner-directed V2, PM review received; A0 accepted; A1 and A2 are merged to `main` at `9d4017b88bfbf83c96c86c21cc0e0dda568676d2`. Phase B Backend remains on `codex/b-realtime-collaboration` at `19ceaa3b8776559cb315901e1943f397b6b4cd7f` (PR [#82](https://github.com/shnnzdx/Cadensy/pull/82)). Stacked frontend PR [#83](https://github.com/shnnzdx/Cadensy/pull/83) (`codex/b-frontend-realtime`) completed disposable-runtime dual-browser joint acceptance on 2026-12-10; prior stacked CI [48477397233](https://github.com/shnnzdx/Cadensy/actions/runs/48477397233) passed (Frontend 280, Backend 1532, 7/7). A follow-up joint CI run is required for frontend `32a2b05`. Merge, deployment, production migration, AWS, and spend remain pending. Human Owner retains merge, deploy, AWS, and spend authorization.
 **Current development context: small pre-launch team, zero real users (Owner-confirmed 2026-12-09).**  
 Next: Human Owner merge of stacked Phase B PRs. No further Phase B frontend development. A2 implementation is closed; no A1/A2 redesign is in scope.
 
@@ -520,7 +520,7 @@ X-Trip-Id: <trip_id in the path>
 **Database isolation.** Created a new local PostgreSQL database `tripsync_b_joint` over the Unix socket (no TCP password). Existing databases `tripsync`, `tripsync_a2_joint`, and `tripsync_test` were not modified. Alembic `upgrade head` on `tripsync_b_joint` applied A2 `a2c1e7d9f204` then Phase B `d4e5f6a7b8c9` (23 `cadensy_*` triggers, `cadensy_notify_trip_change()` present). Two independent uvicorn processes (`127.0.0.1:8010` and `:8011`) used the same disposable URL. Two Vite trip apps (`:5175` → process A, `:5176` → process B) used real account sessions. CORS origins for the Vite ports were process environment only; backend source and backend tests were not changed. Synthetic invite/HMAC material stayed in process environment and is not recorded here.
 
 **Backend SHA:** `19ceaa3b8776559cb315901e1943f397b6b4cd7f` (unchanged).  
-**Frontend SHA:** this PR head after the dirty-form / identity-guard commit.  
+**Frontend SHA:** `32a2b0585ebd7e5a522ad87397cd01de36cb3f7e`.  
 **Playwright:** 25/25 PASS. Chromium headless, Browser A on process A, Browser B on process B.
 
 | Scenario | Result |
