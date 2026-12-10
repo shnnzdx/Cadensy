@@ -38,6 +38,7 @@ from tests._db_test_harness import quote_ident, require_safe_test_database_name
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 REV1 = "c0a1e8d4b5f2"
 REV2 = "c0b2f9e5a6d3"
+CURRENT_HEAD = "a2c1e7d9f204"
 PRIOR = "c8e1d4a90b27"
 
 
@@ -435,7 +436,7 @@ def test_alembic_upgrade_cleanup_rerun_and_downgrade_refusals():
         assert f"{PRIOR} -> {REV1}" in upgraded
         assert f"{REV1} -> {REV2}" in upgraded
         current = _run_alembic(url, "current")
-        assert REV2 in current
+        assert CURRENT_HEAD in current
         with engine.begin() as connection:
             marker = connection.execute(
                 text(

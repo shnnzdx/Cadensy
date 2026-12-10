@@ -2,9 +2,9 @@
 
 **Single living task home / 共同治理与实时协作**  
 Updated: 2026-12-09 (America/Chicago).  
-Status: Owner-directed V2, PM review received; A0 accepted. A1 backend final head is `676df2f5d71daf24af64ea338c0c814c3deee1d1` on `codex/a1-direct-editing`; the removed-activity Constraint API defect is closed there. A1 frontend canvas (F01–F13 + Recovery Closure) code head is `c4d549037ed8b77a1f387aa976deaaa2c7a657c7`; the final backend sync was merged into the existing Frontend PR #77 handoff at `de5d401a97cca4dbe32597048a1d03dce0c5eafe`. Frontend Section accepted the A1 joint integration on draft PR [#77](https://github.com/shnnzdx/Cadensy/pull/77). Final acceptance closure (empty Manual Add start-time validation plus the two remaining browser checks) is recorded below. Not merged, not deployed.
+Status: Owner-directed V2, PM review received; A0 accepted. A1 backend final head is `676df2f5d71daf24af64ea338c0c814c3deee1d1`; its removed-activity Constraint API defect is closed. A1 frontend canvas code head is `c4d549037ed8b77a1f387aa976deaaa2c7a657c7`. Stacked PRs [#77](https://github.com/shnnzdx/Cadensy/pull/77) and [#76](https://github.com/shnnzdx/Cadensy/pull/76) merged to `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9` on 2026-12-09 after their complete CI runs passed. A2 Backend focused closure is complete locally on `codex/a2-governed-item-approval`, pending PR #79 CI and frontend integration; it is not deployed.
 **Current development context: small pre-launch team, zero real users (Owner-confirmed 2026-12-09).**  
-Next: final combined PR #77 CI passed after the Backend constraint-fix sync; Human Owner decides whether to merge the integrated A1 pair. No further independent frontend development is required. Human Owner retains merge, deploy, AWS, and spend authorization.
+Next: complete and review the A2 Backend PR, then Frontend Section integrates the actual A2 contract. Human Owner retains merge, deploy, AWS, and spend authorization.
 
 ## 0. Development policy — small team first
 
@@ -56,7 +56,7 @@ Use existing FastAPI, SQLAlchemy, PostgreSQL, React/Vite Trip workspace/Vinext h
 
 | Operation | Server contract |
 | --- | --- |
-| Current Plan | Coherent identity/content/version snapshot. A2 adds approval count, eligible count, threshold, own approval, protection/reason, can_edit, can_approve and truthful booked flag. |
+| Current Plan | Coherent identity/content/version snapshot. A2 adds approval count, eligible count, threshold, own approval, protection/reason, `can_edit`, `can_approve`, `can_request_change`, Organizer-only `can_manage_booking`, and truthful booked flag. |
 | Edit/add/reorder/delete | Prefer existing structured APIs; expected Plan revision, safe retry key, scoped typed patch, validate actual affected activities, atomic audit + result. No LLM. |
 | Approve/unapprove (A2) | Explicit desired state bound to item content version; one vote per eligible actor; atomic majority transition. |
 | Protected Organizer edit (A2) | Same policy seam; invalidate old votes and consensus, preserve booked flag and persist group notification atomically. |
@@ -350,6 +350,62 @@ Implementation stops after this closure. Return to Human Owner. Do not merge or 
 
 Frozen boundaries kept: `PlanFeature.jsx` remains the public Plan entry, `usePlanInteractionRuntime` coordinates selection and calls `useItineraryCanvas`, `TripAppState` owns the plan, revision, direct-edit submission, and refresh, `TripMap` owns markers, and the assistant flow is not on the direct-edit path. Session and navigation packages were not changed.
 
+### A2 implemented Backend contract — local branch `codex/a2-governed-item-approval`
+
+**Status: local implementation; Frontend integration pending.** A2 adds one small approval table per activity/member, not a general vote system. `plan_item.content_version` scopes approvals to material item content and `plan_item.consensus_protected_at` makes a formed consensus durable. Migration `a2c1e7d9f204_item_approval_collaboration.py` adds these fields plus `item_approval`, `plan_item_change_request`, and `trip_plan_change_seen`. No production migration, deployment, AWS operation, or data cleanup has occurred.
+
+| Operation | Actual API contract |
+| --- | --- |
+| Read Current Plan | `GET /api/trips/{trip_id}/plans/current` now includes every active item’s `item_content_version`, `approval: { count, eligible_member_count, threshold, approved_by_me }`, `protection: { protected, reason }`, `permissions: { can_edit, can_approve, can_request_change }`, and truthful `booked`. The server uses eligible current memberships and `floor(n / 2) + 1`; a one-member Trip cannot form group consensus. Frontend must display these server values, never recompute majority/permission locally. |
+| Set approval | `PUT /api/plan-items/{item_id}/approval` body `{"approved": true|false, "item_content_version": N}`. Desired state makes retries safe; one current member has at most one approval. `409 stale_item_content_version` returns `current_item_content_version`; `409 approval_locked` rejects withdrawal/addition once consensus is locked. Approval count changes do not represent final-plan approval or an itinerary content edit. The transition that creates protection advances `Plan.revision` so a stale direct edit is rejected. |
+| Ordinary / Organizer edit | `POST /api/plans/{plan_id}/direct-edits` remains the authoritative write endpoint and requires `Idempotency-Key` and `X-Expected-Plan-Revision`. A protected item returns `409 protected_item` for a non-Organizer. Organizer edits remain subject to hard constraints, scope and pending-decision checks; a material edit clears only that item’s approvals, increments its content version and releases consensus protection. Actual `booked` protection remains; ordinary deletion of a booked item returns `409 booked_item_delete`. A successful Organizer protected edit appends normal plan history and one anonymous group `UpdateNotice`; no-op, replay and rejected writes do neither. |
+| Booking | Existing `PATCH /api/plans/items/{item_id}/booking` remains the only Booking API. Only an Organizer may set or clear Booked; Participant/Guest receive `403`. Both ordinary and protected Booking adapters enforce the same domain rule, preserve their existing Plan revision/idempotency behavior, and reject a removed item rather than restoring it. |
+| Compatibility AI / old change route | `POST /api/plans/items/{item_id}/changes` now requires the same two headers and adapts one typed update/delete to `direct_edits` regardless of old B2C/B3 feature-gate values; it no longer creates a new routine Notice/Round/Reopened Round/Confirm. AI may still classify/suggest and initial itinerary generation is unchanged. `POST /api/updates/{notice_id}/object` is frozen (`410`) and cannot create a new legacy decision. Existing persisted legacy decisions retain their settlement paths. |
+| Change request | A non-Organizer may `POST /api/plan-items/{item_id}/change-requests` body `{"body":"…"}` (non-blank) only for a protected activity (`409 {"code": "item_not_protected"}` if editable; `403` for Organizer; `404` cross-Trip item). It creates no itinerary change or vote. `GET /api/trips/{trip_id}/change-requests?status=open\|handled` enforces Trip isolation (`403` foreign `trip_id`): **Organizer** receives all matching requests in the Trip; **Participant / Guest** receives **only their own** submitted requests (`requested_by_membership_id == me.id`). Only an Organizer may mark a request handled via `PATCH /api/change-requests/{id}` body `{"handled": true}` (`403` for non-Organizer; `404` cross-Trip request; idempotent on repeat); `handled` records that the request was addressed without implying the itinerary changed. |
+| Offline summary | `GET /api/trips/{trip_id}/offline-change-summary` returns `{"initialized": bool, "count": N, "through": ISO8601\|null}` scoped to the caller’s `(trip_id, membership_id)` `TripPlanChangeSeen` row. **First visit (`initialized: false`):** no baseline row exists yet, so `count` is `0` (pre-visit history is never reported as missed offline changes) and `through` is the latest committed `PlanChange.applied_at` in the Trip (or `null` when the Trip has zero `PlanChange` rows). **Subsequent reads (`initialized: true`):** `count` is the number of committed `PlanChange` records after `last_seen_at` (or all committed records if baseline was initialized at `null`), and `through` is the latest unseen record’s `applied_at` (or `null` when `count == 0`). `POST /api/trips/{trip_id}/offline-change-summary/acknowledge` body `{"through": ISO8601\|null}` returns `{"initialized": true, "acknowledged_through": ISO8601\|null}`: `null` establishes an empty-history baseline (and is a no-op once initialized), while a non-null timestamp must match an actual committed `PlanChange.applied_at` in that Trip (`422` otherwise) and advances `last_seen_at` monotonically without swallowing changes committed after `through`. |
+
+#### A2 Change Request & Offline Summary request/response contracts (Tasks 5 & 6)
+
+**1. Change requests (Task 5 — Requester Visibility)**
+
+- `POST /api/plan-items/{item_id}/change-requests` (Participant / Guest on a protected item):
+  - Request: `{"body": "Could we shift this by 30 minutes?"}`
+  - Response (`200 OK`, same shape returned in list and handle endpoints):
+    ```json
+    {
+      "id": "request_id",
+      "plan_item_id": "item_id",
+      "body": "Could we shift this by 30 minutes?",
+      "status": "open",
+      "requested_by": "Alex",
+      "created_at": "2026-09-01T10:00:00+00:00",
+      "handled_at": null
+    }
+    ```
+- `GET /api/trips/{trip_id}/change-requests?status=open|handled` (default `status=open`):
+  - Organizer: returns all matching `PlanItemChangeRequest` objects for `trip_id` ordered by `(created_at, id)`.
+  - Participant / Guest: returns only the caller’s own submitted `PlanItemChangeRequest` objects for `trip_id` (`status=open` or `status=handled`), never other members’ requests.
+- `PATCH /api/change-requests/{request_id}` (Organizer only; `403` for Participant/Guest, `404` cross-Trip):
+  - Request: `{"handled": true}` (`false` returns `422`).
+  - Response (`200 OK`): same object with `"status": "handled"` and `"handled_at": ISO8601`. Repeat `{"handled": true}` is idempotent and does not alter `PlanItem` or `Plan.revision`.
+
+**2. First visit & Offline Change Summary (Task 6)**
+
+- **First visit (no `TripPlanChangeSeen` baseline yet):**
+  - `GET /api/trips/{trip_id}/offline-change-summary` → `{"initialized": false, "count": 0, "through": "2026-09-01T09:50:00.123456+00:00"}` (or `{"initialized": false, "count": 0, "through": null}` when the Trip has zero `PlanChange` rows).
+  - Frontend does **not** show an offline-return banner when `initialized === false`; once the Current Plan has rendered, it establishes the baseline with `POST /api/trips/{trip_id}/offline-change-summary/acknowledge` body `{"through": summary.through}` → `{"initialized": true, "acknowledged_through": summary.through}`.
+- **Normal browsing (already on the Plan view):**
+  - When polling/refresh renders new plan changes live on screen, Frontend may silently advance the boundary via `POST .../acknowledge` with the displayed `through` timestamp so live-viewed edits are not re-announced later.
+- **Leave and re-enter (`initialized === true`):**
+  - `GET /api/trips/{trip_id}/offline-change-summary` → `{"initialized": true, "count": 2, "through": "2026-09-01T11:30:00.000000+00:00"}` (or `{"initialized": true, "count": 0, "through": null}` if nothing changed since `last_seen_at`).
+  - On user dismissal / read confirmation, Frontend posts `{"through": summary.through}` (passing the exact opaque `through` string from `GET`). Only changes up through `summary.through` are marked seen; any change committed after `summary.through` remains unseen. Duplicate, older, or `null` acknowledgements never move `last_seen_at` backwards.
+
+**Focused closure (2026-12-09, PR #79).** Membership removal now persists a newly reached strict majority inside the existing protected Trip transaction when a Plan exists (and safely no-ops before a Plan is created); that transaction advances `Plan.revision` once. A later join or leave never removes a stored `consensus_protected_at`. Current Plan `can_approve` and the approval API read the same stored protection. Organizer edits of protected items create an anonymous notification naming the activity and safe changed fields (for example, “Time changed”), backed by the same committed `PlanChange`; no private constraint is exposed. The legacy objection entrypoint is frozen (`410`), while retained pending rounds/proposals retain settlement endpoints. Change-request listing now supports requester-only visibility for Participants/Guests while keeping handling Organizer-only, and Offline Summary explicitly distinguishes first-visit baseline initialization (with or without existing `PlanChange` rows) from offline return with monotonic, race-safe acknowledgement.
+
+**Known limits / front-end work.** Constraint enforcement remains A1’s real-content budget/date/tag checks and its existing schedule conflict validation. No route-distance source exists, so walking-distance is intentionally passed as unknown rather than claiming a measured `0.0 km`. Approval state is REST/polling only; SSE remains Phase B. `settled` and `booked` retain their existing truthful protection meanings; A2 never marks a consensus item as booked. Frontend must render server-owned `can_manage_booking` (not infer it from role), refresh Current Plan after any 409 or success, and must not let a replay response carrying an earlier `plan_revision` overwrite a newer Current Plan snapshot.
+
+**Local & CI evidence.** Focused PostgreSQL coverage passes across `test_a2_item_approvals.py` (13 tests covering 2/4 vs 3/4 strict majority, desired-state duplicate retry/withdrawal, single-member rule, stale content version, non-member protection rejection, Organizer reset/anonymous notice, booked retention/delete rejection, requester-only vs Organizer change-request visibility and Trip isolation, first-visit baseline with and without existing `PlanChange` rows, normal browsing boundary advance, offline return partial-ack non-swallowing, monotonic duplicate-safe acknowledgement, V2 old-route adapter, frozen Notice objection, and two-session last-approval/direct-edit race), plus `test_pr01b_guest_credentials.py`, `test_b2e_unified_writers.py`, `test_upsert_fixed_accounts.py`, `test_protected_booking_writer.py`, `test_protected_change_proposal_writer.py`, `test_protected_notice_objection_writer.py`, and `test_trips.py` (**163 passed, 0 failed** locally). The legacy migration chain cannot produce offline static SQL because pre-A2 revision `c2a4b6d8e0f1` executes a database preflight under `--sql`; actual disposable-PostgreSQL upgrade/downgrade/re-upgrade plus `alembic check` pass.
+
 ## Realtime (B)
 
 FastAPI SSE + PostgreSQL LISTEN/NOTIFY, one PG listener per serving process, authenticated fetch-stream with existing session headers, scoped/coalesced invalidation then authoritative REST read. Committed changes only; reconnect/revalidate, logout/trip switch cleanup, bounded queues, polling fallback. No query-string bearer, raw private payload, long-held request DB transaction or per-browser listener. NOTIFY is ephemeral; durable notification stays in DB. Choose app vs trigger based on simplest complete writer coverage. No Redis, WebSocket/AppSync, CRDT/OT, presence, durable replay or new service unless actual need. Aim for commit-to-visible P95 ≤ 1s; measure, not SLA.
@@ -375,8 +431,8 @@ A0 accepted; no need to repeat whole assessment. V2 requires narrow incremental 
 | Task | Status | Scope / acceptance |
 | --- | --- | --- |
 | A0 | ACCEPTED | Existing assessment above, no repeat. |
-| A1 — Direct editing | BACKEND COMPLETE — JOINT FRONTEND INTEGRATION ACCEPTED — CONSTRAINT FIX SYNCED, FINAL CI PASSED, NOT MERGED | Direct typed API, Interactive Itinerary Canvas, explicit Manual Add, empty days, replacement metadata, empty-time validation, combined empty-Day drag, and nonempty marker-removal evidence are recorded in this file. Backend `676df2f5d71daf24af64ea338c0c814c3deee1d1` closes the removed-activity Constraint API defect and is merged into Frontend handoff `de5d401a97cca4dbe32597048a1d03dce0c5eafe`; combined run `48424413287` passed. No merge, deploy, or production migration. |
-| A2 — Approval + protection | PLANNED | Confirm remaining product defaults while A1 develops; implement versioned likes, majority protection, Organizer reset/Booked retention and notification, request modification, offline summary; freeze old flow creation, retain completion for kept pending data. |
+| A1 — Direct editing | MERGED TO MAIN | Direct typed API, Interactive Itinerary Canvas, explicit Manual Add, empty days, replacement metadata, empty-time validation, combined empty-Day drag, and nonempty marker-removal evidence are recorded in this file. Backend `676df2f5d71daf24af64ea338c0c814c3deee1d1` closes the removed-activity Constraint API defect. Stacked PRs #77 then #76 reached `main` at `f559e95cc05f9741bd1ed1782d8ed22be65075b9`; no deployment or production migration occurred. |
+| A2 — Approval + protection | BACKEND LOCAL COMPLETE; FRONTEND/CI PENDING | Versioned likes, strict-majority protection, Organizer reset/Booked retention + notification, lightweight modification request, offline summary, Organizer-only Booking, membership-change consensus persistence, and new routine legacy-write freeze are committed to `codex/a2-governed-item-approval` for PR #79. |
 | B — Realtime | PLANNED | SSE + PG NOTIFY after safe writes; frontend client/recovery. |
 | C — Integration & release | PLANNED | One focused integrated smoke, required CI and existing authorized release path; no mandatory separate A3 or per-task release. |
 | P0-V — Activation verification (parallel) | OPEN | One controlled-account funnel smoke and persistence/dedup check; not a blocker to local A1/A2. |

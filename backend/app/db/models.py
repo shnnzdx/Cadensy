@@ -851,8 +851,58 @@ class PlanItem(Base, TimestampMixin):
     settledness: Mapped[str] = mapped_column(String(20), default="loose")
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     settled_by_round_id: Mapped[str | None] = mapped_column(String(32))
+    # A2 approvals belong to one concrete activity representation.  It is
+    # advanced only by writers that materially change the item, not by reads,
+    # comments, bookings, or approval requests.
+    content_version: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=1, server_default=text("1")
+    )
+    # Once a strict majority has formed, later roster changes cannot silently
+    # dissolve that agreement.  This is distinct from actual booking state.
+    consensus_protected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     plan: Mapped[Plan] = relationship(back_populates="items")
+
+
+class ItemApproval(Base, TimestampMixin):
+    """One member's approval of the current content version of one item."""
+
+    __tablename__ = "item_approval"
+    __table_args__ = (
+        UniqueConstraint("plan_item_id", "trip_membership_id", name="uq_item_approval_item_member"),
+        Index("ix_item_approval_item_version", "plan_item_id", "item_content_version"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    plan_item_id: Mapped[str] = mapped_column(ForeignKey("plan_item.id", ondelete="CASCADE"), nullable=False)
+    trip_membership_id: Mapped[str] = mapped_column(ForeignKey("trip_membership.id"), nullable=False)
+    item_content_version: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class PlanItemChangeRequest(Base, TimestampMixin):
+    """A lightweight member-to-organizer request; it never mutates an item."""
+
+    __tablename__ = "plan_item_change_request"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    plan_item_id: Mapped[str] = mapped_column(ForeignKey("plan_item.id", ondelete="CASCADE"), nullable=False)
+    requested_by_membership_id: Mapped[str] = mapped_column(ForeignKey("trip_membership.id"), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open", server_default=text("'open'"))
+    handled_by_membership_id: Mapped[str | None] = mapped_column(ForeignKey("trip_membership.id"))
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TripPlanChangeSeen(Base, TimestampMixin):
+    """Per-member read boundary for the lightweight offline plan summary."""
+
+    __tablename__ = "trip_plan_change_seen"
+    __table_args__ = (UniqueConstraint("trip_id", "trip_membership_id", name="uq_trip_plan_change_seen_member"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    trip_id: Mapped[str] = mapped_column(ForeignKey("trip.id", ondelete="CASCADE"), nullable=False)
+    trip_membership_id: Mapped[str] = mapped_column(ForeignKey("trip_membership.id"), nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Place(Base, TimestampMixin):

@@ -15,9 +15,10 @@ from sqlalchemy.orm import sessionmaker
 from app.api import main as api
 from app.db import session as db_session
 from app.jobs import scheduler as scheduler_job
-from app.db.models import AuthSession, ChangeProposal, DecisionRound, GuestSession, InviteLink, MutationIdempotency, Plan, PlanChange, PlanItem, ProposalDecision, Trip, TripMembership, UpdateNotice, User, Vote
+from app.db.models import AuthSession, ChangeProposal, DecisionRound, GuestSession, InviteLink, ItemApproval, MutationIdempotency, Plan, PlanChange, PlanItem, ProposalDecision, Trip, TripMembership, UpdateNotice, User, Vote
 from app.domain import auth as auth_service
 from app.domain.decisions import organizer as legacy_organizer
+from app.domain.decisions import orchestrator as orch
 from app.domain.transactions import CredentialProof, HmacSigningKey, PreliminaryActorScope, StalePlanRevision
 from app.domain.transactions import booking as protected_booking
 from app.domain.transactions import membership_join, membership_remove, organizer_actions
@@ -54,6 +55,7 @@ def _cleanup_seeded_rows(test_engine):
             db.query(ProposalDecision).filter(ProposalDecision.proposal_id.in_(proposal_ids)).delete(synchronize_session=False)
             db.query(DecisionRound).filter(DecisionRound.plan_item_id.in_(item_ids)).delete(synchronize_session=False)
             db.query(ChangeProposal).filter(ChangeProposal.plan_item_id.in_(item_ids)).delete(synchronize_session=False)
+            db.query(ItemApproval).filter(ItemApproval.plan_item_id.in_(item_ids)).delete(synchronize_session=False)
             db.query(PlanChange).filter(PlanChange.plan_id.in_(plan_ids)).delete(synchronize_session=False)
             db.query(GuestSession).filter(GuestSession.trip_id == trip_id).delete(synchronize_session=False)
             db.query(PlanItem).filter(PlanItem.plan_id.in_(plan_ids)).delete(synchronize_session=False)
@@ -92,6 +94,64 @@ def _scope(seed):
 
 def _keyring():
     return StaticHmacKeyring(HmacSigningKey("b2e-test", b"b2e-test-key"))
+
+
+def test_protected_booking_cannot_bypass_organizer_or_restore_removed_item(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    participant_token = f"participant-booking-{seed['trip']}"
+    with factory.begin() as db:
+        db.add(AuthSession(
+            user_id=seed["participant_user"],
+            token_hash=auth_service.token_hash(participant_token),
+            expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+        ))
+    participant_scope = PreliminaryActorScope(
+        trip_id=seed["trip"], membership_id=seed["participant"],
+        credential_kind="account", expected_user_id=seed["participant_user"],
+    )
+    with pytest.raises(orch.BookingOrganizerRequired):
+        protected_booking.execute_protected_booking(
+            session_factory=factory, scope=participant_scope,
+            credential=CredentialProof.from_bearer_token(participant_token),
+            command=protected_booking.ProtectedBooking(seed["item"], "participant-booking", 0, True),
+            keyring=protected_booking.StaticHmacKeyring(HmacSigningKey("booking", b"booking")),
+        )
+    with factory.begin() as db:
+        db.get(PlanItem, seed["item"]).settledness = "removed"
+    with pytest.raises(orch.BookingRemovedItem):
+        protected_booking.execute_protected_booking(
+            session_factory=factory, scope=_scope(seed),
+            credential=CredentialProof.from_bearer_token(seed["token"]),
+            command=protected_booking.ProtectedBooking(seed["item"], "removed-booking", 0, True),
+            keyring=protected_booking.StaticHmacKeyring(HmacSigningKey("booking", b"booking")),
+        )
+
+
+def test_protected_membership_removal_persists_new_majority_consensus(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        joiner = User(name="Fourth", email=f"fourth-{seed['trip']}@test.local")
+        db.add(joiner)
+        db.flush()
+        _seeded.append((seed["trip"], (joiner.id,)))
+        fourth = TripMembership(trip_id=seed["trip"], user_id=joiner.id, role="participant", status="joined")
+        db.add(fourth)
+        db.add_all((
+            ItemApproval(plan_item_id=seed["item"], trip_membership_id=seed["organizer"], item_content_version=1),
+            ItemApproval(plan_item_id=seed["item"], trip_membership_id=seed["participant"], item_content_version=1),
+        ))
+    membership_remove.execute_protected_membership_remove(
+        session_factory=factory, scope=_scope(seed),
+        credential=CredentialProof.from_bearer_token(seed["token"]),
+        command=membership_remove.ProtectedMembershipRemove(seed["guest"], "remove-for-consensus", 0),
+        keyring=_keyring(),
+    )
+    with factory() as db:
+        item = db.get(PlanItem, seed["item"])
+        assert item.consensus_protected_at is not None
+        assert db.get(Plan, seed["plan"]).revision == 1
 
 
 def _root_lock_contention(engine, trip_id, operation):

@@ -42,6 +42,7 @@ from ..analytics.activation import (
 )
 from ..constraints.engine import affected_membership_ids, classify
 from ..membership_policy import current_participant_membership_clause
+from ..plans import item_approvals
 from ..constraints.types import (
     Classification,
     Constraint,
@@ -80,6 +81,18 @@ class AlreadyPending(Exception):
 
 class WrongTrip(Exception):
     """This identity does not belong to this trip."""
+
+
+class BookingOrganizerRequired(Exception):
+    """Only the Trip organizer may record real-world booking state."""
+
+
+class BookingRemovedItem(Exception):
+    """A removed activity is historical and must never be restored by Booking."""
+
+
+class ProtectedItem(Exception):
+    """A V2-protected activity cannot enter a new legacy decision workflow."""
 
 
 class InvalidVoteOption(ValueError):
@@ -301,14 +314,18 @@ def _is_remove_patch(patch: dict | None) -> bool:
 
 def _apply(db: Session, item: PlanItem, patch: dict) -> dict:
     if _is_remove_patch(patch):
+        item_approvals.invalidate_for_content_change(db, item)
         item.settledness = "removed"
         db.flush()
         return {"remove": True}
     applied = _patch_with_poi_metadata(item, patch)
     if "day_date" in applied:
         applied["day_index"] = _day_index_for_date(db, item, applied["day_date"])
+    before = tuple(getattr(item, field) for field in applied)
     for field, value in applied.items():
         setattr(item, field, value)
+    if before != tuple(getattr(item, field) for field in applied):
+        item_approvals.invalidate_for_content_change(db, item)
     return applied
 
 
@@ -633,6 +650,12 @@ def set_booking_status_for_actor(
     Plan before reaching this function.  They pass primitive actor facts rather
     than letting a request-owned ``TripMembership`` escape into that transaction.
     """
+
+    actor = db.get(TripMembership, actor_membership_id)
+    if actor is None or actor.trip_id != trip_id or actor.role != "organizer":
+        raise BookingOrganizerRequired("Only the organizer can manage bookings")
+    if item.settledness == "removed":
+        raise BookingRemovedItem("A removed activity cannot be booked")
 
     before = item.settledness
     after = Settledness.BOOKED.value if booked else Settledness.SETTLED.value
