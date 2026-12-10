@@ -14,6 +14,7 @@ Active local branch: `codex/v040-lean-core`
 - **EXECUTED-PASS — focused PostgreSQL regression:** runtime composition, V040 lean core, and V040 schema migration tests -> **14 passed**. The disposable migration fixture now explicitly creates UTF-8 databases from `template0`, avoiding a Windows `template1` encoding mismatch.
 - **EXECUTED-PASS — activation migration runner:** `backend/tests/test_cd01_activation_gate_postgres.py` -> **1 passed** after advancing the runner default target to `e5f6a7b8c9d0`.
 - **NOT RUN — Bash delivery evidence:** Docker Desktop's daemon is unavailable, and its only WSL distro has no Bash. The Bash/JQ proof will be run by the Linux CI environment; it is not being marked passed locally.
+- **REPORTED — remote AWS closeout:** remote commit `419101d28c3099c8582e258c664157377f1d22a8` records a Cost Explorer audit and idle-resource cleanup. Its claimed figures and deletions have not been independently re-queried in this integration worktree, so they are retained as upstream evidence rather than reclassified as a new local verification. Its conflicting removal of the harness, `trip.preferences_deadline`, and legacy-data opt-in guard is intentionally not adopted because it conflicts with the current V040-C assignment.
 
 ---
 
