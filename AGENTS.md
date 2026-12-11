@@ -15,9 +15,12 @@ infer current behavior from historical handoffs or generated output.
    its declared checks, then add `--run` only when its prerequisites are met.
 4. Read the feature-local source and tests named by the map before changing it.
 
-The harness never reads environment files or secrets. Its only browser runtime
-driver is opt-in: `node harness/cli.mjs runtime assistant.durable-conversation`
-describes its local disposable-PostgreSQL requirements; `--run` starts it.
+The harness never reads environment files or secrets. Its three opt-in browser
+runtime drivers (`assistant.durable-conversation`,
+`plan.canvas-browser-acceptance`, and `frontend.product-browser-acceptance`)
+share the local disposable-PostgreSQL safety contract: run
+`node harness/cli.mjs runtime <feature-id>` to inspect prerequisites, and add
+`--run` to start it.
 
 ## Canonical sources
 

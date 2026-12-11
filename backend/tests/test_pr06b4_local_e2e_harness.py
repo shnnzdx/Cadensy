@@ -49,6 +49,31 @@ def test_runtime_driver_supplies_and_restores_a_synthetic_invite_keyring():
     assert 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' in source
 
 
+def test_runtime_driver_respects_pg_env_precedence_and_encodes_database_url():
+    source = RUNNER.read_text(encoding="utf-8")
+
+    assert "$PSBoundParameters.ContainsKey('DatabasePassword')" in source
+    assert "$env:PGPASSWORD" in source
+    assert "$PSBoundParameters.ContainsKey('DatabaseHost')" in source
+    assert "$env:PGHOST" in source
+    assert "$PSBoundParameters.ContainsKey('DatabasePort')" in source
+    assert "$env:PGPORT" in source
+    assert "$PSBoundParameters.ContainsKey('DatabaseUser')" in source
+    assert "$env:PGUSER" in source
+    assert "$env:PGHOSTADDR" in source
+    assert "$env:PGSERVICE" in source
+    assert "$env:PGSERVICEFILE" in source
+    assert "from sqlalchemy.engine import URL" in source
+    assert "URL.create(" in source
+    assert 'postgresql+psycopg://$DatabaseUser' not in source
+    assert "CADENSY_E2E_ADMIN_URL" not in source
+    assert "backend/.env" not in source
+    assert "'CADENSY_E2E_DB_HOST'" in source
+    assert "'CADENSY_E2E_DB_PORT'" in source
+    assert "'CADENSY_E2E_DB_USER'" in source
+    assert "'PGPASSWORD'" in source
+
+
 def test_browser_acceptance_uses_direct_candidate_and_checks_current_then_stale_resolution():
     source = BROWSER.read_text(encoding="utf-8")
 

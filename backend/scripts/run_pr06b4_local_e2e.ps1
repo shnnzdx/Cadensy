@@ -21,8 +21,34 @@ $runId = [guid]::NewGuid().ToString('N').Substring(0, 12)
 if ([string]::IsNullOrWhiteSpace($DatabaseName)) {
   $DatabaseName = "cadensy_pr06b4_e2e_${runId}_test"
 }
+# Configuration precedence: explicit parameter > standard PostgreSQL env var (PG*) > safe local default.
+if (-not $PSBoundParameters.ContainsKey('DatabaseHost') -and -not [string]::IsNullOrWhiteSpace($env:PGHOST)) {
+  $DatabaseHost = $env:PGHOST.Trim()
+}
+if (-not $PSBoundParameters.ContainsKey('DatabasePort') -and -not [string]::IsNullOrWhiteSpace($env:PGPORT)) {
+  $parsedPort = 0
+  if (-not [int]::TryParse($env:PGPORT.Trim(), [ref]$parsedPort)) {
+    throw 'Refusing database setup: PGPORT must be a valid TCP port (1-65535).'
+  }
+  $DatabasePort = $parsedPort
+}
+if (-not $PSBoundParameters.ContainsKey('DatabaseUser') -and -not [string]::IsNullOrWhiteSpace($env:PGUSER)) {
+  $DatabaseUser = $env:PGUSER
+}
+if (-not $PSBoundParameters.ContainsKey('DatabasePassword') -and $null -ne $env:PGPASSWORD -and $env:PGPASSWORD.Length -gt 0) {
+  $DatabasePassword = $env:PGPASSWORD
+}
+if (-not [string]::IsNullOrWhiteSpace($env:PGHOSTADDR) -and $env:PGHOSTADDR.Trim() -notin @('127.0.0.1', '::1')) {
+  throw 'Refusing database setup: PGHOSTADDR must be empty or a local loopback address (127.0.0.1 or ::1).'
+}
+if (-not [string]::IsNullOrWhiteSpace($env:PGSERVICE) -or -not [string]::IsNullOrWhiteSpace($env:PGSERVICEFILE)) {
+  throw 'Refusing database setup: PGSERVICE and PGSERVICEFILE are not allowed for the local disposable E2E runtime.'
+}
 if ($DatabaseHost -notin @('localhost', '127.0.0.1', '::1') -or $DatabaseName -notmatch '^cadensy_pr06b4_e2e_[a-z0-9_]+_test$') {
   throw 'Refusing database setup: host must be local and name must be an explicit cadensy_pr06b4_e2e_*_test database.'
+}
+if ($DatabasePort -lt 1 -or $DatabasePort -gt 65535) {
+  throw 'Refusing database setup: port must be a valid TCP port (1-65535).'
 }
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -40,7 +66,6 @@ $fixture = Join-Path $runRoot 'fixture.json'
 $control = Join-Path $runRoot 'runtime-control'
 $artifactRoot = Join-Path $repo 'frontend\test-results\canvas-browser-acceptance'
 $artifactDirectory = Join-Path $artifactRoot $runId
-$admin = "postgresql://$DatabaseUser@$DatabaseHost`:$DatabasePort/postgres"
 
 $databaseCreated = $false
 $backendProcess = $null
@@ -49,7 +74,8 @@ $runtimeOffBackend = $null
 $runtimeOffFrontend = $null
 
 $managedEnvironmentNames = @(
-  'PGPASSWORD', 'CADENSY_E2E_DATABASE_NAME', 'CADENSY_E2E_ADMIN_URL', 'DATABASE_URL',
+  'PGPASSWORD', 'CADENSY_E2E_DATABASE_NAME', 'CADENSY_E2E_DB_HOST', 'CADENSY_E2E_DB_PORT', 'CADENSY_E2E_DB_USER',
+  'DATABASE_URL',
   'APP_ENV', 'DISABLE_SCHEDULER', 'DEV_ALLOW_MEMBERSHIP_HEADER', 'MOCK_AI',
   'CADENSY_E2E_FAKE_RUNTIME', 'CADENSY_DURABLE_CONVERSATION_RUNTIME_ENABLED',
   'CADENSY_E2E_RUNTIME_CONTROL_DIR', 'CADENSY_E2E_ARTIFACT_DIR', 'CADENSY_E2E_FRONTEND_URL', 'CORS_ORIGINS',
@@ -65,8 +91,9 @@ foreach ($name in $managedEnvironmentNames) {
 
 $env:PGPASSWORD = $DatabasePassword
 $env:CADENSY_E2E_DATABASE_NAME = $DatabaseName
-$env:CADENSY_E2E_ADMIN_URL = $admin
-$env:DATABASE_URL = "postgresql+psycopg://$DatabaseUser`:$DatabasePassword@$DatabaseHost`:$DatabasePort/$DatabaseName"
+$env:CADENSY_E2E_DB_HOST = $DatabaseHost
+$env:CADENSY_E2E_DB_PORT = [string]$DatabasePort
+$env:CADENSY_E2E_DB_USER = $DatabaseUser
 $env:APP_ENV = 'test'
 $env:DISABLE_SCHEDULER = '1'
 $env:DEV_ALLOW_MEMBERSHIP_HEADER = '0'
@@ -83,13 +110,35 @@ $env:CADENSY_INVITE_HMAC_KEY = '{"v":1,"active_key_id":1,"keys":{"1":"AAAAAAAAAA
 $env:CADENSY_B2C_HMAC_KEY = 'cadensy-pr06b4-e2e-local-only'
 $env:CADENSY_B2C_PROTECTED_BOOKING_WRITES = '1'
 
+$buildDatabaseUrl = @'
+import os
+from sqlalchemy.engine import URL
+
+url = URL.create(
+    drivername="postgresql+psycopg",
+    username=os.environ["CADENSY_E2E_DB_USER"],
+    password=os.environ["PGPASSWORD"],
+    host=os.environ["CADENSY_E2E_DB_HOST"],
+    port=int(os.environ["CADENSY_E2E_DB_PORT"]),
+    database=os.environ["CADENSY_E2E_DATABASE_NAME"],
+)
+print(url.render_as_string(hide_password=False), end="")
+'@
 $createDatabase = @'
 import os
 import psycopg
 from psycopg import sql
 
 name = os.environ["CADENSY_E2E_DATABASE_NAME"]
-with psycopg.connect(os.environ["CADENSY_E2E_ADMIN_URL"], autocommit=True, connect_timeout=5) as connection:
+with psycopg.connect(
+    host=os.environ["CADENSY_E2E_DB_HOST"],
+    port=int(os.environ["CADENSY_E2E_DB_PORT"]),
+    user=os.environ["CADENSY_E2E_DB_USER"],
+    password=os.environ["PGPASSWORD"],
+    dbname="postgres",
+    autocommit=True,
+    connect_timeout=5,
+) as connection:
     exists = connection.execute("SELECT 1 FROM pg_database WHERE datname = %s", (name,)).fetchone()
     if exists:
         raise SystemExit("Disposable database already exists; refusing to overwrite it.")
@@ -101,7 +150,15 @@ import psycopg
 from psycopg import sql
 
 name = os.environ["CADENSY_E2E_DATABASE_NAME"]
-with psycopg.connect(os.environ["CADENSY_E2E_ADMIN_URL"], autocommit=True, connect_timeout=5) as connection:
+with psycopg.connect(
+    host=os.environ["CADENSY_E2E_DB_HOST"],
+    port=int(os.environ["CADENSY_E2E_DB_PORT"]),
+    user=os.environ["CADENSY_E2E_DB_USER"],
+    password=os.environ["PGPASSWORD"],
+    dbname="postgres",
+    autocommit=True,
+    connect_timeout=5,
+) as connection:
     connection.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
 '@
 
@@ -109,6 +166,11 @@ try {
   if (-not (Test-NetConnection $DatabaseHost -Port $DatabasePort -InformationLevel Quiet -WarningAction SilentlyContinue)) {
     throw "Local PostgreSQL is not reachable at $DatabaseHost`:$DatabasePort; no database was changed."
   }
+  $databaseUrl = ($buildDatabaseUrl | & $python -)
+  if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($databaseUrl)) {
+    throw 'Disposable database URL construction failed.'
+  }
+  $env:DATABASE_URL = $databaseUrl
   $createDatabase | & $python -
   if ($LASTEXITCODE -ne 0) { throw 'Disposable database creation failed.' }
   $databaseCreated = $true
