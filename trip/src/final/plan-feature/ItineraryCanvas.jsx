@@ -221,7 +221,7 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
 
   return <div className={cx('canvasStop', isDragSource && 'isSource', isDragSource && canvas.drag?.mode && `is-${canvas.drag.mode}`)}>
     <div className="canvasRow">
-      <span className="canvasTimelineNode" aria-hidden="true" />
+      <span className="canvasTimelineNode" aria-hidden="true">{index + 1}</span>
       <div
         className={cx('timeBlock', timeSelected && 'isSelected', protectedItem && 'isProtected', dropType && `drop-${dropType}`, canvas.feedback?.tone === 'submitting' && canvas.drag?.itemId === item.id && 'isSubmitting')}
         data-canvas-block="time"
@@ -370,12 +370,12 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
         )}
       </span>}
     </div>
-    {view.days.map(day => {
+    {view.days.map((day, dayIndex) => {
       const open = view.openDays.includes(day.id)
       const dropDay = canvas.drag?.targetDayId === day.id
-      return <section className={cx('accordionDay', 'canvasDay', open && 'open', dropDay && `drop-${canvas.drag.type}`)} key={day.id}>
+      return <section className={cx('accordionDay', 'canvasDay', `dayTone--${dayIndex % 4}`, open && 'open', dropDay && `drop-${canvas.drag.type}`)} key={day.id}>
         <button type="button" className="accordionHead" data-day-head data-day-id={day.id} data-day-date={day.dayDate || ''} onClick={() => actions.toggleDay(day.id)} aria-expanded={open}>
-          <span className="dayHeaderIndex"><small>Day</small><b>{day.label.replace(/[^0-9]/g, '') || '—'}</b><em>{day.date}</em></span>
+          <span className="dayHeaderIndex"><small>Day</small><b>{day.label.replace(/[^0-9]/g, '') || (dayIndex + 1)}</b><em>{day.date}</em></span>
           <span className="dayHeaderMain"><h2>{day.title}</h2></span>
           <span className="dayHeaderStats"><b>{day.items.length} stops</b></span>
           <i>{open ? '−' : '+'}</i>

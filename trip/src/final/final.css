@@ -189,7 +189,7 @@ body{background:var(--bg-app)!important}.homePage{background:var(--bg-app)}.trip
   --purple:var(--text-primary); --purpleSoft:#f0eeea;
 }
 .roleChip{border-color:rgba(23,49,77,.2)!important;background:rgba(240,238,234,.9)!important;color:var(--text-primary)!important}.createTripStrip{background:linear-gradient(135deg,#fdfcfa 0,#faf8f4 100%)!important}.createTripStrip:before{content:none!important}.createTripStrip strong{box-shadow:none!important}.createTripStrip:hover{border-color:#c9c2b5!important}.createPage{background:var(--bg-app)}.homePage{background:var(--bg-app)}.calendarGrid button.rangeStart,.calendarGrid button.rangeEnd{box-shadow:none!important}.calendarGrid button.inRange{background:#eceae4!important;color:var(--text-primary)!important}.drawerComposer input:focus{border-color:#b8b1a4!important;box-shadow:0 0 0 3px rgba(23,49,77,.07)!important}.logoMark{background:var(--text-primary)!important}.actionBell.hasActions:after{background:var(--text-primary)!important}.badge{border:1px solid #e3ded4}.badge-purple,.badge-green,.badge-orange,.badge-blue{background:#f0eeea!important;color:var(--text-primary)!important;border-color:#e3ded4!important}.attentionDot{background:var(--text-primary)!important;color:#fff!important}.dashboardAlert,.planNotice{border-color:#d8d2c6!important;background:#faf8f4!important}.dashboardAlert>span,.planNotice>span{color:var(--text-primary)!important}.successNotice{border-color:#d8d2c6!important;background:#faf8f4!important}.decisionCard{border-color:#d8d2c6!important}.roundCard{border-color:#ddd7cb!important;background:#fbfaf7!important}.roundClosed{border-color:#c9c2b5!important;background:var(--bg-app)!important}.roundOption.chosen{border-color:var(--text-primary)!important;background:#faf9f6!important}.roundOption.won{border-color:var(--text-primary)!important;background:#f2f0ec!important}.voteBar i{background:#c9c2b5!important}.roundOption.chosen .voteBar i,.roundOption.won .voteBar i{background:var(--text-primary)!important}.deadlineRing .ringFill{stroke:var(--text-primary)!important}.deadlineRing .ringTrack{stroke:#e3ded4!important}.voterDots i{border-color:#c9c2b5!important}.voterDots i.filled{background:var(--text-primary)!important;border-color:var(--text-primary)!important}.pathResult.pathA,.pathResult.pathB,.pathResult.pathC{border-color:#d8d2c6!important;background:#fbfaf7!important}.verdictChecks li.hit{border-color:var(--text-primary)!important;background:#f5f3ef!important}.verdictChecks li>span{background:#eceae4!important;color:#6b655c!important}.verdictChecks li.hit>span{background:var(--text-primary)!important;color:#fff!important}.verdictChecks li.hit em{color:var(--text-primary)!important}.memberState.done{background:var(--text-primary)!important;color:#fff!important}.collectBar i{background:var(--text-primary)!important}.collectBar b{background:#8a8378!important}
-.tripLeafletMap.realMap .leaflet-tile-pane{filter:grayscale(1) contrast(.9) brightness(1.08)}.tripLeafletMap.realMap{background:#ece9e2!important;border:1px solid #e3ded4}.tripLeafletMap.handDrawn{background:#f4f2ec!important;border-color:#e9e4da!important}.tripLeafletMap.handDrawn:before{content:none!important}.leafletTripMarker span{border-color:var(--text-primary)!important;background:#fff!important;color:var(--text-primary)!important;box-shadow:0 3px 10px rgba(23,49,77,.18)!important}.leafletTripMarker.byDay span{width:32px!important;height:32px!important;font-size:11px!important}.leafletTripMarker.day1 span{background:#6b655c!important;color:#fff!important;border-color:#6b655c!important}.leafletTripMarker.day2 span{background:var(--text-primary)!important;color:#fff!important;border-color:var(--text-primary)!important}.leafletTripMarker.day3 span{background:#b8b1a4!important;color:var(--text-primary)!important;border-color:#8a8378!important}.leafletTripMarker.selected span{background:var(--text-primary)!important;color:#fff!important;border-color:var(--text-primary)!important;box-shadow:0 6px 16px rgba(23,49,77,.3)!important}.handDrawnRouteLine{stroke:var(--text-primary)!important}.mapDayTabs button.active{background:var(--text-primary)!important;color:#fff!important}
+.tripLeafletMap.realMap .leaflet-tile-pane{filter:none}.tripLeafletMap.realMap{background:#E8EEF1!important;border:1px solid var(--cadensy-border)}.tripLeafletMap.handDrawn{background:#F1F4F5!important;border-color:var(--cadensy-border)!important}.tripLeafletMap.handDrawn:before{content:none!important}.leafletTripMarker span{border-color:#fff!important;background:var(--cadensy-day-1)!important;color:#fff!important;box-shadow:0 3px 10px rgba(34,47,60,.22)!important}.leafletTripMarker.byDay span{width:30px!important;height:30px!important;font-size:11px!important}.leafletTripMarker.day1 span{background:var(--cadensy-day-2)!important;color:#fff!important;border-color:#fff!important}.leafletTripMarker.day2 span{background:var(--cadensy-day-3)!important;color:#fff!important;border-color:#fff!important}.leafletTripMarker.day3 span{background:var(--cadensy-day-4)!important;color:#fff!important;border-color:#fff!important}.leafletTripMarker.selected span{box-shadow:0 0 0 5px rgba(57,120,141,.32),0 6px 16px rgba(34,47,60,.34)!important}.handDrawnRouteLine{stroke:var(--cadensy-action)!important}.mapDayTabs button.active{background:var(--cadensy-action)!important;color:#fff!important}
 .brandBack{display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:var(--text-primary)}.brandBack .logoMark{width:32px;height:32px;border-radius:8px;font-size:14px;display:grid;place-items:center;color:#fff;font-weight:800}.brandBack span:last-child{font-size:14px;font-weight:560;color:#6b655c}.brandBack:hover span:last-child{color:var(--text-primary)}.brandBack .backArrow{color:#a39c90;font-size:13px}
 
 
@@ -2494,48 +2494,50 @@ p,small,.fieldHint,.tripMapSummary p,.tripMapSummary span,.actionInboxHead small
 }
 
 
-/* Soft Cartographic Workspace: editorial travel visual system for Trip only. */
+/* Urban Cartography V1.1: Modern Cartographic Workspace visual foundation. */
 :root{
-  --carto-ink:#213746;
-  --carto-ink-soft:#4f626d;
-  --carto-muted:#7b817a;
-  --carto-paper:#fbf7ee;
-  --carto-paper-2:#fffbf3;
-  --carto-paper-3:#f4efe4;
-  --carto-line:rgba(67,78,67,.16);
-  --carto-line-strong:rgba(67,78,67,.26);
-  --carto-navy:#213746;
-  --carto-green:#586f61;
-  --carto-sand:#d9ccb7;
-  --carto-serif:Georgia,"Times New Roman",serif;
-  --carto-sans:"Avenir Next","Nunito Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --carto-ink:var(--cadensy-ink);
+  --carto-ink-soft:var(--cadensy-muted);
+  --carto-muted:var(--cadensy-muted);
+  --carto-paper:var(--cadensy-canvas);
+  --carto-paper-2:var(--cadensy-surface);
+  --carto-paper-3:var(--cadensy-surface-subtle);
+  --carto-line:var(--cadensy-border);
+  --carto-line-strong:var(--cadensy-accent);
+  --carto-navy:var(--cadensy-action);
+  --carto-green:var(--cadensy-nav);
+  --carto-sand:var(--cadensy-border);
+  --carto-serif:var(--cadensy-font-display);
+  --carto-sans:var(--cadensy-font-sans);
 }
 
 body,
 .tripPage,
+.homePage,
 .simplePage,
 .invitePage{
-  background:var(--carto-paper)!important;
-  color:var(--carto-ink)!important;
-  font-family:var(--carto-sans)!important;
+  background:var(--cadensy-canvas)!important;
+  background-image:none!important;
+  color:var(--cadensy-ink)!important;
+  font-family:var(--cadensy-font-sans)!important;
 }
 
 .tripPage{
-  background:
-    linear-gradient(90deg,rgba(33,55,70,.035) 1px,transparent 1px),
-    linear-gradient(180deg,rgba(33,55,70,.028) 1px,transparent 1px),
-    var(--carto-paper)!important;
-  background-size:76px 76px,76px 76px,auto!important;
+  background:var(--cadensy-canvas)!important;
+  background-image:none!important;
 }
 
-.tripUnifiedHeader{
-  background:rgba(251,247,238,.9)!important;
-  border-bottom:1px solid var(--carto-line)!important;
+.tripUnifiedHeader,
+.editorialNav{
+  background:var(--cadensy-nav)!important;
+  border-bottom:1px solid rgba(34,47,60,.14)!important;
+  color:var(--cadensy-nav-ink)!important;
   box-shadow:none!important;
-  backdrop-filter:blur(16px)!important;
+  backdrop-filter:none!important;
 }
 
 .tripUnifiedTabs a,
+.editorialNav nav a,
 .tripUnifiedBrand .brandBack,
 .tripUnifiedRight,
 .account span:not(.avatar),
@@ -2553,24 +2555,30 @@ body,
 .chatComposer input,
 .preferenceCard label,
 .memberState{
-  font-family:var(--carto-sans)!important;
+  font-family:var(--cadensy-font-sans)!important;
 }
 
-.tripUnifiedTabs a{
-  color:#727a73!important;
+.tripUnifiedTabs a,
+.editorialNav nav a{
+  color:var(--cadensy-nav-muted)!important;
+  font-weight:600!important;
 }
 
-.tripUnifiedTabs a.active{
-  color:var(--carto-navy)!important;
+.tripUnifiedTabs a.active,
+.tripUnifiedTabs a:hover,
+.editorialNav nav a.active,
+.editorialNav nav a:hover{
+  color:var(--cadensy-nav-ink)!important;
 }
 
-.tripUnifiedTabs a:after{
-  background:var(--carto-navy)!important;
+.tripUnifiedTabs a:after,
+.editorialNav nav a:after{
+  background:var(--cadensy-nav-ink)!important;
 }
 
 .logoMark,
 .tripUnifiedBrand .logoMark{
-  background:var(--carto-navy)!important;
+  background:var(--cadensy-action)!important;
   color:#fff!important;
 }
 
@@ -2628,6 +2636,14 @@ body,
 .pageHeading h1,
 .planHeading h1,
 .updatesHeading h1,
+.invitePhoto h1,
+.shareHero h1,
+.dashboardMasthead h1{
+  font-family:var(--cadensy-font-display)!important;
+  color:var(--cadensy-ink)!important;
+  font-weight:400!important;
+  letter-spacing:-.02em!important;
+}
 .chatPanel h2,
 .conversationHead h2,
 .accordionHead h2,
@@ -2635,14 +2651,11 @@ body,
 .updateRow h3,
 .memberRow h3,
 .invitePanel h2,
-.invitePhoto h1,
-.shareHero h1,
-.dashboardMasthead h1,
 .createTripStrip h2{
-  font-family:var(--carto-serif)!important;
-  color:var(--carto-ink)!important;
-  font-weight:500!important;
-  letter-spacing:0!important;
+  font-family:var(--cadensy-font-sans)!important;
+  color:var(--cadensy-ink)!important;
+  font-weight:600!important;
+  letter-spacing:-.01em!important;
 }
 
 .tripContextMasthead h1{
@@ -3787,31 +3800,36 @@ body,
   border-right:1px solid #e5ded2!important;
 }
 .workspaceContent:has(.planSplit) .dayHeaderIndex small{
-  color:#8c8377!important;
-  font-size:9px!important;
-  font-weight:720!important;
-  letter-spacing:.12em!important;
+  color:var(--cadensy-muted)!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:10px!important;
+  font-weight:700!important;
+  letter-spacing:.1em!important;
   text-transform:uppercase!important;
 }
 .workspaceContent:has(.planSplit) .dayHeaderIndex b{
-  color:#302b23!important;
-  font-family:var(--carto-serif)!important;
-  font-size:27px!important;
-  font-weight:520!important;
-  line-height:1!important;
+  color:var(--cadensy-ink)!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:22px!important;
+  font-weight:700!important;
+  line-height:1.05!important;
 }
 .workspaceContent:has(.planSplit) .dayHeaderIndex em{
-  margin-top:5px!important;
-  color:#7f776b!important;
-  font-size:10px!important;
+  margin-top:4px!important;
+  color:var(--cadensy-muted)!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:11px!important;
   font-style:normal!important;
+  font-weight:500!important;
   line-height:1.2!important;
 }
 .workspaceContent:has(.planSplit) .dayHeaderMain h2{
-  margin:0 0 4px!important;
-  color:#2f2a22!important;
-  font-size:20px!important;
-  font-weight:520!important;
+  margin:0 0 2px!important;
+  color:var(--cadensy-ink)!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:18px!important;
+  font-weight:700!important;
+  letter-spacing:-.01em!important;
 }
 .workspaceContent:has(.planSplit) .dayHeaderMain p{
   max-width:520px!important;
@@ -4446,12 +4464,12 @@ body,
   border-color:#ece1ce!important;
 }
 
-/* Focused correction pass: keep workspace surfaces clean and actions in the real context bar. */
+/* Focused correction pass: keep workspace surfaces clean and aligned to Urban Cartography canvas. */
 .tripPage,
 .tripPage .workspaceContent,
 .tripPage:has(.planSplit),
 .tripPage:has(.chatLayout){
-  background:#faf8f2!important;
+  background:var(--cadensy-canvas)!important;
   background-image:none!important;
   background-size:auto!important;
 }
@@ -4614,34 +4632,34 @@ body,
   }
 }
 
-/* Shared Cadensy Trip workspace foundation. */
+/* Shared Cadensy Trip workspace foundation — aligned to Urban Cartography V1.1 tokens. */
 .tripPage{
-  --ws-page:#f8f6f0;
-  --ws-surface:#fffdfa;
-  --ws-surface-secondary:#f1f4f3;
-  --ws-surface-accent:#f3f0e8;
-  --ws-border:#dedbd3;
-  --ws-border-soft:#e8e5de;
-  --ws-ink:#233b4b;
-  --ws-muted:#788187;
-  --ws-radius:12px;
-  --ws-shadow:0 8px 24px rgba(35,59,75,.055);
-  background:var(--ws-page)!important;
+  --ws-page:var(--cadensy-canvas);
+  --ws-surface:var(--cadensy-surface);
+  --ws-surface-secondary:var(--cadensy-surface-subtle);
+  --ws-surface-accent:var(--cadensy-accent-soft);
+  --ws-border:var(--cadensy-border);
+  --ws-border-soft:var(--cadensy-border-soft);
+  --ws-ink:var(--cadensy-ink);
+  --ws-muted:var(--cadensy-muted);
+  --ws-radius:var(--cadensy-radius-md);
+  --ws-shadow:var(--cadensy-shadow-sm);
+  background:var(--cadensy-canvas)!important;
   background-image:none!important;
-  color:var(--ws-ink);
+  color:var(--cadensy-ink);
 }
 .tripPage .workspaceContent{
-  max-width:1280px!important;
-  padding:30px 36px 64px!important;
+  max-width:1440px!important;
+  padding:20px clamp(18px,2.8vw,36px) 64px!important;
   background:transparent!important;
 }
 .tripPage .pageHeading h1,
 .tripPage .planSummaryIntro h1,
 .tripPage .editorialPageHeading h1,
 .tripPage .preferenceWrap h1{
-  color:var(--ws-ink)!important;
-  font-family:Georgia,"Times New Roman",serif!important;
-  font-weight:600!important;
+  color:var(--cadensy-ink)!important;
+  font-family:var(--cadensy-font-display)!important;
+  font-weight:400!important;
   letter-spacing:-.02em!important;
 }
 .tripPage .eyebrow,
@@ -4811,20 +4829,78 @@ body,
 .tripPage .inviteManager .shareHero:after{opacity:.08!important}
 .tripPage .linkPanel{padding:26px!important}
 
-/* Final UI pass: one quiet surface system across the workspace. */
+/* Final UI pass: Glacier Navigation (#39788D) across Trip Workspace and My Trips. */
 .tripPage .tripUnifiedHeader,
 .tripPage .editorialNav,
+.homePage .editorialNav,
+.simplePage .editorialNav,
 .tripPage .inviteGlass{
-  min-height:82px!important;
-  padding:14px clamp(22px,3.2vw,48px)!important;
-  background:rgba(253,252,250,.94)!important;
-  border-bottom:1px solid var(--ws-border-soft)!important;
-  box-shadow:0 8px 26px rgba(45,83,111,.035)!important;
+  min-height:68px!important;
+  padding:10px clamp(20px,2.8vw,40px)!important;
+  background:var(--cadensy-nav)!important;
+  border-bottom:1px solid rgba(34,47,60,.16)!important;
+  color:var(--cadensy-nav-ink)!important;
+  box-shadow:none!important;
 }
-.tripPage .workspaceContent{max-width:1240px!important;padding:34px clamp(20px,3.2vw,44px) 88px!important}
-.tripPage .tripUnifiedHeader + .workspaceContent{padding-top:32px!important}
-.tripPage .tripUnifiedHeader .brandAssets .brandLogoMark{width:40px;height:40px}
-.tripPage .tripUnifiedHeader .brandAssets .brandLogoWordmark{width:116px}
+.tripPage .workspaceContent{max-width:1440px!important;padding:18px clamp(18px,2.8vw,36px) 72px!important}
+.tripPage .tripUnifiedHeader + .workspaceContent{padding-top:18px!important}
+.tripPage .tripUnifiedHeader .brandAssets .brandLogoMark,
+.editorialNav .brandLogoMark{width:34px;height:34px;filter:brightness(0) invert(1)}
+.tripPage .tripUnifiedHeader .brandAssets .brandLogoWordmark,
+.editorialNav .brandLogoWordmark{width:108px;filter:brightness(0) invert(1)}
+.tripUnifiedHeader .brandBack,
+.tripUnifiedHeader .brandBack span,
+.tripUnifiedHeader .brandBack .backArrow,
+.tripUnifiedHeader .tripUnifiedTitleRow h1,
+.tripUnifiedHeader .account,
+.tripUnifiedHeader .account strong,
+.tripUnifiedHeader .account span:not(.avatar),
+.editorialNav .logo,
+.editorialNav .editorialActions>a{
+  color:var(--cadensy-nav-ink)!important;
+}
+.tripUnifiedHeader .brandBack:hover,
+.tripUnifiedHeader .brandBack:focus-visible{
+  color:var(--cadensy-nav-ink)!important;
+  opacity:.92;
+}
+.tripUnifiedHeader .tripUnifiedTitleRow h1{
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:19px!important;
+  font-weight:600!important;
+  letter-spacing:-.01em!important;
+}
+.tripUnifiedHeader .profileButton,
+.editorialNav .profileButton,
+.tripUnifiedHeader .avatar{
+  background:rgba(255,255,255,.18)!important;
+  border:1px solid rgba(255,255,255,.32)!important;
+  color:var(--cadensy-nav-ink)!important;
+  box-shadow:none!important;
+}
+.tripUnifiedHeader .profileButton:hover,
+.editorialNav .profileButton:hover{
+  background:rgba(255,255,255,.28)!important;
+}
+.tripUnifiedHeader .btnSecondary{
+  background:rgba(255,255,255,.16)!important;
+  border-color:rgba(255,255,255,.34)!important;
+  color:var(--cadensy-nav-ink)!important;
+}
+.tripUnifiedHeader .btnSecondary:hover{
+  background:rgba(255,255,255,.26)!important;
+}
+.tripPage .btn:not(.btnSecondary):not(.btnGhost){
+  background:var(--cadensy-action)!important;
+  border-color:var(--cadensy-action)!important;
+  color:#fff!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-weight:600!important;
+}
+.tripPage .btn:not(.btnSecondary):not(.btnGhost):hover{
+  background:var(--cadensy-action-hover)!important;
+  border-color:var(--cadensy-action-hover)!important;
+}
 .tripPage .dashboardTripCard--compact .cardFooter{justify-content:flex-end;padding-right:28px}
 .tripPage .dashboardTripCard--compact .cardFooter strong{font-size:13px;letter-spacing:.01em}
 .tripPage .inviteManager{grid-template-columns:minmax(0,1.06fr) minmax(390px,.94fr)!important;gap:28px!important;max-width:1080px!important}
@@ -5297,37 +5373,37 @@ body,
   .tripPage .dashboardTripCard--compact .cardFooter{grid-column:1!important;grid-row:auto!important;min-width:0!important;margin-top:10px!important;padding:10px 0 0!important;border-top:1px solid rgba(86,119,153,.13)!important;border-left:0!important}
 }
 
-/* Plan itinerary rhythm: quiet tints separate rows without turning them into cards. */
+/* Plan itinerary rhythm: clean Urban Cartography surfaces. */
 .workspaceContent:has(.planSplit) .accordionHead{
-  background:#f5f6f2!important;
-  border-bottom:1px solid #e1e4de!important;
+  background:var(--cadensy-surface)!important;
+  border-bottom:1px solid var(--cadensy-border)!important;
 }
 .workspaceContent:has(.planSplit) .accordionHead:hover{
-  background:#f1f4f1!important;
+  background:var(--cadensy-surface-subtle)!important;
 }
 .workspaceContent:has(.planSplit) .activityBlock,
 .workspaceContent:has(.planSplit) .activityBlock.mealStopBlock{
-  background:#f7f8f5!important;
+  background:var(--cadensy-surface)!important;
   background-image:none!important;
-  border-bottom-color:#e1e4de!important;
+  border-bottom-color:var(--cadensy-border)!important;
   box-shadow:none!important;
 }
 .workspaceContent:has(.planSplit) .activityBlock:hover,
 .workspaceContent:has(.planSplit) .activityBlock.selected{
-  background:#f2f5f2!important;
+  background:var(--cadensy-surface-subtle)!important;
   box-shadow:none!important;
 }
 .workspaceContent:has(.planSplit) .activityBlock.mealStopBlock{
-  background:#fbf8f1!important;
-  border-bottom-color:#e9e2d5!important;
+  background:#FCF8F4!important;
+  border-bottom-color:var(--cadensy-border)!important;
 }
 .workspaceContent:has(.planSplit) .activityBlock.mealStopBlock:hover,
 .workspaceContent:has(.planSplit) .activityBlock.mealStopBlock.selected{
-  background:#f8f4e9!important;
+  background:#F8F1E9!important;
 }
 .workspaceContent:has(.planSplit) .routeSegment{
   background:transparent!important;
-  border-bottom-color:#e7e8e2!important;
+  border-bottom-color:var(--cadensy-border-soft)!important;
   box-shadow:none!important;
 }
 
@@ -5538,14 +5614,15 @@ body,
   overflow:visible!important;
 }
 .workspaceContent:has(.planSplit) .accordionHead{
-  border:1px solid #dedbd3!important;
-  border-radius:14px!important;
+  border:1px solid var(--cadensy-border)!important;
+  border-radius:12px!important;
+  background:var(--cadensy-surface)!important;
 }
 .workspaceContent:has(.planSplit) .accordionDay.open .accordionBody{
-  margin-top:14px!important;
-  border:1px solid #e4e1da!important;
-  border-radius:14px!important;
-  background:#fffdfa!important;
+  margin-top:10px!important;
+  border:1px solid var(--cadensy-border)!important;
+  border-radius:12px!important;
+  background:var(--cadensy-surface)!important;
   overflow:hidden!important;
 }
 .workspaceContent:has(.planSplit) .accordionDay:not(.open) .accordionBody{
@@ -5555,7 +5632,7 @@ body,
 
 @media(max-width:650px){
   .workspaceContent:has(.planSplit) .accordionDay.open .accordionBody{
-    margin-top:10px!important;
+    margin-top:8px!important;
   }
 }
 
@@ -5563,12 +5640,15 @@ body,
    sticky workspace navigation. Keep the raised day below the header/drawers and
    release the day body clipping only while an item menu is open. */
 .tripPage .tripUnifiedHeader,
-.tripPage .editorialNav{
+.tripPage .editorialNav,
+.homePage .editorialNav,
+.simplePage .editorialNav{
   position:sticky!important;
   top:0!important;
   z-index:80!important;
   isolation:isolate!important;
-  background:#fffdfa!important;
+  background:var(--cadensy-nav)!important;
+  color:var(--cadensy-nav-ink)!important;
   backdrop-filter:none!important;
 }
 .workspaceContent:has(.planSplit) .accordionDay.menuOpen,

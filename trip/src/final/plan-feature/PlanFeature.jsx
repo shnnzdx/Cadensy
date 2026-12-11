@@ -870,11 +870,40 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
 
   if (!app.loading.initial && view.days.length === 0) return <NewTripPlan currentTrip={currentTrip}/>
 
+  const totalStops = view.days.reduce((total, day) => total + day.items.length, 0)
+  const memberCount = currentTrip.people || 1
+
   return <>
-  <PlanCoverMasthead currentTrip={currentTrip}/>
+  <section className="planIdentityShell" aria-label="Trip overview">
+    <PlanCoverMasthead currentTrip={currentTrip}/>
+    <div className="pageHeading planHeading">
+      <div className="planSummaryIntro">
+        <span className="eyebrow">{tripCityLabel(currentTrip)}</span>
+        <h1>{currentTrip.name || 'Untitled trip'}</h1>
+        <p className="planSummaryMeta">{currentTrip.dates || 'Dates not set'} · {view.days.length} {view.days.length === 1 ? 'day' : 'days'} · {totalStops} {totalStops === 1 ? 'stop' : 'stops'}</p>
+      </div>
+      <div className="planIdentityRight">
+        <div className="planCollaboratorStrip">
+          <div className="collaboratorMeta">
+            <div className="collaboratorAvatars" aria-hidden="true">
+              <i>{app.currentUser?.initials || 'You'}</i>
+              {memberCount > 1 && <i className="collaboratorCount">+{memberCount - 1}</i>}
+            </div>
+            <div className="collaboratorText">
+              <span className="collaboratorLabel">Collaborators</span>
+              <span className="collaboratorMemberCount">{memberCount} {memberCount === 1 ? 'member' : 'members'}</span>
+            </div>
+          </div>
+          {isOrganizer && <Link to={tripHref(currentTrip.id, 'members')}>Manage members →</Link>}
+        </div>
+        <div className="planHeadingActions">
+          <button type="button" className="btn askCadensyBtn" onClick={actions.openGlobalAssistant}>Ask Cadensy about this trip</button>
+        </div>
+      </div>
+    </div>
+  </section>
   <div className={cx('planSplit', 'itineraryWorkspace', !view.drawerItem && 'withMap', view.drawerItem && 'withAssistant')}>
     <section className="planMainPane">
-      <div className="pageHeading planHeading"><div className="planSummaryIntro"><span className="eyebrow">{tripCityLabel(currentTrip)}</span><h1>{currentTrip.name || 'Untitled trip'}</h1><p>{currentTrip.dates || 'Dates not set'} · {view.days.length} days · {view.days.reduce((total, day) => total + day.items.length, 0)} stops</p></div><div className="planHeadingActions"><button type="button" className="btn askCadensyBtn" onClick={actions.openGlobalAssistant}>Ask Cadensy about this trip</button></div><div className="planCollaboratorStrip"><span>Collaborators</span><div className="collaboratorMeta"><div className="collaboratorAvatars"><i>{app.currentUser?.initials || 'You'}</i>{(currentTrip.people || 1) > 1 && <i className="collaboratorCount">+{(currentTrip.people || 1) - 1}</i>}</div><span className="collaboratorMemberCount">{currentTrip.people || 1} {(currentTrip.people || 1) === 1 ? 'member' : 'members'}</span></div>{isOrganizer && <Link to={tripHref(currentTrip.id, 'members')}>Manage members →</Link>}</div></div>
       <OfflineChangeSummaryBanner tripId={currentTrip.id} membershipId={app.membershipId} app={app} />
       {app.loading.initial && <div className="planNotice"><span>…</span><div><strong>Loading trip data</strong><p>Fetching the current plan from the backend.</p></div></div>}
       {app.error && <div className="planNotice"><span>!</span><div><strong>Backend request failed</strong><p>{app.error}</p></div><button type="button" onClick={app.refreshAll}>Retry</button></div>}
@@ -883,24 +912,33 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
     </section>
     {!view.drawerItem && <aside className="tripMapRail" aria-label="Trip route overview">
       <div className="tripMapCard">
-        <div className="mapDayTabs">
-          <button type="button" className={view.railDay === 'all' ? 'active' : ''} onClick={actions.showAllOnMap}>All</button>
-          {view.days.map(day => <button type="button" key={day.id} className={view.railDay === day.id ? 'active' : ''} onClick={() => actions.showDayOnMap(day.id)}>{day.label.split(' · ')[0]}</button>)}
+        <div className="mapDayTabs" role="tablist" aria-label="Filter map by day">
+          <button type="button" role="tab" aria-selected={view.railDay === 'all'} className={view.railDay === 'all' ? 'active' : ''} onClick={actions.showAllOnMap}>All</button>
+          {view.days.map((day, dayIndex) => <button type="button" role="tab" aria-selected={view.railDay === day.id} key={day.id} className={cx(`dayTab--${dayIndex % 4}`, view.railDay === day.id && 'active')} onClick={() => actions.showDayOnMap(day.id)}>
+            <span className="mapDayDot" aria-hidden="true" />
+            <span>{day.label.split(' · ')[0]}</span>
+          </button>)}
         </div>
         <TripMap days={view.railDays} destination={currentTrip.destination} selectedItemId={view.selectedTripItemId} onSelectItem={actions.handleSelectTripItem} variant="real" markerMode={view.railDay === 'all' ? 'day' : 'stop'}/>
         <div className="tripMapSummary">
-          <strong>{view.railDay === 'all' ? `${view.days.reduce((n, d) => n + d.items.length, 0)} stops across ${view.days.length} days` : `${view.railDays[0]?.items.length || 0} stops · ${view.railDays[0]?.date || ''}`}</strong>
-          <p>Pins follow the saved plan. Lines show order, not a driving route.</p>
+          <div className="tripMapSummaryRow">
+            <strong>{view.railDay === 'all' ? `${totalStops} stops across ${view.days.length} days` : `${view.railDays[0]?.label?.split(' · ')[0] || 'Day'} · ${view.railDays[0]?.items.length || 0} stops`}</strong>
+            {view.railDay !== 'all' && view.railDays[0]?.items?.length > 1 && <span className="tripMapRouteMetric">{totalRouteMiles(view.railDays[0].items) > 0 ? `~${totalRouteMiles(view.railDays[0].items).toFixed(1)} mi total` : ''}</span>}
+          </div>
+          <p>{view.railDay === 'all' ? 'Select any pin or activity to sync focus. Lines show sequence order.' : `${view.railDays[0]?.date || ''} · Pins follow saved stop order.`}</p>
         </div>
       </div>
       <FinalPlanApprovalPanel tripId={currentTrip.id} app={app}/>
     </aside>}
-    {view.drawerItem && <AssistantDrawer item={view.drawerItem} mode={view.drawerMode} onClose={actions.closeDrawer} onCommand={onCommand} onResolvedOutcome={resolution => {
-      if (resolution.kind === 'focus-item') {
-        actions.closeDrawer()
-        actions.focusPlanItem(resolution.itemId)
-      }
-    }} inline/>}
+    {view.drawerItem && <div className="planAssistantRail">
+      <AssistantDrawer item={view.drawerItem} mode={view.drawerMode} onClose={actions.closeDrawer} onCommand={onCommand} onResolvedOutcome={resolution => {
+        if (resolution.kind === 'focus-item') {
+          actions.closeDrawer()
+          actions.focusPlanItem(resolution.itemId)
+        }
+      }} inline/>
+      <FinalPlanApprovalPanel tripId={currentTrip.id} app={app}/>
+    </div>}
   </div>
   <AddStopDialog context={view.addStopContext} app={app} onClose={actions.closeAddStop}/>
   </>

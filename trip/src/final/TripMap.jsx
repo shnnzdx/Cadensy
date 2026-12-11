@@ -5,23 +5,30 @@ import { itemMapCoords } from './plan-feature/directEditContract.js'
 
 const flattenDays = days => {
   let globalIndex = 0
-  return days.flatMap((day, dayIdx) => day.items.map((item, index) => ({
-    ...item,
-    dayLabel: day.label,
-    dayDate: day.date,
-    dayIndex: dayIdx,
-    dayTag: (day.label.match(/\d+/) || [dayIdx + 1])[0],
-    stopNumber: days.length > 1 ? ++globalIndex : index + 1,
-  })))
+  return days.flatMap((day, dayIdx) => {
+    const parsedDayNum = Number((day.label?.match(/\d+/) || [])[0])
+    const dayNumber = Number.isFinite(parsedDayNum) && parsedDayNum > 0 ? parsedDayNum : dayIdx + 1
+    const dayToneIndex = (dayNumber - 1) % 4
+    return (day.items || []).map((item, index) => ({
+      ...item,
+      dayLabel: day.label,
+      dayDate: day.date,
+      dayIndex: dayToneIndex,
+      dayTag: String(dayNumber),
+      stopNumber: days.length > 1 ? ++globalIndex : index + 1,
+    }))
+  })
 }
 
-// markerMode 'day':右侧总览按天标注(D1/D2/D3),同一天同色
-// markerMode 'stop':单天视图按顺序标注(1/2/3)
+const DAY_ROUTE_COLORS = ['#39788D', '#254963', '#C98870', '#526775']
+
+// markerMode 'day': overview by day (D1/D2/D3) with consistent Day Identity color
+// markerMode 'stop': single-day view numbered in stop sequence (1/2/3)
 const markerIcon = (item, selected, markerMode) => L.divIcon({
   className: `leafletTripMarker day${item.dayIndex % 4}${selected ? ' selected' : ''}${markerMode === 'day' ? ' byDay' : ''}`,
   html: `<span><b>${markerMode === 'day' ? 'D' + item.dayTag : item.stopNumber}</b></span>`,
   iconSize: [34, 34],
-  iconAnchor: [17, 30],
+  iconAnchor: [17, 17],
 })
 
 const curvedRoute = points => {
@@ -51,16 +58,25 @@ export default function TripMap({ days, selectedItemId, onSelectItem, compact = 
   const layerRef = useRef(null)
   const containerRef = useRef(null)
   const invalidateTimerRef = useRef(null)
+  const markersByIdRef = useRef(new Map())
+  const itemsByIdRef = useRef(new Map())
+  const selectedIdRef = useRef(selectedItemId)
+  const onSelectItemRef = useRef(onSelectItem)
+  onSelectItemRef.current = onSelectItem
+
   const baseItems = useMemo(() => flattenDays(days), [days])
 
   const mappedItems = useMemo(() => baseItems.flatMap(item => {
     const coords = itemMapCoords(item)
     return coords ? [{ ...item, coords }] : []
   }), [baseItems])
+
   const geometryKey = useMemo(
-    () => mappedItems.map(item => `${item.id}@${item.coords.join(',')}:${item.stopNumber}`).join('|'),
+    () => mappedItems.map(item => `${item.id}@${item.coords.join(',')}:${item.dayTag}:${item.stopNumber}:${item.title}`).join('|'),
     [mappedItems],
   )
+  const mappedItemsRef = useRef(mappedItems)
+  mappedItemsRef.current = mappedItems
   const fittedGeometryRef = useRef('')
 
   useEffect(() => {
@@ -89,13 +105,18 @@ export default function TripMap({ days, selectedItemId, onSelectItem, compact = 
     return () => {
       if (invalidateTimerRef.current !== null) window.clearTimeout(invalidateTimerRef.current)
       invalidateTimerRef.current = null
+      markersByIdRef.current.clear()
+      itemsByIdRef.current.clear()
       layerRef.current?.clearLayers()
       map.remove()
       mapRef.current = null
       layerRef.current = null
+      fittedGeometryRef.current = ''
     }
   }, [compact, variant])
 
+  // Rebuild markers and routes only when actual map geometry or markerMode changes,
+  // never on simple selection changes or unrelated SSE re-renders.
   useEffect(() => {
     const map = mapRef.current
     const layer = layerRef.current
@@ -108,9 +129,13 @@ export default function TripMap({ days, selectedItemId, onSelectItem, compact = 
       map.invalidateSize()
     }, 80)
     const invalidateTimer = invalidateTimerRef.current
-    layer.clearLayers()
 
-    if (!mappedItems.length) {
+    layer.clearLayers()
+    markersByIdRef.current.clear()
+    itemsByIdRef.current.clear()
+
+    const items = mappedItemsRef.current
+    if (!items.length) {
       if (fittedGeometryRef.current !== 'empty') {
         fittedGeometryRef.current = 'empty'
         map.setView([41.8781, -87.6298], 12, { animate: false })
@@ -121,43 +146,77 @@ export default function TripMap({ days, selectedItemId, onSelectItem, compact = 
       }
     }
 
-    const points = mappedItems.map(item => item.coords)
-    mappedItems.forEach(item => {
-      L.marker(item.coords, { icon: markerIcon(item, item.id === selectedItemId, markerMode) })
+    const currentSelectedId = selectedIdRef.current
+    const points = items.map(item => item.coords)
+    items.forEach(item => {
+      const isSelected = item.id === currentSelectedId
+      const marker = L.marker(item.coords, {
+        icon: markerIcon(item, isSelected, markerMode),
+        zIndexOffset: isSelected ? 400 : 0,
+      })
         .addTo(layer)
-        // compact = 每天那张宽图,有空间常驻显示地名;窄的右栏只在悬停时显示,否则会溢出
-        .bindTooltip(markerMode === 'day' ? `${item.dayLabel} · ${item.title}` : `${item.stopNumber}. ${item.title}`, {
+        .bindTooltip(markerMode === 'day' ? `Day ${item.dayTag} · ${item.title}` : `${item.stopNumber}. ${item.title}`, {
           className: 'handDrawnMapLabel',
           direction: 'top',
-          offset: [0, -22],
+          offset: [0, -18],
           permanent: compact,
         })
-        .on('click', () => onSelectItem?.(item.id))
+        .on('click', () => onSelectItemRef.current?.(item.id))
+      markersByIdRef.current.set(item.id, marker)
+      itemsByIdRef.current.set(item.id, item)
     })
 
-    if (points.length > 1) L.polyline(curvedRoute(points), {
-      className: 'handDrawnRouteLine',
-      color: '#2f2a22',
-      weight: compact ? 2 : 3,
-      opacity: variant === 'real' ? 0.78 : 0.62,
-      dashArray: variant === 'real' ? '6 8' : '8 10',
-      lineCap: 'round',
-      lineJoin: 'round',
-    }).addTo(layer)
+    if (points.length > 1) {
+      const routeColor = markerMode === 'stop'
+        ? DAY_ROUTE_COLORS[items[0].dayIndex % 4]
+        : '#254963'
+      L.polyline(curvedRoute(points), {
+        className: 'handDrawnRouteLine',
+        color: routeColor,
+        weight: compact ? 2 : 3,
+        opacity: variant === 'real' ? 0.78 : 0.62,
+        dashArray: variant === 'real' ? '6 8' : '8 10',
+        lineCap: 'round',
+        lineJoin: 'round',
+      }).addTo(layer)
+    }
 
-    if (geometryKey !== fittedGeometryRef.current) {
-      fittedGeometryRef.current = geometryKey
+    const boundsKey = items.map(item => `${item.id}@${item.coords.join(',')}`).join('|')
+    if (boundsKey !== fittedGeometryRef.current) {
+      fittedGeometryRef.current = boundsKey
       const bounds = L.latLngBounds(points)
-      // This view is an immediate reaction to React data. Keeping it synchronous
-      // prevents a Leaflet zoom-transition callback from outliving this map when
-      // Plan rapidly unmounts or remounts the rail.
       map.fitBounds(bounds, { padding: compact ? [20, 20] : [34, 34], maxZoom: compact ? 14 : 13, animate: false })
     }
+
     return () => {
       window.clearTimeout(invalidateTimer)
       if (invalidateTimerRef.current === invalidateTimer) invalidateTimerRef.current = null
     }
-  }, [compact, geometryKey, mappedItems, markerMode, onSelectItem, selectedItemId, variant])
+  }, [compact, geometryKey, markerMode, variant])
+
+  // Update marker selection halo in-place without clearing layers or refitting bounds.
+  useEffect(() => {
+    const previousId = selectedIdRef.current
+    selectedIdRef.current = selectedItemId
+    const markers = markersByIdRef.current
+    const items = itemsByIdRef.current
+    if (previousId && previousId !== selectedItemId) {
+      const prevMarker = markers.get(previousId)
+      const prevItem = items.get(previousId)
+      if (prevMarker && prevItem) {
+        prevMarker.setIcon(markerIcon(prevItem, false, markerMode))
+        prevMarker.setZIndexOffset(0)
+      }
+    }
+    if (selectedItemId) {
+      const nextMarker = markers.get(selectedItemId)
+      const nextItem = items.get(selectedItemId)
+      if (nextMarker && nextItem) {
+        nextMarker.setIcon(markerIcon(nextItem, true, markerMode))
+        nextMarker.setZIndexOffset(400)
+      }
+    }
+  }, [markerMode, selectedItemId])
 
   return <div className={cx('tripLeafletMap', variant === 'real' ? 'realMap' : 'handDrawn', compact && 'compact')} ref={containerRef}/>
 }

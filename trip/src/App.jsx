@@ -1,7 +1,7 @@
 import { HashRouter } from 'react-router-dom'
-import FinalApp from './final/FinalApp'
 import './final/tokens.css'
 import './final/final.css'
+import FinalApp from './final/FinalApp'
 
 /**
  * The trip workspace is embedded under /trip-app/ in the main Vinext site.
