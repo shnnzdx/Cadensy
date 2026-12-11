@@ -1,8 +1,19 @@
 # Cadensy v0.4.0 — Lean Architecture
 
-Status: V040-C in progress on the locally integrated harness baseline
-Last updated: 2026-12-10  
-Active local branch: `codex/v040-lean-core`
+**Final status: RELEASE ACCEPTED / CLOSED (2026-12-10 Chicago / 2026-12-11 UTC).**  
+Production source: `d3283440f3520754f3613e2f058b8643f9d2e4c3` ([v0.4.0](https://github.com/shnnzdx/Cadensy/tree/v0.4.0)); [production release 48707561767](https://github.com/shnnzdx/Cadensy/actions/runs/48707561767) passed. Original D4 archive merged in [PR #92](https://github.com/shnnzdx/Cadensy/pull/92). OLD and v0.3.5 remain unchanged.
+
+## Lead retrospective and study archive / 技术复盘与面试复习
+
+| Document | 内容 |
+| --- | --- |
+| [01 — Architecture & Decision Record](01-architecture-decisions.md) | 项目背景、架构前后对比、Backend、DB、AI、Frontend、CI/CD 方案及技术取舍 |
+| [02 — Lead Execution Journal](02-lead-execution-journal.md) | 从审计到发布的任务分工、具体 Lead 审核、决策变化、协调冲突、验收及自我复盘 |
+| [03 — Production Incident & Cost](03-production-incident-and-cost.md) | 三次生产失败的真实根因、恢复决策、生产证据、DeepSeek 实测、FinOps 及已知限制 |
+| [04 — Interview Study Guide](04-interview-study-guide.md) | 28 个面试深挖问题、中英口述、STAR、简历素材、指标口径与复习路线 |
+
+**Reading note:** The original phase-by-phase execution record below is preserved as historical evidence. Early statements such as “V040-C in progress”, “Owner authorization required”, “NOT RUN”, and older test counts describe their original checkpoints, not the final project state. Sections 12–13 and the Lead retrospective above summarize the final acceptance and remaining limitations. GitHub evidence was independently checked by the Lead; AWS operations and local/production execution are attributed to the execution agents. This is a documentation-only archive, not new authorization to run release or destructive operations.
+
 
 ---
 
