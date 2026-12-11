@@ -71,8 +71,8 @@ const straightLineLabel = (from, to) => {
 const originLabel = origin => ({
   notice: 'Direct change',
   direct_edit: 'Direct edit',
-  round: 'Vote result',
-  reopen_round: 'Reopened vote',
+  round: 'Itinerary update',
+  reopen_round: 'Itinerary update',
   confirm: 'Confirmed change',
   booking: 'Booking',
   organizer_resolution: 'Organizer resolution',

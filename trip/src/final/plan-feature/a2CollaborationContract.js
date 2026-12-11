@@ -693,3 +693,104 @@ export function formatChangeRequestTime(value) {
   if (Number.isNaN(date.getTime())) return ''
   return date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
+
+const SCHEDULE_CONFLICT_PATTERN = /already\s+(has another plan|scheduled at this time)|overlap/i
+
+/**
+ * Map a resolved Conversation suggestion verdict plus authoritative server item
+ * permissions/protection into truthful V2 card semantics.
+ *
+ * Historical verdict.path values are never used as authorization decisions.
+ * Server-computed item.protection and item.permissions own edit/request rules.
+ */
+export function classifyConversationSuggestionPresentation({
+  verdict,
+  item,
+  hasAlternatives = false,
+  isRemoval = false,
+} = {}) {
+  const protectedItem = itemIsProtected(item)
+  const canEdit = item ? itemCanEdit(item) : true
+  const canRequestChange = itemCanRequestChange(item)
+  const checks = Array.isArray(verdict?.checks) ? verdict.checks : []
+  const findings = Array.isArray(verdict?.findings) ? verdict.findings : []
+  const hasHardConstraint = checks.some(check => check?.id === 'required' && check?.hit) || findings.length > 0
+  const verdictText = `${verdict?.headline || ''} ${verdict?.detail || ''}`.trim()
+  const isScheduleConflict = verdict?.path === 'round' && SCHEDULE_CONFLICT_PATTERN.test(verdictText)
+  const reviseLabel = hasAlternatives ? 'Review alternatives' : 'Revise suggestion'
+
+  // 1. Protected item — ordinary member (authoritative server permissions)
+  if (protectedItem && !canEdit) {
+    return {
+      kind: 'protected_member',
+      status: 'Protected activity',
+      summary: protectionFeedbackLabel(item),
+      actionKind: canRequestChange ? 'request_change' : 'none',
+      actionLabel: canRequestChange ? 'Request change' : null,
+    }
+  }
+
+  // 2. Hard constraint violation (truthful blocked/review state)
+  if (hasHardConstraint) {
+    return {
+      kind: 'constraint_blocked',
+      status: 'Blocked by trip constraint',
+      summary: findings[0]?.text || verdict?.detail || 'This suggestion conflicts with a required trip constraint.',
+      actionKind: 'revise',
+      actionLabel: reviseLabel,
+    }
+  }
+
+  // 3. Schedule conflict (never immediately applicable)
+  if (isScheduleConflict) {
+    return {
+      kind: 'schedule_conflict',
+      status: 'Schedule conflict',
+      summary: verdict?.detail || 'The proposed time conflicts with another activity on this day.',
+      actionKind: 'revise',
+      actionLabel: reviseLabel,
+    }
+  }
+
+  // 4. Protected item — organizer (preserve Organizer Protected Edit workflow)
+  if (protectedItem && canEdit) {
+    if (item?.protection?.reason === 'actual_booking' && isRemoval) {
+      return {
+        kind: 'protected_booked_remove',
+        status: 'Protected activity',
+        summary: 'Booked activities cannot be removed directly. Unbook it first to remove it.',
+        actionKind: 'none',
+        actionLabel: null,
+      }
+    }
+    return {
+      kind: 'protected_organizer',
+      status: 'Protected activity · Organizer edit',
+      summary: item?.protection?.reason === 'actual_booking'
+        ? 'This changes the itinerary, not the external reservation.'
+        : 'Editing this activity will reset its current approvals.',
+      actionKind: 'apply',
+      actionLabel: 'Apply change',
+    }
+  }
+
+  // 5. Editable, valid item
+  if (verdict?.path === 'notice' && canEdit) {
+    return {
+      kind: 'ready',
+      status: 'Ready to apply',
+      summary: 'No conflicts found. This change is ready to apply.',
+      actionKind: 'apply',
+      actionLabel: 'Apply change',
+    }
+  }
+
+  // 6. Uncertain or unrecognized classification (truthful review state)
+  return {
+    kind: 'needs_review',
+    status: 'Needs review',
+    summary: verdict?.detail || 'Review this suggestion against the current itinerary before changing the plan.',
+    actionKind: 'revise',
+    actionLabel: reviseLabel,
+  }
+}

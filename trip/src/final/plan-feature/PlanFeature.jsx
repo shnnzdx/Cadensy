@@ -9,6 +9,8 @@ import { usePlanInteractionRuntime } from './usePlanInteractionRuntime.js'
 import FinalPlanApprovalPanel from './FinalPlanApprovalPanel.jsx'
 import ItineraryCanvas from './ItineraryCanvas.jsx'
 import OfflineChangeSummaryBanner from './OfflineChangeSummaryBanner.jsx'
+import RequestChangeComposer from './RequestChangeComposer.jsx'
+import { classifyConversationSuggestionPresentation } from './a2CollaborationContract.js'
 import {
   DEFAULT_ADD_DURATION_MIN,
   manualAddRequestBody,
@@ -317,46 +319,13 @@ const formatChangeTime = value => {
 
 const originLabel = origin => ({
   notice: 'Direct change',
-  round: 'Vote result',
-  reopen_round: 'Reopened vote',
+  direct_edit: 'Direct edit',
+  round: 'Itinerary update',
+  reopen_round: 'Itinerary update',
   confirm: 'Confirmed change',
   booking: 'Booking status',
   organizer_resolution: 'Organizer resolution',
 }[origin] || origin || 'Change')
-
-const decisionPresentation = {
-  notice: {
-    summary: 'No conflicts found. This change can apply now.',
-    status: 'NOTICE · No approval needed',
-    action: 'Apply change',
-  },
-  round: {
-    summary: 'There is another preference affecting this change. A group decision is needed.',
-    status: 'GROUP DECISION · Group input needed',
-    action: 'Start group decision',
-  },
-  reopen_round: {
-    summary: 'This settled choice needs group input before it can change.',
-    status: 'GROUP DECISION · Group input needed',
-    action: 'Start group decision',
-  },
-  confirm: {
-    summary: 'This change affects a confirmed booking or required constraint. Approval is needed before the plan changes.',
-    status: 'CONFIRMATION NEEDED · Affected member approval required',
-    action: 'Request approval',
-  },
-}
-
-const decisionPresentationFor = (path, memberCount) => {
-  const presentation = decisionPresentation[path] || decisionPresentation.notice
-  if (path !== 'confirm' || Number(memberCount || 0) > 1) return presentation
-  return {
-    ...presentation,
-    summary: 'This affects a confirmed booking or required constraint. Because this trip only has one member, applying it updates the plan now.',
-    status: 'BOOKING CHANGE · Solo trip applies directly',
-    action: 'Apply change',
-  }
-}
 
 function Badge({ children, tone = 'neutral' }) {
   return <span className={`badge badge-${tone}`}>{children}</span>
@@ -567,9 +536,9 @@ function PlanChatBubble({ from, children }) {
   </div>
 }
 
-function ChangeConfirmCard({ message, proposedChange, currentItem, showRecognizedItem, onApply, onDismiss }) {
+function ChangeConfirmCard({ message, proposedChange, currentItem, showRecognizedItem, onApply, onRevise, onDismiss }) {
   const app = useTripApp()
-  const memberCount = app.trip?.people || 1
+  const [requestingChange, setRequestingChange] = useState(false)
   const verdict = proposedChange.verdict
   const patch = proposedChange.patch || {}
   const before = {
@@ -584,8 +553,13 @@ function ChangeConfirmCard({ message, proposedChange, currentItem, showRecognize
     time: patch.start_hour !== undefined ? formatPlanHour(patch.start_hour) : before.time,
     day: formatChangeDay(patch.day_date || currentItem?.dayDate),
   }
-  const presentation = decisionPresentationFor(verdict.path, memberCount)
   const isRemoval = patch.remove === true
+  const presentation = classifyConversationSuggestionPresentation({
+    verdict,
+    item: currentItem,
+    hasAlternatives: (message.candidateOptions || []).length > 0,
+    isRemoval,
+  })
   const changedField = isRemoval
     ? { label: 'Remove', before: before.title, after: 'Removed from itinerary' }
     : patch.start_hour !== undefined
@@ -609,18 +583,35 @@ function ChangeConfirmCard({ message, proposedChange, currentItem, showRecognize
       <b>→</b>
       <div className="new"><small>Proposed</small><strong>{changedField.after}</strong></div>
     </div>
-    <div className={cx('decisionStatus', `decisionStatus--${verdict.path}`)}>{presentation.status}</div>
+    <div className={cx('decisionStatus', `decisionStatus--${presentation.kind}`)}>{presentation.status}</div>
     {message.applyError && <p className="assistantError">{message.applyError}</p>}
-    <div className="changeDecisionActions">
-      <button className="changePrimaryAction" onClick={onApply} disabled={message.applied || message.applying}>{message.applied ? 'Applied' : message.applying ? 'Applying...' : presentation.action}</button>
-      {!message.applied && <button className="changeCancelAction" onClick={onDismiss}>Cancel</button>}
-    </div>
+    {requestingChange && currentItem ? (
+      <RequestChangeComposer item={currentItem} app={app} onClose={() => setRequestingChange(false)} />
+    ) : (
+      <div className="changeDecisionActions">
+        {presentation.actionKind === 'apply' && (
+          <button className="changePrimaryAction" onClick={onApply} disabled={message.applied || message.applying}>
+            {message.applied ? 'Applied' : message.applying ? 'Applying...' : presentation.actionLabel}
+          </button>
+        )}
+        {presentation.actionKind === 'request_change' && !message.applied && currentItem && (
+          <button type="button" className="changePrimaryAction" onClick={() => setRequestingChange(true)}>
+            {presentation.actionLabel}
+          </button>
+        )}
+        {presentation.actionKind === 'revise' && !message.applied && (
+          <button type="button" className="changePrimaryAction" onClick={onRevise}>
+            {presentation.actionLabel}
+          </button>
+        )}
+        {!message.applied && <button type="button" className="changeCancelAction" onClick={onDismiss}>Cancel</button>}
+      </div>
+    )}
   </div>
 }
 
-// Compromise options the assistant drafted alongside the requested change.
-// Picking one re-checks it on its own before anything is submitted, so a member
-// can find a change that needs no group decision without opening a round first.
+// Alternative options the assistant drafted alongside the requested change.
+// Picking one re-checks it against the current itinerary before anything is submitted.
 function CandidateOptionList({ message, onSelect }) {
   const options = message.candidateOptions || []
   if (!options.length || message.applied) return null
@@ -766,7 +757,6 @@ function ReplacePlacePanel({ item, onCommand, onResolvedOutcome }) {
 
 function AssistantDrawer({ item, mode, onClose, onCommand, onResolvedOutcome, inline = false }) {
   const app = useTripApp()
-  const memberCount = app.trip?.people || 1
   const actionLabels = {
     global: 'Ask Cadensy',
     ask: 'Ask Cadensy',
@@ -805,18 +795,35 @@ function AssistantDrawer({ item, mode, onClose, onCommand, onResolvedOutcome, in
       <header><div><span className="eyebrow">{actionLabels[mode]}</span><h2>{item.title}</h2><p>{item.place} · {item.time}</p></div><button type="button" onClick={onClose}>×</button></header>
       <div className="drawerThread" ref={view.threadRef}>
         {mode !== 'details' && mode !== 'replacePlace' && <><div className="assistantBubbleRail"><i/><i/><i/></div><PlanChatBubble from="tripSync">{mode === 'global' ? 'Ask me about the itinerary, or tell me what you want to adjust. If I can identify the item, I will show the change before anything is submitted.' : 'Ask me about this item, or tell me a change in your own words. I will check it first and show exactly what would be submitted.'}</PlanChatBubble></>}
-        {view.messages.map(message => <div key={message.id}>
-          <PlanChatBubble from={message.from}>{message.proposedChange ? decisionPresentationFor(message.proposedChange.verdict?.path, memberCount).summary : message.text}</PlanChatBubble>
+        {view.messages.map(message => {
+          const targetItem = message.proposedChange
+            ? (view.itemById[message.proposedChange.item_id] || (item.id === message.proposedChange.item_id ? item : null))
+            : null
+          const bubbleText = message.proposedChange
+            ? classifyConversationSuggestionPresentation({
+              verdict: message.proposedChange.verdict,
+              item: targetItem,
+              hasAlternatives: (message.candidateOptions || []).length > 0,
+              isRemoval: message.proposedChange.patch?.remove === true,
+            }).summary
+            : message.text
+          return <div key={message.id}>
+          <PlanChatBubble from={message.from}>{bubbleText}</PlanChatBubble>
           {message.proposedChange && <ChangeConfirmCard
             message={message}
             proposedChange={message.proposedChange}
-            currentItem={view.itemById[message.proposedChange.item_id] || (item.id === message.proposedChange.item_id ? item : null)}
+            currentItem={targetItem}
             showRecognizedItem={mode === 'global'}
             onApply={() => actions.applyProposal(message, message.proposedChange)}
+            onRevise={() => {
+              actions.dismissProposal(message.id)
+              view.inputRef.current?.focus()
+            }}
             onDismiss={() => actions.dismissProposal(message.id)}
           />}
           <CandidateOptionList message={message} onSelect={actions.selectCandidateOption} />
-        </div>)}
+        </div>
+        })}
         {view.durable.nextBefore !== null && <button type="button" className="changeCancelAction" onClick={actions.loadOlderMessages}>Load earlier messages</button>}
         {view.sending && <PlanChatBubble from="tripSync">{view.durable.pending?.submissionId ? 'Request saved. Waiting for Cadensy…' : 'Sending request…'}</PlanChatBubble>}
         {view.durable.error && <div className="assistantError"><p>{view.durable.error.text}</p>{view.durable.error.retryable && <button type="button" className="changeCancelAction" onClick={actions.retrySavedRequest}>Check saved request</button>}{view.durable.error.recoverable && view.durable.pending?.submissionId && <button type="button" className="changeCancelAction" onClick={actions.recoverSavedRequest}>Recover expired request</button>}</div>}

@@ -206,12 +206,28 @@ Status: implemented on `codex/v040-lean-frontend` from baseline `b54e8f2411d69f3
 
 Session runtime, navigation policy ownership, PlanFeature boundary, direct edits and canvas recovery, manual add, replace, booking, item approval, change requests, offline summaries, SSE, final-plan approval, durable Conversation, membership and invite lifecycle, preference reminders, and activation surfaces.
 
+### Conversation card semantics (V040-B5 closeout)
+
+Removed obsolete `Start group decision`, `GROUP DECISION`, `Vote result`, and `Reopened vote` wording from active Conversation surfaces (`PlanFeature.jsx`, `ItineraryCanvas.jsx`, `a2CollaborationContract.js`). `classifyConversationSuggestionPresentation` maps each suggestion to surviving V2 behavior without using historical `verdict.path` values as authorization decisions:
+
+- **Editable, valid item:** status `Ready to apply`, action `Apply change` via direct edits.
+- **Schedule conflict:** status `Schedule conflict`, action `Review alternatives` (when candidate options exist) or `Revise suggestion` (dismisses the conflicting card and focuses the composer); never presented as directly applicable.
+- **Protected item — ordinary member:** status `Protected activity`, action `Request change` opening inline `RequestChangeComposer` (`POST /api/plan-items/{item_id}/change-requests`) when `permissions.can_request_change` is true, or no action CTA when not permitted; never implies direct edit even if `verdict.path === "notice"`.
+- **Protected item — organizer:** preserves Organizer Protected Edit workflow (`Protected activity · Organizer edit` / `Apply change` with approval-reset or booking warning); booked-item removal shows `Protected activity` with no apply CTA.
+- **Hard constraint or uncertain classification:** `Blocked by trip constraint` or `Needs review` with `Review alternatives` / `Revise suggestion`; legacy `round` / `reopen_round` paths are never blindly renamed to `Apply change`.
+
+### Replacement fixture handling & integration limitations
+
+- **Replacement test place fixture:** `backend/scripts/pr06b4_e2e_fixture.py` is Backend-owned and was not modified on this frontend branch. Coordinating with Lead / Backend Agent to seed a disposable Chicago test place in the E2E fixture so local replacement E2E does not require manual DB insertion.
+- **Backend overlap verdict path:** `backend/app/domain/plans/classification.py` still emits historical `path: "round"` with overlap copy for schedule conflicts; frontend distinguishes schedule conflicts from overlap wording and defaults any other unrecognized path to truthful `Needs review` rather than `Apply change`.
+- **CI scope:** On baseline `6965a37ad025fc21fced6f0e1f46b58b3f8b7365`, GitHub Actions run `https://github.com/shnnzdx/Cadensy/actions/runs/48673966343` reported **EXECUTED-PASS** for `Frontend regression and builds`, `Classify change`, `Migration runner image proof`, and `Production Pydantic image proof`. The two failing backend jobs (`Backend legacy full regression` and `Pydantic isolated fake compatibility`) reflect the pre-existing V040-C backend CI gap handled independently by the Backend Agent.
+
 ### Evidence
 
-- **EXECUTED-PASS** — `node harness/cli.mjs validate`; `node --test harness/harness-lib.test.mjs` (4 passed); `node harness/context-audit.mjs self-test` (16 passed).
-- **EXECUTED-PASS** — `cd trip && npm run build`.
-- **EXECUTED-PASS** — `cd frontend && npm run build:trip-preview`.
-- **EXECUTED-PASS** — `cd frontend && npm test` (Vinext production build, then 281 passed, 0 failed).
-- **EXECUTED-PASS** — backend `pytest tests/test_direct_plan_edits.py` against local disposable PostgreSQL: 47 passed. `test_retired_legacy_changes_and_objection_routes_return_404`: 1 passed. These are API tests, not browser proof.
-- **EXECUTED-PASS — fake runtime, not a live provider** — local uvicorn with `APP_ENV=test`, `MOCK_AI=1`, `CADENSY_E2E_FAKE_RUNTIME=1` on disposable database `cadensy_pr06b4_e2e_v040b5_test`. Two authenticated browser sessions loaded the plan, a duration edit appeared in the second session without reload, manual add and replace completed, a stale edit showed review/reapply recovery, `/conflict` redirected to `/updates`, and a deterministic `[E2E-DIRECT-CANDIDATE]` suggestion was confirmed in the drawer. The browser network log recorded zero retired-endpoint calls and zero `/actions` 404s.
-- **NOT RUN** — live DeepSeek or other paid provider calls. **NOT RUN** — the Windows `run_pr06b4_local_e2e.ps1` driver; the Linux check above used the same fake runtime and fixture seeder. **NOT RUN** — CI on this branch until the push is observed.
+- **EXECUTED-PASS (CI, baseline `6965a37`)** — `https://github.com/shnnzdx/Cadensy/actions/runs/48673966343` (`Frontend regression and builds` passed).
+- **EXECUTED-PASS (local closeout)** — `node harness/cli.mjs validate`; `node --test harness/harness-lib.test.mjs` (4 passed); `node harness/context-audit.mjs self-test` (16 passed).
+- **EXECUTED-PASS (local closeout)** — `cd trip && npm run build` and `cd frontend && npm run build:trip-preview` (regenerated embedded preview bundle `frontend/public/trip-app/assets/index-DmTutBa5.js` and `index-DxUb5I47.css`).
+- **EXECUTED-PASS (local closeout)** — `cd frontend && npm test` (Vinext production build, then 288 passed, 0 failed — including 7 new tests in `frontend/tests/v040-conversation-card-semantics.test.mjs` covering valid direct edits, schedule conflicts, ordinary-member vs organizer protected items, hard constraints / uncertain paths, stale suggestion rejection, and static absence of retired routes and group-decision CTA copy).
+- **EXECUTED-PASS (baseline `6965a37`)** — backend `pytest tests/test_direct_plan_edits.py` against local disposable PostgreSQL: 47 passed. `test_retired_legacy_changes_and_objection_routes_return_404`: 1 passed. These are API tests, not browser proof.
+- **EXECUTED-PASS — fake runtime, not a live provider (baseline `6965a37`)** — local uvicorn with `APP_ENV=test`, `MOCK_AI=1`, `CADENSY_E2E_FAKE_RUNTIME=1` on disposable database `cadensy_pr06b4_e2e_v040b5_test`. Two authenticated browser sessions loaded the plan, a duration edit appeared in the second session without reload, manual add and replace completed, a stale edit showed review/reapply recovery, `/conflict` redirected to `/updates`, and a deterministic `[E2E-DIRECT-CANDIDATE]` suggestion was confirmed in the drawer. The browser network log recorded zero retired-endpoint calls and zero `/actions` 404s.
+- **NOT RUN** — live DeepSeek or other paid provider calls. **NOT RUN** — the Windows `run_pr06b4_local_e2e.ps1` driver. **NOT RUN** — CI on the new closeout commit until after push.
