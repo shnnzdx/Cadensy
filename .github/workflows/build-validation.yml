@@ -195,16 +195,16 @@ jobs:
     env:
       # The runtime-looking URL is deliberately different from the disposable
       # database. pytest replaces DATABASE_URL with TEST_DATABASE_URL internally.
-      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cadensy_ci_legacy_runtime
-      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cadensy_ci_legacy_test
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cadensy_ci_runtime
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cadensy_ci_test
       DISABLE_SCHEDULER: "1"
       MOCK_AI: "1"
       GEOAPIFY_API_KEY: ""
       DEEPSEEK_API_KEY: ""
       DEV_ALLOW_MEMBERSHIP_HEADER: "0"
       CADENSY_EVAL_DEPENDENCY_LOCK: requirements.lock.txt
-      LEGACY_JUNIT_XML: test-results/legacy-junit.xml
-      EVALUATION_OUTPUT: evals/reports/ci/legacy-${{ github.run_id }}-${{ github.run_attempt }}
+      BACKEND_JUNIT_XML: test-results/backend-junit.xml
+      EVALUATION_OUTPUT: evals/reports/ci/pydantic-${{ github.run_id }}-${{ github.run_attempt }}
 
     services:
       postgres:
@@ -212,11 +212,11 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: cadensy_ci_legacy_test
+          POSTGRES_DB: cadensy_ci_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d cadensy_ci_legacy_test"
+          --health-cmd "pg_isready -U postgres -d cadensy_ci_test"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -237,6 +237,7 @@ jobs:
         run: |
           python -m pip install --requirement requirements.lock.txt
           python -m pip check
+          python -c "import pydantic_ai; print('pydantic_ai_available')"
 
       - name: Verify disposable database boundary
         working-directory: backend
@@ -249,7 +250,7 @@ jobs:
           runtime_url = make_url(os.environ["DATABASE_URL"])
           assert test_url.get_backend_name() == "postgresql"
           assert test_url.host in {"localhost", "127.0.0.1", "::1"}
-          assert test_url.database == "cadensy_ci_legacy_test"
+          assert test_url.database == "cadensy_ci_test"
           assert runtime_url.database != test_url.database
           assert os.environ["MOCK_AI"] == "1"
           assert os.environ["DEEPSEEK_API_KEY"] == ""
@@ -260,8 +261,8 @@ jobs:
       - name: Run full regression in the canonical environment
         working-directory: backend
         run: |
-          mkdir -p "$(dirname "$LEGACY_JUNIT_XML")"
-          python -m pytest -q --junitxml="$LEGACY_JUNIT_XML"
+          mkdir -p "$(dirname "$BACKEND_JUNIT_XML")"
+          python -m pytest -q --junitxml="$BACKEND_JUNIT_XML"
 
       - name: Validate full-suite JUnit skip contract
         working-directory: backend
@@ -271,7 +272,7 @@ jobs:
           import xml.etree.ElementTree as ET
           from pathlib import Path
 
-          junit_path = Path(os.environ["LEGACY_JUNIT_XML"])
+          junit_path = Path(os.environ["BACKEND_JUNIT_XML"])
           assert junit_path.is_file(), f"Missing JUnit report: {junit_path}"
           root = ET.parse(junit_path).getroot()
           assert root.findall(".//testcase"), "JUnit report contains no collected tests"
@@ -332,7 +333,7 @@ jobs:
               "source": "TEST_DATABASE_URL",
               "backend": "postgresql",
               "host": "localhost",
-              "database": "cadensy_ci_legacy_test",
+              "database": "cadensy_ci_test",
               "runtime_database_url_used": False,
           }
           assert manifest["fixture_visibility"] == {
@@ -347,6 +348,7 @@ jobs:
               "plan_item_titles": ["Art Institute of Chicago", "Birthday dinner"],
               "classification_path": "notice",
           }
+          assert manifest["runtime"]["name"] == "pydantic_ai_runtime"
           assert manifest["runtime"]["provider_mode"] == "fake"
           assert summary == {
               "total_cases": 8,
@@ -402,90 +404,6 @@ jobs:
           path: backend/${{ env.EVALUATION_OUTPUT }}
           if-no-files-found: error
           retention-days: 14
-
-  pydantic-ai-compatibility-contracts:
-    name: Pydantic AI — Compatibility Contracts
-    needs: classify-change-scope
-    if: ${{ always() && needs.classify-change-scope.outputs.code_changed != 'false' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cadensy_ci_pydantic_runtime
-      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cadensy_ci_pydantic_test
-      DISABLE_SCHEDULER: "1"
-      MOCK_AI: "1"
-      GEOAPIFY_API_KEY: ""
-      DEEPSEEK_API_KEY: ""
-      DEV_ALLOW_MEMBERSHIP_HEADER: "0"
-      CADENSY_EVAL_DEPENDENCY_LOCK: requirements.lock.txt
-
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: cadensy_ci_pydantic_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d cadensy_ci_pydantic_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: backend/requirements.lock.txt
-
-      - name: Install canonical locked backend dependencies
-        working-directory: backend
-        run: |
-          python -m pip install --requirement requirements.lock.txt
-          python -m pip check
-          python -c "import pydantic_ai; print('pydantic_ai_available')"
-
-      - name: Verify disposable database boundary
-        working-directory: backend
-        run: |
-          python - <<'PY'
-          import os
-          from sqlalchemy.engine import make_url
-
-          test_url = make_url(os.environ["TEST_DATABASE_URL"])
-          runtime_url = make_url(os.environ["DATABASE_URL"])
-          assert test_url.get_backend_name() == "postgresql"
-          assert test_url.host in {"localhost", "127.0.0.1", "::1"}
-          assert test_url.database == "cadensy_ci_pydantic_test"
-          assert runtime_url.database != test_url.database
-          assert os.environ["MOCK_AI"] == "1"
-          assert os.environ["DEEPSEEK_API_KEY"] == ""
-          assert os.environ["GEOAPIFY_API_KEY"] == ""
-          assert os.environ["DEV_ALLOW_MEMBERSHIP_HEADER"] == "0"
-          PY
-
-      - name: Run Fake compatibility contracts
-        working-directory: backend
-        run: >-
-          python -m pytest -q
-          tests/test_pydantic_ai_poc.py
-          tests/test_pydantic_composition.py
-          tests/test_pydantic_runtime.py
-          tests/test_pydantic_durable_runtime_acceptance.py
-          tests/test_pydantic_concurrency_fencing_acceptance.py
-          tests/test_symmetric_evaluation_harness.py
-          tests/test_formal_ab_runner.py
-          tests/test_runtime_composition.py
-          tests/test_provider_smoke_harness.py
-          tests/test_live_provider_smoke_adapter.py
-          tests/test_evaluation_foundation.py
 
   backend-production-pydantic-image-proof:
     name: Backend — Production Pydantic Image Proof

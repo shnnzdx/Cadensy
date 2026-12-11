@@ -733,6 +733,7 @@ def test_migration_runner_approves_b7d3_start_and_rejects_unknown_revisions():
             "c8e1d4a90b27",
             "c0a1e8d4b5f2",
             "c0b2f9e5a6d3",
+            "d4e5f6a7b8c9",
         }
     )
     assert runner.DEFAULT_TARGET == "e5f6a7b8c9d0"

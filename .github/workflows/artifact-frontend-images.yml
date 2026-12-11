@@ -57,6 +57,11 @@ jobs:
           jq -e --arg sha "${source_sha}" \
             '.name == "CI Regression Gates" and .conclusion == "success" and .event == "push" and .head_branch == "main" and .head_sha == $sha' \
             /tmp/ci-run.json >/dev/null
+          curl --fail --silent --show-error \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "Accept: application/vnd.github+json" \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/runs/${CI_RUN_ID}/jobs?per_page=100" \
+            > /tmp/ci-jobs.json
           echo "sha=${source_sha}" >> "${GITHUB_OUTPUT}"
 
       - name: Check out the selected source history
@@ -65,13 +70,19 @@ jobs:
           ref: ${{ steps.source.outputs.sha }}
           fetch-depth: 0
 
-      - name: Determine whether frontend build inputs changed
+      - name: Verify required frontend CI job succeeded (not skipped)
         id: scope
         shell: bash
         env:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: |
           set -euo pipefail
+          python3 .github/scripts/cd01/validate_v040_release_inputs.py \
+            --mode ci-provenance \
+            --run-json /tmp/ci-run.json \
+            --jobs-json /tmp/ci-jobs.json \
+            --source-sha "${SOURCE_SHA}" \
+            --component frontend
           # A human deliberately chose this component after CI; never publish
           # automatically from an ordinary main push.
           echo "build_required=true" >> "${GITHUB_OUTPUT}"

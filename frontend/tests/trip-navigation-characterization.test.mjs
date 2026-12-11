@@ -77,7 +77,7 @@ test("characterizes current invite fact availability and policy-driven join dest
   assert.doesNotMatch(backendTripService, /def join_invite\(/);
   assert.match(backendMembershipJoin, /def join_guest_invite_under_trip_root\(/);
   assert.match(backendMembershipJoin, /trip = _locked_trip\(session, trip_id\)/);
-  assert.match(backendMembershipJoin, /require_no_decision_window\(session, trip\.id\)/);
+  assert.doesNotMatch(backendMembershipJoin, /require_no_decision_window/);
 });
 
 test("characterizes current centralized workspace route guarding and guest presentation split", async () => {

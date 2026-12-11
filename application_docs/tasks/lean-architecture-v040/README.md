@@ -176,17 +176,57 @@ This is Cost Agent's recorded execution evidence from commit `419101d28c3099c858
 
 ---
 
-## 7. CI/CD Changes Deferred to V040-C
+## 7. V040-C Final Delivery Corrections (Completed on `codex/v040-lean-core`)
 
-1. Install `pydantic-ai-slim[openai]` in the official Main CI backend regression environment (retire Legacy-only vs Pydantic-isolated split).
-2. Update `backend/scripts/cd01/migrate_pr06b.py` and `test_cd01_activation_gate_postgres.py` from `d4e5f6a7b8c9` to `e5f6a7b8c9d0` (and unify conditional read-only schema check vs migration path).
-3. Update ECS task definitions / CD02 / CD03 release scripts to remove retired `CADENSY_DURABLE_CONVERSATION_PRODUCTION_ACTIVATION_ENABLED` and `CADENSY_B2C_HMAC_KEY` references, while keeping `CADENSY_DURABLE_CONVERSATION_RUNTIME_ENABLED`, `CONVERSATION_SUBMISSION_HMAC_KEY`, and `DEEPSEEK_API_KEY`.
-4. Consolidate component-specific image publication and single daily release entrypoint.
+### Observed CI baseline before corrections (`9565e9c7`)
+- **Run `https://github.com/shnnzdx/Cadensy/actions/runs/48673859779`:**
+  - `Backend — Full Regression`: **EXECUTED-FAIL** at `Generate frozen Golden Dataset report` (`backend/evals/runner.py:530` raised `NameError: name 'ChangeProposal' is not defined` and still targeted deleted `LegacyChatAgentRuntime`).
+  - `Pydantic AI — Compatibility Contracts`: **EXECUTED-FAIL** (`ERROR: file or directory not found: tests/test_pydantic_ai_poc.py`, exit 4).
+  - `Frontend — Regression and Builds`: **EXECUTED-FAIL** (281 passed, 1 failed at `frontend/tests/trip-navigation-characterization.test.mjs:80` expecting removed `require_no_decision_window`).
+  - `Backend — Production Pydantic Image Proof`, `Backend — Migration Runner Image Proof`, `Documentation — Relative Link Check`, and `CI — Classify Documentation or Code Change`: **EXECUTED-PASS**.
+
+### Implemented delivery & safety corrections
+1. **Cross-Schema Rollback Safety (P0):**
+   - `release-daily-v040.yml` separates same-schema releases (`schema_mode=auto`) from destructive V035→V040 transitions (`schema_mode=v035_disposal`, which now strictly requires `component=full`).
+   - Destructive transitions disable ECS circuit-breaker rollback (`rollback=false`) and refuse automatic rollback to V035 task definitions; on failure, `hold_maintenance` keeps `desired-count=0` and preserves task/deployment evidence.
+   - Same-schema releases keep schema-compatible rollback (`rollback=true` + explicit rollback trap) and verify live PRIMARY deployment `taskDefinition == candidate` + `rolloutState == COMPLETED` via `validate_v040_release_inputs.py --mode ecs-deployment` so an automatic rollback can never masquerade as a candidate success.
+2. **Real Maintenance, Backup, and Advisory-Locked Migration (P0):**
+   - `backend/scripts/cd01/release_v040_schema.py` delegates authorized forward migration (`d4e5f6a7b8c9 -> e5f6a7b8c9d0`) to `run_pr06b_schema_migration.run` under PostgreSQL advisory lock (`LOCK_NAMESPACE = 906_061`), verifies optional `--expected-db-name`, and keeps read-only verification strictly separate (`--apply` omitted for `auto`).
+   - Destructive transitions verify the exact active RDS instance (`tripsync-postgres-pr06b-prod-20261020-01`) and an `available` manual snapshot via `validate_v040_release_inputs.py --mode rds-backup`, pre-verify and protect both backend and frontend artifacts before schema mutation, and quiesce both ECS services (`desired-count=0`, `runningCount==0`) before running the migration task.
+   - Same-schema releases do not require unnecessary backup or maintenance references.
+3. **Frontend Release Preflight & CI Provenance (P0):**
+   - `frontend-release` no longer uses `always()`; it requires `!cancelled() && needs.preflight.result == 'success'` plus `(component == 'frontend' && backend skipped) || (component == 'full' && backend succeeded)`.
+   - All `workflow_dispatch` inputs pass through `env:` and strict allowlists (`validate_v040_release_inputs.py`) with zero raw `${{ inputs.* }}` shell interpolation; fixed script path to `prepare_frontend_task_definition.py`.
+   - `release-daily-v040.yml`, `artifact-backend-images.yml`, and `artifact-frontend-images.yml` all verify `/actions/runs/{id}/jobs` so docs-only CI runs with skipped code jobs are rejected.
+4. **CI Consolidation & Golden Dataset Evaluation (P1):**
+   - Removed the redundant `pydantic-ai-compatibility-contracts` job from `.github/workflows/build-validation.yml`; all surviving Pydantic tests run inside `Backend — Full Regression` with `requirements.lock.txt`.
+   - Updated `backend/evals/runner.py` to evaluate the official `PydanticChatAgentRuntime` via local `FunctionModel` (zero paid calls) and count surviving V2 tables (`PlanItem`, `PlanChange`, `UpdateNotice`, `ItemApproval`, `PlanItemChangeRequest`). Local run: **8 cases, 6 passed, 2 approved behavior-derived mismatches, 0 safety violations**.
+   - Synced the 1-line `require_no_decision_window` assertion in `frontend/tests/trip-navigation-characterization.test.mjs` to match `codex/v040-lean-frontend` (zero merge conflict).
+5. **Post-Change ECR Protection (P1):**
+   - Added `.github/scripts/cd01/validate_v040_ecr_protection.py` to validate the complete post-change `keep-*` unique-digest set (production, rollback, candidate, migration, recovery, referenced OCI child manifests) against the 20-image lifecycle cap before tagging, applying missing tags idempotently.
+   - Obsolete `keep-*` tags are retired only via documented bounded manual removal after their ECS/rollback/recovery dependencies end; live AWS lifecycle policy was not mutated.
+6. **V040 Production Task-Definition Profile (P1):**
+   - Added `.github/scripts/cd01/prepare_v040_backend_task_definition.py` (separate from migration-runner `prepare_ecs_task_definition.py`). Strips retired `CADENSY_B2C_*`, `CADENSY_B2D_*`, `CADENSY_B2E_*`, `CADENSY_B3_*`, `CHAT_AGENT_RUNTIME`, `CADENSY_DURABLE_CONVERSATION_PRODUCTION_ACTIVATION_ENABLED`, and `CADENSY_B2C_HMAC_KEY`; preserves `APP_ENV=production`, `DEV_ALLOW_MEMBERSHIP_HEADER=0`, `MOCK_AI=0`, `CADENSY_E2E_FAKE_RUNTIME=0`, `CADENSY_DURABLE_CONVERSATION_RUNTIME_ENABLED=1`, DeepSeek config, required SSM secret ARNs, and explicitly enables conversation retention (`DISABLE_SCHEDULER=0`, `CADENSY_CONVERSATION_PURGE_ENABLED=1`, `CONVERSATION_PURGE_INTERVAL_SECONDS=3600`).
+
+### Verification evidence (V040-C closeout)
+- **`EXECUTED-PASS`** — `pytest tests/test_v040_delivery_contracts.py tests/test_ci_workflow_contract.py` (**28 passed, 0 failed**).
+- **`EXECUTED-PASS`** — `python -m evals.runner --output ...` on disposable PostgreSQL `tripsync_test` (**8 cases, 6 passed, 2 approved mismatches, 0 safety violations**, `runtime.name == "pydantic_ai_runtime"`, fake `FunctionModel` only).
+- **`EXECUTED-PASS` (with 1 known Windows-only limitation)** — full backend regression (`python -m pytest -q`) against local PostgreSQL `tripsync_test`: **1,070 passed** (1,068 passed + 2 fixed CI contract tests verified in re-run; only local failure is `test_cd01_delivery_safety.py::test_release_evidence_accepts_activation_upgrade_and_rejects_the_old_head` because Windows lacks `jq` in `PATH`; preserved unskipped for Ubuntu CI).
+- **`EXECUTED-PASS`** — `cd frontend && npm test` (**282 passed, 0 failed**); `node harness/cli.mjs validate` + `node --test harness/harness-lib.test.mjs` (**4 passed**).
+- **`NOT RUN`** — Docker image builds locally (Docker daemon unavailable on Windows host; verified on Ubuntu CI), live AWS mutations, paid DeepSeek calls, and production migration.
 
 ---
 
-## 8. Remaining Owner Decisions
+## 8. Remaining Integration & Owner Administration Items
 
-1. **Production Legacy Data Disposition:** Confirm production row counts in `decision_round`, `change_proposal`, `vote`, `proposal_decision`, and `plan_item (settledness='settled')` before authorizing `e5f6a7b8c9d0` with `CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL=1`.
-2. **Coordinated Frontend Cutover:** Schedule Frontend Section retirement of the 13 removed endpoints and `"can_object"`/`"settled"` references before integrated merge/deploy.
-3. **AWS Billing Baseline:** Authorize Cost Explorer read access (or console export) if actual 30/90-day AWS cost breakdown is still desired.
+1. **Branch Protection Required Status Checks (Owner/Admin action before merging to `main`):**
+   - `main` branch protection (`enforce_admins: true`, `strict: true`) currently requires:
+     - `Backend — Legacy Full Regression`
+     - `Pydantic AI — Isolated Fake Compatibility`
+     - `Frontend — Regression and Builds`
+   - Update required checks to match the consolidated V040 CI jobs:
+     - `Backend — Full Regression`
+     - `Frontend — Regression and Builds`
+     - (Optionally add `Backend — Production Pydantic Image Proof` and `Backend — Migration Runner Image Proof`.)
+2. **Coordinated Integration Merge (V040-D):** Merge `codex/v040-lean-core` and `codex/v040-lean-frontend` (`74ea6e7`) together before publishing artifacts and dispatching `release-daily-v040.yml` (`component=full`, `schema_mode=v035_disposal`, with verified RDS manual snapshot ID and maintenance window ref).
+3. **Closed Items:** Owner Decision Addendum (disposable pre-launch legacy data, AWS Cost Explorer investigation, and idle AWS resource cleanup) is **CLOSED**. Cost Optimization remains **CLOSED**.

@@ -1,29 +1,43 @@
 """Controlled production-schema decision for the V040 daily release entry point.
 
-This deliberately has only three outcomes: an already-compatible V040 catalog
-is verified without mutation, the recognized v0.3.5 head is migrated forward
-only with the explicit disposal authorization, and every other catalog fails
-closed.  It never stamps, downgrades, or guesses a recovery path.
+This deliberately has only three outcomes:
+1. An already-compatible V040 catalog (``e5f6a7b8c9d0``) is verified read-only
+   without mutation.
+2. The recognized v0.3.5 head (``d4e5f6a7b8c9``) is migrated forward ONLY with
+   explicit disposal authorization AND ``--apply``, delegating execution to the
+   PostgreSQL advisory-lock runner (``run_pr06b_schema_migration.run``).
+3. Every other catalog fails closed.  It never stamps, downgrades, or guesses.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
+from pathlib import Path
 
-from alembic import command
-from alembic.config import Config
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 
 
 V035_HEAD = "d4e5f6a7b8c9"
 V040_HEAD = "e5f6a7b8c9d0"
 DISPOSAL_ENV = "CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL"
+DEFAULT_TIMEOUT_SECONDS = 900
 
 
 class ReleaseSchemaError(RuntimeError):
     """The live catalog is not safe for the requested V040 release action."""
+
+
+def _load_locked_runner():
+    runner_path = Path(__file__).with_name("run_pr06b_schema_migration.py")
+    spec = importlib.util.spec_from_file_location("cd01_locked_migration_runner", runner_path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def decide_action(current_revision: str | None, *, destructive_opt_in: bool) -> str:
@@ -41,6 +55,19 @@ def decide_action(current_revision: str | None, *, destructive_opt_in: bool) -> 
     )
 
 
+def verify_database_identity(database_url: str, *, expected_db_name: str | None = None) -> str:
+    """Confirm the connected database name matches the expected target when provided."""
+    parsed = make_url(database_url)
+    url_db = (parsed.database or "").strip()
+    if not url_db:
+        raise ReleaseSchemaError("DATABASE_URL does not identify a database name")
+    if expected_db_name and url_db != expected_db_name:
+        raise ReleaseSchemaError(
+            f"DATABASE_URL targets {url_db!r}, not expected database {expected_db_name!r}"
+        )
+    return url_db
+
+
 def current_revision(database_url: str) -> str | None:
     engine = create_engine(database_url, poolclass=NullPool)
     try:
@@ -50,30 +77,86 @@ def current_revision(database_url: str) -> str | None:
         engine.dispose()
 
 
+def run_schema_decision(
+    *,
+    database_url: str,
+    apply: bool,
+    destructive_opt_in: bool,
+    expected_db_name: str | None = None,
+    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    locked_runner=None,
+) -> str:
+    """Execute read-only verification or advisory-locked forward migration."""
+    verify_database_identity(database_url, expected_db_name=expected_db_name)
+    before = current_revision(database_url)
+    action = decide_action(before, destructive_opt_in=destructive_opt_in)
+    if action == "verify-only":
+        return "verify-only"
+    if not apply:
+        raise ReleaseSchemaError(
+            "migration required; rerun with --apply only inside an approved maintenance window"
+        )
+    if timeout_seconds < 1 or timeout_seconds > 1800:
+        raise ReleaseSchemaError("migration timeout must be between 1 and 1800 seconds")
+
+    runner = locked_runner or _load_locked_runner()
+    previous_env = os.environ.get("DATABASE_URL")
+    os.environ["DATABASE_URL"] = database_url
+    try:
+        runner.run(
+            expected_start=V035_HEAD,
+            target=V040_HEAD,
+            timeout_seconds=timeout_seconds,
+        )
+    except Exception as exc:
+        raise ReleaseSchemaError(str(exc)) from exc
+    finally:
+        if previous_env is None:
+            os.environ.pop("DATABASE_URL", None)
+        else:
+            os.environ["DATABASE_URL"] = previous_env
+
+    after = current_revision(database_url)
+    if after != V040_HEAD:
+        raise ReleaseSchemaError(
+            f"V040 migration did not reach {V040_HEAD}; found {after or 'none'}"
+        )
+    return "migrated-v035-to-v040"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database-url", default=os.getenv("DATABASE_URL", ""))
-    parser.add_argument("--alembic-config", default="alembic.ini")
-    parser.add_argument("--apply", action="store_true", help="perform the authorized forward migration")
+    parser.add_argument(
+        "--expected-db-name",
+        default=os.getenv("EXPECTED_DATABASE_NAME", "").strip() or None,
+    )
+    parser.add_argument("--timeout-seconds", type=int, default=DEFAULT_TIMEOUT_SECONDS)
+    parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="perform the authorized forward migration under PostgreSQL advisory lock",
+    )
     args = parser.parse_args()
     if not args.database_url:
         raise SystemExit("DATABASE_URL is required")
 
     allowed = os.getenv(DISPOSAL_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
-    before = current_revision(args.database_url)
-    action = decide_action(before, destructive_opt_in=allowed)
-    if action == "verify-only":
-        print(f"V040 schema action: verify-only ({V040_HEAD})")
-        return
-    if not args.apply:
-        raise SystemExit("migration required; rerun with --apply only in an approved maintenance window")
+    try:
+        outcome = run_schema_decision(
+            database_url=args.database_url,
+            apply=args.apply,
+            destructive_opt_in=allowed,
+            expected_db_name=args.expected_db_name,
+            timeout_seconds=args.timeout_seconds,
+        )
+    except ReleaseSchemaError as exc:
+        raise SystemExit(f"V040 schema contract failed: {exc}") from exc
 
-    config = Config(args.alembic_config)
-    command.upgrade(config, V040_HEAD)
-    after = current_revision(args.database_url)
-    if after != V040_HEAD:
-        raise SystemExit(f"V040 migration did not reach {V040_HEAD}; found {after or 'none'}")
-    print(f"V040 schema action: migrated {V035_HEAD} -> {V040_HEAD}")
+    if outcome == "verify-only":
+        print(f"V040 schema action: verify-only ({V040_HEAD})")
+    else:
+        print(f"V040 schema action: migrated {V035_HEAD} -> {V040_HEAD} (advisory-locked)")
 
 
 if __name__ == "__main__":

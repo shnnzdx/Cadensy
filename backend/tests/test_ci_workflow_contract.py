@@ -124,7 +124,6 @@ def test_ci_remote_job_contract_has_pinned_runtimes_isolated_postgres_and_no_sof
         "classify-change-scope",
         "documentation-ci",
         "backend-full-regression",
-        "pydantic-ai-compatibility-contracts",
         "backend-production-pydantic-image-proof",
         "backend-migration-runner-image-proof",
         "frontend-regression",
@@ -154,7 +153,6 @@ def test_ci_remote_job_contract_has_pinned_runtimes_isolated_postgres_and_no_sof
 
     code_jobs = {
         "backend-full-regression",
-        "pydantic-ai-compatibility-contracts",
         "backend-production-pydantic-image-proof",
         "backend-migration-runner-image-proof",
         "frontend-regression",
@@ -170,24 +168,18 @@ def test_ci_remote_job_contract_has_pinned_runtimes_isolated_postgres_and_no_sof
             assert "continue-on-error" not in step
             assert "|| true" not in step.get("run", "")
 
-    for job_name, database_name in (
-        ("backend-full-regression", "cadensy_ci_legacy_test"),
-        ("pydantic-ai-compatibility-contracts", "cadensy_ci_pydantic_test"),
-    ):
-        postgres = jobs[job_name]["services"]["postgres"]
-        assert postgres["image"] == "postgres:16"
-        assert postgres["env"]["POSTGRES_DB"] == database_name
-        assert "pg_isready" in postgres["options"]
-        assert jobs[job_name]["env"]["TEST_DATABASE_URL"].endswith(database_name)
-        assert jobs[job_name]["env"]["DATABASE_URL"] != jobs[job_name]["env"]["TEST_DATABASE_URL"]
-
-    legacy_python = next(
-        step for step in jobs["backend-full-regression"]["steps"] if step["name"] == "Set up Python"
+    postgres = jobs["backend-full-regression"]["services"]["postgres"]
+    assert postgres["image"] == "postgres:16"
+    assert postgres["env"]["POSTGRES_DB"] == "cadensy_ci_test"
+    assert "pg_isready" in postgres["options"]
+    assert jobs["backend-full-regression"]["env"]["TEST_DATABASE_URL"].endswith("cadensy_ci_test")
+    assert (
+        jobs["backend-full-regression"]["env"]["DATABASE_URL"]
+        != jobs["backend-full-regression"]["env"]["TEST_DATABASE_URL"]
     )
-    poc_python = next(
-        step
-        for step in jobs["pydantic-ai-compatibility-contracts"]["steps"]
-        if step["name"] == "Set up Python"
+
+    backend_python = next(
+        step for step in jobs["backend-full-regression"]["steps"] if step["name"] == "Set up Python"
     )
     frontend_node = next(
         step for step in jobs["frontend-regression"]["steps"] if step["name"] == "Set up Node.js"
@@ -197,35 +189,35 @@ def test_ci_remote_job_contract_has_pinned_runtimes_isolated_postgres_and_no_sof
         for step in jobs["frontend-regression"]["steps"]
         if step["name"] == "Validate agent-native engineering harness"
     )
-    assert legacy_python["with"]["python-version"] == "${{ env.PYTHON_VERSION }}"
-    assert poc_python["with"]["python-version"] == "${{ env.PYTHON_VERSION }}"
+    assert backend_python["with"]["python-version"] == "${{ env.PYTHON_VERSION }}"
     assert frontend_node["with"]["node-version"] == "${{ env.NODE_VERSION }}"
     assert "node harness/cli.mjs validate" in harness["run"]
     assert "node --test harness/harness-lib.test.mjs" in harness["run"]
     assert "node harness/context-audit.mjs self-test" in harness["run"]
 
 
-def test_pydantic_job_requires_the_installed_poc_and_executes_its_tests():
-    steps = _workflow()["jobs"]["pydantic-ai-compatibility-contracts"]["steps"]
+def test_backend_full_regression_installs_pydantic_and_runs_consolidated_suite():
+    steps = _workflow()["jobs"]["backend-full-regression"]["steps"]
     install = next(
         step
         for step in steps
         if step["name"] == "Install canonical locked backend dependencies"
     )
     test_step = next(
-        step for step in steps if step["name"] == "Run Fake compatibility contracts"
+        step
+        for step in steps
+        if step["name"] == "Run full regression in the canonical environment"
+    )
+    eval_step = next(
+        step
+        for step in steps
+        if step["name"] == "Validate evaluation report is traceable and privacy-safe"
     )
 
     assert "requirements.lock.txt" in install["run"]
     assert "import pydantic_ai" in install["run"]
-    assert "tests/test_pydantic_ai_poc.py" in test_step["run"]
-    assert "tests/test_pydantic_composition.py" in test_step["run"]
-    assert "tests/test_pydantic_runtime.py" in test_step["run"]
-    assert "tests/test_symmetric_evaluation_harness.py" in test_step["run"]
-    assert "tests/test_runtime_composition.py" in test_step["run"]
-    assert "tests/test_provider_smoke_harness.py" in test_step["run"]
-    assert "tests/test_live_provider_smoke_adapter.py" in test_step["run"]
-    assert "tests/test_evaluation_foundation.py" in test_step["run"]
+    assert "python -m pytest -q" in test_step["run"]
+    assert 'manifest["runtime"]["name"] == "pydantic_ai_runtime"' in eval_step["run"]
 
 
 def test_production_image_proof_installs_and_imports_pydantic_without_provider_execution():
