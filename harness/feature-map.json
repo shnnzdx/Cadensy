@@ -147,8 +147,8 @@
         {
           "id": "runtime-guard-contract",
           "kind": "targeted-test",
-          "command": ["python", "-m", "pytest", "-q", "backend/tests/test_pr06b4_local_e2e_harness.py"],
-          "requires": ["backend test dependencies"],
+          "command": ["python", "-m", "pytest", "-q", "backend/tests/test_pr06b4_local_e2e_harness.py", "backend/tests/windows/test_pr06b4_local_e2e_powershell.py"],
+          "requires": ["backend test dependencies", "Windows for the PowerShell quoting boundary test"],
           "evidence": "static safety contract for the runtime driver"
         }
       ],
