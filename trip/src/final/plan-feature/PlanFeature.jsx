@@ -797,7 +797,22 @@ function AssistantDrawer({ item, mode, onClose, onCommand, onResolvedOutcome, in
   })).filter(group => group.rows.length)
 
   const drawer = <aside className={cx('assistantDrawer', inline && 'inlineAssistant')} onClick={event => event.stopPropagation()}>
-      <header><div><span className="eyebrow">{actionLabels[mode]}</span><h2>{item.title}</h2><p>{item.place} · {item.time}</p></div><button type="button" onClick={onClose}>×</button></header>
+      <header>
+        <div><span className="eyebrow">{actionLabels[mode]}</span><h2>{item.title}</h2><p>{item.place} · {item.time}</p></div>
+        {mode !== 'details' && mode !== 'replacePlace' && <span className="drawerHeaderTools">
+          <button
+            type="button"
+            className="drawerDeleteBtn"
+            aria-label="Delete this Plan Assistant conversation"
+            title="Delete chat"
+            disabled={!view.durable.conversation || view.sending}
+            onClick={() => { if (window.confirm('Delete this private Plan Assistant conversation? It will no longer be available.')) actions.deleteConversation() }}
+          >
+            <svg className="canvasIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.5h14M9 7.5V5.5h6v2M8 7.5l.8 11h6.4l.8-11" /></svg>
+          </button>
+        </span>}
+        <button type="button" className="drawerCloseBtn" aria-label="Close assistant" title="Close" onClick={onClose}>×</button>
+      </header>
       <div className="drawerThread" ref={view.threadRef}>
         {mode !== 'details' && mode !== 'replacePlace' && <><div className="assistantBubbleRail"><i/><i/><i/></div><PlanChatBubble from="tripSync">{mode === 'global' ? 'Ask me about the itinerary, or tell me what you want to adjust. If I can identify the item, I will show the change before anything is submitted.' : 'Ask me about this item, or tell me a change in your own words. I will check it first and show exactly what would be submitted.'}</PlanChatBubble></>}
         {view.messages.map(message => {
@@ -842,7 +857,7 @@ function AssistantDrawer({ item, mode, onClose, onCommand, onResolvedOutcome, in
         {mode === 'replacePlace' && <ReplacePlacePanel item={item} onCommand={onCommand} onResolvedOutcome={onResolvedOutcome}/>}
         {view.pendingRedirect && <p className="redirectHint">{view.pendingRedirect}</p>}
       </div>
-      {mode !== 'details' && mode !== 'replacePlace' && <div className="drawerComposer"><input ref={view.inputRef} value={view.draft} disabled={!view.durable.runtimeAvailable} onChange={event => actions.updateDraft(event.target.value)} onKeyDown={event => event.key === 'Enter' && actions.sendMessage()} placeholder={view.placeholder}/><button type="button" className="changeCancelAction" aria-label="Delete this Plan Assistant conversation" disabled={!view.durable.conversation || view.sending} onClick={() => { if (window.confirm('Delete this private Plan Assistant conversation? It will no longer be available.')) actions.deleteConversation() }}>Delete chat</button><button aria-label="Send message" disabled={view.sending || !view.durable.runtimeAvailable || !view.draft.trim()} onClick={actions.sendMessage}>{view.sending ? '...' : '↑'}</button></div>}
+      {mode !== 'details' && mode !== 'replacePlace' && <div className="drawerComposer"><input ref={view.inputRef} value={view.draft} disabled={!view.durable.runtimeAvailable} onChange={event => actions.updateDraft(event.target.value)} onKeyDown={event => event.key === 'Enter' && actions.sendMessage()} placeholder={view.placeholder}/><button type="button" className="drawerSendBtn" aria-label="Send message" title="Send message" disabled={view.sending || !view.durable.runtimeAvailable || !view.draft.trim()} onClick={actions.sendMessage}>{view.sending ? '...' : '↑'}</button></div>}
     </aside>
   if (inline) return drawer
   return <div className="drawerOverlay" onClick={onClose}>{drawer}</div>

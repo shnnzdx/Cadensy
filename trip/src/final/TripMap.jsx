@@ -20,7 +20,7 @@ const flattenDays = days => {
   })
 }
 
-const DAY_ROUTE_COLORS = ['#39788D', '#254963', '#C98870', '#526775']
+const DAY_ROUTE_COLORS = ['#39788D', '#254963', '#A36149', '#526775']
 
 // markerMode 'day': overview by day (D1/D2/D3) with consistent Day Identity color
 // markerMode 'stop': single-day view numbered in stop sequence (1/2/3)

@@ -189,13 +189,92 @@
   max-height:clamp(360px,54dvh,520px)!important;
   min-height:320px!important;
 }
-.workspaceContent:has(.itineraryWorkspace) .planAssistantRail .drawerComposer .changeCancelAction{
-  width:auto!important;
-  min-width:max-content!important;
-  height:36px!important;
-  padding:0 10px!important;
+.workspaceContent:has(.itineraryWorkspace) .assistantDrawer > header{
+  display:flex!important;
+  align-items:flex-start!important;
+  gap:8px!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .assistantDrawer > header > div{
+  flex:1 1 auto!important;
+  min-width:0!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerHeaderTools{
+  display:inline-flex;
+  align-items:center;
+  flex:none;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerDeleteBtn,
+.workspaceContent:has(.itineraryWorkspace) .drawerCloseBtn{
+  position:relative;
+  display:inline-grid!important;
+  place-items:center!important;
+  width:34px!important;
+  height:34px!important;
+  padding:0!important;
+  border:1px solid var(--cadensy-border)!important;
   border-radius:8px!important;
-  white-space:nowrap!important;
+  background:var(--cadensy-surface)!important;
+  color:var(--cadensy-ink)!important;
+  flex:none!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerDeleteBtn{
+  color:#8D4D37!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerDeleteBtn:hover:not(:disabled),
+.workspaceContent:has(.itineraryWorkspace) .drawerDeleteBtn:focus-visible:not(:disabled){
+  background:var(--cadensy-terracotta-soft)!important;
+  border-color:var(--cadensy-terracotta)!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerDeleteBtn:disabled{
+  opacity:.42!important;
+  cursor:not-allowed!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerCloseBtn:hover,
+.workspaceContent:has(.itineraryWorkspace) .drawerCloseBtn:focus-visible{
+  background:var(--cadensy-accent-soft)!important;
+  border-color:var(--cadensy-accent)!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerDeleteBtn:hover::after,
+.workspaceContent:has(.itineraryWorkspace) .drawerDeleteBtn:focus-visible::after{
+  content:attr(title);
+  position:absolute;
+  z-index:95;
+  right:0;
+  top:calc(100% + 6px);
+  width:max-content;
+  padding:4px 7px;
+  border-radius:5px;
+  background:var(--cadensy-ink);
+  color:#fff;
+  font-size:11px;
+  font-weight:600;
+  line-height:1.2;
+  white-space:nowrap;
+  pointer-events:none;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerComposer{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) auto!important;
+  align-items:center!important;
+  gap:8px!important;
+  padding:12px 14px!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerComposer input{
+  min-width:0!important;
+  width:100%!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerComposer .drawerSendBtn{
+  width:38px!important;
+  height:38px!important;
+  flex:none!important;
+  border-radius:9px!important;
+  background:var(--cadensy-action)!important;
+  color:#fff!important;
+  font-weight:700!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerComposer .drawerSendBtn:disabled{
+  opacity:.45!important;
+  cursor:not-allowed!important;
 }
 
 /* Map Visual System */
@@ -747,25 +826,41 @@
 }
 .dragHandle{
   width:28px;
-  height:24px;
+  height:26px;
   display:inline-grid;
   place-items:center;
-  border:0;
-  background:transparent;
-  color:var(--cadensy-muted);
+  border:1px solid var(--cadensy-border);
+  background:var(--cadensy-surface-subtle);
+  color:#334A59;
   padding:0;
   touch-action:none;
   cursor:grab;
   border-radius:6px;
   -webkit-user-select:none;
   user-select:none;
+  transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease;
 }
-.dragHandle:hover,.dragHandle:focus-visible{
+.dragHandle .canvasIcon{
+  stroke-width:2.4;
+}
+.dragHandle:hover{
   background:var(--cadensy-accent-soft);
+  border-color:var(--cadensy-accent);
   color:var(--cadensy-action);
-  outline:2px solid transparent;
 }
-.dragHandle:active{cursor:grabbing}
+.dragHandle:focus-visible{
+  background:var(--cadensy-accent-soft);
+  border-color:var(--cadensy-nav);
+  color:var(--cadensy-action);
+  outline:2px solid var(--cadensy-nav);
+  outline-offset:1px;
+}
+.dragHandle:active{
+  cursor:grabbing;
+  background:#DCE8EC;
+  border-color:var(--cadensy-nav);
+  color:var(--cadensy-action);
+}
 .canvasIcon{
   width:16px;
   height:16px;
@@ -1090,21 +1185,50 @@
     grid-template-columns:minmax(0,1fr)!important;
     gap:6px!important;
   }
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabsWrap{
+    position:relative;
+    min-width:0;
+    max-width:100%;
+  }
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabsWrap::after{
+    content:"";
+    position:absolute;
+    top:0;
+    right:0;
+    bottom:0;
+    width:30px;
+    background:linear-gradient(90deg,rgba(57,120,141,0) 0%,rgba(57,120,141,.92) 78%,var(--cadensy-nav) 100%);
+    pointer-events:none;
+  }
   .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs{
     max-width:100%;
     min-width:0!important;
     justify-content:flex-start!important;
     overflow-x:auto;
     overscroll-behavior-x:contain;
+    scroll-padding-inline:16px;
+    -webkit-overflow-scrolling:touch;
+    touch-action:pan-x;
+    scrollbar-width:none;
     gap:16px!important;
-    padding-bottom:2px;
+    padding:2px 32px 4px 0!important;
   }
-  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs a{flex:none}
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs::-webkit-scrollbar{display:none}
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs a{
+    flex:none;
+    padding:4px 2px 6px!important;
+  }
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs a:focus-visible{
+    outline:2px solid #fff;
+    outline-offset:2px;
+    border-radius:4px;
+  }
   .workspaceContent:has(.itineraryWorkspace){
     padding:12px 12px 48px!important;
   }
   .workspaceContent:has(.itineraryWorkspace) .planCoverMasthead{min-height:128px!important}
   .workspaceContent:has(.itineraryWorkspace) .planHeading{padding:12px 14px!important}
+  .workspaceContent:has(.itineraryWorkspace) .planSummaryIntro{flex:0 0 auto!important;width:100%!important}
   .workspaceContent:has(.itineraryWorkspace) .planIdentityRight{width:100%!important}
   .workspaceContent:has(.itineraryWorkspace) .planCollaboratorStrip{
     width:100%!important;

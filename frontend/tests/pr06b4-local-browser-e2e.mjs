@@ -341,6 +341,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
     const timeInput = document.querySelector('.activityStartTime');
     const heroTitle = document.querySelector('.planSummaryIntro h1');
     const tilePane = document.querySelector('.tripLeafletMap.realMap .leaflet-tile-pane');
+    const day3MarkerSpan = document.querySelector('.tripLeafletMap .leafletTripMarker.day2 span');
     const firstStopRect = document.querySelector('.canvasStop')?.getBoundingClientRect();
     return {
       loadedFamilies,
@@ -357,6 +358,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
       timeWeight: timeInput ? getComputedStyle(timeInput).fontWeight : null,
       heroTitleFont: heroTitle ? getComputedStyle(heroTitle).fontFamily : null,
       tileFilter: tilePane ? getComputedStyle(tilePane).filter : null,
+      day3MarkerBg: day3MarkerSpan ? getComputedStyle(day3MarkerSpan).backgroundColor : null,
       firstStopTop: firstStopRect ? Math.round(firstStopRect.top) : null,
     };
   });
@@ -372,6 +374,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
   assert.equal(visualFoundation.timeWeight, '700', 'Time must be Bold 700');
   assert.match(visualFoundation.heroTitleFont || '', /Instrument Serif/i, 'Trip Display Title must use Instrument Serif');
   assert.equal(visualFoundation.tileFilter, 'none', 'Map tiles must not use destructive grayscale filters');
+  assert.equal(visualFoundation.day3MarkerBg, 'rgb(163, 97, 73)', 'Day 3 map marker must use high-contrast #A36149 against white text');
 
   // Clean scrollTop=0 screenshots across Desktop 1440, Desktop 1920, Laptop 1280, and Expanded Day Canvas.
   await session.page.setViewportSize({ width: 1440, height: 900 });
@@ -416,10 +419,24 @@ async function exerciseCanvasBrowserAcceptance(session) {
   await session.frame.locator('.tripMapRail .leafletTripMarker.selected').waitFor({ state: 'visible', timeout: 10_000 });
   const selectedActivityMapSync = await capture(session.page, 'selected-activity-map-sync.png');
 
-  // Assistant Drawer open: verify Final Plan Approval remains accessible.
+  // Assistant Drawer open: verify Delete chat is in header, Composer has zero clipping, and Final Plan Approval remains accessible.
   await session.frame.getByRole('button', { name: 'Ask Cadensy about this trip', exact: true }).click();
   await session.frame.locator('.assistantDrawer').waitFor({ state: 'visible', timeout: 10_000 });
   await session.frame.locator('.planAssistantRail .finalPlanPanel').waitFor({ state: 'visible', timeout: 10_000 });
+  const drawerLayout = await session.frame.locator('.assistantDrawer').evaluate(drawer => {
+    const deleteInHeader = Boolean(drawer.querySelector('header .drawerDeleteBtn'));
+    const deleteInComposer = Boolean(drawer.querySelector('.drawerComposer [aria-label*="Delete"]'));
+    const composer = drawer.querySelector('.drawerComposer');
+    const drawerRect = drawer.getBoundingClientRect();
+    const composerOverflow = composer ? composer.scrollWidth > composer.clientWidth + 1 : false;
+    const sendBtn = composer?.querySelector('.drawerSendBtn');
+    const sendClipped = sendBtn ? sendBtn.getBoundingClientRect().right > drawerRect.right + 1 : false;
+    return { deleteInHeader, deleteInComposer, composerOverflow, sendClipped };
+  });
+  assert.equal(drawerLayout.deleteInHeader, true, 'Delete chat button must live in Drawer Header');
+  assert.equal(drawerLayout.deleteInComposer, false, 'Delete chat button must not clutter Drawer Composer');
+  assert.equal(drawerLayout.composerOverflow, false, 'Drawer Composer must not overflow horizontally');
+  assert.equal(drawerLayout.sendClipped, false, 'Drawer Send button must not clip outside Drawer');
   const assistantDrawerOpen = await capture(session.page, 'assistant-drawer-open.png');
   await session.frame.locator('.assistantDrawer > header > button').click();
   await session.frame.locator('.tripMapRail .tripLeafletMap').waitFor({ state: 'visible', timeout: 10_000 });
@@ -720,6 +737,24 @@ async function exerciseCanvasBrowserAcceptance(session) {
   assert.equal(mobileLayout.timeStackedAboveActivity, true, 'mobile 390px must stack compact Time Block above Activity Block');
 
   const mobileHeaderShot = await capture(mobile.page, 'mobile-390-header.png');
+  // Verify Invite tab in mobile horizontal nav can scroll completely into view without page overflow.
+  const mobileInviteScroll = await mobile.frame.locator('.tripUnifiedTabs').evaluate(nav => {
+    const invite = [...nav.querySelectorAll('a')].find(link => link.textContent?.trim() === 'Invite');
+    if (!invite) return { found: false };
+    invite.scrollIntoView({ inline: 'end', block: 'nearest' });
+    const navRect = nav.getBoundingClientRect();
+    const inviteRect = invite.getBoundingClientRect();
+    const pageOverflow = document.body.scrollWidth > document.body.clientWidth + 1;
+    nav.scrollLeft = 0;
+    return {
+      found: true,
+      fullyVisible: inviteRect.left >= navRect.left - 1 && inviteRect.right <= navRect.right + 1,
+      pageOverflow,
+    };
+  });
+  assert.equal(mobileInviteScroll.found, true, 'Invite tab must exist in mobile nav');
+  assert.equal(mobileInviteScroll.fullyVisible, true, 'Invite tab must scroll completely into view on 390px');
+  assert.equal(mobileInviteScroll.pageOverflow, false, 'scrolling mobile nav must not introduce page overflow');
   await mobile.frame.locator('.canvasStop').first().scrollIntoViewIfNeeded();
   await sleep(200);
   const mobileActivityShot = await capture(mobile.page, 'mobile-390-activity-block.png');

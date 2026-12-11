@@ -23,10 +23,10 @@
   --cadensy-border: #D7E0E3;
   --cadensy-border-soft: #E4EBEE;
 
-  /* Cartographic Day Identity palette */
+  /* Cartographic Day Identity palette (all >= 4.8:1 contrast against white #FFFFFF) */
   --cadensy-day-1: #39788D;
   --cadensy-day-2: #254963;
-  --cadensy-day-3: #C98870;
+  --cadensy-day-3: #A36149;
   --cadensy-day-4: #526775;
 
   /* Typography */

@@ -498,12 +498,19 @@ function MissingTripShell() {
 }
 
 function LoadedTripShell({ children, app, currentUser, currentTrip, location }) {
+  const tabsRef = useRef(null)
   const navigation = useMemo(() => buildWorkspaceNavigationModel({
     currentRoutePath: location.pathname,
     currentUser,
     activeTrip: currentTrip,
     activeTripId: app.activeTripId,
   }), [app.activeTripId, currentTrip, currentUser, location.pathname])
+
+  useEffect(() => {
+    const activeTab = tabsRef.current?.querySelector('a.active')
+    activeTab?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
+  }, [location.pathname])
+
   // The organizer is not a super-user; they only get extra controls for maintaining the shared frame.
   // Plan, Chat, Updates, and Preferences are identical across the three roles.
   const isGuest = currentUser.isGuest
@@ -516,11 +523,11 @@ function LoadedTripShell({ children, app, currentUser, currentTrip, location }) 
           : <Link className="brandBack brandBack--return" to={navigation.contextHref}><BrandAssets /><span className="backArrow">←</span><span>My Trips</span></Link>}
       </div>
       <div className="tripUnifiedCenter">
-        <div className="tripUnifiedTitleRow"><h1>{currentTrip.name || 'Untitled trip'}</h1><nav className="tripUnifiedTabs" aria-label={`${currentTrip.name || 'Trip'} sections`}>
+        <div className="tripUnifiedTitleRow"><h1>{currentTrip.name || 'Untitled trip'}</h1><div className="tripUnifiedTabsWrap"><nav ref={tabsRef} className="tripUnifiedTabs" aria-label={`${currentTrip.name || 'Trip'} sections`}>
           {navigation.entries.map(entry => <Link key={entry.id} className={entry.active ? 'active' : ''} to={entry.href}>
             {tripNavigationLabels[entry.id] || entry.id}
           </Link>)}
-        </nav></div>
+        </nav></div></div>
       </div>
       <div className="tripUnifiedRight">
         {isGuest ? <SaveToAccount/> : <Account/>}
