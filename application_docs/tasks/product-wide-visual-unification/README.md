@@ -1,10 +1,14 @@
 # Increment 02 — Product-wide Visual Unification
 
-Status: Final Product QA & Closeout complete (Ready for Review)  
+Status: Completed & Merged (Closed)  
 Last reviewed: 2026-12-11  
 Accepted baseline: `main` at `7d13064e6154aceb9f8e6db634b488873611a3fa` (PR [#95](https://github.com/shnnzdx/Cadensy/pull/95) merged; accepted HEAD `48ab5b35f187aec7b768ab59b7e4dd9101cc5159`, CI [48831532169](https://github.com/shnnzdx/Cadensy/actions/runs/48831532169))  
 Branch: `codex/product-wide-visual-unification`  
-PR: [#96](https://github.com/shnnzdx/Cadensy/pull/96)
+PR: [#96](https://github.com/shnnzdx/Cadensy/pull/96) (`MERGED` 2026-12-11T18:07:57Z)  
+Final accepted HEAD: `65c43208855adbf83dfac54cf89d80452affaf65`  
+Merge SHA: `738bc9bb6775a7a2589bc6361a038c7721556671`  
+CI evidence: Pre-merge [48841926824](https://github.com/shnnzdx/Cadensy/actions/runs/48841926824) (6/6 passed); Post-merge `main` [48843917429](https://github.com/shnnzdx/Cadensy/actions/runs/48843917429) (passed)  
+Final engineering acceptance: Approved by Frontend Lead & merged under Product Owner authorization (code merge only; production deployment NOT authorized and NOT triggered)
 
 ## 1. Scope & Architecture Boundaries
 
@@ -60,7 +64,13 @@ Screenshots generated and visually inspected locally (gitignored under `frontend
 - Latest Product-Wide 7-page + Join Invite + 1440/1280/390 set (23 PNGs): `frontend/test-results/canvas-browser-acceptance/f3a7383582ca/`
 - Latest Plan Workspace regression set (11 PNGs): `frontend/test-results/canvas-browser-acceptance/b38b72e6f426/`
 
-### Not Run / Out of Scope (`NOT RUN`)
+### Remaining Known Limitations (`NOT RUN` / Non-blocking)
 
-- Production browser testing, production credentials, live paid AI provider calls, AWS infrastructure changes, deployment, and PR merge were **NOT RUN** (out of scope / requires explicit Owner authorization).
+- Legacy [`trip/src/final/final.css`](../../../trip/src/final/final.css) retains historical high-specificity `!important` blocks from prior design iterations (deferred to avoid high-risk global CSS rewrites).
+- Production environment browser acceptance was **NOT RUN** (merge is not a production deployment).
+- Live paid AI provider calls were **NOT RUN** (deterministic local assistant runtime used for acceptance).
 - Public marketing landing pages (`/`, `/product`, `/how-it-works`, `/faq`, `/privacy`) were intentionally excluded from Increment 02.
+- Some low-frequency and exceptional business paths do not yet have standalone browser acceptance coverage.
+- AWS infrastructure changes, database migrations, and production deployment were **NOT RUN** (not authorized).
+
+Long-term visual foundation, CSS ownership, and browser acceptance entrypoints have been distilled into [`application_docs/architecture/frontend-architecture.md`](../../architecture/frontend-architecture.md). PR #95 historical evidence remains preserved in place.
