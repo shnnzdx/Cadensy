@@ -194,17 +194,57 @@ jobs:
           aws ecr batch-get-image --repository-name "${BACKEND_REPOSITORY}" --image-ids "imageDigest=${RUNTIME_DIGEST}" --query 'images[0].imageManifest' --output text > /tmp/runtime-manifest.json
           aws ecr batch-get-image --repository-name "${BACKEND_REPOSITORY}" --image-ids "imageDigest=${MIGRATION_DIGEST}" --query 'images[0].imageManifest' --output text > /tmp/migration-manifest.json
 
-          # Fetch live ECR lifecycle policy and preview to prove required digests stay strictly below cap and never expire.
+          # Fetch live ECR lifecycle policy and run/wait for a COMPLETE lifecycle preview (fail closed; never fallback to empty).
+          fetch_ecr_preview() {
+            local repo="$1"
+            local out_path="$2"
+            local err_file
+            err_file="$(mktemp)"
+            if ! aws ecr start-lifecycle-policy-preview --repository-name "${repo}" >/dev/null 2>"${err_file}"; then
+              grep -q 'LifecyclePolicyPreviewInProgressException' "${err_file}" || { cat "${err_file}" >&2; return 1; }
+            fi
+            for _attempt in $(seq 1 20); do
+              aws ecr get-lifecycle-policy-preview --repository-name "${repo}" --output json > "${out_path}"
+              local st
+              st="$(jq -r '.status // empty' "${out_path}")"
+              if [[ "${st}" == "COMPLETE" ]]; then
+                return 0
+              fi
+              if [[ "${st}" == "FAILED" ]]; then
+                echo "::error::ECR lifecycle policy preview failed for ${repo}." >&2
+                return 1
+              fi
+              sleep 2
+            done
+            echo "::error::Timed out waiting for COMPLETE ECR lifecycle policy preview for ${repo}." >&2
+            return 1
+          }
+
           aws ecr describe-images --repository-name "${BACKEND_REPOSITORY}" --output json > /tmp/backend-ecr-all.json
           aws ecr get-lifecycle-policy --repository-name "${BACKEND_REPOSITORY}" --output json > /tmp/backend-ecr-policy.json
-          aws ecr get-lifecycle-policy-preview --repository-name "${BACKEND_REPOSITORY}" --output json > /tmp/backend-ecr-preview.json || echo '{"previewResults":[]}' > /tmp/backend-ecr-preview.json
+          fetch_ecr_preview "${BACKEND_REPOSITORY}" /tmp/backend-ecr-preview.json
+
+          # Collect previous rollback/recovery backend digest if present in the ECS task-definition family.
+          backend_require_args=(--require-digest "${live_backend_digest}")
+          prev_be_rev="$(jq -r 'if .taskDefinition.revision > 1 then "\(.taskDefinition.family):\(.taskDefinition.revision - 1)" else "" end' /tmp/current-backend-td.json)"
+          if [[ -n "${prev_be_rev}" ]]; then
+            if aws ecs describe-task-definition --task-definition "${prev_be_rev}" --output json > /tmp/prev-backend-td.json 2>/dev/null; then
+              prev_be_image="$(jq -r --arg name "${BACKEND_CONTAINER}" '.taskDefinition.containerDefinitions[] | select(.name == $name) | .image' /tmp/prev-backend-td.json)"
+              prev_be_digest="${prev_be_image##*@}"
+              if [[ "${prev_be_digest}" =~ ^sha256:[0-9a-f]{64}$ && "${prev_be_digest}" != "${live_backend_digest}" ]]; then
+                backend_require_args+=(--require-digest "${prev_be_digest}")
+              fi
+            fi
+          fi
+
           python3 .github/scripts/cd01/validate_v040_ecr_protection.py \
             --images-json /tmp/backend-ecr-all.json \
             --lifecycle-policy-json /tmp/backend-ecr-policy.json \
             --lifecycle-preview-json /tmp/backend-ecr-preview.json \
+            --expected-repository "${BACKEND_REPOSITORY}" \
             --protect "${RUNTIME_DIGEST}=keep-candidate-${SOURCE_SHA}" \
             --protect "${MIGRATION_DIGEST}=keep-candidate-${SOURCE_SHA}-migration" \
-            --require-digest "${live_backend_digest}" \
+            "${backend_require_args[@]}" \
             --candidate-manifest-json "${RUNTIME_DIGEST}=/tmp/runtime-manifest.json" \
             --candidate-manifest-json "${MIGRATION_DIGEST}=/tmp/migration-manifest.json" \
             > /tmp/backend-ecr-plan.json
@@ -235,11 +275,12 @@ jobs:
             aws ecr batch-get-image --repository-name "${FRONTEND_REPOSITORY}" --image-ids "imageDigest=${FRONTEND_DIGEST}" --query 'images[0].imageManifest' --output text > /tmp/frontend-manifest.json
             aws ecr describe-images --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-all.json
             aws ecr get-lifecycle-policy --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-policy.json
-            aws ecr get-lifecycle-policy-preview --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-preview.json || echo '{"previewResults":[]}' > /tmp/frontend-ecr-preview.json
+            fetch_ecr_preview "${FRONTEND_REPOSITORY}" /tmp/frontend-ecr-preview.json
             python3 .github/scripts/cd01/validate_v040_ecr_protection.py \
               --images-json /tmp/frontend-ecr-all.json \
               --lifecycle-policy-json /tmp/frontend-ecr-policy.json \
               --lifecycle-preview-json /tmp/frontend-ecr-preview.json \
+              --expected-repository "${FRONTEND_REPOSITORY}" \
               --protect "${FRONTEND_DIGEST}=keep-candidate-${SOURCE_SHA}" \
               --require-digest "${live_fe_digest}" \
               --candidate-manifest-json "${FRONTEND_DIGEST}=/tmp/frontend-manifest.json" \
@@ -335,13 +376,16 @@ jobs:
 
           if [[ "${IS_DESTRUCTIVE}" == true ]]; then
             # Destructive V035 -> V040 transition: NEVER automatically roll back to an
-            # incompatible V035 task definition against a V040 database. On failure,
-            # keep maintenance active (desired-count 0) and preserve evidence.
+            # incompatible V035 task definition against a V040 database. Frontend remains
+            # drained (desired-count=0) until backend is verified healthy; on failure,
+            # keep both services at maintenance (desired-count=0) and preserve evidence.
             hold_maintenance() {
-              echo "::error::Destructive V040 backend promotion failed; keeping maintenance active (desired-count=0) and refusing V035 rollback."
+              echo "::error::Destructive V040 backend promotion failed; keeping both services at maintenance (desired-count=0) and refusing V035 rollback."
               aws ecs update-service --cluster "${ECS_CLUSTER}" --service "${BACKEND_SERVICE}" --desired-count 0 >/dev/null || true
+              aws ecs update-service --cluster "${ECS_CLUSTER}" --service "${FRONTEND_SERVICE}" --desired-count 0 >/dev/null || true
             }
             trap hold_maintenance ERR
+            echo "Pre-cutover recovery evidence: previous_backend_td=${previous}" >> "${GITHUB_STEP_SUMMARY}"
             aws ecs update-service \
               --cluster "${ECS_CLUSTER}" \
               --service "${BACKEND_SERVICE}" \
@@ -355,6 +399,13 @@ jobs:
               --mode ecs-deployment \
               --service-json /tmp/backend-service-after.json \
               --expected-task-definition-arn "${candidate}"
+            # Confirm frontend remained drained during backend cutover and ALB target group reports healthy backend target.
+            test "$(aws ecs list-tasks --cluster "${ECS_CLUSTER}" --service-name "${FRONTEND_SERVICE}" --desired-status RUNNING --query 'length(taskArns)' --output text)" = "0"
+            be_tg_arn="$(jq -r '.services[0].loadBalancers[0].targetGroupArn // empty' /tmp/backend-service-after.json)"
+            if [[ -n "${be_tg_arn}" ]]; then
+              aws elbv2 describe-target-health --target-group-arn "${be_tg_arn}" --output json > /tmp/backend-tg-health.json
+              jq -e '[.TargetHealthDescriptions[] | select(.TargetHealth.State == "healthy")] | length >= 1' /tmp/backend-tg-health.json >/dev/null
+            fi
             curl --fail --silent --show-error --max-time 15 "${PRODUCTION_URL}/api/health" | jq -e '.ok == true' >/dev/null
             trap - ERR
           else
@@ -446,11 +497,27 @@ jobs:
           aws ecr batch-get-image --repository-name "${FRONTEND_REPOSITORY}" --image-ids "imageDigest=${FRONTEND_DIGEST}" --query 'images[0].imageManifest' --output text > /tmp/frontend-manifest.json
           aws ecr describe-images --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-all.json
           aws ecr get-lifecycle-policy --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-policy.json
-          aws ecr get-lifecycle-policy-preview --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-preview.json || echo '{"previewResults":[]}' > /tmp/frontend-ecr-preview.json
+          err_file="$(mktemp)"
+          if ! aws ecr start-lifecycle-policy-preview --repository-name "${FRONTEND_REPOSITORY}" >/dev/null 2>"${err_file}"; then
+            grep -q 'LifecyclePolicyPreviewInProgressException' "${err_file}" || { cat "${err_file}" >&2; exit 1; }
+          fi
+          preview_ready=false
+          for _attempt in $(seq 1 20); do
+            aws ecr get-lifecycle-policy-preview --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-preview.json
+            st="$(jq -r '.status // empty' /tmp/frontend-ecr-preview.json)"
+            if [[ "${st}" == "COMPLETE" ]]; then
+              preview_ready=true
+              break
+            fi
+            test "${st}" != "FAILED"
+            sleep 2
+          done
+          test "${preview_ready}" = true
           python3 .github/scripts/cd01/validate_v040_ecr_protection.py \
             --images-json /tmp/frontend-ecr-all.json \
             --lifecycle-policy-json /tmp/frontend-ecr-policy.json \
             --lifecycle-preview-json /tmp/frontend-ecr-preview.json \
+            --expected-repository "${FRONTEND_REPOSITORY}" \
             --protect "${FRONTEND_DIGEST}=keep-candidate-${SOURCE_SHA}" \
             --require-digest "${live_fe_digest}" \
             --candidate-manifest-json "${FRONTEND_DIGEST}=/tmp/frontend-manifest.json" \
@@ -486,6 +553,11 @@ jobs:
               --mode ecs-deployment \
               --service-json /tmp/frontend-service-after.json \
               --expected-task-definition-arn "${candidate}"
+            fe_tg_arn="$(jq -r '.services[0].loadBalancers[0].targetGroupArn // empty' /tmp/frontend-service-after.json)"
+            if [[ -n "${fe_tg_arn}" ]]; then
+              aws elbv2 describe-target-health --target-group-arn "${fe_tg_arn}" --output json > /tmp/frontend-tg-health.json
+              jq -e '[.TargetHealthDescriptions[] | select(.TargetHealth.State == "healthy")] | length >= 1' /tmp/frontend-tg-health.json >/dev/null
+            fi
             curl --fail --silent --show-error --max-time 15 "${PRODUCTION_URL}/" >/dev/null
             trap - ERR
           else
@@ -508,6 +580,11 @@ jobs:
               --mode ecs-deployment \
               --service-json /tmp/frontend-service-after.json \
               --expected-task-definition-arn "${candidate}"
+            fe_tg_arn="$(jq -r '.services[0].loadBalancers[0].targetGroupArn // empty' /tmp/frontend-service-after.json)"
+            if [[ -n "${fe_tg_arn}" ]]; then
+              aws elbv2 describe-target-health --target-group-arn "${fe_tg_arn}" --output json > /tmp/frontend-tg-health.json
+              jq -e '[.TargetHealthDescriptions[] | select(.TargetHealth.State == "healthy")] | length >= 1' /tmp/frontend-tg-health.json >/dev/null
+            fi
             curl --fail --silent --show-error --max-time 15 "${PRODUCTION_URL}/" >/dev/null
             trap - ERR
           fi

@@ -76,10 +76,27 @@ def _extract_keep_limit_from_policy(policy_payload: dict[str, Any] | None, defau
 def _verify_not_in_lifecycle_preview(
     preview_payload: dict[str, Any] | None,
     protected_digests: set[str],
+    *,
+    expected_repository: str | None = None,
+    expected_policy_text: str | None = None,
 ) -> None:
-    """Fail closed if any required digest is marked for expiration in lifecycle preview."""
+    """Fail closed if lifecycle preview is incomplete, mismatched, or expires required digests."""
     if not isinstance(preview_payload, dict):
         return
+    status = preview_payload.get("status")
+    if status != "COMPLETE":
+        _fail(
+            f"ECR lifecycle policy preview must have status 'COMPLETE' (found {status!r}); "
+            "refusing to proceed without a completed preview."
+        )
+    if expected_repository and preview_payload.get("repositoryName") != expected_repository:
+        _fail("ECR lifecycle policy preview repositoryName does not match the target repository.")
+    if expected_policy_text is not None:
+        preview_policy = preview_payload.get("lifecyclePolicyText")
+        if not isinstance(preview_policy, str) or json.loads(preview_policy) != json.loads(
+            expected_policy_text
+        ):
+            _fail("ECR lifecycle policy preview does not match the live repository lifecycle policy.")
     results = preview_payload.get("previewResults")
     if not isinstance(results, list):
         _fail("ECR lifecycle policy preview payload is missing previewResults.")
@@ -105,6 +122,7 @@ def plan_ecr_protection(
     candidate_manifests: dict[str, dict[str, Any]] | None = None,
     lifecycle_policy_payload: dict[str, Any] | None = None,
     lifecycle_preview_payload: dict[str, Any] | None = None,
+    expected_repository: str | None = None,
     lifecycle_keep_limit: int = DEFAULT_KEEP_LIFECYCLE_LIMIT,
 ) -> dict[str, Any]:
     """Validate post-change keep-* protection and compute idempotent tag writes.
@@ -207,6 +225,12 @@ def plan_ecr_protection(
     _verify_not_in_lifecycle_preview(
         lifecycle_preview_payload,
         required_existing | set(candidate_tags) | child_digests,
+        expected_repository=expected_repository,
+        expected_policy_text=(
+            lifecycle_policy_payload.get("lifecyclePolicyText")
+            if isinstance(lifecycle_policy_payload, dict)
+            else None
+        ),
     )
 
     return {
@@ -239,8 +263,9 @@ def main() -> None:
         default=[],
         help="digest=/path/to/manifest.json for OCI index child verification (repeatable)",
     )
-    parser.add_argument("--lifecycle-policy-json", type=Path)
-    parser.add_argument("--lifecycle-preview-json", type=Path)
+    parser.add_argument("--lifecycle-policy-json", type=Path, required=True)
+    parser.add_argument("--lifecycle-preview-json", type=Path, required=True)
+    parser.add_argument("--expected-repository")
     parser.add_argument("--lifecycle-limit", type=int, default=DEFAULT_KEEP_LIFECYCLE_LIMIT)
     args = parser.parse_args()
 
@@ -262,16 +287,8 @@ def main() -> None:
 
     try:
         payload = json.loads(args.images_json.read_text(encoding="utf-8"))
-        policy_payload = (
-            json.loads(args.lifecycle_policy_json.read_text(encoding="utf-8"))
-            if args.lifecycle_policy_json
-            else None
-        )
-        preview_payload = (
-            json.loads(args.lifecycle_preview_json.read_text(encoding="utf-8"))
-            if args.lifecycle_preview_json
-            else None
-        )
+        policy_payload = json.loads(args.lifecycle_policy_json.read_text(encoding="utf-8"))
+        preview_payload = json.loads(args.lifecycle_preview_json.read_text(encoding="utf-8"))
         plan = plan_ecr_protection(
             describe_images_payload=payload,
             candidate_tags=candidate_tags,
@@ -279,6 +296,7 @@ def main() -> None:
             candidate_manifests=candidate_manifests,
             lifecycle_policy_payload=policy_payload,
             lifecycle_preview_payload=preview_payload,
+            expected_repository=args.expected_repository,
             lifecycle_keep_limit=args.lifecycle_limit,
         )
     except (OSError, json.JSONDecodeError, EcrProtectionError) as exc:

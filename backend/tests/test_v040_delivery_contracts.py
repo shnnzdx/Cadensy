@@ -449,11 +449,16 @@ def test_release_workflow_static_safety_invariants():
         assert (CD01_SCRIPTS / script_name).is_file()
     assert "prepare_frontend_release_task_definition.py" not in text
 
-    # Cross-schema transition disables rollback and holds maintenance.
+    # Cross-schema transition disables rollback, holds maintenance on both services,
+    # verifies ALB target health, and NEVER falls back to an empty ECR preview.
     assert "rollback=false" in text
     assert "hold_maintenance" in text
     assert "rollback_same_schema" in text
     assert "--desired-count 0" in text
+    assert "start-lifecycle-policy-preview" in text
+    assert "get-lifecycle-policy-preview" in text
+    assert "describe-target-health" in text
+    assert 'echo \'{"previewResults":[]}\'' not in text
 
 
 # ---------------------------------------------------------------------------
@@ -509,6 +514,34 @@ def test_ecr_protection_validates_post_change_unique_digest_count_and_idempotenc
     policy_payload = {
         "lifecyclePolicyText": '{"rules":[{"rulePriority":1,"selection":{"tagStatus":"tagged","tagPrefixList":["keep-"],"countType":"imageCountMoreThan","countNumber":20},"action":{"type":"expire"}}]}'
     }
+    # Incomplete lifecycle preview (e.g. IN_PROGRESS or missing status) MUST fail closed.
+    with pytest.raises(_ecr_mod.EcrProtectionError, match="COMPLETE"):
+        _ecr_mod.plan_ecr_protection(
+            describe_images_payload=small_repo,
+            candidate_tags={DIGEST_1: f"keep-candidate-{SHA}"},
+            required_existing_digests={DIGEST_LIVE},
+            lifecycle_policy_payload=policy_payload,
+            lifecycle_preview_payload={"status": "IN_PROGRESS", "previewResults": []},
+            expected_repository="tripsync-backend",
+        )
+
+    # Mismatched repository in preview MUST fail closed.
+    with pytest.raises(_ecr_mod.EcrProtectionError, match="repositoryName"):
+        _ecr_mod.plan_ecr_protection(
+            describe_images_payload=small_repo,
+            candidate_tags={DIGEST_1: f"keep-candidate-{SHA}"},
+            required_existing_digests={DIGEST_LIVE},
+            lifecycle_policy_payload=policy_payload,
+            lifecycle_preview_payload={
+                "status": "COMPLETE",
+                "repositoryName": "wrong-repo",
+                "lifecyclePolicyText": policy_payload["lifecyclePolicyText"],
+                "previewResults": [],
+            },
+            expected_repository="tripsync-backend",
+        )
+
+    # Completed preview marking a required digest for expiration MUST fail closed.
     with pytest.raises(_ecr_mod.EcrProtectionError, match="expiration candidates"):
         _ecr_mod.plan_ecr_protection(
             describe_images_payload=small_repo,
@@ -516,10 +549,14 @@ def test_ecr_protection_validates_post_change_unique_digest_count_and_idempotenc
             required_existing_digests={DIGEST_LIVE},
             lifecycle_policy_payload=policy_payload,
             lifecycle_preview_payload={
+                "status": "COMPLETE",
+                "repositoryName": "tripsync-backend",
+                "lifecyclePolicyText": policy_payload["lifecyclePolicyText"],
                 "previewResults": [
                     {"imageDigest": DIGEST_LIVE, "action": {"type": "expire"}}
-                ]
+                ],
             },
+            expected_repository="tripsync-backend",
         )
     plan = _ecr_mod.plan_ecr_protection(
         describe_images_payload=small_repo,
