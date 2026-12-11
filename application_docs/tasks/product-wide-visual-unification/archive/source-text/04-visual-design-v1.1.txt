@@ -1,0 +1,187 @@
+# Cadensy — Visual Design Specification V1.1
+
+Recorded: 2026-12-09; revised: 2026-12-10 (America/Chicago). Status: Owner-approved creative direction and page/component design directions; numerical dimensions and implementation techniques are defaults to validate, not production evidence. Scope: `trip/` workspace and its embedded host integration. This document is a visual specification, not a second collaboration roadmap, backend contract, deployment authorization, or mandatory design gate.
+
+## 0. Owner feedback — current UI, 2026-12-10 (V1.1)
+
+This is the latest Owner feedback on an actual locally developed Plan UI **before** implementation of the V1 visual handoff. It takes precedence over older visual prototypes and any conflicting visual language in V1. The four supplied screenshots are in `owner-feedback/`; they are observations of the Owner's build, not evidence of a particular commit or a runtime verification by Visual Design Lead. The Owner reported six issues below. Existing A1 direct edit behavior and product contracts remain authoritative; no new backend or phase requirements.
+
+### F1 — Panoramic cover has collapsed
+
+**Owner:** the city image at the top became too small. In `01-current-plan.webp` the cover looks like a very thin horizontal strip (roughly 40px in the displayed screenshot), not the previously approved panoramic cover. The actual CSS cause is unverified. Restore a full workspace-width photo with a visible desktop height of roughly 128–160 CSS px (candidate target 144px), responsive on smaller screens. Use intentional `object-fit: cover`/background crop and preserve attribution, loading and cartographic fallback. Inspect real computed height, sizing constraints and overrides instead of guessing at the cause or masking it with a large fixed page height. Tighten the trip-summary whitespace so the taller cover does not push the itinerary unnecessarily below the fold. Preserve real title, destination, dates, members and actions.
+
+**Acceptance:** at 1440×900 and 1280×800, the photo is a recognizable panorama, not a narrow strip; no collapse while loading/resizing or when image is missing. First Day remains visible where practical. No fake image, lost attribution or horizontal overflow.
+
+### F2 — Final plan approval is misaligned and competes with the canvas
+
+**Owner:** place Final Plan below the map or in a separate left-side area; do not treat it as an item in the same canvas column. In `02-final-plan.webp`, the role/status text fragments into cramped columns, with awkward wrapping and a misaligned Approve action. Recommended implementation default (designer choice among Owner's allowed options): place a compact approval panel **below the map in the right rail**, outside the Day Canvas and its scroll container. If measured right-rail height or width makes that impractical, use an independent left-side approval region before the itinerary, outside the canvas, not an extra grid cell sharing its row track. Keep existing 64:36 direction and avoid empty space in the left rail caused by matching right-rail row heights. Mobile: standalone approval section outside Day scrollers, naturally stacked, reachable without relying on hover. Do not add a new navigation destination.
+
+Show a clear heading, actual approval summary/readiness and one aligned primary action when authorized. Use an expandable detail section or stacked participant rows (identity/status grouped, long values wrap); do not omit individual status, stale-version/re-approval details, invite closure semantics or existing error handling. If totals are not supported by the current model, use truthful text rather than synthetic counts. Existing final-plan approval is not A2 activity consensus; no changes to eligibility, writes or approval policy. Ensure approval panel remains reachable if map is sticky (avoid trapping or clipping the lower panel).
+
+**Acceptance:** 1440/1280/390px widths and long participant status text; no misaligned button, clipping, squeezed status columns or relationship to independent Day scroll. Existing actual Approve and error/re-approval paths still work. No synthetic approval state.
+
+### F3 — Left-aligned continuous timeline
+
+**Owner:** visually link times from top to bottom with a line or equivalent on the left. `03-day-canvas.webp` shows oversized disconnected time surfaces and very small handles. Introduce a single vertical **Timeline Rail** within each expanded Day. Align all time anchors (small dots/ticks) on a common left-side axis, connect with a subtle thin neutral/Day-colored line (candidate 1–2px), and align the time labels consistently next to the anchors. The line follows displayed stop order, not elapsed duration or actual travel routing. Keep the time block a compact separately selectable/draggable surface, with visible handle and tabular numerals; avoid stretching the time block to fill the entire activity card. Connect across variable-height activity rows and insertion spaces without covering add-stop controls, focus rings, or hit targets. No connecting line across Day boundaries; handle first/last/single-stop and empty Day gracefully. The map/itinerary identity colors can reinforce this rail; do not invent coordinates or new numbering state.
+
+**Acceptance:** mixed card heights, meals, history expansion, long titles, independent scrolling, drag reordering and cross-day moves keep anchors aligned; time-only, activity-only and combined selection remain visually and behaviorally distinct; rail never intercepts pointers or blocks marquee. On narrow screens keep readable time labels and a visible chronological relationship rather than squeezing actions.
+
+### F4 — Compact, discoverable action toolbar
+
+**Owner:** too many crowded buttons; for example Discussion can be icon-only with meaning revealed on hover. `03-day-canvas.webp` and `04-native-text-selection.webp` show multiple wrapping button rows and date/duration controls. This supersedes the previous text+icon default for every frequent action. Use **visible-at-rest, icon-first Ghost toolbar**, e.g. Discuss (message-circle), Ask Cadensy (sparkles), Replace (swap), Book (bookmark), Remove (trash), History (history), only for real available actions. Meaningful approval is not a social like: retain explicit Approve label and actual count/status when supported, plus unambiguous Booked/Group approved text when applicable. Keep essential date/duration fields readable and accessible; compact them in a separate metadata/control line or existing precise-edit affordance if appropriate without reducing capabilities. Keep any ambiguous or consequential action labeled where necessary; removal must retain existing safeguards and a clear accessible name. No More/ellipsis and no hover-only hidden actions. Toolbar layout may wrap deliberately on narrow screens rather than clipping, nesting or overflowing.
+
+Each icon-only action needs an accessible name, visible focus, tooltip on hover **and keyboard focus**, and a touch/keyboard discoverable equivalent (e.g. visible label on touch/narrow screens); no tooltip as the only accessible name. Reuse existing icon/tooltip implementation or simple accessible primitives; no mandatory dependency. Candidate desktop hit area 32–36px with spacing; mobile ~44px touch target where practical. Tooltips do not intercept pointer, trap focus or appear while dragging. Preserve Discuss/Ask Cadensy/Replace/Book/Remove/History/approval where actually available; keep protection and permission-driven disabled/reason behavior. Do not add approval functionality beyond current phase; a count visible in Owner screenshot is not authorization to implement A2.
+
+**Acceptance:** visible and distinguishable actions at rest, clear hover/focus names, keyboard and touch reachable, no accidental drag when interacting with date/duration/controls, no dense redundant outlined button rows at normal widths. Test actual supported action paths, not mock buttons.
+
+### F5 — No accidental native text selection during drag
+
+**Owner:** card can be dragged but its text can also be selected, making drag unpleasant. `04-native-text-selection.webp` shows native blue selection across controls/text; the screenshot alone does not prove the exact event-handler cause. Preserve current independent Time/Activity hit regions, marquee behavior and direct drag implementation. Scope drag-specific selection suppression to intended drag surfaces / active drag state (e.g. `user-select: none` and vendor equivalent on handles/drag overlay; temporary scoped no-select class during an active gesture if necessary). Prevent native image/link ghost drag only for draggable surfaces where applicable. Use current pointer/drag sensor thresholds or equivalent to distinguish click, selection/marquee and real drag. Avoid indiscriminate preventDefault on inputs/buttons or disabling selection across the entire page. Inputs, selects, links, tooltip controls and editing interactions must remain usable; copying text outside intentional drag remains available. Touch scrolling must remain possible outside the dedicated drag gesture; scope touch-action to actual drag handles/sensors, not whole scrolling Day. Clean up state on release, cancellation, Escape where supported, lost capture, unmount and window blur when applicable; no sticky no-select class or pointer capture. Use existing runtime ownership; don't create competing drag state.
+
+**Acceptance:** repeatedly drag Time only, Activity only and combined selection; no native blue selection or browser ghost drag during intended gesture, including starting on supported card surfaces. Click/focus/edit date/duration, use toolbar, copy text outside drag, scroll inside/outside Day, and cancel/retry without stuck state. Test desktop mouse, keyboard alternatives and touch if supported. Retain marquee as app selection, distinct from browser text selection.
+
+### F6 — Visibly lift the dragged item and make the target obvious
+
+**Owner:** dragging lacks a sense that the card has been picked up; user cannot tell whether dragging started. Provide a clear lifecycle: idle → activation/lift → following pointer → valid/invalid target → drop/cancel → authoritative result. On activation use one clear lifted preview/Drag Overlay (existing runtime mechanism or smallest equivalent); soft elevation, crisp outline, optional minimal scale (1.01–1.02, reduced-motion safe), `grabbing` cursor. Follow pointer 1:1 without easing or delay, keep initial grab offset; overlay should not be clipped by the Day's overflow or sticky map (portal or equivalent if needed), nor intercept hit testing. Suppress source duplicate visual / dim source to a stable placeholder with retained dimensions; no second full-strength card, no layout jump. For time-only drag lift only Time; activity-only lift only Activity; combined/multi drag shows the actual selected unit(s) as a coherent preview, not an unrelated row. Keep source placeholder and candidate positions semantically honest. Show insertion indicator/target outline and invalid-target feedback consistent with existing permitted swap/move semantics; never signal acceptance solely because a pointer is hovering. Preserve cross-day auto-scroll and independent Day scrolling. No API writes during pointer movement, no speculative committed state, no new permission checks in UI replacing backend.
+
+On release preserve existing valid atomic commit path, pending feedback and actual server result. Cancellation/invalid/rejected drop restore the original authoritative layout (or reconcile latest revision on stale result) with concise privacy-safe explanation when appropriate. Candidate position/animation must not be called Saved or Applied until confirmed; respect reduced motion and rapid interruption. Candidate settle motion ~150–200ms, not a prerequisite for correctness. No mandatory new drag library or broad runtime rewrite.
+
+**Acceptance:** record or directly exercise a real browser gesture from activation to release, not just screenshots. At mid-drag the lifted object, source placeholder and eligible target are unmistakable; no clipping, duplicate, text selection, delay or unintended map refit. Verify independent/combined drags, reorder/swap/cross-day as actually supported, protected/invalid target, Escape/cancel and stale/rejected write recovery. Report before/after screenshots plus short gesture evidence (recording or precise browser interaction steps/results); static screenshots alone cannot establish F5/F6 passed.
+
+**Delivery:** incorporate F1–F6 in the next relevant Plan/A1 frontend increment together with the previously approved visual foundation; P0 = F1/F2/F3/F5/F6, P1 = F4 as a suggested local prioritization, not a second roadmap or approval gate. Inspect local branch/status/current CSS and runtime before changing anything. No repository edits or browser testing were performed by Visual Design Lead for this feedback update. See §9 for evidence expectations; preserve existing QA/build and Owner authorization boundaries.
+
+## 1. Product and creative direction
+
+**One plan. Every voice.** / **AI proposes, rules protect, humans decide.**
+
+Cadensy is a group travel collaboration workspace, not merely an AI itinerary generator. Visual identity: Modern Cartographic Workspace. Blend Polarsteps' geographic identity, Wanderlog's itinerary/map organization, Airbnb's authentic photography and approachability. Preserve Cadensy's original mark and product identity. Contemporary Travel as a standalone minimalist direction is rejected. Keep editorial expression selectively in large headings and travel photography, not dense operational controls.
+
+Use map/day/stop visual rhythm as the signature. Geographic, warm, refined, collaborative; no generic enterprise dashboard, all-white monotony, excessive beige/sage washes, gratuitous gradients, nested cards, decorative metrics, or fake AI/booking/realtime features. Preserve real capabilities and privacy; product contracts prevail over mockups.
+
+## 2. Sources and precedence
+
+Remote `main` checked on Dec 9; local A1 changes may differ. Read actual local source and working tree before editing.
+
+- `AGENTS.md`, `README.md`, `INTEGRATION-ROADMAP.md`, `HANDOFF.md`, `application_docs/README.md`, `application_docs/known-issues/navigation-known-wrong-behavior.md` per repo rules.
+- `application_docs/product/PRODUCT.md`, `application_docs/architecture/frontend-architecture.md`, `trip/FRONTEND.md`.
+- `application_docs/tasks/governed-realtime-collaboration/README.md`: sole active V2 task plan, product rules, phase boundaries and delivery evidence. Current remote status: A0 accepted, backend A1 local work reported, frontend A1 local development authorized, integration not yet verified. Recheck local status; do not infer current deployment.
+- `application_docs/tasks/governed-realtime-collaboration/FRONTEND-DESIGN-RECORD.md`: owner-confirmed interaction direction and detailed gesture/scroll rules. This specification supersedes only its older candidate visual palette/type/layout where different; does not supersede behavioral contracts.
+- [Impeccable](https://github.com/pbakaus/impeccable): Operate for workspace, Read for docs, Persuade for marketing; use relevant layout/typeset/colorize/distill/polish/adapt/harden/audit guidance, inspect actual renders. [Emil Skills](https://github.com/emilkowalski/skills): gestures, interrupt-ui, break-ui, fix-layout-shift, mobile-native, animation-performance. No mandatory framework migration or install of skill runtime dependencies. Repo/Owner policy beats generic skill instructions.
+- Reference products: https://www.polarsteps.com/travel-planner ; https://wanderlog.com/ ; https://www.airbnb.com/ . Reference only, not proprietary asset copying.
+- Prototype folder: conceptual references, NOT implementation source or permission to add functionality. Later approved decisions override earlier prototype defaults, including nav color, panoramic cover, direct actions, no More menu, independent selection, truthful protection and no invented routes. Do not copy demo data, CSS, stock/AI photos, generated map, logo placeholders, personal data or fake APIs into app. Use actual product assets and authoritative state.
+
+## 3. Visual foundation
+
+### Color tokens (Urban Cartography)
+
+| Role | HEX | Usage |
+|---|---|---|
+| Navigation | #39788D | Glacier Navigation, white foreground |
+| Primary | #254963 | Harbor Blue, main action, focus/selection |
+| Glacier accent | #8FAFB9 | geographic/auxiliary identity |
+| Pale glacier | #B4CCD3 | secondary visual tint, NOT white-text nav |
+| Terracotta | #C98870 | warmth, category accent (not default warning/error) |
+| Canvas | #F1F4F5 | workspace page |
+| Surface | #FFFFFF | content, cards, inputs |
+| Ink | #222F3C | main text |
+| Secondary | #526775 | metadata and supporting text |
+| Border | #D7E0E3 | decorative separators/card borders |
+| Control border | #8296A1 | identifiable input/secondary control boundary |
+| Selected | #DEEAF0 | light selection fill + #254963 border |
+| Privacy/Info | #E8EFF2 | contextual notices |
+| Meal | #F5E3DB / #934E39 | category tint / foreground |
+| Protected | #E8EDF0 / #415963 | both Booked and Group approved, distinct reasons |
+| Pending | #FAEEDD / #875423 | pending feedback |
+| Success | #E5F1E8 / #286344 | actual confirmed success |
+| Error | #FCECEC / #A03535 | error / destructive action |
+
+Contrast: WCAG relative luminance calculation gives white on #39788D 4.95:1, white on #254963 9.49:1, white on #B4CCD3 only 1.68:1, #526775 on #F1F4F5 5.34:1, #8296A1 on white 3.08:1. Keep the owner-confirmed darker glacier variant with white nav. Check active/hover/focus/disabled states and actual composited colors; target WCAG AA, 4.5:1 normal text and applicable 3:1 non-text contrast; do not rely on color alone. No claim of full compliance until tested.
+
+### Typography
+
+DM Sans for functional UI, 600/700 for emphasis; regular 400 or medium 500 for reading text/metadata. Instrument Serif 400 ONLY for large display titles, e.g. My Trips masthead, trip identity, large editorial introduction on preferences/new trip/invite. Functional headings, card/activity names, labels, buttons, nav all DM Sans; no serif in repeated activity cards. Preserve original logo asset.
+
+| Role | Size desktop | Weight |
+|---|---:|---|
+| Major display | 48–64px (My Trips 48–56) | Instrument Serif 400 |
+| Trip display | 36–44px | Instrument Serif 400 |
+| Functional page title | 24–28px | DM Sans 700 |
+| Day title | 18–22px | DM Sans 700 |
+| Activity title | 16–18px | DM Sans 600 |
+| Collection card title | 18–20px | DM Sans 700 |
+| Navigation | 14–16px | DM Sans 600 |
+| Time | 14–16px | DM Sans 700, tabular nums |
+| Button / label | 14px | DM Sans 600 |
+| Body | 14–15px (16px mobile reading/input as appropriate) | DM Sans 400 |
+| Metadata | 12–13px | DM Sans 400/500 |
+
+Use actual licensed font assets (prefer local self-hosted WOFF2 and correct OFL notices, not runtime third-party requests if avoidable); verify network/availability and fallback, Chinese/Japanese/Korean system fallback, long names and 200% zoom. No unnecessary font weights or huge CJK packages. Prototypes used remote Google Fonts and were not consistently font-render verified. Use tabular numerals for changing times/counts/prices where useful.
+
+### Components and spacing
+
+4px base; spacing 4/8/12/16/24/32/40/48; component padding 8–16, section 24–32, page 24–40 on wide screen. Radius: small 4, activity 6, control 8, card/dialog 12px. No heavy shadows; soft elevation only for floating UI/drag. Standard controls ~42–44px high, touch targets generous; keep visible focus and labels. Lucide-style consistent line icons, reuse existing SVGs where sufficient; no required new icon package. No mixed emoji/line glyph visual vocabulary.
+
+Buttons: filled Primary, outlined Secondary, unobtrusive Ghost, red destructive, visibly disabled with reason when useful. High-frequency activity actions use compact icon-first Ghost controls, visible at rest; hover/focus tooltips and touch alternatives for icon-only actions; keep meaningful labels/counts where needed (see F4). No ellipsis menu. Form inputs with clear border, label, error/helper, focus, disabled state. Page tabs underline; local segmented date filter uses fill. Status chips reserved for meaningful state; category tints distinct from semantics. Use accessible names, native semantics and keyboard paths; don't make mock controls inert in real app.
+
+Popover: small precise date/time/duration editing; keyboard/focus and escape. Drawer: sustained assistant/details, keep itinerary context on desktop, existing drawer ownership; no speculative parallel map+assistant state. Dialog: consequential operations only; destructive confirmation proportionate. Preserve focus/scroll on close and interruptions. Use local inline errors/status rather than blocking routine edits. Only show success after authoritative commit; stale conflict/retry retain candidate intent safely. No private constraint details in feedback.
+
+Motion defaults: hover 120ms, selection 120–150, drag tracks pointer immediately (0ms tracking), drop 150–200, failed drop 180–220, accordion 180–220, marker focus 150, drawer 200–250. Tune, don't force animation durations. Interruptible, prefer transform/opacity, no transition:all, no dramatic bounce; respect reduced motion. No writes during dragging.
+
+## 4. Plan workspace (priority)
+
+- Colored top horizontal nav, #39788D/white, 64–72px candidate height; preserve original Logo, return link and actual route reachability/role-visible navigation (Plan/Chat/Updates/Preferences/Members/Invite where authorized). No sidebar migration; responsive navigation retains reachability. Do not put role policy into UI.
+- Panoramic real city cover across content, 128–160px desktop candidate, 8px radius, no unnecessary dark full overlay, retain photographer/source attribution and fallback. Trip title, destination, dates, stats, collaborators and available actions integrated tightly below or with cover if contrast allows. Keep actual data and authorized Manage Members/Ask Cadensy. No fabricated avatars, counts or trip facts.
+- Width responsive, side gutters ~24–40px, itinerary/map around 64:36; prefer min-width:0 and reasonable min/max columns; mobile stacks or switches accessible view. Map sticky where usable, no horizontal page overflow. Day 1/first relevant activity visible on ordinary desktop first fold where practical; do not optimize only mock dimensions. Final plan approval is an independent compact panel below the map by default, or a separate left-side region outside the Day Canvas if required by measured layout (see F2); preserve participant details, readiness, actual actions, stale errors, and invite closure semantics. No forced approval or new backend calls simply for visuals.
+- Day accordion stays primary. Expanded Day body independently scrolls (native overflow, ~60–65dvh max candidate, natural height if short); header outside internal viewport. Desktop pointer within Day scrolls only that Day including boundaries; outside scrolls page. Verify short content, keyboard, touch, cross-Day drag/auto-scroll/overlay, preserve scroll/focus/open state. Avoid global wheel traps. Read FRONTEND-DESIGN-RECORD.md for exact constraints.
+- Independent Time and Activity visual blocks; separate hit regions and selected outlines. Time uses a compact separately draggable surface, bold tabular numbers and handle, with a continuous left-aligned per-Day Timeline Rail (F3); activity uses location, category, secondary metadata, actual status, clear direct actions. Selecting Activity does not select Time, and vice versa. Combined/marquee/multi-select as owner-confirmed A1 interaction rules, without separate persisted entities. No arbitrary proportional time inferred from list pixels. Accessible explicit controls for time/date/duration/move/replace/add/delete; direct placement and actual replacement, not just swapping existing items. Keep legitimate booking, comments, history, AI and legacy pending resolution capabilities. No ellipsis. Time/activity selected using Harbor Blue outline/tint; meal tint on category, avoid masking selection. Use scoped native-selection suppression and a lifted pointer-following overlay, stable source placeholder and target feedback (F5/F6). Drag preview distinguishes candidate from committed state; no optimistic publication as shared truth. Reconcile accepted snapshots and rollback blocked changes with privacy-safe reasons.
+- V2 protection: same visual lock + distinct Booked/Group approved text; only show real states and allowed actions. A1 does not implement A2 approval counts, new majority rules, protected override workflow, requests/offline summary or SSE. Retain existing truthful statuses and Option C final-plan approval. Future A2 visual ideas do not authorize new backend/business logic. Use server permission/validation/revisions. No new routine legacy decision flows at V2 cutover; retained pending matter handling per living README. Ordinary edits do not require AI or formal approval under target contract.
+
+## 5. Map visual system
+
+- Keep Leaflet, current authorized tile provider, attribution and real place coordinates. Voyager-like style is a visual reference (water #BDD5E4, land #E8E9E5, parks #D3E2CB, roads white, major roads #E4D4B7, labels #667A84). These are art direction, not CSS tile tokens. Do not swap to CARTO or other provider before verifying terms/key/usage/cost and obtaining Owner approval if spending or material change is involved. Map UI/marker refinement can ship with existing tiles.
+- Day Identity suggested color sequence: #254963, #467A86, #A36149, #6E668C, #557A60. Label D1/D2 etc. in All view; single day numbered stops. Same day colors in Day header accents, numbered items and lines; not sole cue, retain identifiers beyond palette cycle. Verify exact stop identity incl. meals and missing coords; no fake pin for flexible breaks. No independent sequence state. Default circle with white outline, selected halo, candidate outline where needed, no excessive pin animation.
+- Local All/Day segmented control, compact map summary replaces redundant glance/summary cards without losing useful facts; sticky map with usable space, marker/list focus linked via runtime. Avoid fitBounds on every selection, poll, or drag; intentional scope changes may refit. Preserve zoom/scroll/pan when data updates. Real tile attribution visible. Distinguish straight-line distance and illustrative dashed stop connections from routed distance/ETA; no invented travel duration, route or booking.
+
+## 6. My Trips and photography
+
+Owner explicitly approved Collection Trip Card and Cartographic Placeholder. Preserve Continue Planning/Other Trips functionality and real attention actions. Featured Card treatment (horizontal new hero) not separately confirmed; retain current behavior, adapt shared tokens and simplify obvious excess without enforcing a new featured design or removing current-trip capability. Do not add analytics dashboards, fake trips or new filters.
+
+Collection: photography-led white surface, 16:10 image, 12px radius, light border, DM Sans Bold title 18–20, dates/destination and real state, View trip. Centered 1200–1300px candidate width, 3/2/1 responsive columns. My Trips large heading Instrument Serif. Authentic licensed destination imagery from existing cover contract, avoid dark unnecessary overlays/filters, visible attribution, correct crop and image sizing. Fallback: abstract cartographic contour lines + dashed route/compass using brand tints, explicitly non-geographic, no substitute image of different city; preserve existing neutral travel-cover semantics. Use original brand assets, not generated placeholder marks.
+
+## 7. Other page designs (approved direction)
+
+| Page | Candidate width | Visual treatment / behavior to preserve |
+|---|---|---|
+| Chat | 1200–1300px | conversation list + readable chat; pale blue active thread, private label, assistant prose, composer, load history/delete/recovery/unavailable states. Decision needed only when real and authorized; not a public group chat. |
+| Updates | 1000–1080px | All/For you/Actions, simple list and timestamp, meaningful decision cards with before/after. Keep current supported pending matters and filters; don't invent A2 notifications. |
+| Preferences | 760–820px | centered friendly form, trip dates/availability, ideal/max budgets, Complete later pace/interests (up to 3)/visibility/structured requirements, privacy defaults, errors/save and refresh semantics. Don't add/remove fields or alter privacy visibility. |
+| New Trip | 820–960px | compact display title; retain Where and why, Date window, Budget and assumptions sections and actual inputs/validation. No multi-step wizard, large decorative hero or new fields. |
+| Members | 1000–1080px | real roster, initials/avatars, actual roles/status/summary/remind capability and quiet organizer limits. Respect existing role visibility, no fake or leaked roster/private requirements. |
+| Invite | 1080–1200px | real travel photo + share panel, copy link/WeChat, explicit generate/replace/revoke, start planning, loading/error/copied/closed states. Maintain Option C HMAC reuse, 180-day window, terminal closure and no auto-mint; use actual contract. |
+
+Use shared foundation and existing components. These widths are desktop starting points, not fixed mobile constraints. Preserve account/join/auth/navigation surfaces; avoid broad marketing site redesign (frontend/ host is distinct from trip/). Only shared shell/embedded integration changes necessary for the Trip experience in this scope.
+
+## 8. Implementation ownership and sequence (proposed, not second roadmap)
+
+Remote source map checked: `trip/src/final/final.css` ~5589 lines with layered `!important` rules; `tokens.css` older tokens; `FinalApp.jsx` contains Home, DashboardCard, LoadedTripShell, MembersPage, ChatWorkspace/PersonalThread/TradeoffThread, UpdatesPage, PreferencesPage, CreateTrip, InvitePage; `plan-feature/PlanFeature.jsx`, `FinalPlanApprovalPanel.jsx`, `usePlanInteractionRuntime.js`, `useAssistantChangeRequestFlow.js`; `TripAppState.jsx`; `TripMap.jsx`. Local code may be newer. Existing trip package React 18/Vite/Leaflet, separate host frontend React 19/Vinext. No assume GSAP from host is in trip. No migration to shadcn/Tailwind/GSAP/new design library mandated. Prefer small scoped token/CSS/component work, remove conflicting obsolete overrides only in affected scope, do not append endless `!important` or undertake speculative global rewrite.
+
+Use current Frontend Codex as single editor for overlapping Plan/UI files. First check git status/branch/diff and actual A1 backend contract; coordinate changes with Backend/Frontend Section. Do not switch/reset/stash/clean other work, overwrite local uncommitted edits, guess API, use mock as real integration, or merge/deploy without Owner approval. If A1 is mid-flight, integrate required shared visual foundation/Plan styling within its existing scope or sequence broad styling after A1 local integration; safe independent nonoverlapping UI work only if ownership clear. Do not delay direct time editing for polish. Suggested delivery order:
+
+1. A1 direct-editing functional slice and relevant Plan styles (if already underway, preserve it); update global tokens/nav/font and Plan header/layout/approval strip within coordinated ownership.
+2. Day Canvas, controls, map marker/summary and motion polish consistent with actual A1 implementation.
+3. Collection card/default cover, global component reuse, six remaining pages; focused regression/visual pass.
+
+No new roadmap or approval gate; adapt order to actual local state. Leave pending A2 and B as documented in living README. Reuse `shared/session-runtime/` and `shared/trip-navigation-policy/` boundaries; `PlanFeature` is public boundary, runtime owns interaction, assistant hook owns flow, `FinalApp` owns route composition. `TripAppState`/existing API integration authoritative; no duplicated Plan state, raw `tripsync:*` storage, hand-built headers, or bypass of constraints/authorization. Do not modify backend without assigned scope. Keep source in owning modules, not dist or generated embedded assets. Use `cd frontend && npm run build:trip-preview` when embedding changes, trip `npm run build`, actual relevant test commands from local repo (trip package has no npm test script at inspected main), existing CI and host tests as applicable. Do not deploy AWS or add paid services.
+
+## 9. Practical acceptance and handoff report
+
+- Explicitly verify F1–F6 in §0 against the Owner screenshots using actual local browser interactions. Capture before/after layout and a mid-drag view or short recording/interaction trace; static screenshots do not prove correct drag, no-select or cancellation behavior. Report which checks are NOT RUN or blocked.
+
+- Compare real local before/after screenshots at 1440×900, ordinary laptop (e.g. 1280×800), and 390px mobile; resize/zoom, long/localized names, missing photo, empty/short/long days, error/loading/disabled states. Actual fonts loaded and correct weights; no clipped labels, invisible actions, unnecessary page overflow, or overly dark nav. Check focus, keyboard, touch targets, reduced motion and contrast. Use actual licensed media, no prototype assets in runtime.
+- Plan: Day 1 visible on first fold where practical; wide useful map; explicit time/activity/combined selection states, scroll containment, direct accessible actions, drag/cancel/blocked recovery and stable focus/scroll. Preserve comments/history/AI/booking/final-plan approval. Real local A1 API tests per living README (atomic swap, stale revision/idempotency/retry, privacy and authorization, etc.) where within scope. No fake approval or realtime states. Marker/list selection linked, no unnecessary map refit.
+- Remaining pages: collection/empty cover/real links, chat history and recovery, updates filters/legacy pending, preference validation/privacy, member role visibility/remind, invite lifecycle, new trip form. Check role-specific actual behavior and shared session/navigation regressions within affected scope.
+- Run focused tests/build and applicable embedded build/smoke. Report actual commands/results; separate VERIFIED / EXECUTED-PASS / REPORTED / NOT RUN / UNKNOWN / DEFERRED. No duplicate review committee, mandatory extra QA agent or synthetic score. One short report in living README for meaningful V2 increment; keep repo docs current, no parallel docs tree. Recommend merging visual decisions into existing FRONTEND-DESIGN-RECORD.md (or one linked visual spec under application_docs if justified), update references only as needed. Owner retains merge/production/spend/destructive authorization. No claim of delivery until actual implementation and verification.
+
+## 10. Reference limitations
+
+All included HTML files and concept PNGs are design evidence only. Owner feedback screenshots are actual Owner-supplied UI observations, not generated prototypes or a verified code baseline. §0 overrides older visual choices. Some prototypes were syntax-checked but not browser-verified; prior My Trips prototype checked desktop/mobile overflow with fallback fonts, not actual chosen fonts. Generated concept map/geography/actions/approval counts are illustrative, not accurate or executable. Old prototype nav defaults may disagree with final palette. Final approval/roles/backend, actual place data and routes always follow current repo contracts. This spec is the latest design decision summary, not new feature requirements. No repository changes or deployment performed by Visual Design Lead in this handoff.

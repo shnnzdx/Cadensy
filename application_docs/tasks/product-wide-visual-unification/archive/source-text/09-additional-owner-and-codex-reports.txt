@@ -1,0 +1,62 @@
+# Owner/Codex report excerpts from visible conversation
+Historical source excerpts, normalized formatting and machine-specific file paths; earlier long pasted logs are separately preserved in full. This file records the remaining reports and numerical checkpoints; not a verbatim export of every message.
+
+## Initial Plan increment (Owner/Codex)
+已完成首个 Plan Workspace 体验增量并提交。
+- 基线：origin/main b97cbc3 → codex/frontend-experience-upgrade
+- 提交：5152fc4 feat(plan): upgrade workspace canvas experience
+- Final Approval 已移至地图栏下方；Plan 采用 64:36 桌面布局与全景 Cover。
+- Canvas 拖拽改为仅由专用手柄启动，保留卡片文本选择和表单交互；加强了抬起浮层、来源占位、组合拖拽反馈和投放提示。
+- 工具栏桌面端图标化，保留无障碍名称、焦点/悬停提示、移动端文字标签和 Approval 文案。
+- 嵌入式 /trip 预览已重新构建。
+主要文件 PlanFeature.jsx:875、ItineraryCanvas.jsx:203、canvasGestureContract.js:20、governed-realtime-collaboration/README.md:666。
+验证：harness validate 通过；定向前端契约77通过；Trip build、嵌入预览 build、预览集成10通过；Frontend production build通过。
+本机 PostgreSQL localhost:5432 accepting connections；tripsync 保留给本地 API/人工联调，没有作为测试目标；tripsync_test 用于可丢弃的 pytest 目标，已完成 direct-edit 后端验证；Harness 浏览器运行器使用独有 cadensy_pr06b4_e2e_*_test 数据库并自行清理。
+plan.direct-editing --run 前端29、PostgreSQL后端46通过；一次性Chromium J11/J01–J10/RUNTIME-OFF全过。任务记录更新并amend fe37d2a。Draft PR95推送，未合并未部署。
+
+## Hardening report
+PR #95 已完成 hardening 并通过 CI。
+- 最新提交9a06426b；Draft，未合并；CI48822283646全绿，文档相对链接检查修复。
+- 三处退休模块文档链接改为真实历史 commit 固定链接。
+- Timeline Rail 随实际内容高度连续延伸；Time Block 保持紧凑。
+- 拖拽浮层按 Time / Activity / Combined 呈现，所有真实来源项显示占位。
+- 原生文本划选不再触发 Canvas selection。
+- 修复390px Workspace header横向溢出。
+- 新增 Harness plan.canvas-browser-acceptance，复用现有 disposable DB/Chromium runner。
+验证：Canvas Chromium time drag、activity atomic swap、combined+Escape、invalid/protected no-write、文本选择、Day内滚动、键盘时间编辑、1440/390；77前端契约、10 preview integration、schema negative tests4/4、Trip/Frontend builds。
+尚未覆盖当前源码 touch drag、marquee、已提交 cross-day move、拖拽中 stale-revision 浏览器场景；README/Notion已记录，无 blocker。
+
+## PR95 Final Polish report
+Branch codex/frontend-experience-upgrade; Final SHA48ab5b35f187aec7b768ab59b7e4dd9101cc5159；PR95 Ready for Review, isDraft false，description/Living Task README更新。CI48831532169 6/6全绿（Classify15s、Docs Relative Link Check9s、Migration Runner Image Proof38s、Frontend Regression and Builds1m23s、Backend Full Regression2m31s、Production Pydantic Image Proof37s）。
+Assistant Drawer Composer：Delete chat移到.assistantDrawer > header（.drawerDeleteBtn图标按钮+title="Delete chat"+aria-label="Delete this Plan Assistant conversation"），保留删除确认、禁用状态及Durable Conversation；.drawerComposer仅input+send，窄栏/移动端零裁切，FinalPlanApprovalPanel下方可达。
+Drag Handle：#334A59、stroke-width2.4、柔和底色/边框、hover、focus-visible、grab/grabbing；未改runtime、handle-only、capture或原生选字。
+Map：品牌--cadensy-terracotta #C98870不变，--cadensy-day-3及Marker/Node/Dot/Route统一#A36149；报告白字对比4.81:1、Day1 #39788D 5.05:1、Day2 #254963 9.34:1、Day4 #526775 5.99:1、导航5.05:1均AA。
+Mobile Navigation/Identity：.tripUnifiedTabsWrap非阻塞右缘渐变和滚动留白、active Tab scrollIntoView，390 Invite完整入视野且无页面溢出；.planSummaryIntro flex-basis纵向留白修复，首屏Day1/Stop。
+验证：plan.canvas-browser-acceptance 12项全过（PostgreSQL18 + Playwright Chromium）；新增Drawer Header Delete、composer无溢出、Day3 rgb(163,97,73)、390 Invite；assistant.durable-conversation J11+J01–J10+RUNTIME-OFF全过。截图frontend/test-results/canvas-browser-acceptance/3328fc1eebaf/assistant-drawer-open.png, desktop-1440-top.png, mobile-390-header.png, mobile-390-activity-block.png。Harness4 features、4/4 schema tests，87契约+preview（77+10）全过，build:trip-preview/frontend build通过。无blocker，未合并/部署/AWS/data，七页面留待Increment02。
+
+## Increment02 initial report
+Ran verify PR #95 merge, update main, create new branch
+Ran list all component functions in FinalApp.jsx
+Analyzed trip-cover.js:L1-50
+Analyzed FinalApp.jsx:L248-285 / L548-783 / L814-1165 / L1166-1470
+Ran check test assertions on FinalApp components and baseUpdates
+Created product-unification.css
+Edited App.jsx, FinalApp.jsx, pr06b4-local-browser-e2e.mjs, run_pr06b4_local_e2e.ps1
+Ran Product-Wide, Plan Canvas, Durable Conversation suites · Exited with code 1
+Fixed locator.evaluate parameter signature, re-launched three suites.
+Ran list captured screenshot folders; analyzed my-trips/chat/updates/preferences/members/invite/new-trip-1440, my-trips/chat/members/invite-390; edited product-unification.css; created/edited README; ran Harness/87 tests/Trip build/preview sync/Frontend build; created pr-inc02-body.md; committed/pushed Draft PR96 and CI.
+Main baseline7d13064e6154aceb9f8e6db634b488873611a3fa；branch codex/product-wide-visual-unification；SHAbe0fce05b9c93d1d0b3e23e9fed7e4198d8efcff；CI48835375938 6/6（Classify8s、Pydantic36s、Migration28s、Docs8s、Frontend1m1s、Backend2m26s）。
+My Trips：摄影Collection Card 3/2/1、1260px max、Instrument Serif大标题、DM Sans700卡片标题、深色attribution胶囊，内联SVG等高线/虚线路线/坐标点/指南针，缺图不显示错城市。
+Chat：双栏/移动纵向、选中态、header Delete、composer input+send↑（移除无效＋），保留Durable Conversation/privacy/Loading/Error/Retry/Recover/Runtime-off。
+Updates：动态流和分割线、All/For you/Actions（后续纠正）、OrganizerChangeRequests、View activity、真实空状态。
+Preferences：800px，Essential Preferences/Personal Interests(laterFields)/Private Requirements(needsPanel+privacyBox)，统一表单/保存反馈。
+Members：3格统计、头像/状态/Remind、Organizer限制；Invite：左图右操作/移动纵向，真实摄影或Placeholder+attribution，Option C链接管理、复制、微信分享、撤销、过期/关闭与加入规则；New Trip：去装饰Hero，800px三章节01 Where and why / 02 Date window / 03 Budget and assumptions。
+App.jsx import product-unification.css于final.css之后、FinalApp之前，避免Plan样式破坏；Glacier Navigation和mobile tab规范扩展全部tripPage/editorialNav与独立Invite；Account辅助页统一。新增 -ProductWideAcceptance 复用 runner；新Task README及index；生成frontend/public/trip-app由build同步。
+报告：Product-Wide 1440/1280/390、Glacier rgb(57,120,141)、DM Sans loaded、0横向溢出/0 page error；15 PNG目录439b37b98676，七页1440/390，1280仅My Trips（Lead后续纠正覆盖描述）。Plan12项+11图无回归、Durable J11/J01–J10/RUNTIME-OFF、4features/4schema、77+10、Trip/preview/Frontend builds全过。默认fixture仅1带真实封面Trip，尚无混合无封面截图。Production/paid AI/AWS/deploy/merge NOT RUN，无blocker。
+
+## Merge closeout report
+PR96 merged 2026-12-11T18:07:57Z；accepted HEAD65c43208855adbf83dfac54cf89d80452affaf65；merge SHA738bc9bb6775a7a2589bc6361a038c7721556671；local main fast-forward clean，premerge CI48841926824 6/6、postmerge48843917429 passed。
+Harness5 features valid，4/4 schema，10/10 preview integration，rebuild identical hashes index-By40TmPi.js/index-ra3x6I80.css。
+Ran verify PR96 merge/main workflows; analyzed README1–50; validate main Harness/preview sync; analyzed frontend-architecture1–61; create docs closeout branch; edited three docs; push PR/CI exit1 then retry success. PR97 codex/closeout-frontend-experience-upgrade, CI48844878179 passed, waiting Owner at report time; later independently verified merged. Closed Task README, index Completed, distilled design tokens/CSS order/browser Harness to frontend architecture. Legacy CSS, production browser, paid AI, marketing, exceptional paths deferred. Merge only CI, no release/deploy/AWS/database.
+## Owner final production report (additional timing/details to canonical record)
+Release DEPLOYED frontend-only, PR95+96 live; source738bc9bb6775a7a2589bc6361a038c7721556671 CI48843917429 6/6. Digest sha256:be319b14df75640616c4586f203542fbc5acd70545593496b5263cb4660f5d70. ECR tags source and keep-candidate-source,5/20. Artifact48848432960 success/Main approved, Release48849773208 success/Main approved/frontend/schema none/backend skipped. Frontend TD25, ACTIVE PRIMARY COMPLETED desired1/running1/pending0, steady2026-12-11T13:00:28-06:00. Backend TD44 unchanged digest sha256:18da323cd7a3b409ed9bd5f85710de3b4faa384849c3f81d609ed0d4c7bb4d8d, active1/1/0 since2026-12-10T21:44:59-06:00. All HTTPS root/login/trip/index/manifest/JS/CSS/health 200, expected ok true. Frontend asset index-DmH88mhr.js595560 bytes, index-ra3x6I80.css292154 bytes, manifest syncedAt2026-12-11T18:35:07.482Z. Public browser48853885738 PASS1m13s artifact16560305620 3.8MB, anonymous only. Authenticated NOT RUN no dedicated account/no data mutations/paid AI; manual login/trip desktop/mobile. CloudWatch clean Vinext startup, HEALTHY256CPU/512MB,0restart/5xx/assets errors, backend continuous health200/0 5xx. Rollback TD24 digest sha256:8302556b7895319b4bd8ac1fa8e68901a4ce0eeaca1c9e334d7c3d7ff4cea5d9 protected keep-candidate-d3283440f3520754f3613e2f058b8643f9d2e4c3. PR98 release record, v0.4.0 untouched, no new tag; v0.4.1 suggested pending confirmation.

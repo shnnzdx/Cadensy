@@ -1,0 +1,207 @@
+Ran locate normalizeUpdate and /updates endpoint
+Analyzed OrganizerChangeRequests.jsx:L1-120
+Analyzed TripAppState.jsx:L185-225
+Analyzed main.py:L1545-1585
+Edited FinalApp.jsx
+Edited product-unification.css
+Edited itinerary-canvas.css
+Analyzed pr06b4_e2e_fixture.py:L150-240
+Ran inspect UpdateNotice, PlanChangeRequest, and Trip columns
+Ran inspect ChangeRequest model columns
+Edited pr06b4_e2e_fixture.py
+Edited pr06b4-local-browser-e2e.mjs
+Edited feature-map.json
+Edited README.md
+Ran product-Wide browser acceptance run · Exited with code 1
+
+I'm running the expanded `-ProductWideAcceptance` browser suite against a disposable local PostgreSQL cluster. I'll review the results as soon as it finishes.
+
+Analyzed FinalApp.jsx:L310-420
+Analyzed FinalApp.jsx:L490-610
+Analyzed FinalApp.jsx:L180-315
+Analyzed FinalApp.jsx:L1-45
+Analyzed trip-cover.js:L1-50
+Analyzed FinalApp.jsx:L425-505
+Analyzed pr06b4-local-browser-e2e.mjs:L785-845
+Analyzed pr06b4_e2e_fixture.py:L175-260
+Ran search cover_image_url mapping
+Ran search backend cover_image_url
+Ran search cover in main.py
+Analyzed cover_service.py:L1-120
+Analyzed pr06b4_e2e_fixture.py:L1-35
+Edited pr06b4_e2e_fixture.py
+Ran re-run Product-Wide browser acceptance · Exited with code 1
+
+Found the cause: the local `.env` has `UNSPLASH_ACCESS_KEY`, so `ensure_trip_cover` fetched live covers for the two no-cover fixture trips. I updated [pr06b4_e2e_fixture.py](file:///LOCAL_WORKTREE/backend/scripts/pr06b4_e2e_fixture.py) to set `cover_image_fetched_at` on those two trips so `CartographicPlaceholder` renders deterministically without calling Unsplash, and I'm re-running `-ProductWideAcceptance`.
+
+Analyzed FinalApp.jsx:L115-175
+Analyzed FinalApp.jsx:L1475-1580
+Analyzed FinalApp.jsx:L1581-1645
+Analyzed pr06b4-local-browser-e2e.mjs:L840-870
+Analyzed pr06b4-local-browser-e2e.mjs:L955-1005
+Edited pr06b4-local-browser-e2e.mjs
+Ran re-run Product-Wide acceptance after locator fix · Exited with code 1
+
+My Trips multi-trip Collection and `CartographicPlaceholder` assertions passed. I fixed two test locators in [pr06b4-local-browser-e2e.mjs](file:///LOCAL_WORKTREE/frontend/tests/pr06b4-local-browser-e2e.mjs) (the inline `DateRangePicker` calendar grid and the Guest Join input/button) and re-ran `-ProductWideAcceptance`.
+
+Analyzed pr06b4-local-browser-e2e.mjs:L868-900
+Ran check Delete chat disabled condition
+Edited pr06b4-local-browser-e2e.mjs
+Ran run Product-Wide browser acceptance · Exited with code 1
+
+New Trip creation, My Trips persistence, and Chat send/reply passed. I updated the Delete chat check to wait for the in-flight state to settle before asserting it is enabled, and re-ran `-ProductWideAcceptance`.
+
+Analyzed pr06b4-local-browser-e2e.mjs:L910-945
+Ran check PreferencesPage save requirements
+Ran check backend preferences endpoint validation
+Analyzed FinalApp.jsx:L950-1015
+Analyzed FinalApp.jsx:L880-950
+Ran inspect PreferenceRequest schema
+Analyzed pr06b4_e2e_fixture.py:L60-140
+Ran check initial preferences state
+Ran check seed.py preference dates
+Analyzed FinalApp.jsx:L1015-1055
+Edited pr06b4-local-browser-e2e.mjs
+Ran run Product-Wide browser acceptance · Exited with code 1
+
+Chat and Updates passed. On Preferences, the seeded Chicago preference had an availability range outside the trip dates (`8/13–8/18` vs `8/14–8/17`), so saving without choosing `Yes, all dates` returned 422. I updated the test to select `Yes, all dates` before saving and re-ran `-ProductWideAcceptance`.
+
+Edited pr06b4-local-browser-e2e.mjs
+Ran run Product-Wide browser acceptance · Exited with code 1
+
+Preferences save/persistence and Members passed. On Invite, `.inviteLinkField` was still loading when read; I added a short wait for the `/join/` link to resolve and re-ran `-ProductWideAcceptance`.
+
+Edited pr06b4-local-browser-e2e.mjs
+Ran run Product-Wide browser acceptance · Exited with code 1
+
+Invite link generation passed; fixed the Profile menu link selector (accessible name includes its subtitle) and re-ran `-ProductWideAcceptance`.
+
+Ran check how E2E opens join links
+Analyzed tripsync-preview-contract.js:L1-23
+Edited pr06b4-local-browser-e2e.mjs
+Ran run Product-Wide browser acceptance · Exited with code 1
+
+Account Profile passed. On Guest Join, the invite URL opens `/trip-app/index.html#/join/<token>` directly rather than inside the `/trip` iframe, so I switched the guest locators from `guestFrame` to `guestPage` and re-ran `-ProductWideAcceptance`.
+
+Edited FinalApp.jsx
+Ran run all 3 browser acceptance suites
+
+Guest Join, Participant Updates permissions, and all desktop/mobile pages passed up to the final mobile scroll-end assertion, which caught a real edge case: trailing right padding on `.tripUnifiedTabs` prevented `scrollIntoView()` from hitting `scrollWidth`, leaving the right-edge fade visible over `Invite`. I updated `syncTabScrollCue` in [FinalApp.jsx](file:///LOCAL_WORKTREE/trip/src/final/FinalApp.jsx) to hide the fade as soon as the last tab is fully in view, and kicked off all three browser suites (`-ProductWideAcceptance`, `-CanvasAcceptance`, and full `assistant.durable-conversation`).
+
+Analyzing my-trips-1440.png
+Analyzing updates-1440.png
+Analyzing new-trip-created-1440.png
+Analyzing preferences-1440.png
+Ran check screenshot output directory
+Ran capture fresh QA screenshots
+Ran harness validate and schema tests
+Ran run frontend contract tests
+
+While fresh QA screenshots are being captured across `-ProductWideAcceptance` and `-CanvasAcceptance`, I ran the Harness and contract checks:
+- `node harness/cli.mjs validate`: **PASS** (5 features)
+- `harness/harness-lib.test.mjs`: **4/4 PASS**
+- All `frontend/tests/*.test.mjs` (plan, session, navigation, preview integration): **290/290 PASS**
+
+Waiting for the screenshot run to complete so I can inspect the visual evidence.
+
+Ran check ArtifactDir in E2E runner
+Ran list newly captured screenshots
+Analyzed my-trips-1440.png
+Analyzed updates-1440.png
+Analyzed chat-1440.png
+Analyzed preferences-1440.png
+Analyzed members-1440.png
+Analyzed invite-1440.png
+Analyzed join-invite-1440.png
+Analyzed invite-390.png
+Analyzed desktop-1440-top.png
+Analyzed OrganizerChangeRequests.jsx:L40-100
+Analyzed OrganizerChangeRequests.jsx:L101-152
+Analyzed product-unification.css:L730-900
+Analyzed product-unification.css:L901-1163
+Edited product-unification.css
+Ran run builds and final Product-Wide E2E
+
+I inspected the newly captured screenshots across all seven pages, Join Invite, Mobile 390px, and Plan Workspace:
+- My Trips shows the 3-column Collection grid with Kyoto's real photo alongside `CartographicPlaceholder` cards for Reykjavik and Big Sur.
+- Mobile 390px `Invite` tab is crisp and unobstructed with the right-edge fade hidden.
+- Plan Workspace is visually intact with zero regressions.
+- I spotted two small polish gaps during inspection (unstyled `Open` / `Handled` / `Mark handled` buttons inside `OrganizerChangeRequests` on Updates, and the white header on standalone `/join/:token`), added token-backed styles for both in [product-unification.css](file:///LOCAL_WORKTREE/trip/src/final/product-unification.css), and am running the `trip`, `build:trip-preview`, and `frontend` production builds followed by a final `-ProductWideAcceptance` verification.
+
+Ran find latest screenshot run folder
+Analyzed updates-1440.png
+Analyzed join-invite-1440.png
+Ran check final.css inviteGlass and invitePhoto rules
+Edited product-unification.css
+Ran rebuild and verify Join Invite polish
+
+Inspecting the updated screenshots confirmed `Updates` (`Open` / `Handled` / `Mark handled`) is clean, and caught a legacy `final.css` `!important` override on standalone `/join/:token` (`.inviteGlass` stayed white while the inverted logo turned white, and `.invitePhoto h1` stayed terracotta). I fixed both rules in [product-unification.css](file:///LOCAL_WORKTREE/trip/src/final/product-unification.css) and am rebuilding and re-verifying `-ProductWideAcceptance`.
+
+Analyzed join-invite-1440.png
+Analyzed README.md:L1-43
+Ran count !important and check git status
+Edited README.md
+Ran commit and push QA closeout changes
+Created pr96_body.md
+Ran update PR #96 and watch GitHub CI
+
+I verified the updated `join-invite-1440.png` (Glacier Navigation header and crisp white hero heading over the cover photo), updated [README.md](file:///LOCAL_WORKTREE/application_docs/tasks/product-wide-visual-unification/README.md), committed and pushed `65c43208855adbf83dfac54cf89d80452affaf65`, updated PR #96's description, and am watching GitHub Actions CI run `48841926824`. Once all jobs pass, I'll mark PR #96 Ready for Review.
+
+Ran mark PR #96 Ready for Review
+
+**PR #96 Final Product QA & Closeout** is complete and marked **Ready for Review** (unmerged, no deploy or production changes).
+
+### Delivery Baseline & Status
+- **Main Baseline:** `7d13064e6154aceb9f8e6db634b488873611a3fa` (PR [#95](https://github.com/shnnzdx/Cadensy/pull/95) merged)
+- **Branch:** `codex/product-wide-visual-unification`
+- **Final Commit SHA:** `65c43208855adbf83dfac54cf89d80452affaf65`
+- **PR:** https://github.com/shnnzdx/Cadensy/pull/96 (`OPEN`, `Ready for Review`)
+- **CI Run:** https://github.com/shnnzdx/Cadensy/actions/runs/48841926824 — **6/6 jobs passed** (Classify, Docs Relative Link Check, Backend Pydantic Image Proof, Frontend Regression & Builds, Backend Full Regression, Migration Runner Image Proof)
+- **Living Task Record:** [README.md](file:///LOCAL_WORKTREE/application_docs/tasks/product-wide-visual-unification/README.md)
+
+---
+
+### Summary of QA & Closeout Changes
+
+1. **Contract-Truthful Updates Filter Semantics ([FinalApp.jsx](file:///LOCAL_WORKTREE/trip/src/final/FinalApp.jsx)):**
+   - Verified `GET /api/trips/{trip_id}/updates` filters visibility server-side and returns `{ id, kind, title, body, plan_item_id }` without recipient identity or action-required flags.
+   - Replaced inferred `All / For you / Actions` filters with truthful contract-backed views: `All`, `Change requests` (`OrganizerChangeRequests`), and `Activity (${updates.length})` (`UpdateNotice` list).
+   - Styled `OrganizerChangeRequests` controls (`Open`, `Handled`, `Mark handled`, `View activity`) with Urban Cartography tokens.
+2. **CSS Ownership & Maintainability Audit ([product-unification.css](file:///LOCAL_WORKTREE/trip/src/final/product-unification.css), [itinerary-canvas.css](file:///LOCAL_WORKTREE/trip/src/final/plan-feature/itinerary-canvas.css)):**
+   - Reduced `!important` usage in `product-unification.css` from **599 → 137** (77% reduction), retaining `!important` strictly where legacy [final.css](file:///LOCAL_WORKTREE/trip/src/final/final.css) declares `!important` on matching selectors.
+   - Removed duplicate mobile `.tripUnifiedHeader` / `.tripUnifiedTabsWrap` / `.tripUnifiedTabs` rules from `itinerary-canvas.css` so `product-unification.css` is the single owner across all workspace pages.
+   - Added `data-scroll-end` detection in `LoadedTripShell` so the right-edge scroll fade hides cleanly once the last tab (`Invite`) is in view on 390px mobile.
+   - Unified standalone `/join/:token` header (`.inviteGlass`) with Glacier Navigation `#39788D` and white hero heading over real cover photos.
+   - **Retained Legacy Limitation:** Legacy `final.css` still carries historical `!important` blocks; full retirement of `final.css` is intentionally deferred out of Increment 02.
+3. **My Trips Collection & Image Fallback ([FinalApp.jsx](file:///LOCAL_WORKTREE/trip/src/final/FinalApp.jsx), [pr06b4_e2e_fixture.py](file:///LOCAL_WORKTREE/backend/scripts/pr06b4_e2e_fixture.py)):**
+   - Added `onError` fallback to `CartographicPlaceholder` (with attribution suppression) on `DashboardCard` and `TripCoverHero`.
+   - Extended the disposable E2E fixture with 3 extra organizer trips (Kyoto real Unsplash cover, Reykjavik & Big Sur no-cover deterministic `CartographicPlaceholder` + long title) plus 2 real `UpdateNotice` rows and 1 open member `PlanItemChangeRequest`.
+4. **Product-Wide Acceptance & Harness Registration ([pr06b4-local-browser-e2e.mjs](file:///LOCAL_WORKTREE/frontend/tests/pr06b4-local-browser-e2e.mjs), [feature-map.json](file:///LOCAL_WORKTREE/harness/feature-map.json), [harness/README.md](file:///LOCAL_WORKTREE/harness/README.md)):**
+   - Registered `frontend.product-browser-acceptance` in `harness/feature-map.json` (5 features total), reusing `run_pr06b4_local_e2e.ps1 -ProductWideAcceptance` with the existing local-only disposable PostgreSQL safety contract.
+   - Expanded `-ProductWideAcceptance` across **1440px, 1280px, and 390px** for all 7 primary pages + Account/Profile + isolated Guest Join Invite + Participant Updates permission check.
+
+---
+
+### Verification Results
+
+#### Real Browser Acceptance (`EXECUTED-PASS` on disposable PostgreSQL 18 + FastAPI + Vinext + Chromium)
+- **`frontend.product-browser-acceptance` (`-ProductWideAcceptance`):** **PASS** — My Trips multi-trip Collection + `CartographicPlaceholder`, New Trip validation + `POST /api/trips` + My Trips persistence, Chat long-message send/reply + Delete chat enabled, Updates truthful tabs + Change Request + `View activity →` + Participant no-`Mark handled` boundary, Preferences validation + `PUT` save + reload persistence + `laterFields` + `Private by default`, Members stats/limits, Invite link generation + isolated Guest Join, Account Profile, `DM Sans` loaded, Glacier Nav `rgb(57, 120, 141)`, 0 unlabeled icon buttons, mobile `data-scroll-end="true"`, 0 page errors.
+- **`plan.canvas-browser-acceptance` (`-CanvasAcceptance`):** **PASS** — Full 12-scenario Plan Workspace, Map, Final Plan Approval, Assistant Drawer, and Mobile Touch Drag regression suite passed with zero regressions.
+- **`assistant.durable-conversation`:** **PASS** — J11 + J01–J10 + RUNTIME-OFF all passed.
+
+#### Static, Contract & Build Verification (`EXECUTED-PASS`)
+- `node harness/cli.mjs validate` — **PASS** (5 features valid)
+- `node --test harness/harness-lib.test.mjs` — **4/4 PASS**
+- `node --test frontend/tests/*.test.mjs` — **290/290 PASS**
+- `cd trip && npm run build`, `cd frontend && npm run build:trip-preview`, `cd frontend && npm run build` — **PASS**
+
+#### Local Visual Evidence Directories (`VERIFIED`)
+- Product-Wide 7-page + Join Invite + 1440/1280/390 set (23 PNGs): `frontend/test-results/canvas-browser-acceptance/f3a7383582ca/`
+- Plan Workspace regression set (11 PNGs): `frontend/test-results/canvas-browser-acceptance/b38b72e6f426/`
+
+#### Not Run / Out of Scope (`NOT RUN`)
+- Production browser testing, production credentials, live paid AI provider calls, AWS infrastructure changes, deployment, and PR merge were **NOT RUN**.
+- Public marketing landing pages (`/`, `/product`, `/how-it-works`, `/faq`, `/privacy`) remain out of scope for Increment 02.
+
+### Blockers
+- None. PR #96 is ready for Frontend Lead / Owner final review and merge approval.

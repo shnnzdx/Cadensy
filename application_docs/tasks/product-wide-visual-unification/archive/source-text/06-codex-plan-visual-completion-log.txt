@@ -1,0 +1,238 @@
+Ran check git status and branches
+Analyzed README.md:L1-200
+Analyzed README.md:L1-49
+Ran fetch latest from origin
+Ran list remote refs on origin
+Ran update main and checkout PR #95 branch
+Ran list and validate harness features
+Analyzed README.md:L1-95
+Analyzed feature-map.json:L1-235
+Ran inspect PR #95 diff stat and harness doctor
+Ran find CSS files and trip/src/final files
+Ran list frontend layout and CSS files
+Analyzed tripsync-preview-theme.css:L1-23
+Analyzed index.html:L1-16
+Analyzed tokens.css:L1-10
+Analyzed layout.tsx:L1-23
+Analyzed globals.css:L1-250
+Ran check main.jsx and key file sizes
+Analyzed App.jsx:L1-17
+Analyzed FinalPlanApprovalPanel.jsx:L1-108
+Analyzed TripMap.jsx:L1-165
+Ran scan final.css for tokens, fonts, headers
+Analyzed itinerary-canvas.css:L1-596
+Analyzed final.css:L2495-2700
+Analyzed final.css:L5300-5597
+Analyzed PlanFeature.jsx:L1-450
+Analyzed PlanFeature.jsx:L451-907
+Ran locate headers and My Trips in FinalApp.jsx
+Analyzed ItineraryCanvas.jsx:L1-419
+Analyzed useItineraryCanvas.js:L1-500
+Analyzed pr06b4-local-browser-e2e.mjs:L280-651
+Analyzed FinalApp.jsx:L165-210
+Analyzed FinalApp.jsx:L400-545
+Ran check brand images and CSS selectors in final.css
+Ran find map, cover, and brand rules in final.css
+Analyzed usePlanInteractionRuntime.js:L1-250
+Analyzed cadensy-mark.png
+Analyzed cadensy-wordmark.png
+Analyzed final.css:L3710-3820
+Analyzed final.css:L3870-3960
+Ran check late overrides in final.css (lines 4000+)
+Analyzed final.css:L4635-4725
+Analyzed final.css:L4810-4850
+Analyzed final.css:L5060-5255
+Analyzed final.css:L4610-4640
+Created design-tokens.css
+Edited tokens.css
+Ran locate nav and profile button rules in final.css
+Edited final.css
+Ran check remaining legacy serif/cream rules in final.css
+Analyzed final.css:L4175-4220
+Ran check frontend tests for Plan/Approval/Map selectors
+Analyzed final-plan-approval-panel.test.mjs:L1-17
+Edited FinalPlanApprovalPanel.jsx
+Edited PlanFeature.jsx
+Edited ItineraryCanvas.jsx
+Edited itinerary-canvas.css
+Edited TripMap.jsx
+Edited usePlanInteractionRuntime.js
+Edited final.css
+Ran build Trip workspace and sync embedded preview
+Analyzed pr06b4-local-browser-e2e.mjs:L1-290
+Analyzed run_pr06b4_local_e2e.ps1:L1-120
+Analyzed pr06b4_e2e_fixture.py:L1-160
+Analyzed useItineraryCanvas.js:L500-660
+Analyzed canvasGestureContract.js:L1-120
+Edited pr06b4-local-browser-e2e.mjs
+Edited pr06b4-local-browser-e2e.mjs
+Ran run Canvas browser acceptance runtime · Exited with code 1
+Analyzed LOCAL_DEV.md:L1-120
+Ran check local PostgreSQL service and TEST_DATABASE_URL presence
+Ran run Canvas browser acceptance with local PostgreSQL · Exited with code 1
+Ran check Docker or PostgreSQL initdb for disposable local DB · Exited with code 1
+Ran run Canvas browser acceptance on isolated local Postgres 5433 · Exited with code 1
+
+I have completed the Global Visual Foundation, Typography, Trip Header consolidation, compact expandable Final Plan Approval panel, Mobile Canvas layout, and Map Visual System updates, and expanded `plan.canvas-browser-acceptance` with the new browser scenarios and visual evidence captures. The disposable PostgreSQL + Chromium Canvas acceptance run is currently executing; I will review its results and screenshots as soon as it completes.
+
+Ran find installed Chromium or Chrome executable
+Edited pr06b4-local-browser-e2e.mjs
+Ran run Canvas browser acceptance with discovered Chromium · Exited with code 1
+
+Updated Chromium discovery in `frontend/tests/pr06b4-local-browser-e2e.mjs` to automatically detect the installed Playwright Chromium (`chromium-1234`) and restarted the full Canvas browser acceptance run. Waiting for completion.
+
+Analyzed run_pr06b4_local_e2e.ps1:L120-180
+Ran check ports 4499/8000 and frontend Vite version
+
+Checking port availability and frontend Vite startup readiness.
+
+Edited pr06b4-local-browser-e2e.mjs
+Ran run full Canvas browser acceptance suite · Exited with code 1
+
+Increased the frontend cold-start readiness window in `frontend/tests/pr06b4-local-browser-e2e.mjs` to 40s and restarted the Canvas browser acceptance run. Waiting for completion.
+
+Ran find hidden #faf8f2 background in final.css
+Analyzed final.css:L4460-4485
+Edited final.css
+Ran re-run Canvas browser acceptance after canvas bg fix · Exited with code 1
+
+Resolved the remaining legacy `#faf8f2` background override on `.tripPage:has(.planSplit)` in `trip/src/final/final.css` (caught by the real computed-style check) and re-launched the Canvas browser acceptance suite. Waiting for completion.
+
+Ran check current plan API route in TripAppState.jsx
+Edited pr06b4-local-browser-e2e.mjs
+Ran run full Canvas browser acceptance suite · Exited with code 1
+
+Global visual foundation, typography, compact Final Plan Approval, Map selection sync, and Assistant Drawer checks all passed in Chromium. Fixed the authoritative plan read path (`/api/trips/{trip_id}/plans/current`) in the test helper and re-launched the full Canvas browser acceptance run. Waiting for completion.
+
+Analyzed TripAppState.jsx:L535-575
+Edited pr06b4-local-browser-e2e.mjs
+Ran run full Canvas browser acceptance suite · Exited with code 1
+
+Updated `fetchCurrentPlan` to read `plan_revision` / `plan_id` from the authoritative `/api/trips/{trip_id}/plans/current` payload and re-launched the Canvas browser acceptance run. Waiting for completion.
+
+Ran check cross-day drop type in directEditContract.js
+Edited pr06b4-local-browser-e2e.mjs
+Ran run full Canvas browser acceptance suite · Exited with code 1
+
+Time drag, atomic swap, native text selection, marquee selection, and multi-source combined drag + Escape all passed in Chromium. Tightened the cross-day move scenario to assert `.dragOverlay.is-cross-day` directly over Day 2's header using a non-overlapping Day 1 stop, and re-launched the full Canvas browser acceptance run. Waiting for completion.
+
+Edited pr06b4-local-browser-e2e.mjs
+Ran run full Canvas browser acceptance suite · Exited with code 1
+
+Adjusted the cross-day drag coordinate alignment so the Day 1 handle is hovered before targeting Day 2's header, and re-launched the Canvas browser acceptance suite. Waiting for completion.
+
+Analyzed directEditContract.js:L315-370
+Edited pr06b4-local-browser-e2e.mjs
+Ran run full Canvas browser acceptance suite · Exited with code 1
+
+Scrolled the workspace frame slightly so both the Day 1 stop handle and Day 2 header stay inside the visible viewport during the cross-day drag, and re-launched the Canvas browser acceptance suite. Waiting for completion.
+
+
+Edited pr06b4-local-browser-e2e.mjs
+Ran run full Canvas browser acceptance suite
+
+Committed cross-day move, invalid drop no-write, and protected-item no-write all passed in Chromium. Fixed the external concurrent edit payload key (`action: 'update'`) in the in-drag stale-revision test and re-launched the full Canvas browser acceptance run. Waiting for completion.
+
+Ran list latest captured screenshots
+Analyzed desktop-1440-top.png
+Analyzed desktop-1920-top.png
+Analyzed laptop-1280-top.png
+Analyzed final-plan-collapsed.png
+Analyzed final-plan-expanded.png
+Analyzed selected-activity-map-sync.png
+Analyzed assistant-drawer-open.png
+Analyzed mobile-390-header.png
+Analyzed mobile-390-activity-block.png
+Analyzed mobile-390-touch-drag.png
+Edited App.jsx
+Edited itinerary-canvas.css
+Ran re-run Canvas browser acceptance after visual fixes
+
+Visual inspection of the first screenshot pass caught CSS cascade order issues (`final.css` was imported after `FinalApp`/`itinerary-canvas.css`), which caused the Trip Header overlap, white map pins, and clipped desktop time input. Fixed the import order in `trip/src/App.jsx`, widened the desktop time column to 148px, hardened Day Identity map pin colors and cover photo attribution readability, and constrained Assistant Drawer height so Final Plan Approval stays visible alongside it. Re-running the full Canvas browser acceptance suite to verify the updated screenshots.
+
+Ran get newest screenshot folder
+Analyzed desktop-1440-top.png
+Analyzed desktop-1920-top.png
+Analyzed laptop-1280-top.png
+Analyzed selected-activity-map-sync.png
+Analyzed final-plan-expanded.png
+Analyzed assistant-drawer-open.png
+Edited itinerary-canvas.css
+Ran final Canvas browser acceptance verification run
+
+The second screenshot pass confirmed the Glacier Navigation, compact Trip Identity header, colored Day Identity map pins, Selected Marker Halo, and visible Final Plan Approval panel alongside the Assistant Drawer. Applied two final micro-polish tweaks (widening the desktop time column to 162px so `PM` is unclipped and making the drawer's `Delete chat` button auto-width) and started the final Canvas browser acceptance run. Waiting for completion.
+
+Ran get final screenshot folder path
+Analyzed desktop-1440-top.png
+Analyzed assistant-drawer-open.png
+Ran run Harness, contract tests, and production builds
+
+Running Harness validation, frontend contract tests, Trip embedded preview build, and Frontend production build. Waiting for completion.
+
+Analyzed README.md:L210-320
+Ran find preview integration test file
+Ran run trip preview integration tests · Exited with code 1
+Analyzed README.md:L620-682
+Analyzed trip-preview-integration.test.mjs:L175-210
+Edited trip-preview-integration.test.mjs
+Edited README.md
+Ran re-run trip preview integration tests and harness validate
+Ran check git status and gh CLI availability
+Ran commit and push changes to PR #95 branch
+Created pr95-body.md
+Ran update PR #95 description and check CI runs
+Ran watch PR #95 CI run 48828728300
+
+Committed (`918caac`) and pushed to `codex/frontend-experience-upgrade`, updated PR #95's description (kept as Draft), and started watching GitHub Actions CI run `48828728300`. Waiting for CI completion.
+
+已完成 **Global Visual Foundation + Plan Workspace Visual Completion** 及 **Canvas Browser Acceptance** 全部开发、视觉核验与回归验证，并已推送至 PR #95（保持 **Draft**，未合并、未部署）。
+
+### 1. Commit 与 CI 状态
+- **Branch:** `codex/frontend-experience-upgrade`（基于最新 `main` `b97cbc3`）
+- **Latest SHA:** `918caacae9220aa68a6bb236e48965f84bb9a1a9`
+- **PR:** https://github.com/shnnzdx/Cadensy/pull/95 （Draft，description 已同步更新）
+- **GitHub Actions CI:** https://github.com/shnnzdx/Cadensy/actions/runs/48828728300 — **6/6 jobs 全绿**（Classify、Docs Relative Link Check、Production Pydantic Image Proof、Migration Runner Image Proof、Frontend Regression and Builds、Backend Full Regression）
+
+### 2. 完成内容
+- **Global Visual Foundation & Typography:**
+  - 新增共享 Design Tokens [design-tokens.css](file:///LOCAL_WORKTREE/shared/design-tokens.css)，由 [tokens.css](file:///LOCAL_WORKTREE/trip/src/final/tokens.css) 统一导入；调整 [App.jsx](file:///LOCAL_WORKTREE/trip/src/App.jsx) 导入顺序使 `tokens.css` → `final.css` → `itinerary-canvas.css` 级联生效；清理 [final.css](file:///LOCAL_WORKTREE/trip/src/final/final.css) 中历史米白背景（`#faf8f2`/`#fbf7ee`/`#fffdfa`）、功能标题衬线字体与高优先级覆盖冲突。
+  - 全局 Trip Workspace 与 My Trips 导航栏切换为 Glacier Navigation `#39788D` + 白色文字/图标 + 适配有色背景的白色原始 Logo；Canvas 为 `#F1F4F5`，Surface `#FFFFFF`，Harbor Blue `#254963`，Glacier Accent `#8FAFB9`，Terracotta `#C98870`，Ink `#222F3C`，Secondary `#526775`，Border `#D7E0E3`。
+  - 所有功能界面使用实际加载的 `DM Sans`（Day Title 700、Activity Title 600、Navigation 600、Time 700、Buttons 600、Body/Metadata 400/500），`Instrument Serif` 仅用于大型展示标题。
+- **Trip Header & Workspace:**
+  - 在 [PlanFeature.jsx](file:///LOCAL_WORKTREE/trip/src/final/plan-feature/PlanFeature.jsx) 与 [itinerary-canvas.css](file:///LOCAL_WORKTREE/trip/src/final/plan-feature/itinerary-canvas.css) 中整合 128–152px 目的地宽幅摄影（含可读 Attribution 胶囊）与单行紧凑 Trip Identity 条（标题、目的地、日期、统计、Collaborators、Manage members、Ask Cadensy），确保 1280px / 1440px / 1920px `scrollTop=0` 首屏直接可见 Day 1 Canvas 与 Stops。
+- **Final Plan Approval:**
+  - 重构 [FinalPlanApprovalPanel.jsx](file:///LOCAL_WORKTREE/trip/src/final/plan-feature/FinalPlanApprovalPanel.jsx) 为默认紧凑、可展开面板（标题 + 真实审批进度徽章 + `View approval details` / `Hide approval details` + 真实 `Approve` 操作，展开后可滚动查看完整成员状态），未改动任何审批业务规则；在 Assistant Drawer 打开时通过 `.planAssistantRail` 保持审批入口可见可达。
+- **Mobile Canvas (390px):**
+  - 在 [itinerary-canvas.css](file:///LOCAL_WORKTREE/trip/src/final/plan-feature/itinerary-canvas.css) 移除 `overflow-x: hidden` 遮盖，改为左侧 Timeline Rail + 顶部独立横向 Time Block + 下方全宽 Activity Block + 自动换行 Date/Duration 控件 + `>=40px` 触控目标与可见操作名，保留独立选择、独立拖拽与组合拖拽语义。
+- **Map Visual System:**
+  - 重构 [TripMap.jsx](file:///LOCAL_WORKTREE/trip/src/final/TripMap.jsx) 将几何/路线渲染与选中状态更新分离（通过 `markersByIdRef` 原地更新 Selected Marker Halo 与 `zIndexOffset`，不再因选中或无关渲染触发 `clearLayers()` / `fitBounds()`）；统一 All 与单日视图的 Day Identity 配色与编号（配合 [ItineraryCanvas.jsx](file:///LOCAL_WORKTREE/trip/src/final/plan-feature/ItineraryCanvas.jsx) 节点序号）；移除会损害地名可读性的地图灰度滤镜；更新 [usePlanInteractionRuntime.js](file:///LOCAL_WORKTREE/trip/src/final/plan-feature/usePlanInteractionRuntime.js) 使在 All 视图点选活动时不强制跳切地图范围。
+
+### 3. 验证结果（区分真实浏览器 vs 静态/契约）
+- **真实浏览器验证（EXECUTED-PASS — `plan.canvas-browser-acceptance`）：**
+  - 扩展 [pr06b4-local-browser-e2e.mjs](file:///LOCAL_WORKTREE/frontend/tests/pr06b4-local-browser-e2e.mjs)（并支持自动发现本地已安装的 `chromium-*`），在独立一次性本地 PostgreSQL 18 + FastAPI + Vinext + Playwright Chromium 中全部通过、零 page error：
+    - 实际字体加载与计算样式：`DM Sans` & `Instrument Serif` 已加载；`navBg = rgb(57, 120, 141)`、`navColor = rgb(255, 255, 255)`、`canvasBg = rgb(241, 244, 245)`、Day Title `700` / Activity Title `600` / Time `700`、地图 `tileFilter = none`、1440px `scrollTop=0` 首屏可见 Day 1 Stop。
+    - Time Drag、Activity Atomic Swap、Committed Cross-Day Move、Keyboard Time Edit：全部验证 HTTP `200` 及权威 `GET /api/trips/{trip_id}/plans/current` 的 `plan_revision` 递增与实际数据变更。
+    - Native Text Selection：验证文字划选、0 写入且 Canvas Selection 与 Map Focus 无意外变化。
+    - Marquee Selection、多来源 Combined Drag + Escape（全部真实来源占位 `0.42` + 0 写入 + pointer 完全释放）、Invalid/Protected 0 写入、In-Drag Stale Revision（拖拽期间外部并发写入推进 revision，释放不覆盖并触发冲突/拒绝反馈）、独立 Day 滚动（无条件跳过）。
+    - 独立触控移动端上下文（`390x844, hasTouch: true, isMobile: true`）：容器与控件 0 溢出/0 裁剪、Time Block 位于 Activity Block 上方、真实 CDP `Input.dispatchTouchEvent` 触控拖拽提交 HTTP `200` 并更新权威 `plan_revision` 与 `start_hour`。
+- **真实视觉截图证据（11 张已生成并逐张审视，位于本地忽略目录 `frontend/test-results/canvas-browser-acceptance/4873f402344a/`）：**
+  - [desktop-1440-top.png](file:///LOCAL_WORKTREE/frontend/test-results/canvas-browser-acceptance/4873f402344a/desktop-1440-top.png)
+  - [desktop-1920-top.png](file:///LOCAL_WORKTREE/frontend/test-results/canvas-browser-acceptance/4873f402344a/desktop-1920-top.png)
+  - [laptop-1280-top.png](file:///LOCAL_WORKTREE/frontend/test-results/canvas-browser-acceptance/4873f402344a/laptop-1280-top.png)
+  - [day-canvas-expanded.png](file:///LOCAL_WORKTREE/frontend/test-results/canvas-browser-acceptance/4873f402344a/day-canvas-expanded.png)
+  - [selected-activity-map-sync.png](file:///LOCAL_WORKTREE/frontend/test-results/canvas-browser-acceptance/4873f402344a/selected-activity-map-sync.png)
+  - [final-plan-collapsed.png](file:///LOCAL_WORKTREE/frontend/test-results/canvas-browser-acceptance/4873f402344a/final-plan-collapsed.png) / [final-plan-expanded.png](file:///LOCAL_WORKTREE/frontend/test-results/canvas-browser-acceptance/4873f402344a/final-plan-expanded.png)
+  - [assistant-drawer-open.png](file:///LOCAL_WORKTREE/frontend/test-results/canvas-browser-acceptance/4873f402344a/assistant-drawer-open.png)
+  - [mobile-390-header.png](file:///LOCAL_WORKTREE/frontend/test-results/canvas-browser-acceptance/4873f402344a/mobile-390-header.png) / [mobile-390-activity-block.png](file:///LOCAL_WORKTREE/frontend/test-results/canvas-browser-acceptance/4873f402344a/mobile-390-activity-block.png) / [mobile-390-touch-drag.png](file:///LOCAL_WORKTREE/frontend/test-results/canvas-browser-acceptance/4873f402344a/mobile-390-touch-drag.png)
+- **静态 / 契约 / 构建验证（EXECUTED-PASS）：**
+  - `node harness/cli.mjs validate`（4 features valid）
+  - `node --test harness/harness-lib.test.mjs`（4/4 pass）
+  - 前端核心契约（`canvas-gesture-contract`、`direct-edit-contract`、`final-plan-approval-panel`、`plan-feature-characterization`、`a2-collaboration-contract`）：**77/77 pass**
+  - [trip-preview-integration.test.mjs](file:///LOCAL_WORKTREE/frontend/tests/trip-preview-integration.test.mjs)：**10/10 pass**（已将旧 `#fffdfa` 导航背景断言更新为 `var(--cadensy-nav)` 并保留 `z-index:80` 契约）
+  - `cd frontend && npm run build:trip-preview` 与 `cd frontend && npm run build` 均通过
+  - Living Task README [README.md](file:///LOCAL_WORKTREE/application_docs/tasks/governed-realtime-collaboration/README.md) 已同步记录
+
+### 4. 剩余问题 / 未覆盖范围
+- 未执行生产环境浏览器验证、未动用生产凭据或 AWS 基础设施、未合并 PR（等待 Owner 审阅授权）。
+- 按本轮范围要求，My Trips 及其他六个页面仅继承共享视觉基础与 Glacier Navigation，未展开页面级改造。
+- 在 [assistant-drawer-open.png](file:///LOCAL_WORKTREE/frontend/test-results/canvas-browser-acceptance/4873f402344a/assistant-drawer-open.png) 中，右侧栏较窄时 `.drawerComposer` 的 `Delete chat` 按钮右侧略有贴边（后续可将该次要按钮移至 Drawer Header 或图标化以留出更宽输入区）。

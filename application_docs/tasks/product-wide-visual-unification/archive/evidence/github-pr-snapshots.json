@@ -1,0 +1,109 @@
+{
+  "recorded": "2026-12-11",
+  "scope": "Latest PR bodies, changed filenames, discussion; not a history of every body edit.",
+  "prs": [
+    {
+      "number": 95,
+      "title": "feat(plan): upgrade workspace canvas experience",
+      "url": "https://github.com/shnnzdx/Cadensy/pull/95",
+      "head": "48ab5b35f187aec7b768ab59b7e4dd9101cc5159",
+      "base": "b97cbc3cf9bc65ffbb3e8220d45d3b02fcbce14d",
+      "merge": "7d13064e6154aceb9f8e6db634b488873611a3fa",
+      "merged": true,
+      "merged_at": "2026-12-11T17:08:58Z",
+      "description": "## Summary\n- **Global Visual Foundation & Typography (Urban Cartography V1.1):** Added shared design tokens (`shared/design-tokens.css` imported via `trip/src/final/tokens.css`), resolved historical `:root` / `!important` cream & serif overrides in `trip/src/final/final.css`, and fixed CSS cascade order in `trip/src/App.jsx`. Applied Glacier Navigation (`#39788D`, white text/icons, white-adapted original brand logo) across Trip Workspace and My Trips, `#F1F4F5` Canvas, `#FFFFFF` Surface, `#254963` Harbor Blue primary actions, `#8FAFB9` Glacier Accent, `#C98870` Terracotta, `#222F3C` Ink, `#526775` Secondary Text, and `#D7E0E3` Border. Enforced `DM Sans` across all functional UI (Day Title 700, Activity Title 600, Navigation 600, Time 700, Buttons 600, Body/Metadata 400/500) and restricted `Instrument Serif` to large display titles.\n- **Trip Header, Final Plan Approval & Mobile Canvas:** Consolidated the 128–152px destination photography banner (with legible attribution pill) and compact Trip Identity strip into `.planIdentityShell` so Day 1 Canvas and stops are visible at `scrollTop=0` on 1280px, 1440px, 1920px, and 390px mobile. Converted `FinalPlanApprovalPanel` into a compact-by-default, expandable panel (`View approval details` / `Hide approval details`) preserving all real eligibility/approval rules and remaining accessible when the Assistant Drawer is open. Redesigned mobile (`<=720px`) Canvas rows into a left Timeline Rail + compact standalone Time Block stacked above a full-width Activity Block with wrapping Date/Duration controls, >=40px touch targets, and no `overflow-x: hidden` masking.\n- **Map Visual System & Contrast:** Hardened `TripMap.jsx` to separate marker/route geometry updates from in-place selection halo updates (`markersByIdRef`) so ordinary selection changes or unrelated re-renders do not clear layers or refit bounds, aligned Day Identity colors consistently across All and single-day views, removed destructive grayscale tile filters, kept `usePlanInteractionRuntime` on `'all'` when selecting an activity, and deepened Day 3 marker/node/route identity (`--cadensy-day-3`) to `#A36149` (~4.81:1 contrast against white labels) while preserving brand Terracotta `#C98870`.\n- **Final Polish & Closeout:**\n  - Moved `Delete chat` into the Assistant Drawer Header as an icon button with tooltip (`title=\"Delete chat\"`), accessible name (`aria-label=\"Delete this Plan Assistant conversation\"`), and existing confirmation/disabled/durable-conversation logic; Composer now holds only the input and send button with zero clipping.\n  - Increased `.dragHandle` discoverability (higher-contrast default pill `#334A59`, `stroke-width: 2.4`, hover/focus-visible/grab/grabbing states) without altering the Drag Runtime.\n  - Added mobile horizontal nav scroll cue (`.tripUnifiedTabsWrap::after` right-edge fade), touch/keyboard scroll ergonomics, and active-tab `scrollIntoView` so `Invite` and every tab scroll cleanly into view with zero page overflow.\n\n## Real Browser Verification (EXECUTED-PASS)\n- **`plan.canvas-browser-acceptance`** (`backend/scripts/run_pr06b4_local_e2e.ps1 -CanvasAcceptance` against isolated disposable local PostgreSQL 18 + FastAPI + Vinext + Playwright Chromium `chromium-1234`, zero page errors):\n  - **Visual Foundation, Fonts & Contrast:** Verified `DM Sans` and `Instrument Serif` loaded in `document.fonts`; computed styles verified `#39788D` nav, white nav text, `#F1F4F5` canvas, DM Sans weights (`700` Day Title / `600` Activity Title / `700` Time), Instrument Serif hero, map tile `filter: none`, Day 3 marker `#A36149` (`rgb(163, 97, 73)`), and above-the-fold Day 1 visibility at `scrollTop=0`.\n  - **Assistant Drawer & Final Plan Approval:** Verified `Delete chat` lives in Drawer Header (not Composer), Composer has zero overflow/clipping, and compact/expanded Final Plan Approval stays accessible both under the Map and under the open Assistant Drawer.\n  - **Direct-Edit Gestures & Authoritative API:** Time drag, Activity atomic swap, Committed cross-day move (`.dragOverlay.is-cross-day` to Day 2), and Keyboard time edit all verified HTTP `200` plus authoritative `GET /api/trips/{trip_id}/plans/current` `plan_revision` increments and persisted field changes.\n  - **Safety & Cancellation:** Native text selection (0 writes, Canvas Selection & Map Focus unchanged), Marquee selection, Multi-source combined drag + Escape (all real source placeholders `0.42`, 0 writes, pointer state released), Invalid & Participant protected-item no-write, In-drag stale revision (concurrent external write advances revision; drop does not overwrite and surfaces stale conflict), and Independent Day scrolling (guaranteed scrollable height).\n  - **Mobile 390x844 & Real Touch Drag (separate `hasTouch: true, isMobile: true` Chromium context):** Zero container overflows, zero clipped controls, `Invite` tab scrolls completely into view without page overflow, Time Block stacked above Activity Block, plus real CDP `Input.dispatchTouchEvent` touch drag committing HTTP `200` and updating authoritative `plan_revision` and `start_hour`.\n- **`assistant.durable-conversation`** (`backend/scripts/run_pr06b4_local_e2e.ps1` against isolated disposable local PostgreSQL 18): **J11 + J01–J10 + RUNTIME-OFF all PASS**.\n\n## Visual Acceptance Evidence (Captured & Inspected)\n11 clean screenshots captured under local ignored `frontend/test-results/canvas-browser-acceptance/<run-id>/`:\n- `assistant-drawer-open.png` (polished Drawer Header with trash icon + unclipped Composer + visible Final Plan Approval)\n- `desktop-1440-top.png`, `desktop-1920-top.png`, `laptop-1280-top.png`, `day-canvas-expanded.png`\n- `selected-activity-map-sync.png`, `final-plan-collapsed.png`, `final-plan-expanded.png`\n- `mobile-390-header.png` (compact Trip Identity + horizontal scroll fade cue), `mobile-390-activity-block.png`, `mobile-390-touch-drag.png`\n\n## Static, Contract & Build Verification (EXECUTED-PASS)\n- `node harness/cli.mjs validate` — valid (4 features)\n- `node --test harness/harness-lib.test.mjs` — 4/4 pass\n- Focused frontend contracts + preview integration (`canvas-gesture-contract`, `direct-edit-contract`, `final-plan-approval-panel`, `plan-feature-characterization`, `a2-collaboration-contract`, `trip-preview-integration`) — **87/87 pass**\n- `cd frontend && npm run build:trip-preview` & `cd frontend && npm run build` — passed\n\n## Not Run / Scope Boundary\n- No production browser, production credentials, deployment, AWS infrastructure change, or merge was performed.\n- My Trips and the other six workspace pages remain out of scope for layout redesign beyond the shared visual foundation and Glacier Navigation (planned as a follow-up after `main` merge).\n- Ready for Owner review and merge approval.\n",
+      "changed_files": [
+        "application_docs/tasks/governed-realtime-collaboration/README.md",
+        "backend/scripts/run_pr06b4_local_e2e.ps1",
+        "frontend/public/trip-app/assets/index-D5Ksg0bR.js",
+        "frontend/public/trip-app/assets/index-DDrFeqkn.js",
+        "frontend/public/trip-app/assets/index-Dj_3waNZ.css",
+        "frontend/public/trip-app/assets/index-hMLpvRyC.css",
+        "frontend/public/trip-app/embed-manifest.json",
+        "frontend/public/trip-app/index.html",
+        "frontend/scripts/sync-trip-preview.mjs",
+        "frontend/tests/canvas-gesture-contract.test.mjs",
+        "frontend/tests/pr06b4-local-browser-e2e.mjs",
+        "frontend/tests/trip-preview-integration.test.mjs",
+        "harness/feature-map.json",
+        "shared/design-tokens.css",
+        "trip/index.html",
+        "trip/src/App.jsx",
+        "trip/src/final/FinalApp.jsx",
+        "trip/src/final/TripMap.jsx",
+        "trip/src/final/final.css",
+        "trip/src/final/plan-feature/FinalPlanApprovalPanel.jsx",
+        "trip/src/final/plan-feature/ItineraryCanvas.jsx",
+        "trip/src/final/plan-feature/PlanFeature.jsx",
+        "trip/src/final/plan-feature/canvasGestureContract.js",
+        "trip/src/final/plan-feature/itinerary-canvas.css",
+        "trip/src/final/plan-feature/useItineraryCanvas.js",
+        "trip/src/final/plan-feature/usePlanInteractionRuntime.js",
+        "trip/src/final/tokens.css"
+      ],
+      "discussion": []
+    },
+    {
+      "number": 96,
+      "title": "feat(ui): product-wide visual unification (Increment 02)",
+      "url": "https://github.com/shnnzdx/Cadensy/pull/96",
+      "head": "65c43208855adbf83dfac54cf89d80452affaf65",
+      "base": "7d13064e6154aceb9f8e6db634b488873611a3fa",
+      "merge": "738bc9bb6775a7a2589bc6361a038c7721556671",
+      "merged": true,
+      "merged_at": "2026-12-11T18:07:57Z",
+      "description": "## Increment 02 — Product-wide Visual Unification (Final Product QA & Closeout)\n\n- **Main Baseline:** `7d13064e6154aceb9f8e6db634b488873611a3fa` (PR #95 merged)\n- **Branch:** `codex/product-wide-visual-unification`\n- **Final HEAD:** `65c43208855adbf83dfac54cf89d80452affaf65`\n- **Task Record:** [`application_docs/tasks/product-wide-visual-unification/README.md`](application_docs/tasks/product-wide-visual-unification/README.md)\n\n### Final Product QA & Closeout Changes\n\n1. **Contract-Truthful Updates Filter Semantics (`trip/src/final/FinalApp.jsx`):**\n   - Verified `GET /api/trips/{trip_id}/updates` filters visibility server-side and returns `{ id, kind, title, body, plan_item_id }` without recipient identity or action-required flags.\n   - Replaced inferred `All / For you / Actions` tabs with truthful contract-backed views: `All`, `Change requests` (`OrganizerChangeRequests`), and `Activity (${updates.length})` (`UpdateNotice` list).\n   - Styled `OrganizerChangeRequests` controls (`Open` / `Handled` / `Mark handled`) with Urban Cartography tokens.\n2. **CSS Ownership & Maintainability Audit (`product-unification.css`, `itinerary-canvas.css`):**\n   - Reduced `!important` declarations in `trip/src/final/product-unification.css` from **599 → 137** (77% reduction), keeping `!important` strictly where legacy `final.css` declares `!important`.\n   - Removed duplicate mobile `.tripUnifiedHeader` / `.tripUnifiedTabsWrap` / `.tripUnifiedTabs` rules from `itinerary-canvas.css` (single owner is `product-unification.css`).\n   - Added `data-scroll-end` detection on `.tripUnifiedTabsWrap` in `LoadedTripShell` so the right-edge scroll fade hides cleanly when scrolled to `Invite` on 390px mobile.\n   - Unified standalone `/join/:token` header (`.inviteGlass`) with Glacier Navigation `#39788D` and legible hero heading over real cover photos.\n3. **My Trips Multi-Trip Collection & Image Fallback (`FinalApp.jsx`, `pr06b4_e2e_fixture.py`):**\n   - Added `onError` fallback to `CartographicPlaceholder` (with attribution suppression) on `DashboardCard` and `TripCoverHero`.\n   - Extended disposable E2E fixture with 3 extra organizer trips (Kyoto real Unsplash cover, Reykjavik & Big Sur no-cover deterministic `CartographicPlaceholder` + long title) plus 2 real `UpdateNotice` records and 1 open member `PlanItemChangeRequest`.\n4. **Expanded Product-Wide Acceptance & Harness Registration (`pr06b4-local-browser-e2e.mjs`, `harness/feature-map.json`, `harness/README.md`):**\n   - Registered `frontend.product-browser-acceptance` in `harness/feature-map.json` (5 features total), reusing `run_pr06b4_local_e2e.ps1 -ProductWideAcceptance` with the existing local-only disposable PostgreSQL safety contract.\n   - Expanded `-ProductWideAcceptance` from smoke tour to full product journeys across **1440px, 1280px, and 390px** for all 7 primary pages + Account/Profile + isolated Guest Join Invite + Participant Updates permission check.\n\n### Verification Evidence\n\n- **Real Browser Acceptance (`EXECUTED-PASS` against disposable PostgreSQL 18 + FastAPI + Vinext + Chromium):**\n  - `frontend.product-browser-acceptance` (`-ProductWideAcceptance`): **PASS** (all 7 pages at 1440px/1280px/390px, New Trip `POST /api/trips` + My Trips persistence, Chat send/reply + Delete chat, Updates truthful tabs + Change Request + Participant permission boundary, Preferences validation + `PUT` save + reload persistence, Members, Invite + isolated Guest Join, Account Profile, `DM Sans` loaded, Glacier Nav `rgb(57, 120, 141)`, 0 unlabeled icon buttons, mobile `data-scroll-end=\"true\"`, 0 page errors).\n  - `plan.canvas-browser-acceptance` (`-CanvasAcceptance`): **PASS** (12-scenario Plan Workspace regression suite, 0 regressions).\n  - `assistant.durable-conversation`: **PASS** (J11 + J01–J10 + RUNTIME-OFF).\n- **Static, Contract & Build Checks (`EXECUTED-PASS`):**\n  - `node harness/cli.mjs validate`: **PASS** (5 features valid)\n  - `node --test harness/harness-lib.test.mjs`: **4/4 PASS**\n  - `node --test frontend/tests/*.test.mjs`: **290/290 PASS**\n  - `cd trip && npm run build`, `cd frontend && npm run build:trip-preview`, `cd frontend && npm run build`: **PASS**\n- **Not Run / Out of Scope (`NOT RUN`):**\n  - No production browser testing, production credentials, paid AI calls, AWS/infra changes, deployment, or merge performed.\n  - Public marketing landing pages are out of scope for Increment 02.\n",
+      "changed_files": [
+        "application_docs/README.md",
+        "application_docs/tasks/product-wide-visual-unification/README.md",
+        "backend/scripts/pr06b4_e2e_fixture.py",
+        "backend/scripts/run_pr06b4_local_e2e.ps1",
+        "frontend/public/trip-app/assets/index-By40TmPi.js",
+        "frontend/public/trip-app/assets/index-ra3x6I80.css",
+        "frontend/public/trip-app/embed-manifest.json",
+        "frontend/public/trip-app/index.html",
+        "frontend/tests/pr06b4-local-browser-e2e.mjs",
+        "harness/README.md",
+        "harness/feature-map.json",
+        "trip/src/App.jsx",
+        "trip/src/final/FinalApp.jsx",
+        "trip/src/final/plan-feature/itinerary-canvas.css",
+        "trip/src/final/product-unification.css"
+      ],
+      "discussion": []
+    },
+    {
+      "number": 97,
+      "title": "docs: close Increment 02 task record and update frontend architecture",
+      "url": "https://github.com/shnnzdx/Cadensy/pull/97",
+      "head": "f991a547e7318e29f965f5a423e83af55a03a710",
+      "base": "738bc9bb6775a7a2589bc6361a038c7721556671",
+      "merge": "0253a63ce2761aa66d1aa60c44e811f72d788d79",
+      "merged": true,
+      "merged_at": "2026-12-11T18:19:36Z",
+      "description": "Post-merge documentation closeout for PR #96 (\\738bc9bb6775a7a2589bc6361a038c7721556671\\).\n\n- Marks \\\u0007pplication_docs/tasks/product-wide-visual-unification/README.md\\ as **Completed & Merged (Closed)** with final accepted HEAD (\\65c43208855adbf83dfac54cf89d80452affaf65\\), merge SHA, CI evidence, Harness features, and honest remaining known limitations (\\NOT RUN\\).\n- Updates \\\u0007pplication_docs/README.md\\ index status.\n- Distills long-term Urban Cartography V1.1 design tokens, CSS ownership/import order, and reusable browser acceptance Harness entrypoints into \\\u0007pplication_docs/architecture/frontend-architecture.md\\.\n\nDocs-only change; no code, infra, or deployment changes.",
+      "changed_files": [
+        "application_docs/README.md",
+        "application_docs/architecture/frontend-architecture.md",
+        "application_docs/tasks/product-wide-visual-unification/README.md"
+      ],
+      "discussion": []
+    },
+    {
+      "number": 98,
+      "title": "docs: record Frontend Experience Upgrade production release evidence",
+      "url": "https://github.com/shnnzdx/Cadensy/pull/98",
+      "head": "566fab3b010bd0fcfae521b337470116d513f89e",
+      "base": "0253a63ce2761aa66d1aa60c44e811f72d788d79",
+      "merge": "3179bad4bc192bcd9a7fc3da9ab0a50ceb2b5544",
+      "merged": true,
+      "merged_at": "2026-12-11T19:08:24Z",
+      "description": "Adds point-in-time production release evidence for the 2026-12-11 Frontend-only release of PR #95 + PR #96 (\\738bc9bb6775a7a2589bc6361a038c7721556671\\).\n\n- Artifact run: https://github.com/shnnzdx/Cadensy/actions/runs/48848432960 (\\sha256:be319b14df75640616c4586f203542fbc5acd70545593496b5263cb4660f5d70\\)\n- Release run: https://github.com/shnnzdx/Cadensy/actions/runs/48849773208 (\\\tripsync-frontend:25\\ active, \\\tripsync-backend:44\\ unchanged)\n- Public Production E2E: https://github.com/shnnzdx/Cadensy/actions/runs/48853885738 (PASS)\n- Authenticated Production Visual Acceptance: honestly marked \\NOT RUN\\.\n\nDocs-only delivery record; no code, tag, or infra changes.",
+      "changed_files": [
+        "application_docs/delivery-records/2026-12-11-frontend-experience-upgrade-release.md",
+        "application_docs/delivery-records/README.md"
+      ],
+      "discussion": []
+    }
+  ]
+}
