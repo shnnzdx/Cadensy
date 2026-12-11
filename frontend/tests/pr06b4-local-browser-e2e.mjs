@@ -12,6 +12,7 @@ import { chromium } from '@playwright/test';
 const fixturePath = process.argv[2];
 const runtimeOff = process.argv.includes('--runtime-off');
 const canvasOnly = process.argv.includes('--canvas-only');
+const productWide = process.argv.includes('--product-wide');
 if (!fixturePath || !existsSync(fixturePath)) throw new Error('fixture JSON is required');
 const fixture = JSON.parse(readFileSync(fixturePath, 'utf8'));
 const root = new URL('../..', import.meta.url).pathname.replace(/^\//, '').replace(/\//g, '\\');
@@ -793,11 +794,127 @@ async function exerciseCanvasBrowserAcceptance(session) {
   report('CANVAS-BROWSER', 'PASS', `visual foundation & typography, time drag, atomic swap, native text selection, marquee, multi-source combined + Escape, committed cross-day move, invalid/protected no-write, in-drag stale revision, independent day scroll, keyboard edit, mobile 390px layout & real touch drag (${capturedShots.length} screenshots captured)`);
 }
 
+async function exerciseProductWideAcceptance(browser) {
+  const desktop = await login(browser, fixture.organizer, { viewport: { width: 1440, height: 900 } });
+  const verifyShell = async (session, label, headerSelector) => {
+    const check = await session.frame.locator('body').evaluate(async (_body, sel) => {
+      await document.fonts.ready;
+      const header = document.querySelector(sel);
+      const navBg = header ? getComputedStyle(header).backgroundColor : null;
+      const overflow = document.body.scrollWidth > document.body.clientWidth + 1;
+      const loadedFamilies = [...new Set([...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/^"|"$/g, '')))];
+      return { navBg, overflow, loadedFamilies };
+    }, headerSelector);
+    assert.equal(check.navBg, 'rgb(57, 120, 141)', `${label}: Glacier Navigation #39788D must be applied`);
+    assert.equal(check.overflow, false, `${label}: must not overflow horizontally`);
+    assert.ok(check.loadedFamilies.includes('DM Sans'), `${label}: DM Sans must be loaded`);
+  };
+
+  // 1. My Trips (Home)
+  await desktop.frame.locator('.dashboardMasthead h1').waitFor({ state: 'visible', timeout: 20_000 });
+  await verifyShell(desktop, 'My Trips 1440', '.editorialNav');
+  await capture(desktop.page, 'my-trips-1440.png');
+  await desktop.page.setViewportSize({ width: 1280, height: 800 });
+  await sleep(150);
+  await capture(desktop.page, 'my-trips-1280.png');
+  await desktop.page.setViewportSize({ width: 1440, height: 900 });
+
+  // 2. New Trip
+  await desktop.frame.getByRole('link', { name: /new trip/i }).first().click();
+  await desktop.frame.locator('.createHero h1').waitFor({ state: 'visible', timeout: 15_000 });
+  await verifyShell(desktop, 'New Trip 1440', '.editorialNav');
+  await desktop.frame.getByPlaceholder('e.g. Summer city weekend').fill('Kyoto Autumn Escape');
+  await desktop.frame.getByPlaceholder('e.g. Chicago, Illinois').fill('Kyoto, Japan');
+  await capture(desktop.page, 'new-trip-1440.png');
+
+  // Return to My Trips and open active trip workspace
+  await desktop.frame.getByRole('link', { name: /my trips/i }).first().click();
+  await desktop.frame.getByText('Review current plan', { exact: false }).first().click();
+  await desktop.frame.getByRole('link', { name: 'Chat', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+
+  // 3. Chat
+  await desktop.frame.getByRole('link', { name: 'Chat', exact: true }).click();
+  const chatInput = desktop.frame.getByPlaceholder('Message Cadensy...');
+  await chatInput.waitFor({ state: 'visible', timeout: 15_000 });
+  await verifyShell(desktop, 'Chat 1440', '.tripUnifiedHeader');
+  await chatInput.fill('Quick visual unification check');
+  await chatInput.press('Enter');
+  await desktop.frame.getByText('E2E assistant completion: Quick visual unification check', { exact: true }).waitFor({ timeout: 20_000 });
+  await capture(desktop.page, 'chat-1440.png');
+
+  // 4. Updates
+  await desktop.frame.getByRole('link', { name: 'Updates', exact: true }).click();
+  await desktop.frame.locator('.updatesFilterBar').waitFor({ state: 'visible', timeout: 15_000 });
+  await verifyShell(desktop, 'Updates 1440', '.tripUnifiedHeader');
+  await desktop.frame.getByRole('tab', { name: 'Actions', exact: true }).click();
+  await desktop.frame.getByRole('tab', { name: 'All', exact: true }).click();
+  await capture(desktop.page, 'updates-1440.png');
+
+  // 5. Preferences
+  await desktop.frame.getByRole('link', { name: 'Preferences', exact: true }).click();
+  await desktop.frame.locator('.preferenceWrap').waitFor({ state: 'visible', timeout: 15_000 });
+  await verifyShell(desktop, 'Preferences 1440', '.tripUnifiedHeader');
+  await capture(desktop.page, 'preferences-1440.png');
+
+  // 6. Members
+  await desktop.frame.getByRole('link', { name: 'Members', exact: true }).click();
+  await desktop.frame.locator('.memberStats').waitFor({ state: 'visible', timeout: 15_000 });
+  await verifyShell(desktop, 'Members 1440', '.tripUnifiedHeader');
+  await capture(desktop.page, 'members-1440.png');
+
+  // 7. Invite
+  await desktop.frame.getByRole('link', { name: 'Invite', exact: true }).click();
+  await desktop.frame.locator('.inviteManager').waitFor({ state: 'visible', timeout: 15_000 });
+  await verifyShell(desktop, 'Invite 1440', '.tripUnifiedHeader');
+  await capture(desktop.page, 'invite-1440.png');
+  assert.deepEqual(desktop.pageErrors, [], 'product-wide desktop tour must emit zero page errors');
+  await desktop.context.close();
+
+  // Mobile 390px tour across all 7 pages (no page overflow + accessible nav)
+  const mobile = await login(browser, fixture.organizer, {
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  await mobile.frame.locator('.dashboardMasthead h1').waitFor({ state: 'visible', timeout: 20_000 });
+  await verifyShell(mobile, 'My Trips 390', '.editorialNav');
+  await capture(mobile.page, 'my-trips-390.png');
+
+  await mobile.frame.getByRole('link', { name: /new trip/i }).first().click();
+  await mobile.frame.locator('.createHero h1').waitFor({ state: 'visible', timeout: 15_000 });
+  await verifyShell(mobile, 'New Trip 390', '.editorialNav');
+  await capture(mobile.page, 'new-trip-390.png');
+
+  await mobile.frame.getByRole('link', { name: /my trips/i }).first().click();
+  await mobile.frame.getByText('Review current plan', { exact: false }).first().click();
+  await mobile.frame.getByRole('link', { name: 'Chat', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+
+  for (const [tabName, selector, shot] of [
+    ['Chat', '.chatPanel', 'chat-390.png'],
+    ['Updates', '.updatesFilterBar', 'updates-390.png'],
+    ['Preferences', '.preferenceWrap', 'preferences-390.png'],
+    ['Members', '.memberStats', 'members-390.png'],
+    ['Invite', '.inviteManager', 'invite-390.png'],
+  ]) {
+    const link = mobile.frame.getByRole('link', { name: tabName, exact: true });
+    await link.scrollIntoViewIfNeeded();
+    await link.click();
+    await mobile.frame.locator(selector).waitFor({ state: 'visible', timeout: 15_000 });
+    await verifyShell(mobile, `${tabName} 390`, '.tripUnifiedHeader');
+    await capture(mobile.page, shot);
+  }
+  assert.deepEqual(mobile.pageErrors, [], 'product-wide mobile tour must emit zero page errors');
+  await mobile.context.close();
+  report('PRODUCT-WIDE-BROWSER', 'PASS', 'My Trips, New Trip, Chat, Updates, Preferences, Members, and Invite verified on Desktop 1440px/1280px and Mobile 390px with zero page errors and zero overflow');
+}
+
 await waitForHealth();
 await waitForFrontend();
 const browser = await chromium.launch({ headless: true, executablePath: installedChromium });
 try {
-  if (canvasOnly) {
+  if (productWide) {
+    await exerciseProductWideAcceptance(browser);
+  } else if (canvasOnly) {
     const session = await login(browser, fixture.organizer);
     await exerciseCanvasBrowserAcceptance(session);
     await session.context.close();

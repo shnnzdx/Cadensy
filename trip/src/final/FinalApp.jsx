@@ -247,6 +247,29 @@ function ProfileMenu() {
   </div>
 }
 
+function CartographicPlaceholder({ destination }) {
+  const label = destination ? String(destination).split(',')[0].trim() : 'Shared itinerary'
+  return <span className="cartographicPlaceholder tripCoverPlaceholder" aria-hidden="true">
+    <svg className="cartographicPlaceholderSvg" viewBox="0 0 420 220" preserveAspectRatio="xMidYMid slice">
+      <g fill="none" stroke="#8FAFB9" strokeOpacity="0.45" strokeWidth="1.2">
+        <path d="M-20 46 C 55 18, 125 76, 210 44 S 345 14, 440 52" />
+        <path d="M-20 88 C 68 58, 140 120, 224 84 S 355 56, 440 94" />
+        <path d="M-20 134 C 74 106, 152 162, 238 128 S 360 102, 440 138" />
+        <path d="M-20 180 C 82 152, 165 204, 250 172 S 366 148, 440 182" />
+      </g>
+      <path d="M64 156 Q 152 72, 242 114 T 356 64" fill="none" stroke="#39788D" strokeWidth="2.2" strokeDasharray="6 6" strokeLinecap="round" />
+      <circle cx="64" cy="156" r="5.5" fill="#39788D" stroke="#FFFFFF" strokeWidth="2" />
+      <circle cx="242" cy="114" r="5.5" fill="#254963" stroke="#FFFFFF" strokeWidth="2" />
+      <circle cx="356" cy="64" r="5.5" fill="#A36149" stroke="#FFFFFF" strokeWidth="2" />
+      <g transform="translate(362 168)" stroke="#39788D" strokeOpacity="0.65" fill="none" strokeWidth="1.3">
+        <circle cx="0" cy="0" r="18" />
+        <path d="M0 -14 L3.5 -3.5 L14 0 L3.5 3.5 L0 14 L-3.5 3.5 L-14 0 L-3.5 -3.5 Z" fill="#39788D" fillOpacity="0.16" />
+      </g>
+    </svg>
+    <span className="cartographicPlaceholderLabel">{label}</span>
+  </span>
+}
+
 function DashboardCard({ title, location, dates, status, tone, tripCover, detail, to, onOpen, variant = 'compact', action = 'Open trip' }) {
   const app = useTripApp()
   const currentTrip = app.trip || trip || null
@@ -258,7 +281,7 @@ function DashboardCard({ title, location, dates, status, tone, tripCover, detail
         <Link className="dashboardTripCoverLink" to={destinationHref} onClick={onOpen} aria-label={`Open ${title}`}>
         {imageUrl && <img className="tripCoverImage" src={imageUrl} alt="" loading={variant === 'featured' ? 'eager' : 'lazy'} fetchPriority={variant === 'featured' ? 'high' : 'auto'} decoding="async"/>}
         <Badge tone={tone}>{status}</Badge>
-        {!imageUrl && <span className="tripCoverPlaceholder" aria-hidden="true"><i>✦</i><small>Travel cover</small></span>}
+        {!imageUrl && <CartographicPlaceholder destination={location} />}
         </Link>
         {cover.attribution && <small className="tripCoverAttribution">Photo by <a href={cover.attribution.photographerUrl} target="_blank" rel="noreferrer">{cover.attribution.name}</a> on <a href={cover.attribution.sourceUrl} target="_blank" rel="noreferrer">Unsplash</a></small>}
       </div>
@@ -275,7 +298,7 @@ function TripCoverHero({ trip: coverTrip, className, children }) {
   const imageUrl = tripCoverImageUrlForVariant(cover.imageUrl, 'featured')
   return <section className={cx(className, `tripPhoto--${cover.kind}`)} aria-label={cover.label}>
     {imageUrl && <img className="tripCoverImage" src={imageUrl} alt="" loading="eager" fetchPriority="high" decoding="async"/>}
-    {!imageUrl && <span className="tripCoverPlaceholder" aria-hidden="true"><i>✦</i><small>Travel cover</small></span>}
+    {!imageUrl && <CartographicPlaceholder destination={coverTrip?.destination} />}
     <div className="tripCoverHeroContent">{children}</div>
     {cover.attribution && <small className="inviteCoverAttribution">Photo by <a href={cover.attribution.photographerUrl} target="_blank" rel="noreferrer">{cover.attribution.name}</a> on <a href={cover.attribution.sourceUrl} target="_blank" rel="noreferrer">Unsplash</a></small>}
   </section>
@@ -679,7 +702,7 @@ function PersonalThread() {
     if (window.confirm('Delete this private conversation? It will no longer be available.')) await durable.deleteConversation()
   }
   return <section className="chatPanel">
-    <header><div><span className="aiAvatar">C</span><div><h2>Cadensy</h2><p>Just for you · not shared with the group</p></div></div><div><button type="button" className="changeCancelAction" aria-label="Delete personal Cadensy conversation" onClick={deleteThread} disabled={!durable.conversation || sending}>Delete chat</button><Badge>My AI</Badge></div></header>
+    <header><div><span className="aiAvatar">C</span><div><h2>Cadensy</h2><p>Just for you · not shared with the group</p></div></div><div className="chatHeaderActions"><button type="button" className="changeCancelAction" aria-label="Delete personal Cadensy conversation" title="Delete chat" onClick={deleteThread} disabled={!durable.conversation || sending}>Delete chat</button><Badge>My AI</Badge></div></header>
     <div className="messages">
       <ChatBubble from="tripSync">This conversation is just between us. Ask about the plan, flag fatigue or weather, or request a change — nothing reaches the group until I have checked what it affects.</ChatBubble>
       {durable.nextBefore !== null && <button type="button" className="changeCancelAction" onClick={durable.loadOlder}>Load earlier messages</button>}
@@ -689,21 +712,35 @@ function PersonalThread() {
       {!durable.loading && !durable.runtimeAvailable && <p className="assistantOptionNote">Assistant delivery is unavailable here. You can review saved history, but new messages cannot be sent.</p>}
       {!durable.loading && !sending && messages.length === 0 && <p className="assistantOptionNote">No saved messages yet.</p>}
     </div>
-    <div className="chatComposer"><button>＋</button><input value={draft} disabled={!durable.runtimeAvailable} onChange={event => setDraft(event.target.value)} onKeyDown={event => event.key === 'Enter' && send()} placeholder="Message Cadensy..."/><button className="sendBtn" disabled={sending || !durable.runtimeAvailable || !draft.trim()} onClick={send}>{sending ? '…' : '↑'}</button></div>
+    <div className="chatComposer"><input value={draft} disabled={!durable.runtimeAvailable} onChange={event => setDraft(event.target.value)} onKeyDown={event => event.key === 'Enter' && send()} placeholder="Message Cadensy..."/><button type="button" className="sendBtn" aria-label="Send message" title="Send message" disabled={sending || !durable.runtimeAvailable || !draft.trim()} onClick={send}>{sending ? '…' : '↑'}</button></div>
   </section>
 }
 
 function UpdatesPage() {
   const app = useTripApp()
   const currentTrip = useCurrentTrip()
+  const [filter, setFilter] = useState('all')
+  const updates = app.baseUpdates || []
+  const filteredUpdates = updates.filter(item => {
+    if (filter === 'all') return true
+    if (filter === 'actions') return Boolean(item.itemId) || ['action', 'confirm', 'request'].includes(item.kind)
+    return ['notice', 'personal', 'mention', 'approval'].includes(item.kind) || Boolean(item.itemId)
+  })
   return <TripShell>
-      <div className="pageHeading editorialPageHeading"><div><h1>Trip notes</h1></div></div>
+    <div className="updatesHeadingWrap">
+      <div className="pageHeading editorialPageHeading"><div><span className="eyebrow">Updates</span><h1>Trip notes</h1></div></div>
+      <div className="updatesFilterBar" role="tablist" aria-label="Filter updates">
+        {[['all', 'All'], ['for_you', 'For you'], ['actions', 'Actions']].map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={filter === key} className={cx('updatesFilterTab', filter === key && 'active')} onClick={() => setFilter(key)}>{label}</button>
+        ))}
+      </div>
+    </div>
     {app.loading.initial && <div className="planNotice"><span>…</span><div><strong>Loading updates</strong><p>Fetching notices and change requests from the backend.</p></div></div>}
     {app.error && <div className="planNotice"><span>!</span><div><strong>Backend request failed</strong><p>{app.error}</p></div><button type="button" onClick={app.refreshAll}>Retry</button></div>}
     <section className="updatesList">
       <OrganizerChangeRequests app={app} tripId={currentTrip.id} />
-      {(app.baseUpdates || []).length ? (app.baseUpdates || []).map(item => <article className="updateRow" key={item.id}><span className={`updateIcon ${item.kind}`}>{item.icon}</span><div><h3>{item.title}</h3><p>{item.body}</p>{item.itemId && <Link className="objectLink" to={tripPlanHref(currentTrip.id, item.itemId)}>View activity →</Link>}</div><time>{item.time}</time></article>)
-        : <div className="emptyState quietEmptyState"><span></span><h2>No updates yet</h2><p>Activity for this trip will appear here once members join and preferences arrive.</p></div>}
+      {filteredUpdates.length ? <div className="updatesFeedCard">{filteredUpdates.map(item => <article className="updateRow" key={item.id}><span className={`updateIcon ${item.kind}`}>{item.icon}</span><div><h3>{item.title}</h3><p>{item.body}</p>{item.itemId && <Link className="objectLink" to={tripPlanHref(currentTrip.id, item.itemId)}>View activity →</Link>}</div><time>{item.time}</time></article>)}</div>
+        : <div className="emptyState quietEmptyState"><span></span><h2>No updates yet</h2><p>{filter === 'all' ? 'Activity for this trip will appear here once members join and preferences arrive.' : 'No updates match this filter yet.'}</p></div>}
     </section>
   </TripShell>
 }
@@ -1162,9 +1199,11 @@ function InviteRouteChrome({ model, children }) {
       </div>
       <div className="tripUnifiedCenter">
         <div className="tripUnifiedTitleRow tripUnifiedTitleRow--tabsOnly">
-          <nav className="tripUnifiedTabs" aria-label={`${model.name || 'Trip'} sections`}>
-            {model.navigation.map(entry => <Link key={entry.id} to={entry.href}>{entry.label}</Link>)}
-          </nav>
+          <div className="tripUnifiedTabsWrap">
+            <nav className="tripUnifiedTabs" aria-label={`${model.name || 'Trip'} sections`}>
+              {model.navigation.map(entry => <Link key={entry.id} to={entry.href}>{entry.label}</Link>)}
+            </nav>
+          </div>
         </div>
       </div>
     </header>
