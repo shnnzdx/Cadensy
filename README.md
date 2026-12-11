@@ -485,6 +485,7 @@ The capstone documentation records the current testing evidence in detail. The c
 ## Related Docs
 
 - [AGENTS.md](./AGENTS.md)
+- [Engineering Harness guide](./harness/README.md)
 - [AI.md](./AI.md)
 - [HANDOFF.md](./HANDOFF.md)
 - [INTEGRATION-ROADMAP.md](./INTEGRATION-ROADMAP.md)

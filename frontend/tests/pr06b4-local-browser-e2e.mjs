@@ -60,6 +60,13 @@ async function waitForFile(file) {
   }
   throw new Error(`timed out waiting for local runtime control file ${file}`);
 }
+async function reloadWorkspace(session) {
+  // The V0.4 workspace keeps authenticated polling/fetch activity alive after
+  // navigation. Its iframe body, followed by the journey's own UI assertion,
+  // is the real readiness boundary.
+  await session.page.reload({ waitUntil: 'domcontentloaded' });
+  await session.frame.locator('body').waitFor();
+}
 async function api(token, pathName, options = {}) {
   const tripId = options.tripId || fixture.trip_id;
   const response = await fetch(`${base}${pathName}`, {
@@ -91,7 +98,7 @@ async function login(browser, account) {
   page.on('response', response => {
     if (response.url().includes('/api/')) calls.push({ url: response.url(), status: response.status(), method: response.request().method() });
   });
-  page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('pageerror', error => pageErrors.push(error.stack || error.message));
   await page.goto(`${web}/login`, { waitUntil: 'networkidle' });
   await page.locator('#email').fill(account.email);
   await page.locator('#password').fill(account.password);
@@ -175,6 +182,15 @@ async function exercisePlanMapLifecycle(session) {
   } else {
     await session.frame.getByText('Review current plan', { exact: false }).first().click();
   }
+  const map = session.frame.locator('.tripMapRail .tripLeafletMap');
+  await map.waitFor({ state: 'visible', timeout: 20_000 });
+  const markers = session.frame.locator('.tripMapRail .leaflet-marker-icon');
+  await markers.first().waitFor({ state: 'visible', timeout: 20_000 });
+  assert.ok(await markers.count() > 0, 'Plan map must render its itinerary markers');
+  // Some fixture stops share a visual position; the last marker is the one
+  // painted above the stack and therefore receives a real pointer click.
+  await markers.last().click();
+  await session.frame.locator('.tripMapRail .leafletTripMarker.selected').waitFor({ state: 'visible', timeout: 20_000 });
   const tabs = session.frame.locator('.mapDayTabs button');
   for (let index = 0; index < await tabs.count(); index += 1) {
     await tabs.nth(index).click();
@@ -195,8 +211,7 @@ async function exercisePlanMapLifecycle(session) {
     await session.frame.getByRole('link', { name: 'Chat', exact: true }).click();
     await session.frame.getByRole('link', { name: 'Plan', exact: true }).click();
   }
-  await session.page.reload({ waitUntil: 'networkidle' });
-  await session.frame.locator('body').waitFor();
+  await reloadWorkspace(session);
   await sleep(200);
   assert.deepEqual(session.pageErrors, [], 'Plan map lifecycle must not emit browser page errors, including Leaflet _leaflet_pos');
 }
@@ -221,7 +236,7 @@ try {
     await sendPersonal(org, 'J01 browser durable message');
     const orgMe = (await browserApi(org, '/api/me')).body;
     fixtureAssert('assert-scope', (await browserApi(org, `/api/trips/${fixture.trip_id}/conversations`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: 'personal', context_key: 'personal' }) })).body.id, orgMe.membership_id, 'J01 browser durable message');
-    await org.page.reload({ waitUntil: 'networkidle' });
+    await reloadWorkspace(org);
     await openPersonal(org);
     await org.frame.getByText('J01 browser durable message', { exact: true }).waitFor();
     report('J01', 'PASS', 'UI login/send/refresh; server-owned messages and owner identity asserted through PostgreSQL');
@@ -271,10 +286,10 @@ try {
     await second.frame.getByText('J07 global drawer identity', { exact: true }).waitFor();
     assert.equal(await second.frame.getByText('J07 item identity', { exact: true }).count(), 0);
     assert.equal(await second.frame.getByText('J07 personal identity', { exact: true }).count(), 0);
-    await second.page.reload({ waitUntil: 'networkidle' });
+    await reloadWorkspace(second);
     await openGlobalPlanAssistant(second);
     await second.frame.getByText('J07 global drawer identity', { exact: true }).waitFor();
-    await second.page.reload({ waitUntil: 'networkidle' });
+    await reloadWorkspace(second);
     await openPersonal(second);
     await second.frame.getByText('J07 personal identity', { exact: true }).waitFor();
     assert.equal(await second.frame.getByText('J07 global identity', { exact: true }).count(), 0);
@@ -283,7 +298,7 @@ try {
 
     // J09 verifies the server deletion is still effective after a real reload and login-backed read.
     await browserApi(second, `/api/trips/${fixture.trip_id}/conversations/${personal.body.id}`, { method: 'DELETE' });
-    await second.page.reload({ waitUntil: 'networkidle' });
+    await reloadWorkspace(second);
     const deleted = await browserApi(second, `/api/trips/${fixture.trip_id}/conversations/${personal.body.id}`);
     assert.equal(deleted.response.status, 404);
     report('J09', 'PASS', 'deleted conversation remains unavailable after browser reload');
@@ -311,7 +326,7 @@ try {
     const rejoin = await browserApi(owner, `/api/invites/${invite.body.token}/account-join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     assert.equal(rejoin.response.status, 200);
     assert.notEqual(rejoin.body.membership_id, fixture.owner_a.membership_id);
-    await owner.page.reload({ waitUntil: 'networkidle' });
+    await reloadWorkspace(owner);
     const rejoinedMe = await browserApi(owner, '/api/me');
     assert.equal(rejoinedMe.body.membership_id, rejoin.body.membership_id);
     const oldReadByB = await browserApi(owner, `/api/trips/${fixture.trip_id}/conversations/${ownerConversation.id}`);
@@ -354,7 +369,7 @@ try {
 
     // Refresh and a real sign-out/login must both restore the same server-owned
     // option before the current-revision Resolve. Neither action may resubmit.
-    await member.page.reload({ waitUntil: 'networkidle' });
+    await reloadWorkspace(member);
     await openItemAssistant(member);
     await member.frame.getByRole('button', { name: persistedOption.title, exact: true }).waitFor({ state: 'visible' });
     await member.frame.getByRole('button', { name: 'Profile menu' }).click();
@@ -391,7 +406,7 @@ try {
     const booked = await api(second.token, `/api/plans/items/${persistedOption.target_plan_item_id}/booking`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'e2e-j08-booking', 'X-Expected-Plan-Revision': String(persistedOption.plan_revision) }, body: JSON.stringify({ booked: true }) });
     assert.equal(booked.response.status, 200);
     const planAfter = fixtureAssert('assert-plan-revision', fixture.plan_id, persistedOption.plan_revision);
-    await member.page.reload({ waitUntil: 'networkidle' });
+    await reloadWorkspace(member);
     await openItemAssistant(member);
     optionButton = member.frame.getByRole('button', { name: persistedOption.title, exact: true });
     await optionButton.waitFor({ state: 'visible' });
@@ -427,7 +442,7 @@ try {
     fixtureAssert('assert-quarantine', fixture.trip_id, memberMe.membership_id, quarantineConversation.id, sentinelInvite.body.id);
     const denied = await browserApi(member, `/api/trips/${fixture.trip_id}/conversations/${quarantineConversation.id}`);
     assert.ok([403, 404].includes(denied.response.status));
-    await member.page.reload({ waitUntil: 'networkidle' });
+    await reloadWorkspace(member);
     const globalAccount = await member.page.evaluate(async baseUrl => (await fetch(`${baseUrl}/api/account`, { headers: { Authorization: `Bearer ${localStorage.getItem('tripsync:authToken')}` } })).status, base);
     assert.equal(globalAccount, 200);
     const unrelatedTrip = await browserApi(member, `/api/trips/${fixture.unrelated_trip_id}`, { tripId: fixture.unrelated_trip_id });

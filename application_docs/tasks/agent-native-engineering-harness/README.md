@@ -1,6 +1,7 @@
 # Agent-Native Engineering Harness V1
 
-Status: implemented locally; CI pending this change.
+Status: historical V1 implementation and evidence. The current operation guide
+is [`harness/README.md`](../../../harness/README.md).
 Last reviewed: 2026-12-10
 
 This is Cadensy's living record for the repository-owned engineering harness.
@@ -173,3 +174,51 @@ runtime driver remain in this repository. Possible generic Skills follow-ups,
 not implemented here: document the feature-map validation pattern beside the
 existing GitHub Evidence Harness, and add a generic checklist for a CLI that
 prints (rather than silently runs) expensive/disposable runtime commands.
+
+## 2026-12-10 — First real browser-runtime repair and consolidation
+
+This record preserves the first independent real use of the V1 Harness. An
+initial report was invalidated because it inspected the wrong release-readiness
+worktree (`673b5cb8ac3071388aedeab4220a78110eb38b81`), not Cadensy Main. The
+work was restarted in an isolated `origin/main` worktree at
+`101332877ab5a0e5c06c32b834bcf7f2234fa0c8`; the later
+`181c181561dae674640cf5c2f966c9a78054681c` update contained V0.4 archive
+documentation only.
+
+The first owned runtime run exposed a PowerShell-native-command defect before
+database creation: passing multiline Python through `python -c` stripped SQL
+quotes. Both creation and cleanup now pipe their programs to `python -`; a
+Windows PowerShell-to-Python regression test proves a quoted SQL statement
+survives that boundary. The same driver also supplies a synthetic, non-secret
+Invite HMAC keyring and restores the prior environment, so the current Invite
+contract can be exercised without local or production credentials.
+
+Real Chromium then found a product defect that static and API checks had not:
+TripMap's programmatic `fitBounds()` could start a Leaflet zoom transition, and
+Leaflet's delayed zoom completion could run after React unmounted the map and
+`map.remove()` deleted `_mapPane`. The resulting `_leaflet_pos` page error was
+reproduced with the Leaflet stack. TripMap now makes its data-driven
+`fitBounds()` and empty-state `setView()` synchronous (`animate: false`), which
+removes that obsolete-map transition rather than suppressing the error.
+
+The existing Chromium runner was extended to assert initial map rendering and a
+real topmost-marker selection, then exercise day switching, drawer
+unmount/remount, Plan/Chat switching, and reload without page errors. V0.4's
+authenticated polling made `networkidle` an invalid readiness condition, so
+the runner uses `domcontentloaded`, waits for the embedded workspace body, and
+keeps each journey's feature-specific UI/API assertion.
+
+Verified on the disposable runtime: J11 map lifecycle; J01–J03 durable history
+across refresh, re-login, and an isolated context; J04 membership-incarnation
+isolation; J05 quarantine fencing; J06 idempotent replay; J07 scope isolation;
+J08 current/stale candidate resolution; J09 deletion persistence; J10 retired
+chat rejection; and the separate `RUNTIME-OFF` UI/API path. The run used a fake
+deterministic runtime, not a paid or real-provider quality test. Its database,
+processes, and temporary directory were cleaned by the owned runner.
+
+Project-validated, cross-project lessons are: prefer real browser journeys for
+UI lifecycle risk; remove brittle cross-language argument serialization;
+separate product defects from Harness and local-environment defects; and turn a
+reproduced runtime failure into a focused executable regression. Whether to
+extract these lessons into the separate Skills repository remains an Owner
+decision; that repository was not changed here.

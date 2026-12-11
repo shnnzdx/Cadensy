@@ -113,7 +113,7 @@ export default function TripMap({ days, selectedItemId, onSelectItem, compact = 
     if (!mappedItems.length) {
       if (fittedGeometryRef.current !== 'empty') {
         fittedGeometryRef.current = 'empty'
-        map.setView([41.8781, -87.6298], 12)
+        map.setView([41.8781, -87.6298], 12, { animate: false })
       }
       return () => {
         window.clearTimeout(invalidateTimer)
@@ -148,7 +148,10 @@ export default function TripMap({ days, selectedItemId, onSelectItem, compact = 
     if (geometryKey !== fittedGeometryRef.current) {
       fittedGeometryRef.current = geometryKey
       const bounds = L.latLngBounds(points)
-      map.fitBounds(bounds, { padding: compact ? [20, 20] : [34, 34], maxZoom: compact ? 14 : 13 })
+      // This view is an immediate reaction to React data. Keeping it synchronous
+      // prevents a Leaflet zoom-transition callback from outliving this map when
+      // Plan rapidly unmounts or remounts the rail.
+      map.fitBounds(bounds, { padding: compact ? [20, 20] : [34, 34], maxZoom: compact ? 14 : 13, animate: false })
     }
     return () => {
       window.clearTimeout(invalidateTimer)
