@@ -141,8 +141,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.preflight.outputs.source_sha }}
-          fetch-depth: 0
           persist-credentials: false
       - uses: aws-actions/configure-aws-credentials@v6
         with:
@@ -451,7 +449,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.preflight.outputs.source_sha }}
           persist-credentials: false
       - uses: aws-actions/configure-aws-credentials@v6
         with:
