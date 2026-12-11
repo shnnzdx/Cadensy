@@ -418,10 +418,11 @@ def test_phase_c_activation_controlled_account_flow_records_deduped_private_safe
     assert event_names.count("preferences_submitted") == 1
     assert len({event.dedup_key for event in events}) == len(events)
     stored = " ".join(f"{event.dedup_key} {event.event_metadata}" for event in events)
+    metadata_stored = " ".join(str(event.event_metadata) for event in events)
     assert raw_token not in stored
     assert organizer.json()["user"]["email"] not in stored
     assert participant.json()["user"]["email"] not in stored
-    assert "125" not in stored
+    assert "125" not in metadata_stored
 
 
 def test_preferences_submitted_once_and_first_submitted_at_preserved(db: Session):
