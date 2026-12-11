@@ -193,7 +193,7 @@ export function usePlanInteractionRuntime({ currentTrip }) {
     setSelectedTripItemId(itemId)
     const dayId = itemDayById[itemId]
     if (!dayId) return
-    setRailDay(dayId)
+    setRailDay(current => (current === 'all' || current === dayId) ? current : dayId)
     setOpenDays(current => current.includes(dayId) ? current : [...current, dayId])
   }, [itemDayById])
   const updateCommentDraft = useCallback(value => setCommentDraft(value), [])

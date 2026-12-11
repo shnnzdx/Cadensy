@@ -1,103 +1,611 @@
+/* Plan Workspace & Itinerary Canvas — Urban Cartography V1.1
+   Consumes shared tokens from shared/design-tokens.css via tokens.css. */
+
 .workspaceContent:has(.itineraryWorkspace){
   max-width:1440px!important;
-  padding-top:16px!important;
-  background:#F7F7F4!important;
-  font-family:"DM Sans","Avenir Next","Nunito Sans",sans-serif;
-  color:#202F35;
+  padding:16px clamp(16px,2.4vw,32px) 64px!important;
+  background:var(--cadensy-canvas)!important;
+  font-family:var(--cadensy-font-sans);
+  color:var(--cadensy-ink);
+}
+
+/* Integrated compact Trip Identity Shell (cover photography + single-row metadata/actions) */
+.workspaceContent:has(.itineraryWorkspace) .planIdentityShell{
+  margin:0 0 14px!important;
+  border:1px solid var(--cadensy-border)!important;
+  border-radius:var(--cadensy-radius-lg)!important;
+  background:var(--cadensy-surface)!important;
+  overflow:hidden;
 }
 .workspaceContent:has(.itineraryWorkspace) .planCoverMasthead{
-  min-height:48px!important;
-  max-height:56px!important;
-  margin:0 0 8px!important;
-  padding:8px 12px!important;
-  border-radius:10px!important;
+  min-height:clamp(128px,10.5vw,152px)!important;
+  max-height:156px!important;
+  margin:0!important;
+  padding:0!important;
+  border:0!important;
+  border-radius:0!important;
   box-shadow:none!important;
 }
-.workspaceContent:has(.itineraryWorkspace) .finalPlanPanel{
+.workspaceContent:has(.itineraryWorkspace) .planHeading{
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  gap:12px 20px!important;
+  margin:0!important;
+  padding:12px 18px!important;
+  border:0!important;
+  border-top:1px solid var(--cadensy-border-soft)!important;
+  border-radius:0!important;
+  background:var(--cadensy-surface)!important;
+  box-shadow:none!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planCoverAttribution{
+  position:absolute!important;
+  right:12px!important;
+  bottom:10px!important;
+  z-index:2!important;
+  padding:2px 8px!important;
+  border-radius:999px!important;
+  background:rgba(16,30,40,.62)!important;
+  color:#fff!important;
+  font-size:11px!important;
+  line-height:1.3!important;
+  text-shadow:none!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planCoverAttribution a{
+  color:#fff!important;
+  text-decoration:underline!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planSummaryIntro{
+  min-width:0;
+  flex:1 1 280px;
+}
+.workspaceContent:has(.itineraryWorkspace) .planSummaryIntro .eyebrow{
+  display:inline-block!important;
+  margin:0 0 2px!important;
+  color:var(--cadensy-nav)!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:11px!important;
+  font-weight:700!important;
+  letter-spacing:.08em!important;
+  text-transform:uppercase!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planSummaryIntro h1{
+  margin:0!important;
+  font-family:var(--cadensy-font-display)!important;
+  font-size:clamp(28px,2.8vw,36px)!important;
+  font-weight:400!important;
+  letter-spacing:-.02em!important;
+  line-height:1.05!important;
+  color:var(--cadensy-ink)!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planSummaryIntro .planSummaryMeta,
+.workspaceContent:has(.itineraryWorkspace) .planSummaryIntro p{
+  margin:4px 0 0!important;
+  color:var(--cadensy-muted)!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:13px!important;
+  font-weight:500!important;
+  line-height:1.35!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planIdentityRight{
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:center!important;
+  gap:12px 18px!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planCollaboratorStrip{
   display:flex!important;
   align-items:center!important;
   gap:12px!important;
-  margin:0 0 10px!important;
-  padding:8px 12px!important;
+  width:auto!important;
+  max-width:none!important;
+  margin:0!important;
+  padding:6px 12px!important;
+  border:1px solid var(--cadensy-border)!important;
   border-radius:10px!important;
+  background:var(--cadensy-surface-subtle)!important;
+  transform:none!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planCollaboratorStrip .collaboratorMeta{
+  display:flex!important;
+  align-items:center!important;
+  gap:8px!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planCollaboratorStrip .collaboratorText{
+  display:flex!important;
+  flex-direction:column!important;
+  line-height:1.2!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planCollaboratorStrip .collaboratorLabel{
+  color:var(--cadensy-muted)!important;
+  font-size:11px!important;
+  font-weight:600!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planCollaboratorStrip .collaboratorMemberCount{
+  color:var(--cadensy-ink)!important;
+  font-size:12px!important;
+  font-weight:600!important;
+  white-space:nowrap!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planCollaboratorStrip .collaboratorAvatars i{
+  width:28px!important;
+  height:28px!important;
+  border:1px solid var(--cadensy-border)!important;
+  background:var(--cadensy-surface)!important;
+  color:var(--cadensy-action)!important;
+  font-size:11px!important;
+  font-weight:700!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planCollaboratorStrip>a{
+  color:var(--cadensy-action)!important;
+  font-size:12px!important;
+  font-weight:600!important;
+  white-space:nowrap!important;
+  padding-left:10px!important;
+  border-left:1px solid var(--cadensy-border)!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planCollaboratorStrip>a:hover{
+  color:var(--cadensy-nav)!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planHeadingActions{
+  margin:0!important;
+  padding:0!important;
+  max-width:none!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planHeadingActions .askCadensyBtn{
+  min-height:40px!important;
+  padding:0 16px!important;
+  border-radius:8px!important;
+  background:var(--cadensy-action)!important;
+  border-color:var(--cadensy-action)!important;
+  color:#fff!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:13px!important;
+  font-weight:600!important;
+  white-space:nowrap!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planHeadingActions .askCadensyBtn:hover{
+  background:var(--cadensy-action-hover)!important;
+  border-color:var(--cadensy-action-hover)!important;
+}
+
+/* Split layout: 64:36 desktop baseline, adapting smoothly to narrower widths */
+.workspaceContent:has(.itineraryWorkspace) .planSplit.itineraryWorkspace.withMap,
+.workspaceContent:has(.itineraryWorkspace) .planSplit.itineraryWorkspace.withAssistant{
+  display:grid!important;
+  grid-template-columns:minmax(0,64fr) minmax(320px,36fr)!important;
+  gap:18px!important;
+  align-items:start!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planMainPane{
+  min-width:0!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planHeading:after{
+  display:none!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .planAssistantRail .inlineAssistant{
+  max-height:clamp(360px,54dvh,520px)!important;
+  min-height:320px!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .assistantDrawer > header{
+  display:flex!important;
+  align-items:flex-start!important;
+  gap:8px!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .assistantDrawer > header > div{
+  flex:1 1 auto!important;
+  min-width:0!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerHeaderTools{
+  display:inline-flex;
+  align-items:center;
+  flex:none;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerDeleteBtn,
+.workspaceContent:has(.itineraryWorkspace) .drawerCloseBtn{
+  position:relative;
+  display:inline-grid!important;
+  place-items:center!important;
+  width:34px!important;
+  height:34px!important;
+  padding:0!important;
+  border:1px solid var(--cadensy-border)!important;
+  border-radius:8px!important;
+  background:var(--cadensy-surface)!important;
+  color:var(--cadensy-ink)!important;
+  flex:none!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerDeleteBtn{
+  color:#8D4D37!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerDeleteBtn:hover:not(:disabled),
+.workspaceContent:has(.itineraryWorkspace) .drawerDeleteBtn:focus-visible:not(:disabled){
+  background:var(--cadensy-terracotta-soft)!important;
+  border-color:var(--cadensy-terracotta)!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerDeleteBtn:disabled{
+  opacity:.42!important;
+  cursor:not-allowed!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerCloseBtn:hover,
+.workspaceContent:has(.itineraryWorkspace) .drawerCloseBtn:focus-visible{
+  background:var(--cadensy-accent-soft)!important;
+  border-color:var(--cadensy-accent)!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerDeleteBtn:hover::after,
+.workspaceContent:has(.itineraryWorkspace) .drawerDeleteBtn:focus-visible::after{
+  content:attr(title);
+  position:absolute;
+  z-index:95;
+  right:0;
+  top:calc(100% + 6px);
+  width:max-content;
+  padding:4px 7px;
+  border-radius:5px;
+  background:var(--cadensy-ink);
+  color:#fff;
+  font-size:11px;
+  font-weight:600;
+  line-height:1.2;
+  white-space:nowrap;
+  pointer-events:none;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerComposer{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) auto!important;
+  align-items:center!important;
+  gap:8px!important;
+  padding:12px 14px!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerComposer input{
+  min-width:0!important;
+  width:100%!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerComposer .drawerSendBtn{
+  width:38px!important;
+  height:38px!important;
+  flex:none!important;
+  border-radius:9px!important;
+  background:var(--cadensy-action)!important;
+  color:#fff!important;
+  font-weight:700!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .drawerComposer .drawerSendBtn:disabled{
+  opacity:.45!important;
+  cursor:not-allowed!important;
+}
+
+/* Map Visual System */
+.workspaceContent:has(.itineraryWorkspace) .tripMapCard{
+  border:1px solid var(--cadensy-border)!important;
+  border-radius:12px!important;
+  background:var(--cadensy-surface)!important;
+  box-shadow:none!important;
+  overflow:hidden!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .mapDayTabs{
+  display:flex!important;
+  flex-wrap:wrap!important;
+  gap:6px!important;
+  padding:8px 10px!important;
+  border-bottom:1px solid var(--cadensy-border)!important;
+  background:var(--cadensy-surface-subtle)!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .mapDayTabs button{
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:5px!important;
+  flex:1 1 auto!important;
+  min-height:32px!important;
+  padding:4px 10px!important;
+  border:1px solid var(--cadensy-border)!important;
+  border-radius:7px!important;
+  background:var(--cadensy-surface)!important;
+  color:var(--cadensy-ink)!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:12px!important;
+  font-weight:600!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .mapDayTabs button:hover{
+  border-color:var(--cadensy-accent)!important;
+  background:var(--cadensy-accent-soft)!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .mapDayTabs button.active{
+  border-color:var(--cadensy-action)!important;
+  background:var(--cadensy-action)!important;
+  color:#fff!important;
+}
+.mapDayDot{
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:var(--cadensy-day-1);
+  flex:none;
+}
+.dayTab--0 .mapDayDot{background:var(--cadensy-day-1)}
+.dayTab--1 .mapDayDot{background:var(--cadensy-day-2)}
+.dayTab--2 .mapDayDot{background:var(--cadensy-day-3)}
+.dayTab--3 .mapDayDot{background:var(--cadensy-day-4)}
+.mapDayTabs button.active .mapDayDot{box-shadow:0 0 0 1.5px #fff}
+
+.workspaceContent:has(.itineraryWorkspace) .tripLeafletMap{
+  height:clamp(300px,44dvh,480px)!important;
+  border:0!important;
+  background:#E8EEF1!important;
+}
+/* Do not apply destructive grayscale/brightness filters that hurt map labels or attribution */
+.workspaceContent:has(.itineraryWorkspace) .tripLeafletMap.realMap .leaflet-tile-pane{
+  filter:none!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .tripLeafletMap .leaflet-control-attribution{
+  background:rgba(255,255,255,.88)!important;
+  color:var(--cadensy-muted)!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:10px!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .tripLeafletMap .leaflet-control-attribution a{
+  color:var(--cadensy-action)!important;
+}
+
+.workspaceContent:has(.itineraryWorkspace) .tripMapRail,
+.workspaceContent:has(.itineraryWorkspace) .planAssistantRail{
+  display:grid!important;
+  gap:12px!important;
+  position:sticky!important;
+  top:82px!important;
+  min-width:0!important;
+}
+/* Map markers: Day Identity colors + crisp Selected Marker Halo */
+.tripLeafletMap .leafletTripMarker span,
+.tripLeafletMap.realMap .leafletTripMarker span{
+  display:grid!important;
+  place-items:center!important;
+  width:28px!important;
+  height:28px!important;
+  border:2px solid #fff!important;
+  border-radius:50%!important;
+  background:var(--cadensy-day-1)!important;
+  color:#fff!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:11px!important;
+  font-weight:700!important;
+  box-shadow:0 3px 10px rgba(34,47,60,.24)!important;
+  transform:none!important;
+  transition:transform 140ms ease,box-shadow 140ms ease!important;
+}
+.tripLeafletMap .leafletTripMarker.byDay span,
+.tripLeafletMap.realMap .leafletTripMarker.byDay span{
+  width:30px!important;
+  height:30px!important;
+  font-size:11px!important;
+}
+.tripLeafletMap .leafletTripMarker.day0 span,
+.tripLeafletMap.realMap .leafletTripMarker.day0 span{background:var(--cadensy-day-1)!important;border-color:#fff!important;color:#fff!important}
+.tripLeafletMap .leafletTripMarker.day1 span,
+.tripLeafletMap.realMap .leafletTripMarker.day1 span{background:var(--cadensy-day-2)!important;border-color:#fff!important;color:#fff!important}
+.tripLeafletMap .leafletTripMarker.day2 span,
+.tripLeafletMap.realMap .leafletTripMarker.day2 span{background:var(--cadensy-day-3)!important;border-color:#fff!important;color:#fff!important}
+.tripLeafletMap .leafletTripMarker.day3 span,
+.tripLeafletMap.realMap .leafletTripMarker.day3 span{background:var(--cadensy-day-4)!important;border-color:#fff!important;color:#fff!important}
+.tripLeafletMap .leafletTripMarker.selected,
+.tripLeafletMap.realMap .leafletTripMarker.selected{
+  z-index:900!important;
+}
+.tripLeafletMap .leafletTripMarker.selected span,
+.tripLeafletMap.realMap .leafletTripMarker.selected span{
+  transform:scale(1.18)!important;
+  border:2px solid #fff!important;
+  box-shadow:0 0 0 5px rgba(57,120,141,.36),0 6px 16px rgba(34,47,60,.36)!important;
+}
+.tripLeafletMap .leafletTripMarker b{
+  transform:none!important;
+}
+.tripLeafletMap .handDrawnRouteLine{
+  stroke:var(--cadensy-action)!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .tripMapSummary{
+  padding:10px 12px!important;
+  border-top:1px solid var(--cadensy-border-soft)!important;
+  background:var(--cadensy-surface)!important;
+}
+.tripMapSummaryRow{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+}
+.workspaceContent:has(.itineraryWorkspace) .tripMapSummary strong{
+  color:var(--cadensy-ink)!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:13px!important;
+  font-weight:700!important;
+}
+.tripMapRouteMetric{
+  color:var(--cadensy-nav);
+  font-size:12px;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+}
+.workspaceContent:has(.itineraryWorkspace) .tripMapSummary p{
+  margin:2px 0 0!important;
+  color:var(--cadensy-muted)!important;
+  font-size:12px!important;
+  line-height:1.35!important;
+}
+
+/* Compact, Expandable Final Plan Approval Panel */
+.workspaceContent:has(.itineraryWorkspace) .finalPlanPanel{
+  display:grid!important;
+  gap:10px!important;
+  margin:0!important;
+  padding:12px 14px!important;
+  border:1px solid var(--cadensy-border)!important;
+  border-radius:12px!important;
+  background:var(--cadensy-surface)!important;
+  box-shadow:none!important;
+}
+.finalPlanPanelTop{
+  display:grid;
+  gap:10px;
+}
+.finalPlanPanelTitle{
+  display:grid;
+  gap:4px;
+}
+.finalPlanPanelTitleRow{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  flex-wrap:wrap;
 }
 .workspaceContent:has(.itineraryWorkspace) .finalPlanPanel h2{
   margin:0!important;
-  font-size:16px!important;
+  color:var(--cadensy-ink)!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:15px!important;
+  font-weight:700!important;
+  line-height:1.25!important;
+}
+.finalPlanProgressBadge{
+  display:inline-flex;
+  align-items:center;
+  padding:2px 8px;
+  border-radius:999px;
+  border:1px solid var(--cadensy-border);
+  background:var(--cadensy-accent-soft);
+  color:var(--cadensy-action);
+  font-size:11px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+}
+.finalPlanProgressBadge.isClosed{
+  background:#E5F4EC;
+  border-color:#B7DFC8;
+  color:#1E6044;
+}
+.finalPlanProgressBadge.needsReview{
+  background:var(--cadensy-terracotta-soft);
+  border-color:#E7C3B5;
+  color:#8D4D37;
+}
+.workspaceContent:has(.itineraryWorkspace) .finalPlanPanel p{
+  display:block!important;
+  margin:0!important;
+  color:var(--cadensy-muted)!important;
+  font-size:12px!important;
+  line-height:1.4!important;
+}
+.finalPlanPanelActions{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+.workspaceContent:has(.itineraryWorkspace) .finalPlanDetailsToggle{
+  min-height:34px!important;
+  padding:0 10px!important;
+  border:1px solid var(--cadensy-border)!important;
+  border-radius:7px!important;
+  background:var(--cadensy-surface-subtle)!important;
+  color:var(--cadensy-ink)!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:12px!important;
   font-weight:600!important;
 }
-.workspaceContent:has(.itineraryWorkspace) .finalPlanPanel p{display:none!important}
+.workspaceContent:has(.itineraryWorkspace) .finalPlanDetailsToggle:hover{
+  border-color:var(--cadensy-accent)!important;
+  background:var(--cadensy-accent-soft)!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .finalPlanApproveBtn{
+  min-height:34px!important;
+  padding:0 16px!important;
+  border:0!important;
+  border-radius:7px!important;
+  background:var(--cadensy-action)!important;
+  color:#fff!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:13px!important;
+  font-weight:600!important;
+}
+.workspaceContent:has(.itineraryWorkspace) .finalPlanApproveBtn:hover:not(:disabled){
+  background:var(--cadensy-action-hover)!important;
+}
 .workspaceContent:has(.itineraryWorkspace) .finalPlanRoster{
-  display:flex!important;
-  gap:12px!important;
-  margin:0 0 0 auto!important;
+  display:grid!important;
+  gap:0!important;
+  margin:0!important;
+  padding:0!important;
+  max-height:220px;
+  overflow-y:auto;
+  border-top:1px solid var(--cadensy-border-soft);
 }
 .workspaceContent:has(.itineraryWorkspace) .finalPlanRoster li{
-  border:0!important;
-  padding:0!important;
-  gap:8px!important;
+  display:flex!important;
+  align-items:baseline!important;
+  justify-content:space-between!important;
+  gap:10px!important;
+  border-top:1px solid var(--cadensy-border-soft)!important;
+  padding:7px 0!important;
+  font-size:12px!important;
 }
-.workspaceContent:has(.itineraryWorkspace) .planSummaryIntro h1{
-  font-family:"Instrument Serif",Georgia,serif!important;
-  font-size:40px!important;
-  font-weight:400!important;
-  letter-spacing:-.03em!important;
-  line-height:1!important;
+.workspaceContent:has(.itineraryWorkspace) .finalPlanRoster li:first-child{
+  border-top:0!important;
 }
-.workspaceContent:has(.itineraryWorkspace) .planHeading{
-  margin-bottom:12px!important;
-  align-items:end!important;
+.finalPlanMemberRole{
+  color:var(--cadensy-ink);
+  font-weight:600;
 }
-.workspaceContent:has(.itineraryWorkspace) .planSplit.itineraryWorkspace.withMap{
-  grid-template-columns:minmax(0,65fr) minmax(260px,35fr)!important;
-  gap:16px!important;
+.finalPlanMemberState{
+  color:var(--cadensy-muted);
+  text-align:right;
 }
-.workspaceContent:has(.itineraryWorkspace) .tripMapRail{
-  display:block!important;
-  top:96px!important;
-}
-.workspaceContent:has(.itineraryWorkspace) .tripMapCard{
-  border-radius:12px!important;
-  border-color:#E1E5DF!important;
-  box-shadow:none!important;
-}
-.workspaceContent:has(.itineraryWorkspace) .tripLeafletMap{
-  height:min(62dvh,560px)!important;
-}
+.approvalState--approved_current .finalPlanMemberState{color:#1E6044;font-weight:600}
+.approvalState--approved_earlier .finalPlanMemberState{color:#8D4D37;font-weight:600}
+
+/* Itinerary Canvas */
 .itineraryCanvas{
   display:grid;
   gap:10px;
-  color:#202F35;
-  font-family:"DM Sans","Avenir Next","Nunito Sans",sans-serif;
+  color:var(--cadensy-ink);
+  font-family:var(--cadensy-font-sans);
 }
 .canvasStatus{
   display:flex;
   flex-wrap:wrap;
   align-items:center;
   gap:8px;
-  min-height:28px;
-  color:#526068;
+  min-height:22px;
+  color:var(--cadensy-muted);
   font-size:13px;
+}
+.canvasStatus:empty{
+  display:none;
 }
 .canvasStatus button,
 .canvasConfirm button,
 .replacePopover button,
 .canvasConnector button,
 .canvasTextButton{
-  border:1px solid #E1E5DF;
+  border:1px solid var(--cadensy-border);
   border-radius:6px;
-  background:#fff;
-  color:#202F35;
+  background:var(--cadensy-surface);
+  color:var(--cadensy-ink);
+  font-family:var(--cadensy-font-sans);
   font-size:13px;
-  font-weight:500;
+  font-weight:600;
 }
 .canvasFeedback.is-submitting,
-.canvasFeedback.is-preview{color:#28566A}
-.canvasFeedback.is-committed{color:#22624a}
+.canvasFeedback.is-preview{color:var(--cadensy-action)}
+.canvasFeedback.is-committed{color:#1E6044}
 .canvasFeedback.is-rejected,
 .canvasFeedback.is-retry,
 .canvasFeedback.is-refresh,
-.canvasConflict{color:#8a4b12}
+.canvasConflict{color:#8D4D37}
 .canvasConflict{
   display:flex;
   flex-wrap:wrap;
@@ -107,24 +615,72 @@
 .canvasConflictSummary{
   font-style:normal;
   font-weight:600;
-  color:#202F35;
+  color:var(--cadensy-ink);
 }
+
+/* Day Accordion Header with Day Identity */
+.canvasDay{
+  --day-accent:var(--cadensy-day-1);
+}
+.canvasDay.dayTone--0{--day-accent:var(--cadensy-day-1)}
+.canvasDay.dayTone--1{--day-accent:var(--cadensy-day-2)}
+.canvasDay.dayTone--2{--day-accent:var(--cadensy-day-3)}
+.canvasDay.dayTone--3{--day-accent:var(--cadensy-day-4)}
+
 .canvasDay.accordionDay{
-  border:1px solid #E1E5DF!important;
+  border:1px solid var(--cadensy-border)!important;
   border-radius:12px!important;
-  background:#fff!important;
+  background:var(--cadensy-surface)!important;
   box-shadow:none!important;
   overflow:visible!important;
 }
 .canvasDay .accordionHead{
+  min-height:68px!important;
+  padding:12px 16px!important;
+  border:0!important;
   border-radius:12px!important;
-  background:#fff!important;
+  background:var(--cadensy-surface)!important;
+}
+.canvasDay.open .accordionHead{
+  border-bottom:1px solid var(--cadensy-border-soft)!important;
+  border-radius:12px 12px 0 0!important;
+}
+.canvasDay .dayHeaderIndex{
+  min-height:44px!important;
+  padding-right:14px!important;
+  border-right:2px solid var(--day-accent)!important;
+}
+.canvasDay .dayHeaderIndex b{
+  color:var(--day-accent)!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:22px!important;
+  font-weight:700!important;
+}
+.canvasDay .dayHeaderMain h2{
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:17px!important;
+  font-weight:700!important;
+  color:var(--cadensy-ink)!important;
+}
+.canvasDay .dayHeaderStats b{
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:12px!important;
+  font-weight:600!important;
+  color:var(--cadensy-muted)!important;
+}
+.canvasDay.open .accordionBody{
+  margin-top:0!important;
+  border:0!important;
+  border-radius:0 0 12px 12px!important;
+  background:var(--cadensy-surface)!important;
 }
 .canvasDay.drop-cross-day,
-.canvasDay.drop-combined{outline:2px solid #28566A}
+.canvasDay.drop-combined{outline:2px solid var(--cadensy-action)}
 .canvasDay.drop-protected,
-.canvasDay.drop-invalid{outline:2px solid #c4a27a}
+.canvasDay.drop-invalid{outline:2px solid var(--cadensy-terracotta)}
+
 .dayCanvasViewport{
+  position:relative;
   max-height:62dvh;
   overflow-x:hidden;
   overflow-y:auto;
@@ -144,57 +700,105 @@
   gap:12px;
   margin:8px 0 0;
   padding:12px;
-  border:1px dashed #E1E5DF;
+  border:1px dashed var(--cadensy-border);
   border-radius:8px;
-  background:#fafbf9;
+  background:var(--cadensy-surface-subtle);
 }
 .canvasEmptyDay p{
   margin:0;
-  color:#526068;
+  color:var(--cadensy-muted);
   font-size:13px;
 }
 .canvasEmptyDay button,
 .canvasConnector button{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 8px}
-.canvasStop{display:grid;gap:0}
-.canvasRow{
-  display:grid!important;
-  grid-template-columns:118px minmax(0,1fr)!important;
-  gap:8px!important;
-  align-items:stretch!important;
+
+/* Timeline Rail & Stop Rows */
+.canvasStop{position:relative;z-index:1;display:grid;gap:0}
+.canvasStop::before{
+  content:"";
+  position:absolute;
+  z-index:0;
+  top:22px;
+  bottom:0;
+  left:13px;
+  width:2px;
+  background:var(--cadensy-accent);
+  opacity:.65;
+  pointer-events:none;
 }
+.canvasRow{
+  position:relative;
+  display:grid!important;
+  grid-template-columns:162px minmax(0,1fr)!important;
+  gap:8px!important;
+  align-items:start!important;
+  padding-left:32px;
+}
+.canvasTimelineNode{
+  position:absolute;
+  z-index:2;
+  top:10px;
+  left:3px;
+  display:grid;
+  place-items:center;
+  width:22px;
+  height:22px;
+  border:2px solid var(--cadensy-surface);
+  border-radius:50%;
+  background:var(--day-accent,var(--cadensy-nav));
+  color:#fff;
+  font-family:var(--cadensy-font-sans);
+  font-size:11px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  box-shadow:0 0 0 1px var(--cadensy-accent);
+  pointer-events:none;
+}
+
 .timeBlock,
 .canvasActivity{
-  border:1px solid #E1E5DF;
-  border-radius:6px;
-  background:#fff;
+  border:1px solid var(--cadensy-border);
+  border-radius:8px;
+  background:var(--cadensy-surface);
   box-shadow:none;
 }
 .timeBlock{
+  align-self:start;
   display:flex;
   flex-direction:column;
   gap:6px;
   padding:8px;
-  cursor:grab;
+  cursor:default;
 }
 .timeBlock.isSelected,
 .canvasActivity.isSelected{
-  border-color:#28566A;
-  box-shadow:inset 0 0 0 1px #28566A;
+  border-color:var(--cadensy-action);
+  box-shadow:inset 0 0 0 1px var(--cadensy-action);
 }
-.canvasActivity.isMapSelected{background:#f3f7f8}
-.canvasActivity.isMeal{background:#F5EFE3}
+.canvasActivity.isMapSelected{
+  border-color:var(--cadensy-nav);
+  background:#F2F7F9;
+}
+.canvasActivity.isMeal{background:#FCF7F2}
 .canvasActivity.isProtected,
-.timeBlock.isProtected{background:#f4f6f5}
-.canvasActivity.isHighlighted{outline:2px solid #28566A}
-.canvasActivity.drop-swap{outline:2px solid #28566A;background:#f4f8f8}
+.timeBlock.isProtected{background:var(--cadensy-surface-subtle)}
+.canvasActivity.isHighlighted{outline:2px solid var(--cadensy-nav)}
+.canvasActivity.drop-swap{outline:2px solid var(--cadensy-nav);outline-offset:2px;background:#F0F6F7}
 .canvasActivity.drop-protected,
-.timeBlock.drop-protected{outline:2px solid #a45313}
-.canvasStop.isSource{opacity:.55}
+.timeBlock.drop-protected{outline:2px solid var(--cadensy-terracotta)}
+.canvasStop.isSource.is-time .timeBlock,
+.canvasStop.isSource.is-activity .canvasActivity,
+.canvasStop.isSource.is-combined .timeBlock,
+.canvasStop.isSource.is-combined .canvasActivity{
+  border-style:dashed;
+  background:rgba(255,255,255,.45);
+  opacity:.42;
+}
 .timeLabel,
 .canvasFacts label{
   display:grid;
   gap:3px;
-  color:#526068;
+  color:var(--cadensy-muted);
   font-size:11px;
   font-weight:600;
 }
@@ -203,25 +807,59 @@
 .canvasFacts select,
 .replaceSearchRow input{
   width:100%;
-  border:1px solid #E1E5DF;
+  min-width:0;
+  border:1px solid var(--cadensy-border);
   border-radius:6px;
-  background:#fff;
-  color:#202F35;
+  background:var(--cadensy-surface);
+  color:var(--cadensy-ink);
+  font-family:var(--cadensy-font-sans);
   font-variant-numeric:tabular-nums;
   font-feature-settings:"tnum";
-  font-size:14px;
-  font-weight:600;
+  font-size:13px;
+  font-weight:500;
   padding:6px 8px;
+}
+.activityStartTime{
+  font-size:13px;
+  font-weight:700;
+  padding:5px 6px;
 }
 .dragHandle{
   width:28px;
-  height:22px;
-  border:0;
-  background:transparent;
-  color:#526068;
+  height:26px;
+  display:inline-grid;
+  place-items:center;
+  border:1px solid var(--cadensy-border);
+  background:var(--cadensy-surface-subtle);
+  color:#334A59;
   padding:0;
   touch-action:none;
   cursor:grab;
+  border-radius:6px;
+  -webkit-user-select:none;
+  user-select:none;
+  transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease;
+}
+.dragHandle .canvasIcon{
+  stroke-width:2.4;
+}
+.dragHandle:hover{
+  background:var(--cadensy-accent-soft);
+  border-color:var(--cadensy-accent);
+  color:var(--cadensy-action);
+}
+.dragHandle:focus-visible{
+  background:var(--cadensy-accent-soft);
+  border-color:var(--cadensy-nav);
+  color:var(--cadensy-action);
+  outline:2px solid var(--cadensy-nav);
+  outline-offset:1px;
+}
+.dragHandle:active{
+  cursor:grabbing;
+  background:#DCE8EC;
+  border-color:var(--cadensy-nav);
+  color:var(--cadensy-action);
 }
 .canvasIcon{
   width:16px;
@@ -236,16 +874,23 @@
   display:grid;
   grid-template-columns:28px minmax(0,1fr);
   gap:4px;
-  padding:8px 8px 10px;
+  padding:9px 10px 10px;
 }
 .canvasActivityBody{min-width:0;display:grid;gap:6px}
+.canvasTitleLine{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:4px 10px;
+}
 .canvasTitleLine h3{
   margin:0;
-  font-family:"DM Sans","Avenir Next",sans-serif!important;
-  font-size:16px!important;
+  font-family:var(--cadensy-font-sans)!important;
+  font-size:15px!important;
   font-weight:600!important;
-  letter-spacing:0!important;
-  color:#202F35!important;
+  letter-spacing:-.01em!important;
+  color:var(--cadensy-ink)!important;
 }
 .canvasTitleLine span,
 .canvasPlace,
@@ -253,21 +898,22 @@
 .canvasEndNote,
 .canvasConnector span{
   margin:0;
-  color:#526068;
+  color:var(--cadensy-muted);
   font-size:13px;
+  font-weight:400;
 }
 .canvasLock{
   display:flex;
   align-items:center;
   gap:6px;
   margin:0;
-  color:#526068;
+  color:var(--cadensy-muted);
   font-size:12px;
   font-weight:600;
 }
 .canvasHint{
   margin:0;
-  color:#526068;
+  color:var(--cadensy-muted);
   font-size:12px;
 }
 .canvasApprovalWrap{
@@ -281,41 +927,42 @@
   min-height:32px;
   min-width:11.5rem;
   padding:0 8px;
-  border:1px solid #E1E5DF;
+  border:1px solid var(--cadensy-border);
   border-radius:6px;
-  background:#fff;
-  color:#202F35;
+  background:var(--cadensy-surface);
+  color:var(--cadensy-ink);
   font-size:13px;
-  font-weight:500;
+  font-weight:600;
   font-variant-numeric:tabular-nums;
 }
 .canvasApproval.is-approved,
 .canvasApproval.is-consensus{
-  border-color:#28566A;
+  border-color:var(--cadensy-action);
 }
 .canvasApprovalNote,
 .formError{
   margin:0;
-  color:#6d5144;
+  color:#8D4D37;
   font-size:12px;
 }
 .canvasApprovalNoteAction{
   min-height:28px;
   padding:0 8px;
-  border:1px solid #E1E5DF;
+  border:1px solid var(--cadensy-border);
   border-radius:6px;
-  background:#fff;
-  color:#28566A;
+  background:var(--cadensy-surface);
+  color:var(--cadensy-action);
   font-size:12px;
+  font-weight:600;
 }
 .requestChangeComposer,
 .changeRequestRow{
   display:grid;
   gap:8px;
   padding:10px;
-  border:1px solid #E1E5DF;
+  border:1px solid var(--cadensy-border);
   border-radius:8px;
-  background:#fff;
+  background:var(--cadensy-surface);
 }
 .requestChangeComposer textarea{
   width:100%;
@@ -332,7 +979,7 @@
   gap:12px;
   align-items:center;
 }
-.changeRequestHead h2{margin:0;font-size:16px}
+.changeRequestHead h2{margin:0;font-size:16px;font-weight:700}
 .changeRequestActions{
   display:flex;
   flex-wrap:wrap;
@@ -349,7 +996,7 @@
   min-height:32px;
 }
 .canvasFacts{display:flex;flex-wrap:wrap;gap:8px}
-.canvasFacts label{min-width:120px}
+.canvasFacts label{min-width:120px;flex:1 1 130px;max-width:200px}
 .canvasActions{
   display:flex;
   flex-wrap:wrap;
@@ -357,39 +1004,66 @@
   opacity:1!important;
 }
 .canvasAction{
+  position:relative;
   display:inline-flex;
   align-items:center;
   gap:5px;
   min-height:32px;
   padding:0 8px;
-  border:1px solid #E1E5DF;
+  border:1px solid var(--cadensy-border);
   border-radius:6px;
-  background:#fff;
-  color:#202F35;
+  background:var(--cadensy-surface);
+  color:var(--cadensy-ink);
+  font-family:var(--cadensy-font-sans);
   font-size:13px;
-  font-weight:500;
+  font-weight:600;
+}
+.canvasAction:hover:not(:disabled){
+  border-color:var(--cadensy-accent);
+  background:var(--cadensy-accent-soft);
+}
+.canvasActionLabel{white-space:nowrap}
+.canvasAction:hover::after,
+.canvasAction:focus-visible::after{
+  content:attr(aria-label);
+  position:absolute;
+  z-index:90;
+  left:50%;
+  bottom:calc(100% + 8px);
+  width:max-content;
+  max-width:220px;
+  padding:5px 7px;
+  border-radius:5px;
+  background:var(--cadensy-ink);
+  color:#fff;
+  font-size:11px;
+  font-weight:600;
+  line-height:1.25;
+  text-align:center;
+  transform:translateX(-50%);
+  pointer-events:none;
 }
 .canvasAction i{
   min-width:16px;
   height:16px;
   border-radius:999px;
-  background:#28566A;
+  background:var(--cadensy-action);
   color:#fff;
   font-size:10px;
   font-style:normal;
   display:grid;
   place-items:center;
 }
-.canvasRemove{color:#6d5144}
+.canvasRemove{color:#8D4D37}
 .canvasConfirm,
 .replacePopover{
   display:grid;
   gap:8px;
   padding:10px;
-  border:1px solid #E1E5DF;
+  border:1px solid var(--cadensy-border);
   border-radius:8px;
-  background:#fff;
-  box-shadow:0 12px 28px rgba(32,47,53,.12);
+  background:var(--cadensy-surface);
+  box-shadow:var(--cadensy-shadow-md);
 }
 .canvasConfirm{grid-template-columns:1fr auto auto;align-items:center}
 .canvasConfirm p{margin:0;font-size:13px}
@@ -400,13 +1074,13 @@
   text-align:left;
   padding:8px;
 }
-.replaceCandidate.selected{border-color:#28566A}
-.replaceCandidate small{display:block;color:#526068}
+.replaceCandidate.selected{border-color:var(--cadensy-action)}
+.replaceCandidate small{display:block;color:var(--cadensy-muted)}
 .canvasPrimary{
   min-height:34px;
   border:0;
   border-radius:6px;
-  background:#28566A;
+  background:var(--cadensy-action);
   color:#fff;
   font-weight:600;
 }
@@ -415,16 +1089,18 @@
   align-items:center;
   justify-content:space-between;
   gap:8px;
-  margin:0 0 8px 126px;
-  color:#526068;
+  margin:4px 0 8px 202px;
+  color:var(--cadensy-muted);
   font-size:12px;
 }
 .canvasConnector button{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 8px}
+
+/* Marquee & Lifted Drag Overlay */
 .marqueeBox{
   position:fixed;
   z-index:40;
-  border:1px solid #28566A;
-  background:rgba(40,86,106,.12);
+  border:1px solid var(--cadensy-nav);
+  background:rgba(57,120,141,.14);
   pointer-events:none;
 }
 .dragOverlay{
@@ -433,26 +1109,216 @@
   top:0;
   z-index:70;
   width:max-content;
-  max-width:240px;
-  padding:8px 10px;
-  border-radius:8px;
-  background:#202F35;
-  color:#fff;
+  min-width:190px;
+  max-width:280px;
+  display:grid;
+  gap:8px;
+  padding:10px;
+  border:1px solid rgba(37,73,99,.22);
+  border-radius:10px;
+  background:var(--cadensy-surface);
+  color:var(--cadensy-ink);
   pointer-events:none;
-  box-shadow:0 12px 28px rgba(32,47,53,.24);
+  box-shadow:var(--cadensy-shadow-lift);
+  will-change:transform;
 }
-.dragOverlay strong,.dragOverlay span{display:block}
-.dragOverlay span{font-size:12px;font-weight:500;opacity:.86}
+.dragPreviewTime,.dragPreviewActivity{
+  border:1px solid var(--cadensy-border);
+  border-radius:7px;
+  background:var(--cadensy-surface);
+  padding:8px 9px;
+}
+.dragPreviewTime{display:flex;align-items:baseline;justify-content:space-between;gap:16px;background:var(--cadensy-surface-subtle)}
+.dragPreviewTime span,.dragPreviewActivity span,.dragOverlayOutcome,.dragPreviewCount{display:block;color:var(--cadensy-muted);font-size:12px;font-weight:500}
+.dragPreviewTime strong,.dragPreviewActivity strong{display:block;font-size:14px;font-weight:700}
+.dragPreviewActivity{min-width:210px}
+.dragPreviewActivity span{margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dragPreviewCount{font-weight:600;color:var(--cadensy-action)}
+.dragOverlayOutcome{border-top:1px solid var(--cadensy-border);padding-top:7px}
+.dragOverlay.is-combined{border-color:var(--cadensy-nav);box-shadow:0 20px 42px rgba(57,120,141,.25),0 4px 10px rgba(34,47,60,.12)}
 .dragOverlay.isReturning{transition:transform 180ms ease}
-.dragOverlay.is-invalid,.dragOverlay.is-noop{background:#526068}
-.dragOverlay.is-protected{background:#8a4b12}
+.dragOverlay.is-invalid,.dragOverlay.is-noop{border-color:#B1BEC4;background:#F7F9FA}
+.dragOverlay.is-protected{border-color:var(--cadensy-terracotta);background:var(--cadensy-terracotta-soft)}
+.canvasDay.drop-invalid,.canvasDay.drop-noop{outline:2px dashed #B1BEC4;outline-offset:2px}
+
 @media (prefers-reduced-motion:reduce){
-  .dragOverlay.isReturning,.itineraryCanvas *,.canvasActivity,.timeBlock{transition:none!important;animation:none!important}
+  .dragOverlay.isReturning,.itineraryCanvas *,.canvasActivity,.timeBlock,.tripLeafletMap .leafletTripMarker span{transition:none!important;animation:none!important}
+}
+
+/* Tablet / smaller desktop breakpoints */
+@media (max-width:1180px){
+  .workspaceContent:has(.itineraryWorkspace) .planSplit.itineraryWorkspace.withMap,
+  .workspaceContent:has(.itineraryWorkspace) .planSplit.itineraryWorkspace.withAssistant{
+    grid-template-columns:minmax(0,60fr) minmax(300px,40fr)!important;
+  }
 }
 @media (max-width:980px){
-  .workspaceContent:has(.itineraryWorkspace) .planSplit.itineraryWorkspace.withMap{grid-template-columns:1fr!important}
-  .workspaceContent:has(.itineraryWorkspace) .tripMapRail{position:relative!important;top:auto!important}
-  .canvasRow{grid-template-columns:96px minmax(0,1fr)!important}
-  .canvasConnector{margin-left:0}
-  .workspaceContent:has(.itineraryWorkspace) .planSummaryIntro h1{font-size:32px!important}
+  .workspaceContent:has(.itineraryWorkspace) .planSplit.itineraryWorkspace.withMap,
+  .workspaceContent:has(.itineraryWorkspace) .planSplit.itineraryWorkspace.withAssistant{
+    grid-template-columns:1fr!important;
+  }
+  .workspaceContent:has(.itineraryWorkspace) .tripMapRail,
+  .workspaceContent:has(.itineraryWorkspace) .planAssistantRail{
+    position:relative!important;
+    top:auto!important;
+  }
+  .workspaceContent:has(.itineraryWorkspace) .planSummaryIntro h1{font-size:30px!important}
+}
+@media (min-width:721px){
+  .canvasAction:not(.canvasApproval){width:34px;min-width:34px;justify-content:center;padding:0}
+  .canvasAction:not(.canvasApproval) .canvasActionLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .canvasAction:not(.canvasApproval) .canvasIcon{width:17px;height:17px}
+  .canvasAction:not(.canvasApproval):disabled{opacity:.45}
+}
+
+/* Mobile Canvas (<=720px): stacked Time Block above Activity Block beside Left Timeline Rail, no overflow-x masking */
+@media (max-width:720px){
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedHeader{
+    grid-template-columns:minmax(0,1fr) auto!important;
+    gap:10px!important;
+    padding:10px 14px!important;
+  }
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedBrand{grid-column:1/-1!important}
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedCenter{min-width:0!important}
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedTitleRow{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    gap:6px!important;
+  }
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabsWrap{
+    position:relative;
+    min-width:0;
+    max-width:100%;
+  }
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabsWrap::after{
+    content:"";
+    position:absolute;
+    top:0;
+    right:0;
+    bottom:0;
+    width:30px;
+    background:linear-gradient(90deg,rgba(57,120,141,0) 0%,rgba(57,120,141,.92) 78%,var(--cadensy-nav) 100%);
+    pointer-events:none;
+  }
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs{
+    max-width:100%;
+    min-width:0!important;
+    justify-content:flex-start!important;
+    overflow-x:auto;
+    overscroll-behavior-x:contain;
+    scroll-padding-inline:16px;
+    -webkit-overflow-scrolling:touch;
+    touch-action:pan-x;
+    scrollbar-width:none;
+    gap:16px!important;
+    padding:2px 32px 4px 0!important;
+  }
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs::-webkit-scrollbar{display:none}
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs a{
+    flex:none;
+    padding:4px 2px 6px!important;
+  }
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs a:focus-visible{
+    outline:2px solid #fff;
+    outline-offset:2px;
+    border-radius:4px;
+  }
+  .workspaceContent:has(.itineraryWorkspace){
+    padding:12px 12px 48px!important;
+  }
+  .workspaceContent:has(.itineraryWorkspace) .planCoverMasthead{min-height:128px!important}
+  .workspaceContent:has(.itineraryWorkspace) .planHeading{padding:12px 14px!important}
+  .workspaceContent:has(.itineraryWorkspace) .planSummaryIntro{flex:0 0 auto!important;width:100%!important}
+  .workspaceContent:has(.itineraryWorkspace) .planIdentityRight{width:100%!important}
+  .workspaceContent:has(.itineraryWorkspace) .planCollaboratorStrip{
+    width:100%!important;
+    justify-content:space-between!important;
+    flex-wrap:wrap!important;
+  }
+  .workspaceContent:has(.itineraryWorkspace) .planHeadingActions,
+  .workspaceContent:has(.itineraryWorkspace) .planHeadingActions .askCadensyBtn{
+    width:100%!important;
+  }
+  .dayCanvasViewport{
+    padding:4px 10px 12px;
+  }
+  .canvasStop::before{
+    left:10px;
+    top:22px;
+  }
+  .canvasTimelineNode{
+    left:0;
+    top:10px;
+    width:20px;
+    height:20px;
+    font-size:10px;
+  }
+  .canvasRow{
+    grid-template-columns:minmax(0,1fr)!important;
+    gap:6px!important;
+    padding-left:26px;
+  }
+  .timeBlock{
+    flex-direction:row;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    padding:6px 8px;
+  }
+  .timeBlock .timeLabel{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    flex:1 1 auto;
+    min-width:0;
+  }
+  .timeBlock .activityStartTime{
+    max-width:140px;
+    min-height:38px;
+  }
+  .dragHandle{
+    width:40px;
+    height:40px;
+    flex:none;
+  }
+  .canvasActivity{
+    grid-template-columns:40px minmax(0,1fr);
+    gap:6px;
+    padding:8px 10px 10px;
+  }
+  .canvasFacts{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(120px,1fr));
+    gap:8px;
+  }
+  .canvasFacts label{
+    min-width:0;
+    max-width:none;
+  }
+  .canvasFacts input,
+  .canvasFacts select{
+    min-height:38px;
+  }
+  .canvasConnector{
+    margin:4px 0 8px 26px;
+    flex-wrap:wrap;
+  }
+  .canvasConnector button{
+    min-height:36px;
+    padding:0 10px;
+  }
+  .canvasAction:hover::after,.canvasAction:focus-visible::after{display:none}
+  .canvasAction{
+    min-height:40px;
+    padding:0 10px;
+  }
+  .canvasApproval{
+    min-height:40px;
+    min-width:0;
+    flex:1 1 100%;
+    justify-content:center;
+  }
+  .canvasConfirm{
+    grid-template-columns:1fr;
+  }
 }

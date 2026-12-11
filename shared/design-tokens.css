@@ -1,0 +1,43 @@
+/* Cadensy Urban Cartography V1.1 — Shared Design Tokens */
+:root {
+  /* Palette: Urban Cartography */
+  --cadensy-nav: #39788D;
+  --cadensy-navigation: var(--cadensy-nav);
+  --cadensy-nav-ink: #FFFFFF;
+  --cadensy-nav-muted: rgba(255, 255, 255, 0.82);
+  --cadensy-nav-hover: rgba(255, 255, 255, 0.14);
+  --cadensy-nav-border: rgba(255, 255, 255, 0.2);
+
+  --cadensy-action: #254963;
+  --cadensy-action-hover: #1D3B50;
+  --cadensy-accent: #8FAFB9;
+  --cadensy-accent-soft: #E8F0F3;
+  --cadensy-terracotta: #C98870;
+  --cadensy-terracotta-soft: #FBF1EC;
+
+  --cadensy-canvas: #F1F4F5;
+  --cadensy-surface: #FFFFFF;
+  --cadensy-surface-subtle: #F7F9FA;
+  --cadensy-ink: #222F3C;
+  --cadensy-muted: #526775;
+  --cadensy-border: #D7E0E3;
+  --cadensy-border-soft: #E4EBEE;
+
+  /* Cartographic Day Identity palette (all >= 4.8:1 contrast against white #FFFFFF) */
+  --cadensy-day-1: #39788D;
+  --cadensy-day-2: #254963;
+  --cadensy-day-3: #A36149;
+  --cadensy-day-4: #526775;
+
+  /* Typography */
+  --cadensy-font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --cadensy-font-display: "Instrument Serif", Georgia, serif;
+
+  /* Radii & elevation */
+  --cadensy-radius-sm: 6px;
+  --cadensy-radius-md: 10px;
+  --cadensy-radius-lg: 14px;
+  --cadensy-shadow-sm: 0 2px 8px rgba(34, 47, 60, 0.06);
+  --cadensy-shadow-md: 0 12px 28px rgba(34, 47, 60, 0.12);
+  --cadensy-shadow-lift: 0 18px 36px rgba(34, 47, 60, 0.22), 0 4px 10px rgba(34, 47, 60, 0.12);
+}

@@ -28,6 +28,7 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
   const [status, setStatus] = useState(null)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [expanded, setExpanded] = useState(false)
 
   const reload = useCallback(async () => {
     if (!tripId || !app?.loadFinalPlan) return null
@@ -78,31 +79,81 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
   }
 
   if (!status) {
-    return <section className="finalPlanPanel"><p>Loading final plan approval…</p></section>
+    return <section className="finalPlanPanel isCompact" aria-label="Final plan approval">
+      <div className="finalPlanPanelTop">
+        <div className="finalPlanPanelTitle">
+          <h2>Final Plan Approval</h2>
+          <p>Loading final plan approval…</p>
+        </div>
+      </div>
+    </section>
   }
 
+  const participants = status.participants || []
+  const totalCount = participants.length
+  const approvedCount = participants.filter(row => row.approval_state === 'approved_current').length
+  const reapprovalCount = participants.filter(row => row.approval_state === 'approved_earlier').length
   const closed = status.final_plan_approved
   const ready = status.ready && !closed
   const disabledReason = closed ? '' : reasonText(status.reasons)
+  const progressLabel = closed
+    ? `Approved (${totalCount}/${totalCount})`
+    : `${approvedCount} of ${totalCount} approved`
 
-  return <section className="finalPlanPanel" aria-label="Final plan approval">
-    <div className="finalPlanPanelHeader">
-      <span className="eyebrow">Final plan</span>
-      <h2>{closed ? `Final plan approved by all participants on ${formatApprovedOn(status.final_plan_approved_at)}` : 'Approve this itinerary'}</h2>
+  return <section className={`finalPlanPanel ${expanded ? 'isExpanded' : 'isCompact'}`} aria-label="Final plan approval">
+    <div className="finalPlanPanelTop">
+      <div className="finalPlanPanelTitle">
+        <div className="finalPlanPanelTitleRow">
+          <h2>Final Plan Approval</h2>
+          <span className={`finalPlanProgressBadge ${closed ? 'isClosed' : reapprovalCount > 0 ? 'needsReview' : ''}`}>
+            {progressLabel}
+          </span>
+        </div>
+        {closed ? (
+          <p>Final plan approved by all participants on {formatApprovedOn(status.final_plan_approved_at)}. The invite remains closed. Later edits do not reopen it.</p>
+        ) : (
+          <p>
+            {ready
+              ? (reapprovalCount > 0
+                ? `${reapprovalCount} ${reapprovalCount === 1 ? 'member needs' : 'members need'} re-approval after itinerary updates.`
+                : 'Every current participant can approve this itinerary.')
+              : disabledReason}
+          </p>
+        )}
+      </div>
+      <div className="finalPlanPanelActions">
+        <button
+          type="button"
+          className="finalPlanDetailsToggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(current => !current)}
+        >
+          {expanded ? 'Hide approval details' : 'View approval details'}
+        </button>
+        {!closed && (
+          <button
+            type="button"
+            className="finalPlanApproveBtn"
+            disabled={!ready || busy}
+            onClick={approve}
+          >
+            {busy ? 'Approving…' : 'Approve'}
+          </button>
+        )}
+      </div>
     </div>
-    {closed && <p>The invite remains closed. Later edits do not reopen it.</p>}
-    {!closed && <p>{ready ? 'Every current participant can approve this itinerary.' : disabledReason}</p>}
-    <ul className="finalPlanRoster">
-      {(status.participants || []).map((row, index) => (
-        <li key={`${row.role}-${index}`}>
-          <span>{row.role === 'organizer' ? 'Organizer' : 'Participant'}</span>
-          <span>{STATE_TEXT[row.approval_state] || row.approval_state}</span>
-        </li>
-      ))}
-    </ul>
-    {!closed && <button type="button" disabled={!ready || busy} onClick={approve}>
-      {busy ? 'Approving…' : 'Approve'}
-    </button>}
-    {notice && <p className="finalPlanNotice">{notice}</p>}
+
+    {expanded && (
+      <ul className="finalPlanRoster" aria-label="Member approval status">
+        {participants.map((row, index) => (
+          <li key={`${row.role}-${index}`} className={`approvalState--${row.approval_state || 'not_approved'}`}>
+            <span className="finalPlanMemberRole">{row.role === 'organizer' ? 'Organizer' : 'Participant'}</span>
+            <span className="finalPlanMemberState">{STATE_TEXT[row.approval_state] || row.approval_state}</span>
+          </li>
+        ))}
+      </ul>
+    )}
+
+    {notice && <p className="finalPlanNotice" role="status">{notice}</p>}
   </section>
 }

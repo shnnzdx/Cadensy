@@ -797,7 +797,22 @@ function AssistantDrawer({ item, mode, onClose, onCommand, onResolvedOutcome, in
   })).filter(group => group.rows.length)
 
   const drawer = <aside className={cx('assistantDrawer', inline && 'inlineAssistant')} onClick={event => event.stopPropagation()}>
-      <header><div><span className="eyebrow">{actionLabels[mode]}</span><h2>{item.title}</h2><p>{item.place} · {item.time}</p></div><button type="button" onClick={onClose}>×</button></header>
+      <header>
+        <div><span className="eyebrow">{actionLabels[mode]}</span><h2>{item.title}</h2><p>{item.place} · {item.time}</p></div>
+        {mode !== 'details' && mode !== 'replacePlace' && <span className="drawerHeaderTools">
+          <button
+            type="button"
+            className="drawerDeleteBtn"
+            aria-label="Delete this Plan Assistant conversation"
+            title="Delete chat"
+            disabled={!view.durable.conversation || view.sending}
+            onClick={() => { if (window.confirm('Delete this private Plan Assistant conversation? It will no longer be available.')) actions.deleteConversation() }}
+          >
+            <svg className="canvasIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.5h14M9 7.5V5.5h6v2M8 7.5l.8 11h6.4l.8-11" /></svg>
+          </button>
+        </span>}
+        <button type="button" className="drawerCloseBtn" aria-label="Close assistant" title="Close" onClick={onClose}>×</button>
+      </header>
       <div className="drawerThread" ref={view.threadRef}>
         {mode !== 'details' && mode !== 'replacePlace' && <><div className="assistantBubbleRail"><i/><i/><i/></div><PlanChatBubble from="tripSync">{mode === 'global' ? 'Ask me about the itinerary, or tell me what you want to adjust. If I can identify the item, I will show the change before anything is submitted.' : 'Ask me about this item, or tell me a change in your own words. I will check it first and show exactly what would be submitted.'}</PlanChatBubble></>}
         {view.messages.map(message => {
@@ -842,7 +857,7 @@ function AssistantDrawer({ item, mode, onClose, onCommand, onResolvedOutcome, in
         {mode === 'replacePlace' && <ReplacePlacePanel item={item} onCommand={onCommand} onResolvedOutcome={onResolvedOutcome}/>}
         {view.pendingRedirect && <p className="redirectHint">{view.pendingRedirect}</p>}
       </div>
-      {mode !== 'details' && mode !== 'replacePlace' && <div className="drawerComposer"><input ref={view.inputRef} value={view.draft} disabled={!view.durable.runtimeAvailable} onChange={event => actions.updateDraft(event.target.value)} onKeyDown={event => event.key === 'Enter' && actions.sendMessage()} placeholder={view.placeholder}/><button type="button" className="changeCancelAction" aria-label="Delete this Plan Assistant conversation" disabled={!view.durable.conversation || view.sending} onClick={() => { if (window.confirm('Delete this private Plan Assistant conversation? It will no longer be available.')) actions.deleteConversation() }}>Delete chat</button><button aria-label="Send message" disabled={view.sending || !view.durable.runtimeAvailable || !view.draft.trim()} onClick={actions.sendMessage}>{view.sending ? '...' : '↑'}</button></div>}
+      {mode !== 'details' && mode !== 'replacePlace' && <div className="drawerComposer"><input ref={view.inputRef} value={view.draft} disabled={!view.durable.runtimeAvailable} onChange={event => actions.updateDraft(event.target.value)} onKeyDown={event => event.key === 'Enter' && actions.sendMessage()} placeholder={view.placeholder}/><button type="button" className="drawerSendBtn" aria-label="Send message" title="Send message" disabled={view.sending || !view.durable.runtimeAvailable || !view.draft.trim()} onClick={actions.sendMessage}>{view.sending ? '...' : '↑'}</button></div>}
     </aside>
   if (inline) return drawer
   return <div className="drawerOverlay" onClick={onClose}>{drawer}</div>
@@ -870,12 +885,40 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
 
   if (!app.loading.initial && view.days.length === 0) return <NewTripPlan currentTrip={currentTrip}/>
 
+  const totalStops = view.days.reduce((total, day) => total + day.items.length, 0)
+  const memberCount = currentTrip.people || 1
+
   return <>
-  <PlanCoverMasthead currentTrip={currentTrip}/>
+  <section className="planIdentityShell" aria-label="Trip overview">
+    <PlanCoverMasthead currentTrip={currentTrip}/>
+    <div className="pageHeading planHeading">
+      <div className="planSummaryIntro">
+        <span className="eyebrow">{tripCityLabel(currentTrip)}</span>
+        <h1>{currentTrip.name || 'Untitled trip'}</h1>
+        <p className="planSummaryMeta">{currentTrip.dates || 'Dates not set'} · {view.days.length} {view.days.length === 1 ? 'day' : 'days'} · {totalStops} {totalStops === 1 ? 'stop' : 'stops'}</p>
+      </div>
+      <div className="planIdentityRight">
+        <div className="planCollaboratorStrip">
+          <div className="collaboratorMeta">
+            <div className="collaboratorAvatars" aria-hidden="true">
+              <i>{app.currentUser?.initials || 'You'}</i>
+              {memberCount > 1 && <i className="collaboratorCount">+{memberCount - 1}</i>}
+            </div>
+            <div className="collaboratorText">
+              <span className="collaboratorLabel">Collaborators</span>
+              <span className="collaboratorMemberCount">{memberCount} {memberCount === 1 ? 'member' : 'members'}</span>
+            </div>
+          </div>
+          {isOrganizer && <Link to={tripHref(currentTrip.id, 'members')}>Manage members →</Link>}
+        </div>
+        <div className="planHeadingActions">
+          <button type="button" className="btn askCadensyBtn" onClick={actions.openGlobalAssistant}>Ask Cadensy about this trip</button>
+        </div>
+      </div>
+    </div>
+  </section>
   <div className={cx('planSplit', 'itineraryWorkspace', !view.drawerItem && 'withMap', view.drawerItem && 'withAssistant')}>
     <section className="planMainPane">
-      <div className="pageHeading planHeading"><div className="planSummaryIntro"><span className="eyebrow">{tripCityLabel(currentTrip)}</span><h1>{currentTrip.name || 'Untitled trip'}</h1><p>{currentTrip.dates || 'Dates not set'} · {view.days.length} days · {view.days.reduce((total, day) => total + day.items.length, 0)} stops</p></div><div className="planHeadingActions"><button type="button" className="btn askCadensyBtn" onClick={actions.openGlobalAssistant}>Ask Cadensy about this trip</button></div><div className="planCollaboratorStrip"><span>Collaborators</span><div className="collaboratorMeta"><div className="collaboratorAvatars"><i>{app.currentUser?.initials || 'You'}</i>{(currentTrip.people || 1) > 1 && <i className="collaboratorCount">+{(currentTrip.people || 1) - 1}</i>}</div><span className="collaboratorMemberCount">{currentTrip.people || 1} {(currentTrip.people || 1) === 1 ? 'member' : 'members'}</span></div>{isOrganizer && <Link to={tripHref(currentTrip.id, 'members')}>Manage members →</Link>}</div></div>
-      <FinalPlanApprovalPanel tripId={currentTrip.id} app={app}/>
       <OfflineChangeSummaryBanner tripId={currentTrip.id} membershipId={app.membershipId} app={app} />
       {app.loading.initial && <div className="planNotice"><span>…</span><div><strong>Loading trip data</strong><p>Fetching the current plan from the backend.</p></div></div>}
       {app.error && <div className="planNotice"><span>!</span><div><strong>Backend request failed</strong><p>{app.error}</p></div><button type="button" onClick={app.refreshAll}>Retry</button></div>}
@@ -884,23 +927,33 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
     </section>
     {!view.drawerItem && <aside className="tripMapRail" aria-label="Trip route overview">
       <div className="tripMapCard">
-        <div className="mapDayTabs">
-          <button type="button" className={view.railDay === 'all' ? 'active' : ''} onClick={actions.showAllOnMap}>All</button>
-          {view.days.map(day => <button type="button" key={day.id} className={view.railDay === day.id ? 'active' : ''} onClick={() => actions.showDayOnMap(day.id)}>{day.label.split(' · ')[0]}</button>)}
+        <div className="mapDayTabs" role="tablist" aria-label="Filter map by day">
+          <button type="button" role="tab" aria-selected={view.railDay === 'all'} className={view.railDay === 'all' ? 'active' : ''} onClick={actions.showAllOnMap}>All</button>
+          {view.days.map((day, dayIndex) => <button type="button" role="tab" aria-selected={view.railDay === day.id} key={day.id} className={cx(`dayTab--${dayIndex % 4}`, view.railDay === day.id && 'active')} onClick={() => actions.showDayOnMap(day.id)}>
+            <span className="mapDayDot" aria-hidden="true" />
+            <span>{day.label.split(' · ')[0]}</span>
+          </button>)}
         </div>
         <TripMap days={view.railDays} destination={currentTrip.destination} selectedItemId={view.selectedTripItemId} onSelectItem={actions.handleSelectTripItem} variant="real" markerMode={view.railDay === 'all' ? 'day' : 'stop'}/>
         <div className="tripMapSummary">
-          <strong>{view.railDay === 'all' ? `${view.days.reduce((n, d) => n + d.items.length, 0)} stops across ${view.days.length} days` : `${view.railDays[0]?.items.length || 0} stops · ${view.railDays[0]?.date || ''}`}</strong>
-          <p>Pins follow the saved plan. Lines show order, not a driving route.</p>
+          <div className="tripMapSummaryRow">
+            <strong>{view.railDay === 'all' ? `${totalStops} stops across ${view.days.length} days` : `${view.railDays[0]?.label?.split(' · ')[0] || 'Day'} · ${view.railDays[0]?.items.length || 0} stops`}</strong>
+            {view.railDay !== 'all' && view.railDays[0]?.items?.length > 1 && <span className="tripMapRouteMetric">{totalRouteMiles(view.railDays[0].items) > 0 ? `~${totalRouteMiles(view.railDays[0].items).toFixed(1)} mi total` : ''}</span>}
+          </div>
+          <p>{view.railDay === 'all' ? 'Select any pin or activity to sync focus. Lines show sequence order.' : `${view.railDays[0]?.date || ''} · Pins follow saved stop order.`}</p>
         </div>
       </div>
+      <FinalPlanApprovalPanel tripId={currentTrip.id} app={app}/>
     </aside>}
-    {view.drawerItem && <AssistantDrawer item={view.drawerItem} mode={view.drawerMode} onClose={actions.closeDrawer} onCommand={onCommand} onResolvedOutcome={resolution => {
-      if (resolution.kind === 'focus-item') {
-        actions.closeDrawer()
-        actions.focusPlanItem(resolution.itemId)
-      }
-    }} inline/>}
+    {view.drawerItem && <div className="planAssistantRail">
+      <AssistantDrawer item={view.drawerItem} mode={view.drawerMode} onClose={actions.closeDrawer} onCommand={onCommand} onResolvedOutcome={resolution => {
+        if (resolution.kind === 'focus-item') {
+          actions.closeDrawer()
+          actions.focusPlanItem(resolution.itemId)
+        }
+      }} inline/>
+      <FinalPlanApprovalPanel tripId={currentTrip.id} app={app}/>
+    </div>}
   </div>
   <AddStopDialog context={view.addStopContext} app={app} onClose={actions.closeAddStop}/>
   </>
