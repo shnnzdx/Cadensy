@@ -21,8 +21,6 @@ from .session import engine
 LEGACY_BASELINE_TABLE_NAMES = frozenset(
     {
         "auth_session",
-        "change_proposal",
-        "decision_round",
         "invite_link",
         "member_constraint",
         "member_constraint_private",
@@ -32,12 +30,10 @@ LEGACY_BASELINE_TABLE_NAMES = frozenset(
         "plan_item",
         "plan_item_comment",
         "preference",
-        "proposal_decision",
         "trip",
         "trip_membership",
         "update_notice",
         "user_account",
-        "vote",
     }
 )
 

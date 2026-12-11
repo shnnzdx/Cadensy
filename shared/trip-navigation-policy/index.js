@@ -3,6 +3,8 @@
  * @typedef {"guest" | "account"} IdentityKind
  * @typedef {"signed-out" | "session-no-trip-access" | "trip-session"} AccessState
  * @typedef {"planning" | "active" | "archived" | "unknown"} TripState
+ * `conflict` remains a parseable trip section so old deep links reach this
+ * policy, which redirects them to `updates`. It is not a navigable section.
  * @typedef {"plan" | "chat" | "conflict" | "updates" | "preferences" | "members" | "invite"} TripSection
  * @typedef {"profile" | "travel" | "notifications" | "settings"} AccountSection
  *
@@ -90,6 +92,7 @@
  */
 
 const ORGANIZER_ONLY_SECTIONS = new Set(["members", "invite"]);
+const RETIRED_TRIP_SECTIONS = { conflict: "updates" };
 const TRIP_NAV_ORDER = ["plan", "chat", "updates", "preferences"];
 const ORGANIZER_TRIP_NAV_ORDER = [...TRIP_NAV_ORDER, "members", "invite"];
 const ACCOUNT_NAV_ORDER = [
@@ -384,7 +387,7 @@ function buildInviteCandidate(input) {
  * @param {DestinationResolutionInput} input
  */
 function buildReturnTargetCandidate(input) {
-  const route = input.intent.returnTarget;
+  const route = canonicalTripRoute(input.intent.returnTarget);
   if (!route) return null;
   const validation = validateRouteReachability(route, input);
   if (!validation.valid) {
@@ -417,7 +420,7 @@ function buildRestoredSelectionCandidate(input) {
       code: "stale-restored-selection",
     };
   }
-  const route = tripRoute(restored.tripId, restored.preferredSection || "plan");
+  const route = canonicalTripRoute(tripRoute(restored.tripId, restored.preferredSection || "plan"));
   const validation = validateRouteReachability(route, input);
   if (!validation.valid) {
     return {
@@ -438,10 +441,12 @@ function buildRestoredSelectionCandidate(input) {
  * @param {DestinationResolutionInput} input
  */
 function evaluateCurrentRoute(input) {
-  const route = input.intent.currentRoute;
-  if (!route) {
+  const original = input.intent.currentRoute;
+  if (!original) {
     return { valid: false, code: null };
   }
+  const route = canonicalTripRoute(original);
+  const retired = route !== original;
 
   if (route.kind === "join") {
     if (input.invite && input.invite.validity === "invalid") {
@@ -469,7 +474,7 @@ function evaluateCurrentRoute(input) {
   if (validation.valid) {
     return {
       valid: true,
-      code: "current-route-allowed",
+      code: retired ? "section-retired" : "current-route-allowed",
       destination: route,
     };
   }
@@ -644,6 +649,19 @@ function joinRoute(token) {
  */
 function tripRoute(tripId, section) {
   return { kind: "trip", tripId, section };
+}
+
+/**
+ * Old decision-conflict URLs stay parseable and land on Updates.
+ *
+ * @param {WorkspaceRouteRef | undefined | null} route
+ * @returns {WorkspaceRouteRef | undefined | null}
+ */
+function canonicalTripRoute(route) {
+  if (!route || route.kind !== "trip") return route;
+  const section = RETIRED_TRIP_SECTIONS[route.section];
+  if (!section) return route;
+  return tripRoute(route.tripId, section);
 }
 
 export const tripNavigationPolicy = {

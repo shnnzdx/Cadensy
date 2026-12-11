@@ -32,9 +32,6 @@ class _F9Inspector:
         self.columns["trip"].append(
             {"name": "archived_at", "type": "TIMESTAMP WITH TIME ZONE", "nullable": True, "default": None}
         )
-        self.columns["change_proposal"].append(
-            {"name": "extended_at", "type": "TIMESTAMP WITH TIME ZONE", "nullable": True, "default": None}
-        )
         self._column("plan", "needs_refresh")["default"] = "false"
 
     def _column(self, table_name: str, column_name: str) -> dict:
@@ -98,10 +95,7 @@ def test_validator_accepts_only_the_reviewed_legacy_f9_drift(monkeypatch):
     report = compatibility.validate_legacy_f9_compatibility(object())
 
     assert report.baseline_revision == "f9ff23b7b84d"
-    assert report.approved_extra_columns == (
-        "change_proposal.extended_at",
-        "trip.archived_at",
-    )
+    assert report.approved_extra_columns == ("trip.archived_at",)
     assert report.approved_default_overrides == ("plan.needs_refresh",)
 
 

@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from app.api import main as api
-from app.db.models import DecisionRound, Plan, PlanChange, PlanItem, Trip, TripMembership, UpdateNotice, User
+from app.db.models import Plan, PlanChange, PlanItem, Trip, TripMembership, UpdateNotice, User
 from app.domain.plans import direct_edits, item_approvals
 from tests._db_test_harness import purge_roots_created_since, snapshot_root_ids
 
@@ -470,44 +470,17 @@ def test_last_approval_and_direct_edit_serialize_to_one_consistent_outcome(test_
         assert state.approval_out()["count"] == 0
 
 
-def test_legacy_changes_entrypoint_adapts_to_direct_edit_without_new_decision_rows(test_engine):
+def test_retired_legacy_changes_and_objection_routes_return_404(test_engine):
     seed = _seed_four_members(test_engine)
     with _client(test_engine, seed.member_ids[1]) as client:
-        response = client.post(
+        resp_changes = client.post(
             f"/api/plans/items/{seed.item_id}/changes",
             headers={"Idempotency-Key": "legacy-route-v2", "X-Expected-Plan-Revision": "0"},
             json={"start_hour": 11.0},
         )
-    assert response.status_code == 200, response.text
-    assert response.json()["plan_revision"] == 1
-    with _factory(test_engine)() as db:
-        assert db.query(DecisionRound).count() == 0
-        assert db.query(UpdateNotice).count() == 0
-        changes = db.query(PlanChange).filter(PlanChange.plan_id == seed.plan_id).all()
-    assert [change.origin for change in changes] == ["direct_edit"]
-
-
-def test_legacy_notice_objection_is_frozen_without_creating_a_decision(test_engine):
-    seed = _seed_four_members(test_engine)
-    factory = _factory(test_engine)
-    with factory.begin() as db:
-        notice = UpdateNotice(
-            trip_id=seed.trip_id,
-            plan_item_id=seed.item_id,
-            kind="plan",
-            title="Legacy notice",
-            body="Legacy interaction",
-            can_object=True,
-        )
-        db.add(notice)
-        db.flush()
-        notice_id = notice.id
-
-    with _client(test_engine, seed.member_ids[1]) as client:
-        response = client.post(f"/api/updates/{notice_id}/object")
-    assert response.status_code == 410
-    with factory() as db:
-        assert db.query(DecisionRound).count() == 0
+        resp_object = client.post("/api/updates/any-notice/object")
+    assert resp_changes.status_code == 404
+    assert resp_object.status_code == 404
 
 
 def test_change_request_visibility_isolates_participants_guests_organizer_and_trips(test_engine):

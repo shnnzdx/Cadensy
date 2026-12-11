@@ -288,14 +288,13 @@ try {
     assert.equal(deleted.response.status, 404);
     report('J09', 'PASS', 'deleted conversation remains unavailable after browser reload');
 
-    // J10 calls the actual legacy path as an old client and proves it created no durable Conversation.
+    // J10 proves the retired non-durable chat route is gone and created no durable Conversation.
     const beforeLegacy = fixtureAssert('count-conversations', fixture.trip_id, orgMe.membership_id);
-    const legacy = await browserApi(second, `/api/trips/${fixture.trip_id}/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'J10 legacy compatibility request', history: [] }) });
-    assert.equal(legacy.response.status, 200);
+    const legacy = await browserApi(second, `/api/trips/${fixture.trip_id}/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'J10 retired chat request', history: [] }) });
+    assert.equal(legacy.response.status, 404);
     const afterLegacy = fixtureAssert('count-conversations', fixture.trip_id, orgMe.membership_id);
     assert.equal(afterLegacy.conversation_count, beforeLegacy.conversation_count);
-    assert.equal([...org.calls, ...second.calls].some(call => call.method === 'POST' && call.url.includes(`/api/trips/${fixture.trip_id}/chat`)), true, 'old-client route must be observed exactly');
-    report('J10', 'PASS', 'actual legacy POST route remains compatible and created no durable Conversation rows');
+    report('J10', 'PASS', 'retired POST /chat returns 404 and created no durable Conversation rows');
 
     // J04: remove Membership A through the protected writer and rejoin as fresh Membership B.
     const owner = await login(browser, fixture.owner_a);

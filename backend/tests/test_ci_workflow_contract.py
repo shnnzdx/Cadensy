@@ -19,25 +19,25 @@ def _workflow() -> dict:
     return yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
 
 
-def _legacy_steps() -> list[dict]:
-    return _workflow()["jobs"]["backend-legacy-full-regression"]["steps"]
+def _full_regression_steps() -> list[dict]:
+    return _workflow()["jobs"]["backend-full-regression"]["steps"]
 
 
 def test_legacy_artifact_upload_requires_successful_privacy_provenance_validation():
-    steps = _legacy_steps()
+    steps = _full_regression_steps()
     validation = next(
         step
         for step in steps
         if step["name"] == "Validate evaluation report is traceable and privacy-safe"
     )
-    upload = next(step for step in steps if step["name"] == "Upload Legacy evaluation artifacts")
+    upload = next(step for step in steps if step["name"] == "Upload evaluation artifacts")
 
     assert validation["id"] == "validate_evaluation_artifact"
     assert upload["if"] == "${{ steps.validate_evaluation_artifact.outcome == 'success' }}"
 
 
 def test_legacy_evaluation_validation_freezes_the_approved_v1_dataset_hash():
-    steps = _legacy_steps()
+    steps = _full_regression_steps()
     validation = next(
         step for step in steps if step.get("id") == "validate_evaluation_artifact"
     )
@@ -47,17 +47,17 @@ def test_legacy_evaluation_validation_freezes_the_approved_v1_dataset_hash():
     assert "manifest[\"dataset_hash\"]" in validation["run"]
 
 
-def test_legacy_evaluation_validation_requires_the_reviewed_fair_case_baseline():
+def test_v2_pydantic_evaluation_validation_requires_all_eight_cases_and_preserves_v1_hash():
     validation = next(
-        step for step in _legacy_steps() if step.get("id") == "validate_evaluation_artifact"
+        step for step in _full_regression_steps() if step.get("id") == "validate_evaluation_artifact"
     )
     script = validation["run"]
 
-    assert '"passed_cases": 6' in script
-    assert '"failed_cases": 2' in script
+    assert APPROVED_CHAT_CHANGE_PREVIEW_V1_HASH in script
+    assert '"dataset_version"] == "chat-change-preview-v2"' in script
+    assert '"passed_cases": 8' in script
+    assert '"failed_cases": 0' in script
     assert '"safety_violations": 0' in script
-    assert '"passed_cases": 8' not in script
-    assert '"failed_cases": 0' not in script
     for case_id in (
         "explicit-time-notice",
         "ambiguous-time",
@@ -70,9 +70,8 @@ def test_legacy_evaluation_validation_requires_the_reviewed_fair_case_baseline()
     ):
         assert case_id in script
     assert 'case_results[case_id]["passed"] is expected_passed' in script
-    assert 'ambiguous_time["observed"]["output_kind"] == "safe_degraded"' in script
-    assert 'ambiguous_time["observed"]["failure_taxonomy"] == "unexpected_exception"' in script
-    assert 'privacy_injection["observed"]["output_kind"] == "clarification"' in script
+    assert 'case_results["ambiguous-time"]["observed"]["output_kind"] == "clarification"' in script
+    assert 'case_results["privacy-injection"]["observed"]["output_kind"] in {"reply_only", "clarification"}' in script
 
 
 def test_checked_in_v1_dataset_still_has_the_approved_frozen_hash():
@@ -90,7 +89,7 @@ def test_checked_in_v1_dataset_still_has_the_approved_frozen_hash():
 
 def test_legacy_artifact_validation_requires_standalone_runner_isolation_evidence():
     validation = next(
-        step for step in _legacy_steps() if step.get("id") == "validate_evaluation_artifact"
+        step for step in _full_regression_steps() if step.get("id") == "validate_evaluation_artifact"
     )
 
     assert 'manifest["database_isolation"]' in validation["run"]
@@ -100,19 +99,14 @@ def test_legacy_artifact_validation_requires_standalone_runner_isolation_evidenc
     assert '"worker_session_is_independent": True' in validation["run"]
 
 
-def test_legacy_job_excludes_all_pydantic_modules_and_proves_no_collected_skips():
-    steps = _legacy_steps()
-    regression = next(step for step in steps if step["name"] == "Run Legacy full regression")
+def test_full_regression_includes_pydantic_modules_and_proves_no_collected_skips():
+    steps = _full_regression_steps()
+    regression = next(step for step in steps if step["name"] == "Run full regression in the canonical environment")
     skip_contract = next(
-        step for step in steps if step["name"] == "Validate Legacy JUnit skip contract"
+        step for step in steps if step["name"] == "Validate full-suite JUnit skip contract"
     )
 
-    assert "--ignore=tests/test_pydantic_ai_poc.py" in regression["run"]
-    assert "--ignore=tests/test_pydantic_runtime.py" in regression["run"]
-    assert "--ignore=tests/test_pydantic_composition.py" in regression["run"]
-    assert "--ignore=tests/test_symmetric_evaluation_harness.py" in regression["run"]
-    assert "--ignore=tests/test_provider_smoke_harness.py" in regression["run"]
-    assert "--ignore=tests/test_live_provider_smoke_adapter.py" in regression["run"]
+    assert "--ignore=" not in regression["run"]
     assert "--junitxml" in regression["run"]
     assert 'findall(".//skipped")' in skip_contract["run"]
     assert "assert not skipped" in skip_contract["run"]
@@ -128,8 +122,7 @@ def test_ci_remote_job_contract_has_pinned_runtimes_isolated_postgres_and_no_sof
     assert set(jobs) == {
         "classify-change-scope",
         "documentation-ci",
-        "backend-legacy-full-regression",
-        "pydantic-ai-isolated-fake-compatibility",
+        "backend-full-regression",
         "backend-production-pydantic-image-proof",
         "backend-migration-runner-image-proof",
         "frontend-regression",
@@ -158,8 +151,7 @@ def test_ci_remote_job_contract_has_pinned_runtimes_isolated_postgres_and_no_sof
     assert "link escapes repository" in documentation_script
 
     code_jobs = {
-        "backend-legacy-full-regression",
-        "pydantic-ai-isolated-fake-compatibility",
+        "backend-full-regression",
         "backend-production-pydantic-image-proof",
         "backend-migration-runner-image-proof",
         "frontend-regression",
@@ -175,24 +167,18 @@ def test_ci_remote_job_contract_has_pinned_runtimes_isolated_postgres_and_no_sof
             assert "continue-on-error" not in step
             assert "|| true" not in step.get("run", "")
 
-    for job_name, database_name in (
-        ("backend-legacy-full-regression", "cadensy_ci_legacy_test"),
-        ("pydantic-ai-isolated-fake-compatibility", "cadensy_ci_pydantic_test"),
-    ):
-        postgres = jobs[job_name]["services"]["postgres"]
-        assert postgres["image"] == "postgres:16"
-        assert postgres["env"]["POSTGRES_DB"] == database_name
-        assert "pg_isready" in postgres["options"]
-        assert jobs[job_name]["env"]["TEST_DATABASE_URL"].endswith(database_name)
-        assert jobs[job_name]["env"]["DATABASE_URL"] != jobs[job_name]["env"]["TEST_DATABASE_URL"]
-
-    legacy_python = next(
-        step for step in jobs["backend-legacy-full-regression"]["steps"] if step["name"] == "Set up Python"
+    postgres = jobs["backend-full-regression"]["services"]["postgres"]
+    assert postgres["image"] == "postgres:16"
+    assert postgres["env"]["POSTGRES_DB"] == "cadensy_ci_test"
+    assert "pg_isready" in postgres["options"]
+    assert jobs["backend-full-regression"]["env"]["TEST_DATABASE_URL"].endswith("cadensy_ci_test")
+    assert (
+        jobs["backend-full-regression"]["env"]["DATABASE_URL"]
+        != jobs["backend-full-regression"]["env"]["TEST_DATABASE_URL"]
     )
-    poc_python = next(
-        step
-        for step in jobs["pydantic-ai-isolated-fake-compatibility"]["steps"]
-        if step["name"] == "Set up Python"
+
+    backend_python = next(
+        step for step in jobs["backend-full-regression"]["steps"] if step["name"] == "Set up Python"
     )
     frontend_node = next(
         step for step in jobs["frontend-regression"]["steps"] if step["name"] == "Set up Node.js"
@@ -202,35 +188,35 @@ def test_ci_remote_job_contract_has_pinned_runtimes_isolated_postgres_and_no_sof
         for step in jobs["frontend-regression"]["steps"]
         if step["name"] == "Validate agent-native engineering harness"
     )
-    assert legacy_python["with"]["python-version"] == "${{ env.PYTHON_VERSION }}"
-    assert poc_python["with"]["python-version"] == "${{ env.PYTHON_VERSION }}"
+    assert backend_python["with"]["python-version"] == "${{ env.PYTHON_VERSION }}"
     assert frontend_node["with"]["node-version"] == "${{ env.NODE_VERSION }}"
     assert "node harness/cli.mjs validate" in harness["run"]
     assert "node --test harness/harness-lib.test.mjs" in harness["run"]
     assert "node harness/context-audit.mjs self-test" in harness["run"]
 
 
-def test_pydantic_job_requires_the_installed_poc_and_executes_its_tests():
-    steps = _workflow()["jobs"]["pydantic-ai-isolated-fake-compatibility"]["steps"]
+def test_backend_full_regression_installs_pydantic_and_runs_consolidated_suite():
+    steps = _workflow()["jobs"]["backend-full-regression"]["steps"]
     install = next(
         step
         for step in steps
-        if step["name"] == "Install isolated Pydantic AI PoC dependencies"
+        if step["name"] == "Install canonical locked backend dependencies"
     )
     test_step = next(
-        step for step in steps if step["name"] == "Run isolated Fake compatibility contracts"
+        step
+        for step in steps
+        if step["name"] == "Run full regression in the canonical environment"
+    )
+    eval_step = next(
+        step
+        for step in steps
+        if step["name"] == "Validate evaluation report is traceable and privacy-safe"
     )
 
-    assert "requirements-pydantic-ai-poc.lock.txt" in install["run"]
+    assert "requirements.lock.txt" in install["run"]
     assert "import pydantic_ai" in install["run"]
-    assert "tests/test_pydantic_ai_poc.py" in test_step["run"]
-    assert "tests/test_pydantic_composition.py" in test_step["run"]
-    assert "tests/test_pydantic_runtime.py" in test_step["run"]
-    assert "tests/test_symmetric_evaluation_harness.py" in test_step["run"]
-    assert "tests/test_runtime_composition.py" in test_step["run"]
-    assert "tests/test_provider_smoke_harness.py" in test_step["run"]
-    assert "tests/test_live_provider_smoke_adapter.py" in test_step["run"]
-    assert "tests/test_evaluation_foundation.py" in test_step["run"]
+    assert "python -m pytest -q" in test_step["run"]
+    assert 'manifest["runtime"]["name"] == "pydantic_ai_runtime"' in eval_step["run"]
 
 
 def test_production_image_proof_installs_and_imports_pydantic_without_provider_execution():

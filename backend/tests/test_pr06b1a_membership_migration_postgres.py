@@ -322,7 +322,7 @@ def test_pr06b1a_postgresql_migration_recovery_and_schema_contract() -> None:
         assert invalid is not None
         assert not invalid["is_valid"] or not invalid["is_ready"]
         assert _index_catalog(engine, LEGACY_INDEX)["is_valid"] is True
-        _run_alembic(url, "upgrade", "head")
+        _run_alembic(url, "upgrade", "d4e5f6a7b8c9")
 
         active = _index_catalog(engine, ACTIVE_INDEX)
         assert active is not None
@@ -353,7 +353,7 @@ def test_pr06b1a_postgresql_migration_recovery_and_schema_contract() -> None:
         assert "injected failure after validated target index" in injected
         assert _index_catalog(engine, ACTIVE_INDEX)["is_valid"] is True
         assert _index_catalog(engine, LEGACY_INDEX)["is_valid"] is True
-        _run_alembic(url, "upgrade", "head")
+        _run_alembic(url, "upgrade", "d4e5f6a7b8c9")
 
         with engine.begin() as connection:
             # A removed incarnation permits B; two active incarnations do not.

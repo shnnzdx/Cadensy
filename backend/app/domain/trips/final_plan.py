@@ -23,8 +23,6 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from ...db.models import (
-    ChangeProposal,
-    DecisionRound,
     FinalPlanApproval,
     Plan,
     PlanItem,
@@ -70,10 +68,6 @@ def readiness(db: Session, plan: Plan | None) -> tuple[bool, list[str], str]:
         reasons.append("plan_not_active")
     if plan is None or not _has_valid_item(db, plan.id):
         reasons.append("no_plan_items")
-    if plan is not None and _has_open_round(db, plan.id):
-        reasons.append("open_decision_round")
-    if plan is not None and _has_pending_proposal(db, plan.id):
-        reasons.append("pending_change_proposal")
     message = " ".join(REASON_TEXT[reason] for reason in reasons)
     return (not reasons, reasons, message)
 
@@ -226,28 +220,6 @@ def _has_valid_item(db: Session, plan_id: str) -> bool:
     )
     return item_id is not None
 
-
-def _has_open_round(db: Session, plan_id: str) -> bool:
-    round_id = db.scalar(
-        select(DecisionRound.id)
-        .join(PlanItem, PlanItem.id == DecisionRound.plan_item_id)
-        .where(PlanItem.plan_id == plan_id, DecisionRound.status == "open")
-        .limit(1)
-    )
-    return round_id is not None
-
-
-def _has_pending_proposal(db: Session, plan_id: str) -> bool:
-    proposal_id = db.scalar(
-        select(ChangeProposal.id)
-        .join(PlanItem, PlanItem.id == ChangeProposal.plan_item_id)
-        .where(
-            PlanItem.plan_id == plan_id,
-            ChangeProposal.status == "waiting_affected_members",
-        )
-        .limit(1)
-    )
-    return proposal_id is not None
 
 
 def _require_participant_trip(db: Session, trip_id: str, membership: TripMembership) -> Trip:

@@ -18,7 +18,7 @@ import yaml
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-WORKFLOW_PATH = REPOSITORY_ROOT / ".github" / "workflows" / "cd01-pr06b-schema-migration.yml"
+WORKFLOW_PATH = REPOSITORY_ROOT / "AWS" / "archive" / "workflows" / "retired-release" / "cd01-pr06b-schema-migration-pre-v040.yml"
 VALIDATOR_PATH = REPOSITORY_ROOT / ".github" / "scripts" / "cd01" / "validate_gate_m_dispatch_inputs.py"
 
 spec = importlib.util.spec_from_file_location("validate_gate_m_dispatch_inputs", VALIDATOR_PATH)
@@ -453,12 +453,12 @@ def test_cli_accepts_a_legitimate_dispatch_set():
 def test_cd01_tooling_location_is_resolved_after_ancestry():
     """Keep old immutable release commits usable without running unchecked scripts."""
     for filename in (
-        "cd01-pr06b-schema-migration.yml",
-        "release-pydantic-backend.yml",
-        "release-pydantic-runtime.yml",
-        "release-frontend.yml",
+        "cd01-pr06b-schema-migration-pre-v040.yml",
+        "release-pydantic-backend-pre-v040.yml",
+        "release-pydantic-runtime-pre-v040.yml",
+        "release-frontend-pre-v040.yml",
     ):
-        path = REPOSITORY_ROOT / ".github" / "workflows" / filename
+        path = REPOSITORY_ROOT / "AWS" / "archive" / "workflows" / "retired-release" / filename
         workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         scripts = [step.get("run", "") for job in workflow["jobs"].values() for step in job.get("steps", [])]
         resolver = next(script for script in scripts if "Ambiguous CD01 tooling directories" in script)

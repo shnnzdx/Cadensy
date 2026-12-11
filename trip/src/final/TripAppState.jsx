@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { baseUpdates as fallbackBaseUpdates, demoDataEnabled, initialDays as fallbackDays, personalUpdates as fallbackPersonalUpdates, trip as fallbackTrip } from './tripContent.js'
+import { baseUpdates as fallbackBaseUpdates, demoDataEnabled, initialDays as fallbackDays, trip as fallbackTrip } from './tripContent.js'
 import { restoreTripAppBootstrapState } from './technicalSessionBootstrap.js'
 import { createSessionRuntime, SESSION_RUNTIME_CODES } from '../../../shared/session-runtime/index.js'
 import { classifyTechnicalSessionInvalidation } from './technicalSessionInvalidation.js'
@@ -192,10 +192,8 @@ const normalizeUpdate = update => ({
   icon: update.kind === 'round' ? '◇' : update.kind === 'proposal' ? '!' : '↻',
   title: update.title,
   body: update.body,
-  canObject: Boolean(update.can_object),
   itemId: update.plan_item_id,
   time: 'Just now',
-  interactive: Boolean(update.can_object),
 })
 
 const normalizeCurrentUser = user => ({
@@ -226,61 +224,6 @@ const initialsFor = name => {
   return (parts[0]?.slice(0, 2) || '??').toUpperCase()
 }
 
-const normalizeRound = (round, myVotes = {}, fallback = {}) => {
-  const deadline = round.deadline ? new Date(round.deadline).getTime() : Date.now()
-  const windowMs = Math.max(1, deadline - Date.now())
-  return {
-    id: round.id,
-    kind: round.kind || 'normal',
-    itemId: round.plan_item_id || fallback.itemId,
-    itemTitle: round.item_title || fallback.itemTitle,
-    options: round.options || [],
-    reason: round.reason,
-    status: round.status,
-    winningOptionId: round.winning_option_id,
-    totalMembers: round.total_members || 0,
-    responded: round.responded || 0,
-    tally: round.tally || {},
-    myVote: myVotes[round.id] || round.my_vote || fallback.myVote || null,
-    closesAt: deadline,
-    windowMs,
-  }
-}
-
-const normalizeProposal = (proposal, fallback = {}) => {
-  const before = proposal.before || {}
-  const after = { ...before, ...(proposal.after || {}) }
-  return {
-    id: proposal.id,
-    status: proposal.status,
-    sourceItemId: proposal.plan_item_id || fallback.sourceItemId,
-    myStatus: proposal.my_status || fallback.myStatus || null,
-    canDecide: Boolean(proposal.can_decide),
-    headline: fallback.headline || 'Needs confirmation',
-    detail: fallback.detail || 'The Current Plan stays unchanged until every affected member confirms.',
-    createdAt: 'Just now',
-    before: {
-      title: before.title || fallback.itemTitle || 'Current plan',
-      time: formatHour(before.start_hour),
-      place: before.place || '',
-      dayLabel: before.day_date || '',
-    },
-    after: {
-      title: after.title || before.title || fallback.itemTitle || 'Proposed change',
-      time: formatHour(after.start_hour),
-      place: after.place || before.place || '',
-      dayLabel: after.day_date || before.day_date || '',
-    },
-    affectedMembers: (proposal.members || []).map((member, index) => ({
-      id: `${proposal.id}-${index}`,
-      label: member.label,
-      status: member.status,
-      isMe: Boolean(member.is_me),
-    })),
-    privacyNote: proposal.privacy_note,
-  }
-}
-
 const requestPatch = (actionType, item, request) => {
   const hour = parseHour(request)
   switch (actionType) {
@@ -298,28 +241,6 @@ const requestPatch = (actionType, item, request) => {
     default:
       return {}
   }
-}
-
-const mergeRounds = (incoming, current) => {
-  const incomingIds = new Set(incoming.map(round => round.id))
-  return [
-    ...incoming.map(round => {
-      const existing = current.find(item => item.id === round.id)
-      return { ...round, myVote: existing?.myVote || round.myVote }
-    }),
-    ...current.filter(round => !incomingIds.has(round.id) && round.status !== 'open'),
-  ]
-}
-
-const mergeProposals = (incoming, current) => {
-  const incomingIds = new Set(incoming.map(proposal => proposal.id))
-  return [
-    ...incoming.map(proposal => {
-      const existing = current.find(item => item.id === proposal.id)
-      return { ...existing, ...proposal }
-    }),
-    ...current.filter(proposal => !incomingIds.has(proposal.id) && ['waiting_affected_members', 'escalated'].includes(proposal.status)),
-  ]
 }
 
 const technicalSessionFactsFromState = ({ hasAccountSession, membershipId, activeTripId }) => {
@@ -372,12 +293,6 @@ export function TripAppProvider({ children }) {
   const [changeRequestEpoch, setChangeRequestEpoch] = useState(0)
   const [notices, setNotices] = useState([])
   const [baseUpdates, setBaseUpdates] = useState(fallbackBaseUpdates)
-  const [personalUpdates] = useState(fallbackPersonalUpdates)
-  const [activeRounds, setActiveRounds] = useState([])
-  const [activeProposals, setActiveProposals] = useState([])
-  const [myVotes, setMyVotes] = useState({})
-  const [decisionResolved, setDecisionResolved] = useState(false)
-  const [updateFilter, setUpdateFilter] = useState('actions')
   const [toast, setToast] = useState('')
   const [loading, setLoading] = useState({ initial: true, action: false })
   const [error, setError] = useState('')
@@ -409,7 +324,6 @@ export function TripAppProvider({ children }) {
   const planFetchSeqRef = useRef(0)
   const updatesFetchSeqRef = useRef(0)
   const tripFetchSeqRef = useRef(0)
-  const actionsFetchSeqRef = useRef(0)
   const meFetchSeqRef = useRef(0)
   const a2ActionGenRef = useRef(0)
   const directEditInflightRef = useRef(new Map())
@@ -427,7 +341,6 @@ export function TripAppProvider({ children }) {
     planFetchSeqRef.current += 1
     updatesFetchSeqRef.current += 1
     tripFetchSeqRef.current += 1
-    actionsFetchSeqRef.current += 1
     meFetchSeqRef.current += 1
     if (pendingA1WriteRef.current) {
       publishWriteTerminal(lastA1WriteResultRef, setLastA1WriteResult, pendingA1WriteRef.current, { outcome: 'discarded' })
@@ -712,19 +625,6 @@ export function TripAppProvider({ children }) {
     return raw
   }, [requestJson])
 
-  const refreshActions = useCallback(async () => {
-    const requestTripId = activeTripIdRef.current
-    if (!requestTripId) throw new Error('Missing trip session')
-    const seq = ++actionsFetchSeqRef.current
-    const raw = await requestJson(`/api/trips/${requestTripId}/actions`)
-    if (activeTripIdRef.current !== requestTripId || seq !== actionsFetchSeqRef.current) return null
-    const rounds = (raw.rounds || []).map(round => normalizeRound(round, myVotes))
-    const proposals = (raw.proposals || []).map(proposal => normalizeProposal(proposal))
-    setActiveRounds(current => mergeRounds(rounds, current))
-    setActiveProposals(current => mergeProposals(proposals, current))
-    return raw
-  }, [myVotes, requestJson])
-
   const refreshTripSummaries = useCallback(async () => {
     if (!hasAccountSession) {
       setTripSummaries([])
@@ -761,7 +661,6 @@ export function TripAppProvider({ children }) {
         refreshTrip(),
         refreshPlan(),
         refreshUpdates(),
-        refreshActions(),
         hasAccountSession
           ? refreshTripSummaries().catch(() => {
             setTripSummariesStatus('failed')
@@ -783,7 +682,7 @@ export function TripAppProvider({ children }) {
       if (!hasAccountSession) setTripSummariesStatus('not-needed')
       if (!background) setLoading(current => ({ ...current, initial: false }))
     }
-  }, [activeTripId, hasAccountSession, membershipId, refreshAccountUser, refreshActions, refreshCurrentUser, refreshPlan, refreshTrip, refreshTripSummaries, refreshUpdates])
+  }, [activeTripId, hasAccountSession, membershipId, refreshAccountUser, refreshCurrentUser, refreshPlan, refreshTrip, refreshTripSummaries, refreshUpdates])
 
   const refreshRealtimeAuthoritativeState = useCallback(async () => {
     const requestTripId = activeTripIdRef.current
@@ -794,7 +693,6 @@ export function TripAppProvider({ children }) {
       refreshTrip(),
       refreshPlan(),
       refreshUpdates(),
-      refreshActions(),
       hasAccountSession ? refreshTripSummaries().catch(() => null) : Promise.resolve(null),
     ])
     if (
@@ -803,7 +701,7 @@ export function TripAppProvider({ children }) {
     ) return
     setChangeRequestEpoch(current => current + 1)
     setCollaborationSeq(current => current + 1)
-  }, [hasAccountSession, refreshActions, refreshCurrentUser, refreshPlan, refreshTrip, refreshTripSummaries, refreshUpdates])
+  }, [hasAccountSession, refreshCurrentUser, refreshPlan, refreshTrip, refreshTripSummaries, refreshUpdates])
   realtimeRefreshRef.current = refreshRealtimeAuthoritativeState
 
   useEffect(() => {
@@ -963,10 +861,6 @@ export function TripAppProvider({ children }) {
     setPendingA1Write(null)
     setNotices([])
     setBaseUpdates([])
-    setActiveRounds([])
-    setActiveProposals([])
-    setMyVotes({})
-    setDecisionResolved(false)
     setPreferencesSubmittedFor([])
     setPreferences(emptyPreferences)
     setCurrentUser(null)
@@ -1068,8 +962,6 @@ export function TripAppProvider({ children }) {
       setDays([])
       setNotices([])
       setBaseUpdates([])
-      setActiveRounds([])
-      setActiveProposals([])
       setTrips(current => [normalizedTrip, ...current.filter(item => item.id !== normalizedTrip.id)])
       // You have a different membership in the new trip. If the frontend does not switch to it,
       // invites, generation, and preferences are rejected because the identity belongs to another trip.
@@ -1301,38 +1193,6 @@ export function TripAppProvider({ children }) {
     return validateInviteJoinResult(joined, 'account')
   }, [accountRequestJson])
 
-  const fetchRound = useCallback(async (roundId, fallback = {}) => {
-    const raw = await requestJson(`/api/rounds/${roundId}`)
-    const normalized = normalizeRound(raw, myVotes, fallback)
-    setActiveRounds(current => [normalized, ...current.filter(round => round.id !== normalized.id)])
-    return normalized
-  }, [myVotes, requestJson])
-
-  const fetchProposal = useCallback(async (proposalId, fallback) => {
-    const raw = await requestJson(`/api/proposals/${proposalId}`)
-    const normalized = normalizeProposal(raw, fallback)
-    setActiveProposals(current => [normalized, ...current.filter(proposal => proposal.id !== normalized.id)])
-    return normalized
-  }, [requestJson])
-
-  const classify = useCallback(async ({ item, actionType, request, patch = null }) => {
-    setLoading(current => ({ ...current, action: true }))
-    setError('')
-    try {
-      const body = patch ? { ...patch, request } : { ...requestPatch(actionType, item, request), request }
-      return await requestJson(`/api/plans/items/${item.id}/classify`, {
-        method: 'POST',
-        body: JSON.stringify(body),
-      })
-    } catch (err) {
-      const message = friendlyError(err)
-      if (err.status === 409 || err.status === 422) notify(message)
-      else setError(message)
-      throw err
-    } finally {
-      setLoading(current => ({ ...current, action: false }))
-    }
-  }, [notify, requestJson])
 
   // -------------------- Preferences and six constraint kinds --------------------
   // There is no "someone else" slot in the route; backend has the same shape.
@@ -1372,7 +1232,6 @@ export function TripAppProvider({ children }) {
         refreshTrip(),
         refreshPlan(),
         refreshUpdates(),
-        refreshActions(),
         hasAccountSession
           ? refreshTripSummaries().catch(() => {
             setTripSummariesStatus('failed')
@@ -1387,7 +1246,7 @@ export function TripAppProvider({ children }) {
     } finally {
       setLoading(current => ({ ...current, action: false }))
     }
-  }, [hasAccountSession, refreshActions, refreshCurrentUser, refreshPlan, refreshTrip, refreshTripSummaries, refreshUpdates, requestJson, resolveActiveTripId])
+  }, [hasAccountSession, refreshCurrentUser, refreshPlan, refreshTrip, refreshTripSummaries, refreshUpdates, requestJson, resolveActiveTripId])
 
   // Adding a constraint returns conflicts showing which plan items it hits.
   // Backend reports only and does not auto-edit; the user may prefer relaxing the requirement.
@@ -2027,106 +1886,17 @@ export function TripAppProvider({ children }) {
     setError('')
     try {
       const result = await requestJson(`/api/trips/${tripId}/plans/generate`, { method: 'POST' })
-      await Promise.all([refreshPlan(), refreshTrip(), refreshUpdates(), refreshActions()])
+      await Promise.all([refreshPlan(), refreshTrip(), refreshUpdates()])
       return result
     } finally {
       setLoading(current => ({ ...current, action: false }))
     }
-  }, [refreshActions, refreshPlan, refreshTrip, refreshUpdates, requestJson, resolveActiveTripId])
+  }, [refreshPlan, refreshTrip, refreshUpdates, requestJson, resolveActiveTripId])
 
   const remindMember = useCallback(async targetMembershipId => {
     const tripId = resolveActiveTripId()
     return requestJson(`/api/trips/${tripId}/members/${targetMembershipId}/remind`, { method: 'POST' })
   }, [requestJson, resolveActiveTripId])
-
-  const extendRound = useCallback(async roundId => {
-    setLoading(current => ({ ...current, action: true }))
-    setError('')
-    try {
-      const result = await requestJson(`/api/rounds/${roundId}/extend`, { method: 'POST' })
-      const deadline = result.deadline ? new Date(result.deadline).getTime() : Date.now()
-      setActiveRounds(current => current.map(round => round.id === roundId
-        ? { ...round, closesAt: deadline, windowMs: Math.max(1, deadline - Date.now()) }
-        : round))
-      await refreshUpdates()
-      return result
-    } finally {
-      setLoading(current => ({ ...current, action: false }))
-    }
-  }, [refreshUpdates, requestJson])
-
-  const escalateProposal = useCallback(async proposalId => {
-    setLoading(current => ({ ...current, action: true }))
-    setError('')
-    try {
-      const result = await requestJson(`/api/proposals/${proposalId}/escalate`, { method: 'POST' })
-      setActiveProposals(current => current.map(proposal => proposal.id === proposalId ? { ...proposal, status: result.status } : proposal))
-      setUpdateFilter('actions')
-      await Promise.all([refreshUpdates(), refreshActions()])
-      return result
-    } finally {
-      setLoading(current => ({ ...current, action: false }))
-    }
-  }, [refreshActions, refreshUpdates, requestJson])
-
-  const resolveDeadlock = useCallback(async (proposalId, action) => {
-    setLoading(current => ({ ...current, action: true }))
-    setError('')
-    try {
-      const result = await requestJson(`/api/proposals/${proposalId}/deadlock`, {
-        method: 'POST',
-        body: JSON.stringify({ action }),
-      })
-      setActiveProposals(current => current.filter(proposal => proposal.id !== proposalId))
-      setDecisionResolved(true)
-      await Promise.all([refreshPlan(), refreshUpdates(), refreshActions()])
-      return result
-    } finally {
-      setLoading(current => ({ ...current, action: false }))
-    }
-  }, [refreshActions, refreshPlan, refreshUpdates, requestJson])
-
-  const chatWithTrip = useCallback(async ({ message, itemId, history = [] }) => {
-    const tripId = resolveActiveTripId()
-    setLoading(current => ({ ...current, action: true }))
-    setError('')
-    try {
-      return await requestJson(`/api/trips/${tripId}/chat`, {
-        method: 'POST',
-        body: JSON.stringify({
-          message,
-          ...(itemId ? { item_id: itemId } : {}),
-          history: history.slice(-10),
-        }),
-      })
-    } catch (err) {
-      const message = friendlyError(err)
-      if (err.status === 409 || err.status === 422) notify(message)
-      else setError(message)
-      throw err
-    } finally {
-      setLoading(current => ({ ...current, action: false }))
-    }
-  }, [notify, requestJson, resolveActiveTripId])
-
-  const handleOutcome = useCallback(async (outcome, item) => {
-    if (outcome.round_id) {
-      await fetchRound(outcome.round_id, { itemId: item?.id, itemTitle: item?.title })
-      setUpdateFilter('actions')
-    }
-    if (outcome.proposal_id) {
-      await fetchProposal(outcome.proposal_id, {
-        headline: outcome.headline,
-        detail: outcome.detail,
-        sourceItemId: item?.id,
-        itemTitle: item?.title,
-      })
-      setDecisionResolved(false)
-      setUpdateFilter('actions')
-    }
-    await Promise.all([refreshPlan(), refreshUpdates()])
-    return outcome
-  }, [fetchProposal, fetchRound, refreshPlan, refreshUpdates])
 
   const submitChange = useCallback(async ({
     item,
@@ -2207,91 +1977,6 @@ export function TripAppProvider({ children }) {
     return requestJson(`/api/plans/items/${itemId}/replacement-places${params}`)
   }, [requestJson])
 
-  const objectToNotice = useCallback(async notice => {
-    const requestTripId = activeTripIdRef.current
-    setLoading(current => ({ ...current, action: true }))
-    setError('')
-    try {
-      const outcome = await requestJson(`/api/updates/${notice.id}/object`, { method: 'POST' })
-      if (activeTripIdRef.current !== requestTripId) return { ignored: true, outcome }
-      await handleOutcome(outcome, { id: notice.itemId, title: notice.title })
-      return outcome
-    } catch (err) {
-      const message = friendlyError(err)
-      if (activeTripIdRef.current !== requestTripId) throw err
-      if (err.status === 410) {
-        notify('This update can no longer start a vote.')
-        await refreshUpdates().catch(() => null)
-        return null
-      }
-      if (err.status === 409 || err.status === 422) notify(message)
-      else setError(message)
-      throw err
-    } finally {
-      setLoading(current => ({ ...current, action: false }))
-    }
-  }, [handleOutcome, notify, refreshUpdates, requestJson])
-
-  const castVote = useCallback(async (roundId, optionId) => {
-    setLoading(current => ({ ...current, action: true }))
-    setError('')
-    try {
-      const raw = await requestJson(`/api/rounds/${roundId}/votes`, {
-        method: 'POST',
-        body: JSON.stringify({ option_id: optionId }),
-      })
-      setMyVotes(current => ({ ...current, [roundId]: optionId }))
-      const existing = activeRounds.find(round => round.id === roundId)
-      const normalized = normalizeRound(raw, { ...myVotes, [roundId]: optionId }, existing)
-      setActiveRounds(current => [normalized, ...current.filter(round => round.id !== normalized.id)])
-      if (normalized.status === 'closed') {
-        await refreshAll({ background: true })
-      }
-      return normalized
-    } catch (err) {
-      setError(err.message || 'Could not vote')
-      throw err
-    } finally {
-      setLoading(current => ({ ...current, action: false }))
-    }
-  }, [activeRounds, myVotes, refreshAll, requestJson])
-
-  const resolveProposal = useCallback(async (proposalId, status = 'accepted') => {
-    setLoading(current => ({ ...current, action: true }))
-    setError('')
-    try {
-      const result = await requestJson(`/api/proposals/${proposalId}/decisions`, {
-        method: 'POST',
-        body: JSON.stringify({ status }),
-      })
-      const normalized = normalizeProposal(result)
-      setActiveProposals(current => [normalized, ...current.filter(proposal => proposal.id !== normalized.id)])
-      await refreshPlan()
-      await refreshUpdates()
-      if (result.applied) setDecisionResolved(true)
-      return result
-    } catch (err) {
-      setError(err.message || 'Could not update confirmation')
-      throw err
-    } finally {
-      setLoading(current => ({ ...current, action: false }))
-    }
-  }, [fetchProposal, refreshPlan, refreshUpdates, requestJson])
-
-  const withdrawProposal = useCallback(proposalId => {
-    setActiveProposals(current => proposalId ? current.filter(proposal => proposal.id !== proposalId) : current.slice(1))
-    setDecisionResolved(false)
-  }, [])
-
-  const resetDemo = useCallback(() => {
-    setActiveRounds([])
-    setActiveProposals([])
-    setDecisionResolved(false)
-    refreshAll()
-  }, [refreshAll])
-
-  const activeRound = activeRounds.find(round => round.status === 'open') || activeRounds[0] || null
-  const activeProposal = activeProposals.find(proposal => ['waiting_affected_members', 'escalated'].includes(proposal.status)) || activeProposals[0] || null
 
   const value = useMemo(() => ({
     trip, currentUser, days, planId, planRevision, planBlockedReason, planNeedsRefresh, planSnapshotPending, pendingA1Write, lastA1WriteResult,
@@ -2304,15 +1989,6 @@ export function TripAppProvider({ children }) {
     contestedSlots: [],
     notices,
     baseUpdates,
-    personalUpdates,
-    activeRounds,
-    activeProposals,
-    activeRound,
-    activeProposal,
-    decisionResolved,
-    conflictCreated: activeProposals.some(proposal => ['waiting_affected_members', 'escalated'].includes(proposal.status)),
-    classify,
-    chatWithTrip,
     durableConversationClient,
     logout,
     submitChange,
@@ -2321,16 +1997,8 @@ export function TripAppProvider({ children }) {
     refreshPlan,
     refreshPlanRecovery,
     searchReplacementPlaces,
-    castVote,
-    resolveProposal,
     generatePlan,
     remindMember,
-    extendRound,
-    escalateProposal,
-    resolveDeadlock,
-    withdrawProposal,
-    objectToNotice,
-    resetDemo,
     refreshAll,
     adoptTechnicalTripContext,
     readInviteAdoption,
@@ -2349,8 +2017,6 @@ export function TripAppProvider({ children }) {
     loading,
     error,
     clearError: () => setError(''),
-    updateFilter,
-    setUpdateFilter,
     trips,
     tripSummaries,
     tripSummariesStatus,
@@ -2379,7 +2045,7 @@ export function TripAppProvider({ children }) {
     preferencesSubmittedFor,
     submitPreferencesFor: tripId => setPreferencesSubmittedFor(current => current.includes(tripId) ? current : [...current, tripId]),
     notify,
-  }), [createTrip, activeProposal, activeProposals, activeRound, activeRounds, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, changeRequestEpoch, collaborationSeq, castVote, chatWithTrip, classify, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, decisionResolved, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, lastA1WriteResult, loading, logout, membershipId, notices, objectToNotice, personalUpdates, pendingA1Write, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, refreshPlan, refreshPlanRecovery, retryPendingA1Write, setItemBooked, setItemApproval, createChangeRequest, listChangeRequests, markChangeRequestHandled, getOfflineChangeSummary, acknowledgeOfflineChangeSummary, generatePlan, remindMember, extendRound, escalateProposal, resolveDeadlock, loadMyPreferences, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, resetDemo, resolveProposal, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus, updateFilter, withdrawProposal])
+  }), [createTrip, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, changeRequestEpoch, collaborationSeq, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, lastA1WriteResult, loading, logout, membershipId, notices, pendingA1Write, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, refreshPlan, refreshPlanRecovery, retryPendingA1Write, setItemBooked, setItemApproval, createChangeRequest, listChangeRequests, markChangeRequestHandled, getOfflineChangeSummary, acknowledgeOfflineChangeSummary, generatePlan, remindMember, loadMyPreferences, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus])
 
   if (!currentUser) {
     const isJoinRoute = window.location.hash.startsWith('#/join/')

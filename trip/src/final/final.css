@@ -1367,11 +1367,11 @@ p,small,.fieldHint,.tripMapSummary p,.tripMapSummary span,.actionInboxHead small
   line-height:1.3!important;
   text-transform:uppercase!important;
 }
-.decisionStatus--round,.decisionStatus--reopen_round{
+.decisionStatus--protected_member,.decisionStatus--protected_organizer,.decisionStatus--protected_booked_remove,.decisionStatus--needs_review{
   background:#f3f1eb!important;
   color:#6a604f!important;
 }
-.decisionStatus--confirm{
+.decisionStatus--schedule_conflict,.decisionStatus--constraint_blocked,.decisionStatus--missing_target{
   background:#f5efea!important;
   color:#765b4e!important;
 }

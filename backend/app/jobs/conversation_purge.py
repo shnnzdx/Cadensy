@@ -82,3 +82,13 @@ def run_once(db: Session, *, now: datetime | None = None, batch_size: int = 100)
     for conversation in rows:
         _purge_one_locked(db, conversation)
     return {"expired": expired, "purged": len(rows), "overdue": overdue}
+
+
+if __name__ == "__main__":
+    import logging
+    from ..db.session import SessionLocal
+
+    logging.basicConfig(level=logging.INFO)
+    with SessionLocal.begin() as session:
+        print(run_once(session))
+

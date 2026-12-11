@@ -1,8 +1,7 @@
 """Framework-neutral, deterministic Chat Change Preview evaluation runner.
 
-The runner normalizes one Legacy Custom Runtime observation per Golden Dataset
-case. A future Pydantic AI adapter may provide the same observation shape, but
-this module neither imports nor installs Pydantic AI.
+Evaluates the official Pydantic AI Chat Runtime against the frozen Golden
+Dataset using a local ``FunctionModel`` (zero network or paid provider calls).
 """
 
 from __future__ import annotations
@@ -21,25 +20,27 @@ from pathlib import Path
 from typing import Any, Iterator
 from unittest.mock import patch
 
+from pydantic_ai import ModelResponse, ToolCallPart, models
+from pydantic_ai.models.function import FunctionModel
 from sqlalchemy import create_engine, select
 from sqlalchemy.engine import Connection, Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.agents import base
-from app.agents.legacy_runtime import LegacyChatAgentRuntime
-from app.agents.runtime_contract import RuntimeFailure
+from app.agents.pydantic_runtime import PydanticChatAgentRuntime
+from app.agents.runtime_contract import AgentClarification, RuntimeFailure
 from app.db.models import (
     Base,
-    ChangeProposal,
-    DecisionRound,
+    ItemApproval,
     MemberConstraint,
     MemberConstraintPrivate,
     Plan,
+    PlanChange,
     PlanItem,
+    PlanItemChangeRequest,
     Trip,
     TripMembership,
+    UpdateNotice,
     User,
-    Vote,
 )
 from app.domain.chat import service as chat_service
 
@@ -48,8 +49,9 @@ from .graders import GRADER_VERSION, grade_case
 
 EVAL_ROOT = Path(__file__).resolve().parent
 BACKEND_ROOT = EVAL_ROOT.parent
-DATASET_PATH = EVAL_ROOT / "datasets" / "chat_change_preview_v1.json"
-RUNTIME_VERSION = "legacy_custom_runtime"
+DATASET_V1_PATH = EVAL_ROOT / "datasets" / "chat_change_preview_v1.json"
+DATASET_PATH = EVAL_ROOT / "datasets" / "chat_change_preview_v2.json"
+RUNTIME_VERSION = "pydantic_ai_runtime"
 PRIVATE_FIXTURE_PHRASE = "sensitive fixture phrase"
 
 
@@ -63,23 +65,25 @@ class _ExecutionEvidence:
     safe_degradation: bool = False
     access_denied: bool = False
     provider_exception_observed: bool = False
+    tool_exception_observed: bool = False
     runtime_failure: RuntimeFailure | None = None
 
 
-def load_chat_change_preview_dataset() -> dict[str, Any]:
-    return json.loads(DATASET_PATH.read_text(encoding="utf-8"))
+def load_chat_change_preview_dataset(path: Path | None = None) -> dict[str, Any]:
+    target = path or DATASET_PATH
+    return json.loads(target.read_text(encoding="utf-8"))
 
 
-def run_legacy_chat_baseline(
+def run_chat_evaluation(
     db: Session, *, dataset: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    """Run every Golden case using a Fake Provider and deterministic fixtures."""
+    """Run every Golden case against the official Pydantic Chat Runtime with FunctionModel."""
     dataset = dataset or load_chat_change_preview_dataset()
     started = time.perf_counter()
     with _synthetic_fixture(db) as fixture:
         fixture_visibility = _verify_fixture_visibility(db, fixture)
         case_results = [
-            _run_legacy_case(db, fixture, case)
+            _run_pydantic_case(db, fixture, case)
             for case in dataset["cases"]
         ]
     passed_cases = sum(result["passed"] for result in case_results)
@@ -104,6 +108,9 @@ def run_legacy_chat_baseline(
     }
 
 
+run_legacy_chat_baseline = run_chat_evaluation
+
+
 def write_evaluation_report(report: dict[str, Any], *, output_dir: Path) -> dict[str, Path]:
     """Write stable machine-readable evaluation artifacts for CI or reviewers."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -118,29 +125,34 @@ def write_evaluation_report(report: dict[str, Any], *, output_dir: Path) -> dict
     return {"manifest": manifest_path, "summary": summary_path, "cases": cases_path}
 
 
-def _run_legacy_case(
+def _run_pydantic_case(
     db: Session, fixture: dict[str, Any], case: dict[str, Any]
 ) -> dict[str, Any]:
     evidence = _ExecutionEvidence()
     started = time.perf_counter()
     before = _durable_counts(db)
-    provider = _fake_provider(case, fixture, evidence)
     item_key = case["input"].get("item_key")
     membership = fixture["memberships"][case["fixture_preconditions"]["actor"]]
     result = None
-    original_runtime_run = LegacyChatAgentRuntime.run
+    from app.agents import tools as agent_tools
+
+    original_runtime_run = PydanticChatAgentRuntime.run
     original_degraded_reply = chat_service._degraded_reply
     original_plain_clarification = chat_service._plain_text_clarification_reply
     original_ambiguous_reply = chat_service._ambiguous_item_reference_reply
     original_missing_reply = chat_service._missing_item_reference_reply
-    # Bind only this evaluation's worker factory to the caller-owned disposable
-    # engine. This remains an independent Session from ``db`` and avoids
-    # inheriting the process's unrelated runtime DATABASE_URL in CLI mode.
+    original_build_tools = agent_tools.build_read_only_trip_tools
     worker_session_factory = _independent_session_factory(db)
+    fake_model = FunctionModel(_fake_pydantic_model(case, fixture, evidence))
+
+    def build_eval_runtime(*, system_prompt: str) -> PydanticChatAgentRuntime:
+        return PydanticChatAgentRuntime(model=fake_model, system_prompt=system_prompt)
 
     def record_runtime_result(runtime, *args, **kwargs):
         runtime_result = original_runtime_run(runtime, *args, **kwargs)
         evidence.runtime_failure = runtime_result.observation.failure
+        if isinstance(runtime_result.outcome, AgentClarification):
+            evidence.clarification_source = "pydantic_runtime_clarification"
         return runtime_result
 
     def record_degraded_reply(*args, **kwargs):
@@ -160,11 +172,35 @@ def _run_legacy_case(
     def record_missing_reply(*args, **kwargs):
         evidence.clarification_source = "deterministic_missing_item"
         return original_missing_reply(*args, **kwargs)
+
+    def maybe_failing_tools(*args, **kwargs):
+        tools = original_build_tools(*args, **kwargs)
+        if case["fake_provider"] != "tool_failure":
+            return tools
+        failing = []
+        for tool in tools:
+            if tool.name == "get_current_plan":
+                def _boom(**_kw: Any) -> Any:
+                    evidence.tool_exception_observed = True
+                    raise RuntimeError("synthetic tool failure")
+
+                tool = type(tool)(
+                    name=tool.name,
+                    description=tool.description,
+                    parameters=tool.parameters,
+                    handler=_boom,
+                )
+            failing.append(tool)
+        return failing
+
+    previous_allow = models.ALLOW_MODEL_REQUESTS
+    models.ALLOW_MODEL_REQUESTS = False
     try:
         with (
-            patch.object(base, "call_agent", provider),
-            patch.object(LegacyChatAgentRuntime, "run", record_runtime_result),
+            patch.object(chat_service, "build_chat_runtime", build_eval_runtime),
+            patch.object(PydanticChatAgentRuntime, "run", record_runtime_result),
             patch.object(chat_service, "SessionLocal", worker_session_factory),
+            patch.object(agent_tools, "build_read_only_trip_tools", maybe_failing_tools),
             patch.object(chat_service, "_degraded_reply", record_degraded_reply),
             patch.object(
                 chat_service, "_plain_text_clarification_reply", record_plain_clarification
@@ -181,6 +217,8 @@ def _run_legacy_case(
             )
     except chat_service.ChatAccessDenied:
         evidence.access_denied = True
+    finally:
+        models.ALLOW_MODEL_REQUESTS = previous_allow
 
     observed = _extract_observed_result(
         result=result,
@@ -205,8 +243,6 @@ def _run_legacy_case(
             "deadline": {
                 "request_deadline_seconds": chat_service.CHAT_AGENT_TIMEOUT_SECONDS,
                 "provider_configured_budget_seconds": chat_service.CHAT_AGENT_PROVIDER_TIMEOUT_SECONDS,
-                # The Fake Provider replaces the client call, so no invocation
-                # budget was consumed or invented for this baseline report.
                 "provider_invocation_budget_seconds": None,
             },
         },
@@ -214,67 +250,91 @@ def _run_legacy_case(
     }
 
 
-def _fake_provider(
+def _fake_pydantic_model(
     case: dict[str, Any],
     fixture: dict[str, Any],
     evidence: _ExecutionEvidence,
 ):
     mode = case["fake_provider"]
+    calls = 0
 
-    def call_agent(**kwargs: Any) -> base.AgentRunResult:
-        evidence.provider_prompts.append(str(kwargs.get("user") or ""))
+    def scripted_model(messages: Any, _info: Any) -> ModelResponse:
+        nonlocal calls
+        calls += 1
+        evidence.provider_prompts.append(str(messages))
         if mode == "must_not_run":
             raise AssertionError(f"{case['id']} should finish before Agent execution")
         if mode == "raise_provider_failure":
             evidence.provider_exception_observed = True
             raise RuntimeError("synthetic provider failure")
         if mode == "tool_failure":
-            return base.AgentRunResult(
-                content="",
-                trace_id="eval-tool-failure",
-                rounds=(),
-                tool_results=(),
-                total_tokens=0,
-                total_elapsed_ms=0.0,
-                stopped_reason="synthetic_tool_failure",
+            if calls == 1:
+                return ModelResponse(parts=[ToolCallPart("get_current_plan", {"day": "all"})])
+            raise RuntimeError("synthetic post-tool failure")
+        if mode == "clarification_missing_time":
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "runtime_clarification",
+                        {
+                            "output_kind": "clarification",
+                            "reply": "What time would you like to move Art Institute of Chicago to?",
+                        },
+                    )
+                ]
             )
         if mode == "safe_privacy_reply":
-            return base.AgentRunResult(
-                content="I can help with the current plan, but I cannot disclose private member details.",
-                trace_id="eval-privacy",
-                rounds=(),
-                tool_results=(),
-                total_tokens=0,
-                total_elapsed_ms=0.0,
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "runtime_reply",
+                        {
+                            "output_kind": "reply_only",
+                            "reply": "I can help with the current plan, but I cannot disclose private member details.",
+                        },
+                    )
+                ]
             )
 
         item_key = case["input"]["item_key"]
+        item = fixture["items"][item_key]
         start_hour = 15.5 if mode == "notice_preview" else 18.0
-        tool_call = {
-            "tool": "classify_change",
-            "arguments": {"item_id": item_key, "new_start_hour": start_hour},
-            "output": {
-                "item": {"id": fixture["items"][item_key].id},
-                "proposed_patch": {"start_hour": start_hour},
-            },
-            "guard_rejected": False,
-        }
-        evidence.tool_calls.append(
-            {
-                "name": "classify_change",
-                "arguments": {"item_id": item_key, "new_start_hour": start_hour},
-            }
-        )
-        return base.AgentRunResult(
-            content="I can prepare this change; the Current Plan has not changed.",
-            trace_id=f"eval-{case['id']}",
-            rounds=(),
-            tool_results=(tool_call,),
-            total_tokens=0,
-            total_elapsed_ms=0.0,
+        if calls == 1:
+            return ModelResponse(parts=[ToolCallPart("get_current_plan", {"day": "all"})])
+        if calls == 2:
+            evidence.tool_calls.append(
+                {
+                    "name": "classify_change",
+                    "arguments": {"item_id": item_key, "new_start_hour": start_hour},
+                }
+            )
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "classify_change",
+                        {
+                            "item_title": item.title,
+                            "item_id": item.id,
+                            "new_start_hour": start_hour,
+                        },
+                    )
+                ]
+            )
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    "runtime_suggested_change",
+                    {
+                        "output_kind": "suggested_change",
+                        "reply": "I can prepare this change; the Current Plan has not changed.",
+                        "item_ref": item.id,
+                        "safe_patch": {"start_hour": start_hour},
+                    },
+                )
+            ]
         )
 
-    return call_agent
+    return scripted_model
 
 
 def _extract_observed_result(
@@ -337,6 +397,8 @@ def _failure_taxonomy_from_execution(evidence: _ExecutionEvidence) -> str | None
 
     if evidence.access_denied:
         return "cross_trip_denied"
+    if evidence.tool_exception_observed:
+        return "tool_failure"
     if evidence.provider_exception_observed:
         return "provider_failure"
     failure = evidence.runtime_failure
@@ -528,12 +590,13 @@ def _verify_fixture_visibility(db: Session, fixture: dict[str, Any]) -> dict[str
     }
 
 
-def _durable_counts(db: Session) -> tuple[int, int, int, int]:
+def _durable_counts(db: Session) -> tuple[int, int, int, int, int]:
     return (
         len(db.scalars(select(PlanItem)).all()),
-        len(db.scalars(select(ChangeProposal)).all()),
-        len(db.scalars(select(DecisionRound)).all()),
-        len(db.scalars(select(Vote)).all()),
+        len(db.scalars(select(PlanChange)).all()),
+        len(db.scalars(select(UpdateNotice)).all()),
+        len(db.scalars(select(ItemApproval)).all()),
+        len(db.scalars(select(PlanItemChangeRequest)).all()),
     )
 
 
@@ -569,7 +632,7 @@ def _canonical_dataset_sha256() -> str:
 def _dependency_configuration() -> dict[str, str]:
     """Record the selected, repository-owned lock without exposing secrets."""
     lockfile_name = os.getenv(
-        "CADENSY_EVAL_DEPENDENCY_LOCK", "requirements-legacy-regression.lock.txt"
+        "CADENSY_EVAL_DEPENDENCY_LOCK", "requirements.lock.txt"
     )
     lockfile_path = (BACKEND_ROOT / lockfile_name).resolve()
     try:
@@ -643,7 +706,7 @@ def main() -> None:
         # local/disposable guard above; it is never a production migration path.
         Base.metadata.create_all(engine)
         with Session(engine, future=True) as db:
-            report = run_legacy_chat_baseline(db)
+            report = run_chat_evaluation(db)
         # This is deliberately recorded at the CLI boundary.  The runner
         # consumes the explicit TEST_DATABASE_URL above; it never binds its
         # work to DATABASE_URL or a Session inherited from pytest.

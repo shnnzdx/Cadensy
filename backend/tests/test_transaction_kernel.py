@@ -803,10 +803,7 @@ def test_kernel_has_no_default_on_public_route_activation():
     api_source = Path(__file__).resolve().parents[1] / "app" / "api" / "main.py"
     text = api_source.read_text(encoding="utf-8")
     assert "PlanTransactionKernel" not in text
-    assert 'CADENSY_B2C_PROTECTED_MANUAL_ITEM_WRITES' in text
-    assert 'os.getenv(_B2C_MANUAL_ITEM_GATE, "0")' in text
-    # The public Manual Add route is the governed direct-edit writer (A1); it
-    # must not activate the kernel-backed B2C adapter, whose gate stays off.
+    assert "CADENSY_B2C_PROTECTED_MANUAL_ITEM_WRITES" not in text
     import inspect
 
     from app.api import main as api

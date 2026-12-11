@@ -89,10 +89,7 @@ test("PR-06B.1A.3 validates Account and Guest join response separation", () => {
 });
 
 test("PR-06B.1A.3 maps deterministic lifecycle denials without a retry fallback", () => {
-  assert.deepEqual(describeInviteJoinError({ status: 409, message: "membership_change_pending_decision" }), {
-    kind: "decision-window",
-    message: "You can't join while a group vote or confirmation is still open. Try again after that decision is finished.",
-  });
+  assert.equal(describeInviteJoinError({ status: 409, message: "membership_change_pending_decision" }).kind, "other");
   assert.equal(describeInviteJoinError({ status: 409, message: "Membership is quarantined" }).kind, "quarantined");
   assert.equal(describeInviteJoinError({ status: 401, message: "Account authentication required" }).kind, "authentication");
   assert.equal(describeInviteJoinError({ status: 404, message: "Invite not found" }).kind, "invite");

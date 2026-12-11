@@ -148,7 +148,7 @@ def test_activation_migration_upgrade_downgrade_and_privacy_constraint():
         _run_alembic(url, "upgrade", "head")
         with engine.begin() as connection:
             version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert version == "d4e5f6a7b8c9"
+        assert version == "e5f6a7b8c9d0"
         assert ACTIVATION_REVISION in _run_alembic(url, "history")
     finally:
         engine.dispose()

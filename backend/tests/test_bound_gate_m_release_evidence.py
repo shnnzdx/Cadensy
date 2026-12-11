@@ -20,8 +20,8 @@ import yaml
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 CHECKER_PATH = REPOSITORY_ROOT / ".github" / "scripts" / "cd01" / "validate_bound_gate_m_evidence.py"
-RELEASE_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "release-pydantic-backend.yml"
-GATE_M_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "cd01-pr06b-schema-migration.yml"
+RELEASE_WORKFLOW = REPOSITORY_ROOT / "AWS" / "archive" / "workflows" / "retired-release" / "release-pydantic-backend-pre-v040.yml"
+GATE_M_WORKFLOW = REPOSITORY_ROOT / "AWS" / "archive" / "workflows" / "retired-release" / "cd01-pr06b-schema-migration-pre-v040.yml"
 ARCHIVED_GATE_M = (
     REPOSITORY_ROOT
     / "AWS"
@@ -510,14 +510,14 @@ def test_release_workflow_pages_cloudwatch_and_bounds_the_task_arn():
         assert forbidden not in script
 
 
-def test_head_pins_stay_coupled_to_the_option_c_upgrade_chains():
+def test_historical_gate_m_evidence_stays_at_its_recorded_head_while_v040_artifacts_advance():
     release = yaml.load(RELEASE_WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     build = yaml.load(BUILD_WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     gate = yaml.load(GATE_M_WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     approved = release["env"]["APPROVED_ALEMBIC_HEAD"]
-    assert approved == build["jobs"]["build-and-push"]["env"]["BUILD_ALEMBIC_HEAD"]
     assert approved == gate["env"]["PR06B_ALEMBIC_HEAD"]
     assert approved == APPROVED_HEAD
+    assert build["jobs"]["build-and-push"]["env"]["BUILD_ALEMBIC_HEAD"] == "e5f6a7b8c9d0"
     assert checker.APPROVED_UPGRADE_CHAINS[OPTION_C_HEAD] == (
         (OPTION_C_HEAD, A2_HEAD),
         (A2_HEAD, APPROVED_HEAD),

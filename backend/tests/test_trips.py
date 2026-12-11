@@ -11,20 +11,16 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.agents import planner
 from app.api import main as api
 from app.db.models import (
-    ChangeProposal,
-    DecisionRound,
     InviteLink,
     Plan,
     PlanChange,
     PlanItem,
     PlanItemComment,
     Preference,
-    ProposalDecision,
     Trip,
     TripMembership,
     UpdateNotice,
     User,
-    Vote,
 )
 from app.domain.trips import service as trip_service
 from app.domain import auth
@@ -176,46 +172,8 @@ def _plan_item(db: Session, trip: Trip) -> tuple[Plan, PlanItem]:
     return plan, item
 
 
-def _round_and_proposal(
-    db: Session, trip: Trip, membership: TripMembership
-) -> tuple[Plan, PlanItem, DecisionRound, ChangeProposal]:
-    plan, item = _plan_item(db, trip)
-    round_ = DecisionRound(
-        plan_item_id=item.id,
-        options=[{"id": "keep", "label": "Keep it"}],
-        deadline=datetime.now(timezone.utc) + timedelta(hours=2),
-        status="open",
-        electorate_count=1,
-    )
-    proposal = ChangeProposal(
-        plan_item_id=item.id,
-        action_type="edit",
-        before_json={"title": item.title},
-        after_json={"title": "Updated title"},
-        requested_by_membership_id=membership.id,
-        deadline=datetime.now(timezone.utc) + timedelta(hours=2),
-    )
-    db.add_all([round_, proposal])
-    db.flush()
-    return plan, item, round_, proposal
 
 
-def _objectable_notice(
-    db: Session, trip: Trip
-) -> tuple[Plan, PlanItem, UpdateNotice]:
-    plan, item = _plan_item(db, trip)
-    notice = UpdateNotice(
-        trip_id=trip.id,
-        plan_item_id=item.id,
-        kind="plan",
-        recipient_membership_id=None,
-        title=f"{item.title} updated",
-        body="Applied directly.",
-        can_object=True,
-    )
-    db.add(notice)
-    db.flush()
-    return plan, item, notice
 
 
 def _invite(db: Session, trip: Trip) -> InviteLink:
@@ -679,252 +637,16 @@ def test_item_comments_are_saved_and_read_back(
     assert rows[0]["name"] == "Mia Chen"
 
 
-def test_classify_access_is_scoped_to_plan_item(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip_a, auth_a = _trip_with_member(api_session, user, name="Trip A")
-    trip_b, _ = _trip_with_member(api_session, user, name="Trip B")
-    _, item_a = _plan_item(api_session, trip_a)
-    _, item_b = _plan_item(api_session, trip_b)
-
-    payload = {"start_hour": 15.5, "request": "Move this to 3:30 PM"}
-
-    assert client.post(f"/api/plans/items/{item_a.id}/classify", json=payload).status_code == 401
-
-    same = client.post(
-        f"/api/plans/items/{item_a.id}/classify",
-        headers=_account_headers(client, api_session, auth_a),
-        json=payload,
-    )
-    foreign = client.post(
-        f"/api/plans/items/{item_b.id}/classify",
-        headers=_account_headers(client, api_session, auth_a),
-        json=payload,
-    )
-    missing = client.post(
-        "/api/plans/items/missing-item/classify",
-        headers=_account_headers(client, api_session, auth_a),
-        json=payload,
-    )
-
-    assert same.status_code == 200
-    assert same.json()["path"] == "notice"
-    assert foreign.status_code == 404
-    assert missing.status_code == 404
-    assert api_session.query(PlanChange).count() == 0
-    assert api_session.query(DecisionRound).count() == 0
-    assert api_session.query(ChangeProposal).count() == 0
 
 
-def test_submit_change_access_is_scoped_to_plan_item(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip_a, auth_a = _trip_with_member(api_session, user, name="Trip A")
-    trip_b, _ = _trip_with_member(api_session, user, name="Trip B")
-    _, item_a = _plan_item(api_session, trip_a)
-    _, item_b = _plan_item(api_session, trip_b)
-
-    payload = {"start_hour": 15.5, "request": "Move this to 3:30 PM"}
-
-    assert client.post(f"/api/plans/items/{item_a.id}/changes", json=payload).status_code == 401
-
-    v2_headers = {
-        **_account_headers(client, api_session, auth_a),
-        "Idempotency-Key": "trip-scope-v2-change",
-        "X-Expected-Plan-Revision": "0",
-    }
-    same = client.post(
-        f"/api/plans/items/{item_a.id}/changes",
-        headers=v2_headers,
-        json=payload,
-    )
-    persisted_changes = api_session.query(PlanChange).count()
-    foreign = client.post(
-        f"/api/plans/items/{item_b.id}/changes",
-        headers={**v2_headers, "Idempotency-Key": "trip-scope-v2-foreign"},
-        json=payload,
-    )
-    missing = client.post(
-        "/api/plans/items/missing-item/changes",
-        headers={**v2_headers, "Idempotency-Key": "trip-scope-v2-missing"},
-        json=payload,
-    )
-
-    assert same.status_code == 200
-    assert same.json()["plan_revision"] == 1
-    assert persisted_changes == 1
-    assert foreign.status_code == 404
-    assert missing.status_code == 404
-    assert api_session.query(PlanChange).count() == persisted_changes
-    assert api_session.query(DecisionRound).count() == 0
-    assert api_session.query(ChangeProposal).count() == 0
-    api_session.refresh(item_b)
-    assert item_b.start_hour == 14.0
 
 
-def test_submit_change_uses_typed_patch_without_creating_a_legacy_round(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip, membership = _trip_with_member(api_session, user)
-    _, item = _plan_item(api_session, trip)
-    item.settledness = "touched"
-    api_session.flush()
-
-    response = client.post(
-        f"/api/plans/items/{item.id}/changes",
-        headers={
-            **_account_headers(client, api_session, membership),
-            "Idempotency-Key": "v2-title-change",
-            "X-Expected-Plan-Revision": "0",
-        },
-        json={
-            "title": "Shopping",
-            "request": "Replace this with shopping",
-            "options": [
-                {
-                    "item_id": item.id,
-                    "label": "Move later",
-                    "title": "Move it to 4:00 PM",
-                    "body": "Shift this block later on the same day.",
-                    "tradeoff": "Keeps the same activity.",
-                    "start_hour": 16.0,
-                }
-            ],
-        },
-    )
-
-    assert response.status_code == 200
-    assert response.json()["plan_revision"] == 1
-    assert api_session.scalars(select(DecisionRound)).all() == []
-    api_session.refresh(item)
-    assert item.title == "Shopping"
 
 
-def test_submit_change_ignores_legacy_alternatives_and_does_not_open_a_round(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip, membership = _trip_with_member(api_session, user)
-    _, item = _plan_item(api_session, trip)
-    item.settledness = "touched"
-    api_session.flush()
-
-    response = client.post(
-        f"/api/plans/items/{item.id}/changes",
-        headers={
-            **_account_headers(client, api_session, membership),
-            "Idempotency-Key": "v2-time-change",
-            "X-Expected-Plan-Revision": "0",
-        },
-        json={
-            "start_hour": 13.0,
-            "request": "Move this to 1 PM",
-            "options": [
-                {
-                    "item_id": item.id,
-                    "label": "Move to 1 PM",
-                    "title": "Move this to 1 PM",
-                    "body": "Same as the submitted proposal.",
-                    "start_hour": 13.0,
-                }
-            ],
-        },
-    )
-
-    assert response.status_code == 200
-    assert api_session.scalars(select(DecisionRound)).all() == []
-    api_session.refresh(item)
-    assert item.start_hour == 13.0
 
 
-def test_submit_change_with_day_date_writes_json_safe_plan_change(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip, membership = _trip_with_member(api_session, user)
-    _, item = _plan_item(api_session, trip)
-    new_day = (item.day_date + timedelta(days=1)).isoformat()
-
-    response = client.post(
-        f"/api/plans/items/{item.id}/changes",
-        headers={
-            **_account_headers(client, api_session, membership),
-            "Idempotency-Key": "v2-date-change",
-            "X-Expected-Plan-Revision": "0",
-        },
-        json={"day_date": new_day, "request": "Move this to the next day"},
-    )
-
-    assert response.status_code == 200
-    assert response.json()["plan_revision"] == 1
-    api_session.refresh(item)
-    assert item.day_date.isoformat() == new_day
-    change = api_session.scalars(
-        select(PlanChange).where(PlanChange.plan_item_id == item.id)
-    ).one()
-    assert change.patch["day_date"] == new_day
 
 
-def test_submit_change_with_day_date_moves_item_to_matching_day_index(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip, membership = _trip_with_member(api_session, user)
-    trip.preferred_start_date = date(2026, 8, 19)
-    trip.preferred_end_date = date(2026, 8, 20)
-    plan = Plan(trip_id=trip.id)
-    api_session.add(plan)
-    api_session.flush()
-    first_day = PlanItem(
-        plan_id=plan.id,
-        day_index=1,
-        day_date=date(2026, 8, 19),
-        start_hour=9.0,
-        title="First day coffee",
-        place="Cafe",
-    )
-    moved = PlanItem(
-        plan_id=plan.id,
-        day_index=2,
-        day_date=date(2026, 8, 20),
-        start_hour=14.0,
-        title="Logan Square walk",
-        place="Logan Square",
-    )
-    api_session.add_all([first_day, moved])
-    api_session.flush()
-
-    response = client.post(
-        f"/api/plans/items/{moved.id}/changes",
-        headers={
-            **_account_headers(client, api_session, membership),
-            "Idempotency-Key": "v2-day-index-change",
-            "X-Expected-Plan-Revision": "0",
-        },
-        json={"day_date": "2026-08-19", "request": "Move this to August 19"},
-    )
-
-    assert response.status_code == 200
-    api_session.refresh(moved)
-    assert moved.day_date == date(2026, 8, 19)
-    assert moved.day_index == 1
-    plan_response = client.get(
-        f"/api/trips/{trip.id}/plans/current",
-        headers=_account_headers(client, api_session, membership),
-    )
-    assert plan_response.status_code == 200
-    days = plan_response.json()["days"]
-    # Dates inside the Trip window stay available even when they hold no stops.
-    populated = [day for day in days if day["items"]]
-    assert [day["day_index"] for day in populated] == [1]
-    assert all(day["items"] == [] for day in days if day not in populated)
-    assert {item["title"] for item in populated[0]["items"]} == {
-        "First day coffee",
-        "Logan Square walk",
-    }
 
 
 def test_current_plan_reports_canonical_day_dates_from_trip_window(
@@ -1048,40 +770,6 @@ def test_booking_access_is_scoped_to_plan_item(
     assert api_session.query(PlanChange).count() == persisted_changes
 
 
-def test_notice_object_access_is_scoped_to_notice(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip_a, auth_a = _trip_with_member(api_session, user, name="Trip A")
-    trip_b, _ = _trip_with_member(api_session, user, name="Trip B")
-    _, _, notice_a = _objectable_notice(api_session, trip_a)
-    _, _, notice_b = _objectable_notice(api_session, trip_b)
-
-    assert client.post(f"/api/updates/{notice_a.id}/object").status_code == 401
-
-    same = client.post(
-        f"/api/updates/{notice_a.id}/object",
-        headers=_account_headers(client, api_session, auth_a),
-    )
-    persisted_rounds = api_session.query(DecisionRound).count()
-    foreign = client.post(
-        f"/api/updates/{notice_b.id}/object",
-        headers=_account_headers(client, api_session, auth_a),
-    )
-    missing = client.post(
-        "/api/updates/missing-notice/object",
-        headers=_account_headers(client, api_session, auth_a),
-    )
-
-    api_session.refresh(notice_a)
-    api_session.refresh(notice_b)
-    assert same.status_code == 410
-    assert notice_a.can_object is True
-    assert persisted_rounds == 0
-    assert foreign.status_code == 404
-    assert missing.status_code == 404
-    assert notice_b.can_object is True
-    assert api_session.query(DecisionRound).count() == persisted_rounds
 
 
 def test_updates_reject_a_membership_from_another_trip(
@@ -1098,7 +786,6 @@ def test_updates_reject_a_membership_from_another_trip(
             recipient_membership_id=None,
             title="Trip B changed",
             body="Visible only inside Trip B",
-            can_object=False,
         )
     )
     api_session.flush()
@@ -1185,107 +872,12 @@ def test_change_log_hides_foreign_and_missing_plans_as_404(
     assert missing.status_code == 404
 
 
-def test_round_read_now_requires_authenticated_trip_membership(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip, membership = _trip_with_member(api_session, user)
-    _, _, round_, _ = _round_and_proposal(api_session, trip, membership)
-    api_session.add(
-        Vote(round_id=round_.id, trip_membership_id=membership.id, option_id="keep")
-    )
-    api_session.flush()
-
-    assert client.get(f"/api/rounds/{round_.id}").status_code == 401
-
-    response = client.get(
-        f"/api/rounds/{round_.id}",
-        headers=_account_headers(client, api_session, membership),
-    )
-    body = response.json()
-    assert response.status_code == 200
-    assert body["id"] == round_.id
-    assert body["my_vote"] == "keep"
-    assert body["plan_item_id"] == round_.plan_item_id
 
 
-def test_round_read_hides_foreign_and_missing_rounds_as_404(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip_a, auth_a = _trip_with_member(api_session, user, name="Trip A")
-    trip_b, auth_b = _trip_with_member(api_session, user, name="Trip B")
-    _, _, round_a, _ = _round_and_proposal(api_session, trip_a, auth_a)
-    _, _, round_b, _ = _round_and_proposal(api_session, trip_b, auth_b)
-
-    ok = client.get(
-        f"/api/rounds/{round_a.id}",
-        headers=_account_headers(client, api_session, auth_a),
-    )
-    foreign = client.get(
-        f"/api/rounds/{round_b.id}",
-        headers=_account_headers(client, api_session, auth_a),
-    )
-    missing = client.get(
-        "/api/rounds/missing-round",
-        headers=_account_headers(client, api_session, auth_a),
-    )
-
-    assert ok.status_code == 200
-    assert foreign.status_code == 404
-    assert missing.status_code == 404
 
 
-def test_proposal_read_now_requires_authenticated_trip_membership(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip, membership = _trip_with_member(api_session, user)
-    _, _, _, proposal = _round_and_proposal(api_session, trip, membership)
-    api_session.add(ProposalDecision(proposal_id=proposal.id, trip_membership_id=membership.id, status="accepted"))
-    api_session.flush()
-
-    assert client.get(f"/api/proposals/{proposal.id}").status_code == 401
-
-    response = client.get(
-        f"/api/proposals/{proposal.id}",
-        headers=_account_headers(client, api_session, membership),
-    )
-    body = response.json()
-    assert response.status_code == 200
-    assert body["id"] == proposal.id
-    assert body["status"] == proposal.status
-    assert body["plan_item_id"] == proposal.plan_item_id
-    assert body["members"] == [
-        {"label": "Member A", "status": "accepted", "is_me": True}
-    ]
 
 
-def test_proposal_read_hides_foreign_and_missing_proposals_as_404(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip_a, auth_a = _trip_with_member(api_session, user, name="Trip A")
-    trip_b, auth_b = _trip_with_member(api_session, user, name="Trip B")
-    _, _, _, proposal_a = _round_and_proposal(api_session, trip_a, auth_a)
-    _, _, _, proposal_b = _round_and_proposal(api_session, trip_b, auth_b)
-
-    ok = client.get(
-        f"/api/proposals/{proposal_a.id}",
-        headers=_account_headers(client, api_session, auth_a),
-    )
-    foreign = client.get(
-        f"/api/proposals/{proposal_b.id}",
-        headers=_account_headers(client, api_session, auth_a),
-    )
-    missing = client.get(
-        "/api/proposals/missing-proposal",
-        headers=_account_headers(client, api_session, auth_a),
-    )
-
-    assert ok.status_code == 200
-    assert foreign.status_code == 404
-    assert missing.status_code == 404
 
 
 def test_preference_dates_are_saved_and_read_back(
@@ -1451,340 +1043,25 @@ def test_marking_an_item_booked_and_unbooked_is_persistent(
     )
     assert unbooked.status_code == 200
     api_session.refresh(item)
-    assert item.settledness == "settled"
-    assert unbooked.json()["settledness"] == "settled"
+    assert item.settledness == "loose"
+    assert unbooked.json()["settledness"] == "loose"
 
     changes = api_session.scalars(
         select(PlanChange)
         .where(PlanChange.plan_item_id == item.id)
         .order_by(PlanChange.applied_at, PlanChange.id)
     ).all()
-    assert sorted(change.patch["settledness"] for change in changes) == ["booked", "settled"]
+    assert sorted(change.patch["settledness"] for change in changes) == ["booked", "loose"]
 
 
-def test_round_vote_and_settle_routes_are_trip_scoped(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip_a, member_a = _trip_with_member(api_session, user, name="Trip A")
-    trip_b, member_b = _trip_with_member(api_session, user, name="Trip B")
-    _, _, round_a, _ = _round_and_proposal(api_session, trip_a, member_a)
-    _, _, round_b, _ = _round_and_proposal(api_session, trip_b, member_b)
-
-    assert client.post(
-        f"/api/rounds/{round_a.id}/votes", json={"option_id": "keep"}
-    ).status_code == 401
-    assert client.post(f"/api/rounds/{round_a.id}/settle").status_code == 401
-
-    vote = client.post(
-        f"/api/rounds/{round_a.id}/votes",
-        headers=_account_headers(client, api_session, member_a),
-        json={"option_id": "keep"},
-    )
-    foreign_vote = client.post(
-        f"/api/rounds/{round_b.id}/votes",
-        headers=_account_headers(client, api_session, member_a),
-        json={"option_id": "keep"},
-    )
-    missing_vote = client.post(
-        "/api/rounds/missing-round/votes",
-        headers=_account_headers(client, api_session, member_a),
-        json={"option_id": "keep"},
-    )
-
-    assert vote.status_code == 200
-    assert vote.json()["my_vote"] == "keep"
-    assert foreign_vote.status_code == 404
-    assert missing_vote.status_code == 404
-    assert api_session.scalar(select(Vote).where(Vote.round_id == round_a.id)) is not None
-    assert api_session.scalar(select(Vote).where(Vote.round_id == round_b.id)) is None
-
-    settle = client.post(
-        f"/api/rounds/{round_a.id}/settle",
-        headers=_account_headers(client, api_session, member_a),
-    )
-    foreign_settle = client.post(
-        f"/api/rounds/{round_b.id}/settle",
-        headers=_account_headers(client, api_session, member_a),
-    )
-    missing_settle = client.post(
-        "/api/rounds/missing-round/settle",
-        headers=_account_headers(client, api_session, member_a),
-    )
-
-    assert settle.status_code == 200
-    assert settle.json()["id"] == round_a.id
-    assert foreign_settle.status_code == 404
-    assert missing_settle.status_code == 404
-
-    api_session.refresh(round_a)
-    api_session.refresh(round_b)
-    assert round_a.status == "closed"
-    assert round_b.status == "open"
 
 
-def test_round_auto_settles_when_every_member_has_voted(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip, member = _trip_with_member(api_session, user, name="Trip A")
-    _, item, round_, _ = _round_and_proposal(api_session, trip, member)
-    round_.options = [
-        {"id": "keep", "label": "Keep current", "title": item.title},
-        {
-            "id": "requested",
-            "label": "Suggested change",
-            "title": "Move to 3 AM",
-            "patch": {"start_hour": 3.0},
-        },
-        {"id": "split", "label": "Split up", "title": "Split for this block"},
-    ]
-    api_session.flush()
-
-    vote = client.post(
-        f"/api/rounds/{round_.id}/votes",
-        headers=_account_headers(client, api_session, member),
-        json={"option_id": "requested"},
-    )
-
-    assert vote.status_code == 200
-    assert vote.json()["status"] == "closed"
-    assert vote.json()["winning_option_id"] == "requested"
-    api_session.refresh(round_)
-    api_session.refresh(item)
-    assert round_.status == "closed"
-    assert item.start_hour == 3.0
 
 
-def test_round_extend_route_is_trip_scoped_and_keeps_organizer_policy(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip_a, organizer_a = _trip_with_member(
-        api_session, user, name="Trip A", role="organizer"
-    )
-    participant_a = _add_member(api_session, trip_a, "Sam")
-    trip_b, organizer_b = _trip_with_member(
-        api_session, user, name="Trip B", role="organizer"
-    )
-    _, _, round_a, _ = _round_and_proposal(api_session, trip_a, organizer_a)
-    _, _, round_b, _ = _round_and_proposal(api_session, trip_b, organizer_b)
-    original_deadline = round_a.deadline
-
-    assert client.post(f"/api/rounds/{round_a.id}/extend").status_code == 401
-
-    participant = client.post(
-        f"/api/rounds/{round_a.id}/extend",
-        headers=_account_headers(client, api_session, participant_a),
-    )
-    success = client.post(
-        f"/api/rounds/{round_a.id}/extend",
-        headers=_account_headers(client, api_session, organizer_a),
-    )
-    foreign = client.post(
-        f"/api/rounds/{round_b.id}/extend",
-        headers=_account_headers(client, api_session, organizer_a),
-    )
-    missing = client.post(
-        "/api/rounds/missing-round/extend",
-        headers=_account_headers(client, api_session, organizer_a),
-    )
-
-    assert participant.status_code == 403
-    assert success.status_code == 200
-    assert foreign.status_code == 404
-    assert missing.status_code == 404
-
-    api_session.refresh(round_a)
-    api_session.refresh(round_b)
-    assert round_a.extended_at is not None
-    assert round_a.deadline > original_deadline
-    assert round_b.extended_at is None
 
 
-def test_proposal_decision_and_escalation_routes_are_trip_scoped(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip_a, member_a = _trip_with_member(api_session, user, name="Trip A")
-    trip_b, organizer_b = _trip_with_member(
-        api_session, user, name="Trip B", role="organizer"
-    )
-    _, item_decide, _, proposal_decide = _round_and_proposal(api_session, trip_a, member_a)
-    _, _, _, proposal_escalate = _round_and_proposal(api_session, trip_a, member_a)
-    _, _, _, proposal_foreign = _round_and_proposal(api_session, trip_a, member_a)
-    api_session.add(
-        ProposalDecision(
-            proposal_id=proposal_decide.id,
-            trip_membership_id=member_a.id,
-            status="pending",
-        )
-    )
-    api_session.flush()
-
-    assert client.post(
-        f"/api/proposals/{proposal_decide.id}/decisions",
-        json={"status": "accepted"},
-    ).status_code == 401
-    assert client.post(f"/api/proposals/{proposal_escalate.id}/escalate").status_code == 401
-
-    decide = client.post(
-        f"/api/proposals/{proposal_decide.id}/decisions",
-        headers=_account_headers(client, api_session, member_a),
-        json={"status": "accepted"},
-    )
-    escalate = client.post(
-        f"/api/proposals/{proposal_escalate.id}/escalate",
-        headers=_account_headers(client, api_session, member_a),
-    )
-    foreign_decide = client.post(
-        f"/api/proposals/{proposal_foreign.id}/decisions",
-        headers=_account_headers(client, api_session, organizer_b),
-        json={"status": "accepted"},
-    )
-    foreign_escalate = client.post(
-        f"/api/proposals/{proposal_foreign.id}/escalate",
-        headers=_account_headers(client, api_session, organizer_b),
-    )
-    missing_decide = client.post(
-        "/api/proposals/missing-proposal/decisions",
-        headers=_account_headers(client, api_session, member_a),
-        json={"status": "accepted"},
-    )
-    missing_escalate = client.post(
-        "/api/proposals/missing-proposal/escalate",
-        headers=_account_headers(client, api_session, member_a),
-    )
-
-    assert decide.status_code == 200
-    decided = decide.json()
-    assert decided["status"] == "applied"
-    assert decided["applied"] is True
-    assert decided["can_decide"] is False
-    assert escalate.status_code == 200
-    assert escalate.json()["status"] == "escalated"
-    assert foreign_decide.status_code == 404
-    assert foreign_escalate.status_code == 404
-    assert missing_decide.status_code == 404
-    assert missing_escalate.status_code == 404
-
-    api_session.refresh(proposal_decide)
-    api_session.refresh(proposal_escalate)
-    api_session.refresh(proposal_foreign)
-    api_session.refresh(item_decide)
-    assert proposal_decide.status == "applied"
-    assert proposal_escalate.status == "escalated"
-    assert proposal_foreign.status == "waiting_affected_members"
-    assert item_decide.settledness == "settled"
 
 
-def test_deadlock_route_is_trip_scoped_and_keeps_organizer_policy(
-    client: TestClient, api_session: Session
-):
-    user = _user(api_session, "Mia")
-    trip_a, organizer_a = _trip_with_member(
-        api_session, user, name="Trip A", role="organizer"
-    )
-    participant_a = _add_member(api_session, trip_a, "Sam")
-    trip_b, organizer_b = _trip_with_member(
-        api_session, user, name="Trip B", role="organizer"
-    )
-    _, item_success, _, proposal_success = _round_and_proposal(
-        api_session, trip_a, organizer_a
-    )
-    _, item_foreign, _, proposal_foreign = _round_and_proposal(
-        api_session, trip_a, organizer_a
-    )
-    _, item_keep, _, proposal_keep = _round_and_proposal(
-        api_session, trip_a, organizer_a
-    )
-    proposal_success.status = "escalated"
-    proposal_foreign.status = "escalated"
-    proposal_keep.status = "escalated"
-    keep_snapshot = (
-        item_keep.title,
-        item_keep.place,
-        item_keep.start_hour,
-        item_keep.settledness,
-    )
-    api_session.flush()
-
-    assert client.post(
-        f"/api/proposals/{proposal_success.id}/deadlock",
-        json={"action": "clear"},
-    ).status_code == 401
-
-    # `remove` is an internal historical audit origin, not a public organizer
-    # action. Public callers may choose only keep, split, or clear.
-    assert client.post(
-        f"/api/proposals/{proposal_success.id}/deadlock",
-        headers=_account_headers(client, api_session, organizer_a),
-        json={"action": "remove"},
-    ).status_code == 422
-
-    participant = client.post(
-        f"/api/proposals/{proposal_success.id}/deadlock",
-        headers=_account_headers(client, api_session, participant_a),
-        json={"action": "clear"},
-    )
-    success = client.post(
-        f"/api/proposals/{proposal_success.id}/deadlock",
-        headers=_account_headers(client, api_session, organizer_a),
-        json={"action": "clear"},
-    )
-    keep = client.post(
-        f"/api/proposals/{proposal_keep.id}/deadlock",
-        headers=_account_headers(client, api_session, organizer_a),
-        json={"action": "keep"},
-    )
-    foreign = client.post(
-        f"/api/proposals/{proposal_foreign.id}/deadlock",
-        headers=_account_headers(client, api_session, organizer_b),
-        json={"action": "clear"},
-    )
-    missing = client.post(
-        "/api/proposals/missing-proposal/deadlock",
-        headers=_account_headers(client, api_session, organizer_a),
-        json={"action": "clear"},
-    )
-
-    assert participant.status_code == 403
-    assert success.status_code == 200
-    assert success.json()["item_id"] == item_success.id
-    assert keep.status_code == 200
-    assert keep.json() == {
-        "item_id": item_keep.id,
-        "title": keep_snapshot[0],
-        "action": "keep",
-    }
-    assert foreign.status_code == 404
-    assert missing.status_code == 404
-
-    api_session.refresh(proposal_success)
-    api_session.refresh(proposal_foreign)
-    api_session.refresh(proposal_keep)
-    api_session.refresh(item_success)
-    api_session.refresh(item_foreign)
-    api_session.refresh(item_keep)
-    assert proposal_success.status == "resolved_by_organizer"
-    assert proposal_foreign.status == "escalated"
-    assert proposal_keep.status == "resolved_by_organizer"
-    assert item_success.title == "Art Institute of Chicago"
-    assert item_success.settledness == "removed"
-    assert item_foreign.title == "Art Institute of Chicago"
-    assert (
-        item_keep.title,
-        item_keep.place,
-        item_keep.start_hour,
-        item_keep.settledness,
-    ) == keep_snapshot
-    assert (
-        api_session.query(PlanChange)
-        .filter_by(source_proposal_id=proposal_keep.id)
-        .one()
-        .origin
-        == "deadlock_keep"
-    )
 
 
 def test_remind_route_enforces_full_trip_scope_invariant(

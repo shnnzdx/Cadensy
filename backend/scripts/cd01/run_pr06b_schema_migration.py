@@ -19,7 +19,7 @@ from sqlalchemy.pool import NullPool
 
 
 LOCK_NAMESPACE = 906_061
-DEFAULT_TARGET = "d4e5f6a7b8c9"
+DEFAULT_TARGET = "e5f6a7b8c9d0"
 APPROVED_STARTS = frozenset(
     {
         "c2a4b6d8e0f1",
@@ -29,6 +29,7 @@ APPROVED_STARTS = frozenset(
         "c8e1d4a90b27",
         "c0a1e8d4b5f2",
         "c0b2f9e5a6d3",
+        "d4e5f6a7b8c9",
     }
 )
 

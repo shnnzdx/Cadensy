@@ -77,7 +77,7 @@ test("characterizes current invite fact availability and policy-driven join dest
   assert.doesNotMatch(backendTripService, /def join_invite\(/);
   assert.match(backendMembershipJoin, /def join_guest_invite_under_trip_root\(/);
   assert.match(backendMembershipJoin, /trip = _locked_trip\(session, trip_id\)/);
-  assert.match(backendMembershipJoin, /require_no_decision_window\(session, trip\.id\)/);
+  assert.doesNotMatch(backendMembershipJoin, /require_no_decision_window/);
 });
 
 test("characterizes current centralized workspace route guarding and guest presentation split", async () => {
@@ -99,7 +99,8 @@ test("characterizes current route declarations and redirects", async () => {
 
   assert.match(finalApp, /<Route path="\*" element={<Navigate to="\/" replace\/>}\/>/);
   assert.match(finalApp, /<Route path="\/trip\/:tripId\/plan" element={<PlanRoute\/>}\/>/);
-  assert.match(finalApp, /<Route path="\/trip\/:tripId\/chat" element={<ChatWorkspace thread="personal"\/>}\/>/);
+  assert.match(finalApp, /<Route path="\/trip\/:tripId\/chat" element={<ChatWorkspace\/>}\/>/);
+  assert.match(finalApp, /<Route path="\/trip\/:tripId\/conflict" element={<UpdatesPage\/>}\/>/);
   assert.match(finalApp, /<Route path="\/trip\/:tripId\/members" element={<MembersPage\/>}\/>/);
   assert.match(finalApp, /<Route path="\/trip\/:tripId\/invite" element={<InvitePage\/>}\/>/);
   assert.match(finalApp, /<Route path="\/join\/:token" element={<JoinInvitePage\/>}\/>/);

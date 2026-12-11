@@ -6,7 +6,7 @@ from pathlib import Path
 
 from sqlalchemy import CheckConstraint
 
-from app.db.models import DecisionRound, TripMembership
+from app.db.models import TripMembership
 
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
@@ -61,18 +61,6 @@ def test_active_account_index_keeps_quarantine_inside_the_same_incarnation() -> 
         str(active_index.dialect_options["postgresql"]["where"])
         == "user_id IS NOT NULL AND status <> 'removed'"
     )
-
-
-def test_round_electorate_count_is_nullable_only_for_unreconstructable_history() -> None:
-    column = DecisionRound.__table__.c.electorate_count
-    assert column.nullable is True
-    assert str(column.type) == "BIGINT"
-    constraints = {
-        constraint.name: str(constraint.sqltext)
-        for constraint in DecisionRound.__table__.constraints
-        if isinstance(constraint, CheckConstraint) and constraint.name
-    }
-    assert "ck_decision_round_electorate_count_nonnegative" in constraints
 
 
 def test_membership_lifecycle_migrations_use_checkpointed_cutover_and_guarded_downgrade() -> None:

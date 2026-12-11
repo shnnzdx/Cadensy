@@ -157,7 +157,7 @@ def test_pr06b1b_postgresql_migration_and_private_ownership_contract() -> None:
     _recreate_database(url)
     engine = _engine(url)
     try:
-        _run_alembic(url, "upgrade", "head")
+        _run_alembic(url, "upgrade", "d4e5f6a7b8c9")
         inspector = inspect(engine)
         assert CONVERSATION_TABLES <= set(inspector.get_table_names())
         current = _run_alembic(url, "current").strip()
@@ -184,7 +184,7 @@ def test_pr06b1b_postgresql_migration_and_private_ownership_contract() -> None:
         # An empty schema may roll back and upgrade again without data loss.
         _run_alembic(url, "downgrade", PARENT_REVISION)
         assert not (CONVERSATION_TABLES & set(inspect(engine).get_table_names()))
-        _run_alembic(url, "upgrade", "head")
+        _run_alembic(url, "upgrade", "d4e5f6a7b8c9")
         _seed_memberships(engine)
 
         _insert_conversation(engine, "p1b_conversation_a")

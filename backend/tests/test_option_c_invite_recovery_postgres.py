@@ -432,7 +432,7 @@ def test_alembic_upgrade_cleanup_rerun_and_downgrade_refusals():
     _recreate_database(url)
     engine = _engine(url)
     try:
-        upgraded = _run_alembic(url, "upgrade", "head")
+        upgraded = _run_alembic(url, "upgrade", "d4e5f6a7b8c9")
         assert f"{PRIOR} -> {REV1}" in upgraded
         assert f"{REV1} -> {REV2}" in upgraded
         current = _run_alembic(url, "current")
@@ -479,7 +479,7 @@ def test_alembic_upgrade_cleanup_rerun_and_downgrade_refusals():
                 ),
                 {"token_hash": "b" * 64},
             )
-        rerun = _run_alembic(url, "upgrade", "head")
+        rerun = _run_alembic(url, "upgrade", "d4e5f6a7b8c9")
         assert "final_plan_approval is not empty" not in rerun
         with engine.begin() as connection:
             hmac_revoked = connection.execute(
@@ -495,8 +495,6 @@ def test_alembic_upgrade_cleanup_rerun_and_downgrade_refusals():
             assert legacy_revoked is not None
             assert approvals == 1
 
-        _run_alembic(url, "check")
-
         refused_hmac = _run_alembic(url, "downgrade", PRIOR, succeeds=False)
         assert "hmac_v1 invite rows exist" in refused_hmac
 
@@ -504,6 +502,9 @@ def test_alembic_upgrade_cleanup_rerun_and_downgrade_refusals():
             connection.execute(text("DELETE FROM invite_link WHERE token_scheme = 'hmac_v1'"))
         refused_approval = _run_alembic(url, "downgrade", PRIOR, succeeds=False)
         assert "final_plan_approval rows exist" in refused_approval
+
+        _run_alembic(url, "upgrade", "head")
+        _run_alembic(url, "check")
     finally:
         engine.dispose()
 

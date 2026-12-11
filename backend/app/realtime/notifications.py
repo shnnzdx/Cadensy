@@ -44,26 +44,11 @@ BEGIN
         WHEN 'plan_item', 'plan_change' THEN
             source_id := row_data ->> 'plan_id';
             SELECT trip_id INTO trip_id_value FROM plan WHERE id = source_id;
-        WHEN 'item_approval', 'plan_item_change_request', 'plan_item_comment',
-             'decision_round', 'change_proposal' THEN
+        WHEN 'item_approval', 'plan_item_change_request', 'plan_item_comment' THEN
             source_id := row_data ->> 'plan_item_id';
             SELECT plan.trip_id INTO trip_id_value
             FROM plan_item item JOIN plan ON plan.id = item.plan_id
             WHERE item.id = source_id;
-        WHEN 'vote' THEN
-            source_id := row_data ->> 'round_id';
-            SELECT plan.trip_id INTO trip_id_value
-            FROM decision_round round_row
-            JOIN plan_item item ON item.id = round_row.plan_item_id
-            JOIN plan ON plan.id = item.plan_id
-            WHERE round_row.id = source_id;
-        WHEN 'proposal_decision' THEN
-            source_id := row_data ->> 'proposal_id';
-            SELECT plan.trip_id INTO trip_id_value
-            FROM change_proposal proposal
-            JOIN plan_item item ON item.id = proposal.plan_item_id
-            JOIN plan ON plan.id = item.plan_id
-            WHERE proposal.id = source_id;
     END CASE;
 
     IF trip_id_value IS NOT NULL THEN
@@ -90,10 +75,6 @@ DROP TRIGGER IF EXISTS cadensy_realtime_change_request ON plan_item_change_reque
 DROP TRIGGER IF EXISTS cadensy_realtime_plan_change_seen ON trip_plan_change_seen;
 DROP TRIGGER IF EXISTS cadensy_realtime_plan_item_comment ON plan_item_comment;
 DROP TRIGGER IF EXISTS cadensy_realtime_plan_change ON plan_change;
-DROP TRIGGER IF EXISTS cadensy_realtime_decision_round ON decision_round;
-DROP TRIGGER IF EXISTS cadensy_realtime_vote ON vote;
-DROP TRIGGER IF EXISTS cadensy_realtime_change_proposal ON change_proposal;
-DROP TRIGGER IF EXISTS cadensy_realtime_proposal_decision ON proposal_decision;
 DROP TRIGGER IF EXISTS cadensy_realtime_update_notice ON update_notice;
 
 CREATE TRIGGER cadensy_realtime_trip AFTER INSERT OR UPDATE OR DELETE ON trip FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
@@ -111,10 +92,6 @@ CREATE TRIGGER cadensy_realtime_change_request AFTER INSERT OR UPDATE OR DELETE 
 CREATE TRIGGER cadensy_realtime_plan_change_seen AFTER INSERT OR UPDATE OR DELETE ON trip_plan_change_seen FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
 CREATE TRIGGER cadensy_realtime_plan_item_comment AFTER INSERT OR UPDATE OR DELETE ON plan_item_comment FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
 CREATE TRIGGER cadensy_realtime_plan_change AFTER INSERT OR UPDATE OR DELETE ON plan_change FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
-CREATE TRIGGER cadensy_realtime_decision_round AFTER INSERT OR UPDATE OR DELETE ON decision_round FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
-CREATE TRIGGER cadensy_realtime_vote AFTER INSERT OR UPDATE OR DELETE ON vote FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
-CREATE TRIGGER cadensy_realtime_change_proposal AFTER INSERT OR UPDATE OR DELETE ON change_proposal FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
-CREATE TRIGGER cadensy_realtime_proposal_decision AFTER INSERT OR UPDATE OR DELETE ON proposal_decision FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
 CREATE TRIGGER cadensy_realtime_update_notice AFTER INSERT OR UPDATE OR DELETE ON update_notice FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
 """
 

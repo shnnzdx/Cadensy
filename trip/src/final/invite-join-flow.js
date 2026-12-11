@@ -50,9 +50,6 @@ export function describeInviteJoinError(error) {
   if (detail === "account_join_requires_authenticated_session") {
     return { kind: "authentication", message: "Sign in with an Account to join this trip as an Account member." };
   }
-  if (detail === "membership_change_pending_decision") {
-    return { kind: "decision-window", message: "You can't join while a group vote or confirmation is still open. Try again after that decision is finished." };
-  }
   if (detail === "Membership is quarantined") {
     return { kind: "quarantined", message: "This Membership cannot access this trip. Contact the organizer if you need help." };
   }

@@ -59,8 +59,8 @@ test("phase 4 PlanFeature consumes coherent view and actions surfaces from both 
   assert.match(source, /onResolvedOutcome=\{resolution => \{/);
   assert.match(source, /if \(resolution\.kind === 'focus-item'\) \{/);
   assert.match(source, /actions\.closeDrawer\(\)\s*actions\.focusPlanItem\(resolution\.itemId\)/s);
-  assert.match(source, /else if \(resolution\.kind === 'focus-round'\) \{/);
-  assert.match(source, /actions\.closeDrawer\(\)\s*actions\.focusPlanItem\(resolution\.itemId, 'round'\)/s);
+  assert.doesNotMatch(source, /focus-round/);
+  assert.doesNotMatch(source, /tripHref\(currentTrip\.id, 'conflict'\)/);
 });
 
 test("phase 3 interaction runtime currently shares selection across url focus, list selection, highlight, and map rail", async () => {
@@ -69,7 +69,9 @@ test("phase 3 interaction runtime currently shares selection across url focus, l
   assert.match(source, /const \[selectedTripItemId, setSelectedTripItemId\] = useState\(null\)/);
   assert.match(source, /const \[highlightedItemId, setHighlightedItemId\] = useState\(null\)/);
   assert.match(source, /const \[railDay, setRailDay\] = useState\('all'\)/);
-  assert.match(source, /const focusPlanItem = useCallback\(\(itemId, target = 'item'\) => \{/);
+  assert.match(source, /const focusPlanItem = useCallback\(\(itemId\) => \{/);
+  assert.match(source, /document\.getElementById\(`trip-item-\$\{itemId\}`\)\?\.scrollIntoView/);
+  assert.doesNotMatch(source, /data-round-item-id/);
   assert.match(source, /const dayId = itemDayById\[itemId\]/);
   assert.match(source, /if \(dayId\) setOpenDays\(current => current\.includes\(dayId\) \? current : \[\.\.\.current, dayId\]\)/);
   assert.match(source, /const focusItemId = new URLSearchParams\(location\.search\)\.get\('focus'\)/);
@@ -201,7 +203,9 @@ test("phase 4 plan page currently owns loading, error, decision, and empty-creat
   assert.match(source, /if \(!app\.loading\.initial && view\.days\.length === 0\) return <NewTripPlan currentTrip=\{currentTrip\}\/>/);
   assert.match(source, /app\.loading\.initial && <div className="planNotice">[\s\S]*?<strong>Loading trip data<\/strong><p>Fetching the current plan from the backend\.<\/p>[\s\S]*?<\/div>/);
   assert.match(source, /app\.error && <div className="planNotice">[\s\S]*?<strong>Backend request failed<\/strong><p>\{app\.error\}<\/p>[\s\S]*?onClick=\{app\.refreshAll\}>Retry<\/button><\/div>/);
-  assert.match(source, /app\.conflictCreated && !app\.decisionResolved && <Link className="planNotice" to=\{tripHref\(currentTrip\.id, 'updates'\)\}>[\s\S]*?<strong>Proposed change waiting for confirmation<\/strong>/);
-  assert.match(source, /Proposed change waiting for confirmation/);
-  assert.match(source, /app\.decisionResolved && <div className="successNotice">[\s\S]*?<strong>The plan was updated<\/strong><p>Every affected member confirmed\. Bookings elsewhere in the plan are unchanged\.<\/p>[\s\S]*?<\/div>/);
+  assert.match(source, /FinalPlanApprovalPanel/);
+  assert.match(source, /OfflineChangeSummaryBanner/);
+  assert.doesNotMatch(source, /conflictCreated/);
+  assert.doesNotMatch(source, /decisionResolved/);
+  assert.doesNotMatch(source, /renderRounds/);
 });

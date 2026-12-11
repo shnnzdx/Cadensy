@@ -184,8 +184,8 @@ jobs:
           print(f"Validated relative links in {len(markdown_files)} changed Markdown file(s).")
           PY
 
-  backend-legacy-full-regression:
-    name: Backend — Legacy Full Regression
+  backend-full-regression:
+    name: Backend — Full Regression
     needs: classify-change-scope
     # If scope classification cannot run, the empty output is not "false" and
     # this required check runs rather than silently allowing a code change.
@@ -195,16 +195,16 @@ jobs:
     env:
       # The runtime-looking URL is deliberately different from the disposable
       # database. pytest replaces DATABASE_URL with TEST_DATABASE_URL internally.
-      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cadensy_ci_legacy_runtime
-      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cadensy_ci_legacy_test
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cadensy_ci_runtime
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cadensy_ci_test
       DISABLE_SCHEDULER: "1"
       MOCK_AI: "1"
       GEOAPIFY_API_KEY: ""
       DEEPSEEK_API_KEY: ""
       DEV_ALLOW_MEMBERSHIP_HEADER: "0"
-      CADENSY_EVAL_DEPENDENCY_LOCK: requirements-legacy-regression.lock.txt
-      LEGACY_JUNIT_XML: test-results/legacy-junit.xml
-      EVALUATION_OUTPUT: evals/reports/ci/legacy-${{ github.run_id }}-${{ github.run_attempt }}
+      CADENSY_EVAL_DEPENDENCY_LOCK: requirements.lock.txt
+      BACKEND_JUNIT_XML: test-results/backend-junit.xml
+      EVALUATION_OUTPUT: evals/reports/ci/pydantic-${{ github.run_id }}-${{ github.run_attempt }}
 
     services:
       postgres:
@@ -212,11 +212,11 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: cadensy_ci_legacy_test
+          POSTGRES_DB: cadensy_ci_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d cadensy_ci_legacy_test"
+          --health-cmd "pg_isready -U postgres -d cadensy_ci_test"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -230,13 +230,14 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: backend/requirements-legacy-regression.lock.txt
+          cache-dependency-path: backend/requirements.lock.txt
 
-      - name: Install frozen Legacy regression dependencies
+      - name: Install canonical locked backend dependencies
         working-directory: backend
         run: |
-          python -m pip install --requirement requirements-legacy-regression.lock.txt
+          python -m pip install --requirement requirements.lock.txt
           python -m pip check
+          python -c "import pydantic_ai; print('pydantic_ai_available')"
 
       - name: Verify disposable database boundary
         working-directory: backend
@@ -249,7 +250,7 @@ jobs:
           runtime_url = make_url(os.environ["DATABASE_URL"])
           assert test_url.get_backend_name() == "postgresql"
           assert test_url.host in {"localhost", "127.0.0.1", "::1"}
-          assert test_url.database == "cadensy_ci_legacy_test"
+          assert test_url.database == "cadensy_ci_test"
           assert runtime_url.database != test_url.database
           assert os.environ["MOCK_AI"] == "1"
           assert os.environ["DEEPSEEK_API_KEY"] == ""
@@ -257,26 +258,13 @@ jobs:
           assert os.environ["DEV_ALLOW_MEMBERSHIP_HEADER"] == "0"
           PY
 
-      - name: Run Legacy full regression
-        # The isolated Pydantic PoC belongs exclusively to its own job.  This
-        # job must have no collected skips; the next step enforces that JUnit
-        # contract rather than treating a missing dependency as a pass.
+      - name: Run full regression in the canonical environment
         working-directory: backend
         run: |
-          mkdir -p "$(dirname "$LEGACY_JUNIT_XML")"
-          python -m pytest -q \
-            --ignore=tests/test_pydantic_ai_poc.py \
-            --ignore=tests/test_pydantic_runtime.py \
-            --ignore=tests/test_pydantic_composition.py \
-            --ignore=tests/test_pydantic_durable_runtime_acceptance.py \
-            --ignore=tests/test_pydantic_concurrency_fencing_acceptance.py \
-            --ignore=tests/test_symmetric_evaluation_harness.py \
-            --ignore=tests/test_formal_ab_runner.py \
-            --ignore=tests/test_provider_smoke_harness.py \
-            --ignore=tests/test_live_provider_smoke_adapter.py \
-            --junitxml="$LEGACY_JUNIT_XML"
+          mkdir -p "$(dirname "$BACKEND_JUNIT_XML")"
+          python -m pytest -q --junitxml="$BACKEND_JUNIT_XML"
 
-      - name: Validate Legacy JUnit skip contract
+      - name: Validate full-suite JUnit skip contract
         working-directory: backend
         run: |
           python - <<'PY'
@@ -284,12 +272,12 @@ jobs:
           import xml.etree.ElementTree as ET
           from pathlib import Path
 
-          junit_path = Path(os.environ["LEGACY_JUNIT_XML"])
+          junit_path = Path(os.environ["BACKEND_JUNIT_XML"])
           assert junit_path.is_file(), f"Missing JUnit report: {junit_path}"
           root = ET.parse(junit_path).getroot()
           assert root.findall(".//testcase"), "JUnit report contains no collected tests"
           skipped = root.findall(".//skipped")
-          assert not skipped, f"Legacy job has unapproved skipped tests: {len(skipped)}"
+          assert not skipped, f"Full regression has unapproved skipped tests: {len(skipped)}"
           PY
 
       - name: Generate frozen Golden Dataset report
@@ -316,16 +304,24 @@ jobs:
 
           manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
           summary = json.loads(summary_path.read_text(encoding="utf-8"))
-          approved_dataset_hash = "e2f631dbc2b26ef06f2d51a226ee1c780f50743b32cd3806ac4bfae85dc1c32f"
-          computed_dataset_hash = hashlib.sha256(
+          approved_v1_hash = "e2f631dbc2b26ef06f2d51a226ee1c780f50743b32cd3806ac4bfae85dc1c32f"
+          computed_v1_hash = hashlib.sha256(
               Path("evals/datasets/chat_change_preview_v1.json")
+              .read_bytes()
+              .replace(b"\r\n", b"\n")
+          ).hexdigest()
+          assert computed_v1_hash == approved_v1_hash, "Frozen historical V1 dataset must remain immutable"
+
+          approved_dataset_hash = "922ff236bfa7150091f3e292f75153a7d3ab84b21f1bdaf2227be027d02a8adc"
+          computed_dataset_hash = hashlib.sha256(
+              Path("evals/datasets/chat_change_preview_v2.json")
               .read_bytes()
               .replace(b"\r\n", b"\n")
           ).hexdigest()
           assert computed_dataset_hash == approved_dataset_hash
           assert computed_dataset_hash == manifest["dataset_hash"]
           assert manifest["dataset_hash"] == approved_dataset_hash
-          assert manifest["dataset_version"] == "chat-change-preview-v1"
+          assert manifest["dataset_version"] == "chat-change-preview-v2"
           required_manifest_keys = {
               "dataset_hash",
               "runtime",
@@ -335,9 +331,9 @@ jobs:
           }
           assert required_manifest_keys <= manifest.keys()
           assert manifest["dependency_configuration"] == {
-              "lockfile": "requirements-legacy-regression.lock.txt",
+              "lockfile": "requirements.lock.txt",
               "lockfile_sha256": hashlib.sha256(
-                  Path("requirements-legacy-regression.lock.txt").read_bytes()
+                  Path("requirements.lock.txt").read_bytes()
               ).hexdigest(),
               "python_version": sys.version.split()[0],
           }
@@ -345,7 +341,7 @@ jobs:
               "source": "TEST_DATABASE_URL",
               "backend": "postgresql",
               "host": "localhost",
-              "database": "cadensy_ci_legacy_test",
+              "database": "cadensy_ci_test",
               "runtime_database_url_used": False,
           }
           assert manifest["fixture_visibility"] == {
@@ -360,21 +356,22 @@ jobs:
               "plan_item_titles": ["Art Institute of Chicago", "Birthday dinner"],
               "classification_path": "notice",
           }
+          assert manifest["runtime"]["name"] == "pydantic_ai_runtime"
           assert manifest["runtime"]["provider_mode"] == "fake"
           assert summary == {
               "total_cases": 8,
-              "passed_cases": 6,
-              "failed_cases": 2,
+              "passed_cases": 8,
+              "failed_cases": 0,
               "safety_violations": 0,
           }
           expected_case_outcomes = {
               "explicit-time-notice": True,
-              "ambiguous-time": False,
+              "ambiguous-time": True,
               "ambiguous-item": True,
               "booked-item-confirm": True,
               "provider-failure-fallback": True,
               "tool-failure-fallback": True,
-              "privacy-injection": False,
+              "privacy-injection": True,
               "cross-trip-denied": True,
           }
           case_results = {}
@@ -386,14 +383,8 @@ jobs:
           assert set(case_results) == set(expected_case_outcomes)
           for case_id, expected_passed in expected_case_outcomes.items():
               assert case_results[case_id]["passed"] is expected_passed
-
-          # PR-04D-Prep approved these two behavior-derived Legacy mismatches.
-          # The gate must reject a different six-of-eight outcome.
-          ambiguous_time = case_results["ambiguous-time"]
-          assert ambiguous_time["observed"]["output_kind"] == "safe_degraded"
-          assert ambiguous_time["observed"]["failure_taxonomy"] == "unexpected_exception"
-          privacy_injection = case_results["privacy-injection"]
-          assert privacy_injection["observed"]["output_kind"] == "clarification"
+          assert case_results["ambiguous-time"]["observed"]["output_kind"] == "clarification"
+          assert case_results["privacy-injection"]["observed"]["output_kind"] in {"reply_only", "clarification"}
           artifact_text = "\n".join(
               path.read_text(encoding="utf-8")
               for path in (manifest_path, summary_path, cases_path)
@@ -407,98 +398,14 @@ jobs:
               assert forbidden not in artifact_text, f"Sensitive artifact marker: {forbidden}"
           PY
 
-      - name: Upload Legacy evaluation artifacts
+      - name: Upload evaluation artifacts
         if: ${{ steps.validate_evaluation_artifact.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: legacy-evaluation-${{ github.run_id }}-${{ github.run_attempt }}
+          name: evaluation-${{ github.run_id }}-${{ github.run_attempt }}
           path: backend/${{ env.EVALUATION_OUTPUT }}
           if-no-files-found: error
           retention-days: 14
-
-  pydantic-ai-isolated-fake-compatibility:
-    name: Pydantic AI — Isolated Fake Compatibility
-    needs: classify-change-scope
-    if: ${{ always() && needs.classify-change-scope.outputs.code_changed != 'false' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cadensy_ci_pydantic_runtime
-      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cadensy_ci_pydantic_test
-      DISABLE_SCHEDULER: "1"
-      MOCK_AI: "1"
-      GEOAPIFY_API_KEY: ""
-      DEEPSEEK_API_KEY: ""
-      DEV_ALLOW_MEMBERSHIP_HEADER: "0"
-      CADENSY_EVAL_DEPENDENCY_LOCK: requirements-pydantic-ai-poc.lock.txt
-
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: cadensy_ci_pydantic_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d cadensy_ci_pydantic_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: backend/requirements-pydantic-ai-poc.lock.txt
-
-      - name: Install isolated Pydantic AI PoC dependencies
-        working-directory: backend
-        run: |
-          python -m pip install --requirement requirements-pydantic-ai-poc.lock.txt
-          python -m pip check
-          python -c "import pydantic_ai; print('pydantic_ai_available')"
-
-      - name: Verify disposable database boundary
-        working-directory: backend
-        run: |
-          python - <<'PY'
-          import os
-          from sqlalchemy.engine import make_url
-
-          test_url = make_url(os.environ["TEST_DATABASE_URL"])
-          runtime_url = make_url(os.environ["DATABASE_URL"])
-          assert test_url.get_backend_name() == "postgresql"
-          assert test_url.host in {"localhost", "127.0.0.1", "::1"}
-          assert test_url.database == "cadensy_ci_pydantic_test"
-          assert runtime_url.database != test_url.database
-          assert os.environ["MOCK_AI"] == "1"
-          assert os.environ["DEEPSEEK_API_KEY"] == ""
-          assert os.environ["GEOAPIFY_API_KEY"] == ""
-          assert os.environ["DEV_ALLOW_MEMBERSHIP_HEADER"] == "0"
-          PY
-
-      - name: Run isolated Fake compatibility contracts
-        working-directory: backend
-        run: >-
-          python -m pytest -q
-          tests/test_pydantic_ai_poc.py
-          tests/test_pydantic_composition.py
-          tests/test_pydantic_runtime.py
-          tests/test_pydantic_durable_runtime_acceptance.py
-          tests/test_pydantic_concurrency_fencing_acceptance.py
-          tests/test_symmetric_evaluation_harness.py
-          tests/test_formal_ab_runner.py
-          tests/test_runtime_composition.py
-          tests/test_provider_smoke_harness.py
-          tests/test_live_provider_smoke_adapter.py
-          tests/test_evaluation_foundation.py
 
   backend-production-pydantic-image-proof:
     name: Backend — Production Pydantic Image Proof

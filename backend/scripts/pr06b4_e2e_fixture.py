@@ -23,6 +23,7 @@ from app.db.models import (
     ConversationSubmission,
     GuestSession,
     InviteLink,
+    Place,
     Plan,
     PlanItem,
     Trip,
@@ -107,6 +108,48 @@ def seed_fixture(output: Path) -> None:
             status="joined",
         )
         db.add(unrelated_membership)
+
+        # Deterministic Chicago replacement-place fixtures so browser replace-place
+        # flows are reproducible without manual DB insertion and safe to rerun.
+        e2e_places = (
+            {
+                "provider": "e2e_fixture",
+                "provider_place_id": "e2e_chicago_shedd_aquarium",
+                "name": "Shedd Aquarium",
+                "english_name": "Shedd Aquarium",
+                "city": "Chicago",
+                "country": "United States",
+                "latitude": 41.8676,
+                "longitude": -87.6140,
+                "category": "aquarium,museum,tourism",
+                "address": "1200 S DuSable Lake Shore Dr, Chicago, IL",
+            },
+            {
+                "provider": "e2e_fixture",
+                "provider_place_id": "e2e_chicago_field_museum",
+                "name": "Field Museum",
+                "english_name": "Field Museum",
+                "city": "Chicago",
+                "country": "United States",
+                "latitude": 41.8663,
+                "longitude": -87.6170,
+                "category": "museum,culture,tourism",
+                "address": "1400 S Lake Shore Dr, Chicago, IL",
+            },
+        )
+        seeded_place_ids: list[str] = []
+        for spec in e2e_places:
+            existing_place = db.scalar(
+                select(Place).where(
+                    Place.provider == spec["provider"],
+                    Place.provider_place_id == spec["provider_place_id"],
+                )
+            )
+            if existing_place is None:
+                existing_place = Place(**spec)
+                db.add(existing_place)
+                db.flush()
+            seeded_place_ids.append(existing_place.id)
         db.flush()
         payload = {
             "trip_id": trip.id,
@@ -120,6 +163,7 @@ def seed_fixture(output: Path) -> None:
             "owner_a": {"email": OWNER_EMAIL, "password": OWNER_PASSWORD, "membership_id": owner_membership.id, "user_id": owner.id},
             "unrelated_trip_id": unrelated_trip.id,
             "unrelated_membership_id": unrelated_membership.id,
+            "seeded_replacement_place_ids": seeded_place_ids,
         }
     output.write_text(json.dumps(payload), encoding="utf-8")
     print(json.dumps({"seeded": True, "trip_id": trip.id, "plan_id": plan.id, "plan_item_id": item.id}))

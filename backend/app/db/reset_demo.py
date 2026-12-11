@@ -15,17 +15,13 @@ from __future__ import annotations
 from sqlalchemy import delete, select, text, update
 
 from .models import (
-    ChangeProposal,
-    DecisionRound,
     FinalPlanApproval,
     InviteLink,
     PlanChange,
     PlanItem,
-    ProposalDecision,
     Trip,
     TripMembership,
     UpdateNotice,
-    Vote,
 )
 from .seed import ITEMS, PHOTOS
 from .session import SessionLocal
@@ -35,8 +31,7 @@ def reset() -> dict:
     with SessionLocal() as db:
         # 决策过程留下的东西,全部清掉。顺序按外键依赖来。
         cleared = {}
-        for model in (PlanChange, UpdateNotice, Vote, ProposalDecision,
-                      DecisionRound, ChangeProposal):
+        for model in (PlanChange, UpdateNotice):
             cleared[model.__tablename__] = db.execute(
                 delete(model)
             ).rowcount
@@ -75,9 +70,7 @@ def reset() -> dict:
             item.place = place
             item.price_per_person = price
             item.is_meal = is_meal
-            item.settledness = settledness
-            item.settled_at = None
-            item.settled_by_round_id = None
+            item.settledness = "loose" if settledness in {"touched", "settled"} else settledness
             item.lat = lat
             item.lng = lng
             item.photo_url = PHOTOS[index % len(PHOTOS)]

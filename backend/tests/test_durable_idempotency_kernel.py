@@ -1015,12 +1015,7 @@ def test_b2c_manual_item_integration_is_explicitly_feature_off_by_default() -> N
     api_source = Path(__file__).resolve().parents[1] / "app" / "api" / "main.py"
     source = api_source.read_text(encoding="utf-8")
     assert "DurableCommandKernel" not in source
-    assert 'CADENSY_B2C_PROTECTED_MANUAL_ITEM_WRITES' in source
-    assert 'os.getenv(_B2C_MANUAL_ITEM_GATE, "0")' in source
-    # A1 replaced the public Manual Add route with the governed direct-edit
-    # writer, so the route no longer consults the B2C gate.  The safety purpose
-    # remains: the B2C writer is not wired into the public route, and its gate
-    # stays default-off.
+    assert "CADENSY_B2C_PROTECTED_MANUAL_ITEM_WRITES" not in source
     import inspect
 
     from app.api import main as api
@@ -1029,7 +1024,6 @@ def test_b2c_manual_item_integration_is_explicitly_feature_off_by_default() -> N
     assert "direct_edits.execute_direct_edits" in route_source
     assert "_protected_manual_plan_item_add" not in route_source
     assert "protected_manual_items" not in route_source
-    assert 'os.getenv(_B2C_MANUAL_ITEM_GATE, "0")' in inspect.getsource(api._b2c_manual_item_gate_requested)
 
 
 class TrackingSession(Session):

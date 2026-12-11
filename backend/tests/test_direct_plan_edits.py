@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from app.api import main as api
-from app.db.models import DecisionRound, MemberConstraint, Plan, PlanChange, PlanItem, Trip, TripMembership, User
+from app.db.models import MemberConstraint, Plan, PlanChange, PlanItem, Trip, TripMembership, User
 from app.domain.plans import direct_edits
 from tests._db_test_harness import purge_roots_created_since, snapshot_root_ids
 
@@ -576,43 +576,6 @@ def test_direct_edit_applies_an_avoid_tag_constraint_to_the_new_tags(test_engine
     assert response.json()["detail"]["code"] == "hard_constraint"
 
 
-def test_direct_edit_rejects_an_item_with_an_open_pending_decision(test_engine):
-    seed = _seed(test_engine)
-    factory = _factory(test_engine)
-    with factory.begin() as db:
-        db.add(
-            DecisionRound(
-                plan_item_id=seed.item_id,
-                kind="normal",
-                options=[],
-                deadline=datetime.now(timezone.utc),
-                status="open",
-                electorate_count=1,
-            )
-        )
-
-    with _client(test_engine, seed.membership_id) as client:
-        response = client.post(
-            f"/api/plans/{seed.plan_id}/direct-edits",
-            headers={
-                "Idempotency-Key": "direct-pending-decision",
-                "X-Expected-Plan-Revision": "0",
-            },
-            json={
-                "operations": [
-                    {
-                        "action": "update",
-                        "item_id": seed.item_id,
-                        "patch": {"start_hour": 11.0},
-                    }
-                ]
-            },
-        )
-
-    assert response.status_code == 409, response.text
-    assert response.json()["detail"]["code"] == "pending_decision"
-
-
 def test_direct_edit_transaction_rolls_back_all_operations_after_a_rejection(test_engine):
     seed = _seed(test_engine)
     factory = _factory(test_engine)
@@ -705,23 +668,27 @@ def test_direct_edits_with_the_same_revision_do_not_silently_overwrite(test_engi
         assert db.query(PlanChange).filter(PlanChange.plan_id == seed.plan_id).count() == 1
 
 
-def test_v2_change_adapter_advances_plan_revision_before_a_direct_edit(test_engine):
+def test_direct_edit_advances_plan_revision_before_a_later_stale_edit(test_engine):
     seed = _seed(test_engine)
 
     with _client(test_engine, seed.membership_id) as client:
-        legacy = client.post(
-            f"/api/plans/items/{seed.item_id}/changes",
-                headers={
-                    "Idempotency-Key": "v2-change-before-direct",
-                    "X-Expected-Plan-Revision": "0",
-                },
-            json={"start_hour": 11.0},
+        first = client.post(
+            f"/api/plans/{seed.plan_id}/direct-edits",
+            headers={
+                "Idempotency-Key": "direct-edit-before-stale",
+                "X-Expected-Plan-Revision": "0",
+            },
+            json={
+                "operations": [
+                    {"action": "update", "item_id": seed.item_id, "patch": {"start_hour": 11.0}}
+                ]
+            },
         )
         current = client.get(f"/api/trips/{seed.trip_id}/plans/current")
         stale_direct = client.post(
             f"/api/plans/{seed.plan_id}/direct-edits",
             headers={
-                "Idempotency-Key": "direct-after-legacy-change",
+                "Idempotency-Key": "direct-after-first-change",
                 "X-Expected-Plan-Revision": "0",
             },
             json={
@@ -731,8 +698,8 @@ def test_v2_change_adapter_advances_plan_revision_before_a_direct_edit(test_engi
             },
         )
 
-    assert legacy.status_code == 200, legacy.text
-    assert legacy.json()["plan_revision"] == 1
+    assert first.status_code == 200, first.text
+    assert first.json()["plan_revision"] == 1
     assert current.json()["plan_revision"] == 1
     assert stale_direct.status_code == 409, stale_direct.text
     assert stale_direct.json()["detail"]["code"] == "stale_plan_revision"
@@ -784,13 +751,17 @@ def test_idempotency_replay_keeps_its_original_revision_after_a_later_writer(tes
             headers=direct_headers,
             json=direct_body,
         )
-        later_legacy_writer = client.post(
-            f"/api/plans/items/{seed.second_item_id}/changes",
+        later_writer = client.post(
+            f"/api/plans/{seed.plan_id}/direct-edits",
             headers={
                 "Idempotency-Key": "v2-change-after-direct",
                 "X-Expected-Plan-Revision": "1",
             },
-            json={"start_hour": 15.0},
+            json={
+                "operations": [
+                    {"action": "update", "item_id": seed.second_item_id, "patch": {"start_hour": 15.0}}
+                ]
+            },
         )
         replay = client.post(
             f"/api/plans/{seed.plan_id}/direct-edits",
@@ -800,7 +771,7 @@ def test_idempotency_replay_keeps_its_original_revision_after_a_later_writer(tes
         current = client.get(f"/api/trips/{seed.trip_id}/plans/current")
 
     assert first.status_code == 200, first.text
-    assert later_legacy_writer.status_code == 200, later_legacy_writer.text
+    assert later_writer.status_code == 200, later_writer.text
     assert replay.status_code == 200, replay.text
     assert replay.json()["plan_revision"] == 1
     assert current.json()["plan_revision"] == 2
@@ -897,13 +868,17 @@ def test_participant_can_edit_an_ordinary_item(test_engine):
     assert response.status_code == 200, response.text
 
 
-def test_direct_edit_rejects_booked_and_settled_items(test_engine):
-    for settledness in ("booked", "settled"):
+def test_direct_edit_rejects_booked_and_consensus_protected_items(test_engine):
+    for mode in ("booked", "consensus_protected"):
         seed = _seed(test_engine)
         factory = _factory(test_engine)
         with factory.begin() as db:
-            db.get(PlanItem, seed.item_id).settledness = settledness
-            user = User(name="Protected member", email=f"protected-{settledness}-{datetime.now(timezone.utc).timestamp()}@example.com")
+            item = db.get(PlanItem, seed.item_id)
+            if mode == "booked":
+                item.settledness = "booked"
+            else:
+                item.consensus_protected_at = datetime.now(timezone.utc)
+            user = User(name="Protected member", email=f"protected-{mode}-{datetime.now(timezone.utc).timestamp()}@example.com")
             db.add(user)
             db.flush()
             member = TripMembership(
@@ -920,7 +895,7 @@ def test_direct_edit_rejects_booked_and_settled_items(test_engine):
             response = client.post(
                 f"/api/plans/{seed.plan_id}/direct-edits",
                 headers={
-                    "Idempotency-Key": f"direct-protected-{settledness}",
+                    "Idempotency-Key": f"direct-protected-{mode}",
                     "X-Expected-Plan-Revision": "0",
                 },
                 json={

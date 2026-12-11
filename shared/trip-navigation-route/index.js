@@ -18,6 +18,8 @@ const ACCOUNT_SECTIONS = new Set(["profile", "travel", "notifications", "setting
 const TRIP_SECTIONS = new Set([
   "plan",
   "chat",
+  // Retired product section. The codec still parses it so navigation policy
+  // can redirect the deep link; it is not a destination the UI offers.
   "conflict",
   "updates",
   "preferences",

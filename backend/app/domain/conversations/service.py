@@ -34,7 +34,7 @@ from ...db.models import (
 )
 from ..membership_policy import is_membership_access_authorized
 from .. import auth as auth_service
-from ..decisions import orchestrator as decision_orchestrator
+from ..plans import classification as plan_classification
 
 
 RETENTION = timedelta(days=180)
@@ -535,15 +535,7 @@ def resolve_historical_option(
     )
     if item is None:
         return HistoricalOptionResolution(False, "historical_option_unavailable")
-    try:
-        # Classifying is intentionally read-only and therefore does not impose
-        # the writer's pending-decision guard itself.  A historical option is
-        # different: the UI may expose Apply after this call, so fail closed at
-        # selection time rather than deferring the conflict to a later write.
-        decision_orchestrator.require_no_pending_decision(db, item)
-        classification = decision_orchestrator.classify_change(db, item, patch, membership_id)
-    except decision_orchestrator.AlreadyPending:
-        return HistoricalOptionResolution(False, "historical_option_conflict")
+    classification = plan_classification.classify_change(db, item, patch, membership_id)
     return HistoricalOptionResolution(
         True,
         "historical_option_ready",

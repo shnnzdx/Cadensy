@@ -137,6 +137,7 @@ class Classification:
     detail: str
     checks: tuple[Check, ...] = ()
     findings: tuple[AnonymizedFinding, ...] = ()
+    reason_code: str | None = None
 
     @property
     def needs_reason(self) -> bool:

@@ -71,7 +71,7 @@ test('Current Plan A2 fields are preserved without inventing consensus', () => {
     protection: { protected: false, reason: null },
     permissions: { can_edit: true, can_approve: true, can_request_change: false, can_manage_booking: false },
     booked: false,
-    settledness: 'touched',
+    settledness: 'loose',
   })
   assert.equal(normalized.itemContentVersion, 2)
   assert.equal(normalized.approval.count, 2)
@@ -79,6 +79,19 @@ test('Current Plan A2 fields are preserved without inventing consensus', () => {
   assert.equal(normalized.protection.protected, false)
   assert.equal(normalized.permissions.can_edit, true)
   assert.equal(normalized.booked, false)
+  assert.equal(normalizeItemCollaboration({
+    protection: { protected: false, reason: null },
+    permissions: { can_edit: true, can_approve: false, can_request_change: false, can_manage_booking: false },
+    settledness: 'settled',
+  }).protection.protected, false)
+  assert.equal(normalizeItemCollaboration({
+    settledness: 'booked',
+  }).protection.protected, true)
+  assert.equal(normalizeItemCollaboration({
+    settledness: 'settled',
+  }).protection.protected, false)
+  assert.equal(itemCanEdit({ settledness: 'loose' }), true)
+  assert.equal(itemCanEdit({ settledness: 'removed' }), false)
   assert.equal(approvalControlCopy(normalized).label, 'Approved · 2/4')
   assert.equal(approvalControlCopy({
     ...normalized,

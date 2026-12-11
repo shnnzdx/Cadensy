@@ -15,10 +15,10 @@ HELPER_PATH = (
     REPOSITORY_ROOT / ".github" / "scripts" / "cd01" / "prepare_pydantic_release_task_definition.py"
 )
 WORKFLOW_PATH = (
-    REPOSITORY_ROOT / ".github" / "workflows" / "release-pydantic-runtime.yml"
+    REPOSITORY_ROOT / "AWS" / "archive" / "workflows" / "retired-release" / "release-pydantic-runtime-pre-v040.yml"
 )
 CODE_RELEASE_WORKFLOW_PATH = (
-    REPOSITORY_ROOT / ".github" / "workflows" / "release-pydantic-backend.yml"
+    REPOSITORY_ROOT / "AWS" / "archive" / "workflows" / "retired-release" / "release-pydantic-backend-pre-v040.yml"
 )
 IMAGE = "448678332746.dkr.ecr.us-east-1.amazonaws.com/tripsync-backend@sha256:" + "a" * 64
 PYDANTIC_IMAGE = "448678332746.dkr.ecr.us-east-1.amazonaws.com/tripsync-backend@sha256:" + "b" * 64

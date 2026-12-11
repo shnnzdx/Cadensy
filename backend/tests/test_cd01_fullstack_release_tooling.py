@@ -14,7 +14,7 @@ BACKEND_HELPER = REPOSITORY_ROOT / ".github" / "scripts" / "cd01" / "prepare_ecs
 BOOTSTRAP_HELPER = REPOSITORY_ROOT / ".github" / "scripts" / "cd01" / "prepare_backend_bootstrap_task_definition.py"
 FRONTEND_HELPER = REPOSITORY_ROOT / ".github" / "scripts" / "cd01" / "prepare_frontend_task_definition.py"
 FRONTEND_BUILD_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "artifact-frontend-images.yml"
-FRONTEND_RELEASE_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "release-frontend.yml"
+FRONTEND_RELEASE_WORKFLOW = REPOSITORY_ROOT / "AWS" / "archive" / "workflows" / "retired-release" / "release-frontend-pre-v040.yml"
 FRONTEND_DOCKERFILE = REPOSITORY_ROOT / "frontend" / "Dockerfile"
 
 
@@ -145,17 +145,17 @@ def test_frontend_release_workflows_are_manual_or_artifact_only_and_never_provis
     build_script = "\n".join(step.get("run", "") for job in build["jobs"].values() for step in job.get("steps", [])).casefold()
     release_script = "\n".join(step.get("run", "") for job in release["jobs"].values() for step in job.get("steps", [])).casefold()
 
-    assert {"workflow_run", "workflow_dispatch"} == set(build["on"])
+    assert {"workflow_dispatch"} == set(build["on"])
     scope_job = build["jobs"]["classify-artifact-source"]
     build_job = build["jobs"]["build-and-push"]
     assert build_job["needs"] == "classify-artifact-source"
     assert build_job["if"] == "${{ needs.classify-artifact-source.outputs.build_required == 'true' }}"
     scope_script = next(
-        step["run"] for step in scope_job["steps"] if step.get("id") == "scope"
+        step["run"] for step in scope_job["steps"] if step.get("id") == "source"
     )
-    assert "docs/**|application_docs/**|AI_enhanced/**|AWS/**|*.md" in scope_script
-    assert "frontend/**|trip/**|shared/**|.dockerignore)" in scope_script
-    assert "--find-renames" in scope_script
+    assert "CI Regression Gates" in scope_script
+    assert "/actions/runs/${CI_RUN_ID}" in scope_script
+    assert ".head_sha == $sha" in scope_script
     assert build_job["environment"] == "Main"
     assert "npm run build:trip-preview" in FRONTEND_DOCKERFILE.read_text(encoding="utf-8")
     assert "curl --fail" in build_script

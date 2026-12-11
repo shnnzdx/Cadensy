@@ -12,7 +12,6 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.api import main as api
 from app.db.models import (
     ActivationEvent,
-    DecisionRound,
     InviteLink,
     MemberConstraint,
     MemberConstraintPrivate,
@@ -480,64 +479,6 @@ def test_guest_session_for_one_trip_does_not_reuse_another_trip(
     assert other.json()["trip_id"] == second_trip.id
     assert other.json()["membership_id"] != joined.json()["membership_id"]
     assert other.json()["guest_token"].startswith("gst_")
-
-
-def test_open_decision_still_blocks_a_new_guest_but_not_the_same_session(
-    client: TestClient, api_session: Session
-):
-    trip, organizer, _ = _trip(api_session)
-    invite = _create_invite(client, organizer, trip)
-    joined = client.post(
-        f"/api/invites/{invite['token']}/join", json={"display_name": "Returning Guest"}
-    )
-    plan = Plan(trip_id=trip.id)
-    api_session.add(plan)
-    api_session.flush()
-    item = PlanItem(
-        plan_id=plan.id,
-        day_index=1,
-        day_date=datetime(2026, 8, 14).date(),
-        start_hour=10,
-        duration_min=60,
-        title="Open decision",
-        place="Chicago",
-    )
-    api_session.add(item)
-    api_session.flush()
-    api_session.add(
-        DecisionRound(
-            plan_item_id=item.id,
-            kind="normal",
-            options=[{"id": "keep", "title": "Keep"}],
-            deadline=datetime.now(timezone.utc) + timedelta(hours=2),
-            status="open",
-            electorate_count=2,
-        )
-    )
-    api_session.flush()
-    before = api_session.scalar(
-        select(func.count()).select_from(TripMembership).where(TripMembership.trip_id == trip.id)
-    )
-
-    repeat = client.post(
-        f"/api/invites/{invite['token']}/join",
-        headers={"Authorization": f"Bearer {joined.json()['guest_token']}"},
-        json={"display_name": "Returning Guest"},
-    )
-    blocked = client.post(
-        f"/api/invites/{invite['token']}/join", json={"display_name": "New Guest"}
-    )
-
-    assert repeat.status_code == 200
-    assert repeat.json()["already_member"] is True
-    assert blocked.status_code == 409
-    assert blocked.json()["detail"] == "membership_change_pending_decision"
-    assert (
-        api_session.scalar(
-            select(func.count()).select_from(TripMembership).where(TripMembership.trip_id == trip.id)
-        )
-        == before
-    )
 
 
 def test_active_invite_metadata_stays_inside_its_trip(client: TestClient, api_session: Session):

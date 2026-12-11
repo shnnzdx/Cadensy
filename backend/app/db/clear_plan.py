@@ -17,16 +17,12 @@ from __future__ import annotations
 from sqlalchemy import delete, select
 
 from .models import (
-    ChangeProposal,
-    DecisionRound,
     FinalPlanApproval,
     Plan,
     PlanChange,
     PlanItem,
-    ProposalDecision,
     Trip,
     UpdateNotice,
-    Vote,
 )
 from .session import SessionLocal
 
@@ -34,8 +30,7 @@ from .session import SessionLocal
 def clear() -> dict:
     with SessionLocal() as db:
         cleared = {}
-        for model in (PlanChange, UpdateNotice, Vote, ProposalDecision,
-                      DecisionRound, ChangeProposal):
+        for model in (PlanChange, UpdateNotice):
             cleared[model.__tablename__] = db.execute(delete(model)).rowcount
             db.flush()
 

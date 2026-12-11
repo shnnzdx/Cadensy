@@ -7,15 +7,11 @@ from app.agents.base import AgentProviderReply, AgentToolCall, call_agent
 from app.agents.tools import build_read_only_trip_tools
 from app.domain.places import geoapify
 from app.db.models import (
-    ChangeProposal,
-    DecisionRound,
     Plan,
     PlanChange,
     PlanItem,
     Place,
-    ProposalDecision,
     UpdateNotice,
-    Vote,
 )
 
 
@@ -37,10 +33,6 @@ def _write_counts(db) -> dict[str, int]:
         "plan": db.query(Plan).count(),
         "plan_item": db.query(PlanItem).count(),
         "plan_change": db.query(PlanChange).count(),
-        "decision_round": db.query(DecisionRound).count(),
-        "change_proposal": db.query(ChangeProposal).count(),
-        "proposal_decision": db.query(ProposalDecision).count(),
-        "vote": db.query(Vote).count(),
         "update_notice": db.query(UpdateNotice).count(),
     }
 

@@ -113,7 +113,7 @@ test("phase 7 current-route guard redirects inaccessible trip routes to the froz
   assert.equal(inaccessibleTrip.diagnostics?.rejectedIntents?.[0]?.code, "trip-not-accessible");
 });
 
-test("phase 7 current-route guard preserves unknown-state reachability and conflict-route access independently from nav visibility", () => {
+test("phase 7 current-route guard preserves unknown-state reachability and retires the conflict deep link to updates", () => {
   const unknownStateChat = resolveRoute({
     currentRoutePath: "/trip/t1/chat",
     activeTrip: {
@@ -122,12 +122,14 @@ test("phase 7 current-route guard preserves unknown-state reachability and confl
   });
   const conflictRoute = resolveRoute({
     currentRoutePath: "/trip/t1/conflict",
+    explain: true,
   });
 
   assert.equal(unknownStateChat.disposition, "allow");
   assert.equal(unknownStateChat.destinationHref, "/trip/t1/chat");
-  assert.equal(conflictRoute.disposition, "allow");
-  assert.equal(conflictRoute.destinationHref, "/trip/t1/conflict");
+  assert.equal(conflictRoute.disposition, "redirect");
+  assert.equal(conflictRoute.destinationHref, "/trip/t1/updates");
+  assert.equal(conflictRoute.diagnostics?.acceptedCode, "section-retired");
 });
 
 test("phase 7 malformed workspace paths stay outside product policy and do not become policy fallbacks", () => {

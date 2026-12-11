@@ -13,7 +13,7 @@ export function normalizeItemCollaboration(raw = {}) {
   const protectionRaw = raw.protection && typeof raw.protection === 'object' ? raw.protection : {}
   const permissionsRaw = raw.permissions && typeof raw.permissions === 'object' ? raw.permissions : null
   const booked = raw.booked === true || raw.settledness === 'booked'
-  const settledProtected = raw.settledness === 'booked' || raw.settledness === 'settled'
+  const removed = raw.settledness === 'removed'
   return {
     itemContentVersion: Number.isFinite(Number(raw.item_content_version))
       ? Number(raw.item_content_version)
@@ -27,11 +27,11 @@ export function normalizeItemCollaboration(raw = {}) {
     protection: {
       protected: typeof protectionRaw.protected === 'boolean'
         ? protectionRaw.protected
-        : settledProtected,
-      reason: protectionRaw.reason || (booked ? 'actual_booking' : raw.settledness === 'settled' ? 'settled_item' : null),
+        : booked,
+      reason: protectionRaw.reason || (booked ? 'actual_booking' : null),
     },
     permissions: {
-      can_edit: permissionsRaw ? Boolean(permissionsRaw.can_edit) : !settledProtected,
+      can_edit: permissionsRaw ? Boolean(permissionsRaw.can_edit) : !booked && !removed,
       can_approve: permissionsRaw ? Boolean(permissionsRaw.can_approve) : false,
       can_request_change: permissionsRaw ? Boolean(permissionsRaw.can_request_change) : false,
       can_manage_booking: permissionsRaw ? Boolean(permissionsRaw.can_manage_booking) : false,
@@ -44,7 +44,7 @@ export function itemCanEdit(item) {
   if (item?.permissions && typeof item.permissions.can_edit === 'boolean') {
     return item.permissions.can_edit
   }
-  return item?.settledness !== 'booked' && item?.settledness !== 'settled'
+  return item?.settledness !== 'booked' && item?.settledness !== 'removed'
 }
 
 export function itemCanApprove(item) {
@@ -63,7 +63,7 @@ export function itemIsProtected(item) {
   if (item?.protection && typeof item.protection.protected === 'boolean') {
     return item.protection.protected
   }
-  return item?.settledness === 'booked' || item?.settledness === 'settled'
+  return item?.settledness === 'booked'
 }
 
 export function itemBlocksDirectEdit(item) {
@@ -76,7 +76,6 @@ export function protectionReasonLabel(item) {
   const reason = item?.protection?.reason
   if (reason === 'majority_consensus') return 'Group approved'
   if (reason === 'actual_booking' || item?.booked || item?.settledness === 'booked') return 'Booked'
-  if (reason === 'settled_item' || item?.settledness === 'settled') return 'Confirmed'
   if (itemIsProtected(item)) return 'Protected'
   return null
 }
@@ -86,9 +85,6 @@ export function protectionFeedbackLabel(item) {
   if (item?.pending) return 'Pending decision — the plan stays put if this is blocked'
   if (reason === 'Booked') {
     return 'Booked — this activity is protected. Request a change from your trip organizer.'
-  }
-  if (reason === 'Confirmed') {
-    return 'Confirmed — this activity is protected. Request a change from your trip organizer.'
   }
   if (reason === 'Group approved') {
     return 'Group approved — this activity is protected. Request a change from your trip organizer.'
@@ -691,13 +687,142 @@ export function interpretChangeRequestError(error) {
   return { kind: 'rejected', message: serverMessage || 'The change request was not sent.' }
 }
 
-export function isInteractiveLegacyNotice(notice) {
-  return Boolean(notice?.canObject)
-}
-
 export function formatChangeRequestTime(value) {
   if (!value) return ''
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
   return date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
+
+const SCHEDULE_CONFLICT_PATTERN = /already\s+(has another plan|scheduled at this time)|overlap/i
+
+/**
+ * Map a resolved Conversation suggestion verdict plus authoritative server item
+ * permissions/protection into truthful V2 card semantics.
+ *
+ * Historical verdict.path values are never used as authorization decisions.
+ * Server-computed item.protection and item.permissions own edit/request rules.
+ */
+export function classifyConversationSuggestionPresentation({
+  verdict,
+  item,
+  hasAlternatives = false,
+  isRemoval = false,
+} = {}) {
+  const reviseActionKind = hasAlternatives ? 'review_alternatives' : 'revise'
+  const reviseLabel = hasAlternatives ? 'Review alternatives' : 'Revise suggestion'
+
+  // 0. Missing or stale target item must NEVER produce Ready to apply.
+  if (!item) {
+    return {
+      kind: 'missing_target',
+      status: 'Activity no longer in plan',
+      summary: 'This activity is no longer in the current itinerary. Refresh or ask Cadensy for a new suggestion.',
+      actionKind: reviseActionKind,
+      actionLabel: reviseLabel,
+    }
+  }
+
+  const protectedItem = itemIsProtected(item)
+  const canEdit = itemCanEdit(item)
+  const canRequestChange = itemCanRequestChange(item)
+  const reasonCode = typeof verdict?.reason_code === 'string' ? verdict.reason_code : null
+  const checks = Array.isArray(verdict?.checks) ? verdict.checks : []
+  const findings = Array.isArray(verdict?.findings) ? verdict.findings : []
+  const hasHardConstraint = reasonCode === 'required_constraint'
+    || checks.some(check => check?.id === 'required' && check?.hit)
+    || findings.length > 0
+  const verdictText = `${verdict?.headline || ''} ${verdict?.detail || ''}`.trim()
+  const isScheduleConflict = reasonCode === 'schedule_conflict'
+    || (!reasonCode && verdict?.path === 'round' && SCHEDULE_CONFLICT_PATTERN.test(verdictText))
+
+  // 1. Protected item — ordinary member (authoritative server permissions)
+  if (protectedItem && !canEdit) {
+    return {
+      kind: 'protected_member',
+      status: 'Protected activity',
+      summary: protectionFeedbackLabel(item),
+      actionKind: canRequestChange ? 'request_change' : 'none',
+      actionLabel: canRequestChange ? 'Request change' : null,
+    }
+  }
+
+  // 2. Hard constraint violation (truthful blocked/review state; never masked by schedule conflict)
+  if (hasHardConstraint) {
+    return {
+      kind: 'constraint_blocked',
+      status: 'Blocked by trip constraint',
+      summary: findings[0]?.text || verdict?.detail || 'This suggestion conflicts with a required trip constraint.',
+      actionKind: reviseActionKind,
+      actionLabel: reviseLabel,
+    }
+  }
+
+  // 3. Schedule conflict (never immediately applicable)
+  if (isScheduleConflict) {
+    return {
+      kind: 'schedule_conflict',
+      status: 'Schedule conflict',
+      summary: verdict?.detail || 'The proposed time conflicts with another activity on this day.',
+      actionKind: reviseActionKind,
+      actionLabel: reviseLabel,
+    }
+  }
+
+  // Verify verdict is recognized as directly applicable before allowing apply (even for organizers).
+  const isRecognizedApplicable = reasonCode === 'direct_edit'
+    || reasonCode === 'booked_item'
+    || (!reasonCode && (verdict?.path === 'notice' || (verdict?.path === 'confirm' && item?.protection?.reason === 'actual_booking')))
+
+  if (!verdict || !isRecognizedApplicable) {
+    return {
+      kind: 'needs_review',
+      status: 'Needs review',
+      summary: verdict?.detail || 'Review this suggestion against the current itinerary before changing the plan.',
+      actionKind: reviseActionKind,
+      actionLabel: reviseLabel,
+    }
+  }
+
+  // 4. Protected item — organizer (preserve Organizer Protected Edit workflow)
+  if (protectedItem && canEdit) {
+    if (item?.protection?.reason === 'actual_booking' && isRemoval) {
+      return {
+        kind: 'protected_booked_remove',
+        status: 'Protected activity',
+        summary: 'Booked activities cannot be removed directly. Unbook it first to remove it.',
+        actionKind: 'none',
+        actionLabel: null,
+      }
+    }
+    return {
+      kind: 'protected_organizer',
+      status: 'Protected activity · Organizer edit',
+      summary: item?.protection?.reason === 'actual_booking'
+        ? 'This changes the itinerary, not the external reservation.'
+        : 'Editing this activity will reset its current approvals.',
+      actionKind: 'apply',
+      actionLabel: 'Apply change',
+    }
+  }
+
+  // 5. Editable, valid item
+  if (canEdit) {
+    return {
+      kind: 'ready',
+      status: 'Ready to apply',
+      summary: 'No conflicts found. This change is ready to apply.',
+      actionKind: 'apply',
+      actionLabel: 'Apply change',
+    }
+  }
+
+  // 6. Fallback for any non-editable unprotected state
+  return {
+    kind: 'needs_review',
+    status: 'Needs review',
+    summary: verdict?.detail || 'Review this suggestion against the current itinerary before changing the plan.',
+    actionKind: reviseActionKind,
+    actionLabel: reviseLabel,
+  }
 }

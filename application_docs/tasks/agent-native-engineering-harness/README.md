@@ -38,6 +38,7 @@ The validator and its negative tests are
 | Runtime cleanup safety | `backend/tests/test_pr06b4_local_e2e_harness.py` proves local-host/database-name guards, no overwrite of an existing DB, and owned-resource cleanup |
 | Realtime behavior | `backend/app/realtime/`, the trip SSE route in `backend/app/api/main.py`, and `backend/tests/test_realtime_collaboration.py` |
 | Existing CI baseline | `.github/workflows/build-validation.yml` plus `backend/tests/test_ci_workflow_contract.py` |
+| V040 delivery contract | `release-daily-v040.yml`, `release_v040_schema.py`, and `backend/tests/test_v040_release_schema.py` |
 
 ### Findings and disposition
 
@@ -89,6 +90,15 @@ They are intentionally separate from the opt-in browser driver and do not
 introduce a parallel CI workflow.
 
 ## Selected Feature Map slices
+
+### `delivery.v040-release-contract`
+
+The map now includes the V040 delivery seam: one canonical Pydantic lock,
+explicit artifact CI provenance, and the controlled production-schema decision.
+It is a contract-level slice only; it does not authorize the guarded AWS
+workflow. Equal V040 schemas verify without mutation, the recognized v0.3.5
+schema requires the explicit disposal opt-in for the forward migration, and
+unknown/ahead schemas fail closed.
 
 ### `plan.direct-editing`
 

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTripApp } from '../TripAppState.jsx'
-import { trip } from '../tripContent.js'
 import TripMap from '../TripMap.jsx'
 import { resolveTripCover, tripCoverImageUrlForVariant } from '../trip-cover.js'
 import { serializeWorkspaceRoute } from '../../../../shared/trip-navigation-route/index.js'
@@ -10,6 +9,8 @@ import { usePlanInteractionRuntime } from './usePlanInteractionRuntime.js'
 import FinalPlanApprovalPanel from './FinalPlanApprovalPanel.jsx'
 import ItineraryCanvas from './ItineraryCanvas.jsx'
 import OfflineChangeSummaryBanner from './OfflineChangeSummaryBanner.jsx'
+import RequestChangeComposer from './RequestChangeComposer.jsx'
+import { classifyConversationSuggestionPresentation } from './a2CollaborationContract.js'
 import {
   DEFAULT_ADD_DURATION_MIN,
   manualAddRequestBody,
@@ -22,17 +23,13 @@ import {
   timeInputFromHour,
 } from './directEditContract.js'
 import './itinerary-canvas.css'
-import { addStopWarningText, extendRoundFailureNotice, generateItineraryErrorText } from '../tripContextClientError.js'
+import { addStopWarningText, generateItineraryErrorText } from '../tripContextClientError.js'
 import { selectDisplayedTrip } from '../route-trip-selection.js'
 
 const visibleStatus = status => ['Booked', 'Updated'].includes(status) ? status : ''
 const statusTone = status => status === 'Booked' ? 'purple' : status === 'Updated' ? 'green' : 'blue'
 const cx = (...classes) => classes.filter(Boolean).join(' ')
 const tripHref = (tripId, section) => serializeWorkspaceRoute({ kind: 'trip', tripId, section })
-const tripPlanHref = (tripId, focusItemId) => {
-  const href = tripHref(tripId, 'plan')
-  return focusItemId ? `${href}?focus=${encodeURIComponent(focusItemId)}` : href
-}
 
 const placeDisplayName = value => ({
   'charlemagne et ses leudes': 'Charlemagne Monument',
@@ -322,46 +319,13 @@ const formatChangeTime = value => {
 
 const originLabel = origin => ({
   notice: 'Direct change',
-  round: 'Vote result',
-  reopen_round: 'Reopened vote',
+  direct_edit: 'Direct edit',
+  round: 'Itinerary update',
+  reopen_round: 'Itinerary update',
   confirm: 'Confirmed change',
   booking: 'Booking status',
   organizer_resolution: 'Organizer resolution',
 }[origin] || origin || 'Change')
-
-const decisionPresentation = {
-  notice: {
-    summary: 'No conflicts found. This change can apply now.',
-    status: 'NOTICE · No approval needed',
-    action: 'Apply change',
-  },
-  round: {
-    summary: 'There is another preference affecting this change. A group decision is needed.',
-    status: 'GROUP DECISION · Group input needed',
-    action: 'Start group decision',
-  },
-  reopen_round: {
-    summary: 'This settled choice needs group input before it can change.',
-    status: 'GROUP DECISION · Group input needed',
-    action: 'Start group decision',
-  },
-  confirm: {
-    summary: 'This change affects a confirmed booking or required constraint. Approval is needed before the plan changes.',
-    status: 'CONFIRMATION NEEDED · Affected member approval required',
-    action: 'Request approval',
-  },
-}
-
-const decisionPresentationFor = (path, memberCount) => {
-  const presentation = decisionPresentation[path] || decisionPresentation.notice
-  if (path !== 'confirm' || Number(memberCount || 0) > 1) return presentation
-  return {
-    ...presentation,
-    summary: 'This affects a confirmed booking or required constraint. Because this trip only has one member, applying it updates the plan now.',
-    status: 'BOOKING CHANGE · Solo trip applies directly',
-    action: 'Apply change',
-  }
-}
 
 function Badge({ children, tone = 'neutral' }) {
   return <span className={`badge badge-${tone}`}>{children}</span>
@@ -561,95 +525,6 @@ function NewTripPlan({ currentTrip }) {
   </>
 }
 
-function PlanDecisionRoundCard({ round, compact, onCommand }) {
-  const app = useTripApp()
-  const currentTrip = usePlanCurrentTrip()
-  const isOrganizer = app.currentUser.role === 'organizer'
-  const myVote = round.myVote
-  const voteCount = round.responded || 0
-  const closed = round.status === 'closed'
-  const winner = closed ? round.options.find(option => option.id === round.winningOptionId) : null
-  const tally = round.tally || {}
-  const leading = Math.max(1, ...Object.values(tally))
-  const isReopen = round.kind === 'reopen'
-  const planTarget = tripPlanHref(currentTrip.id, round.itemId)
-
-  const extend = async () => {
-    try {
-      await app.extendRound(round.id)
-      app.notify('Round extended')
-    } catch (err) {
-      app.notify(extendRoundFailureNotice(err))
-    }
-  }
-
-  return <article id={`round-card-${round.id}`} data-round-item-id={round.itemId || ''} className={cx('roundCard', compact && 'roundCardCompact', closed && 'roundClosed')}>
-    <div className="roundHead">
-      <div>
-        <Badge tone={closed ? 'green' : 'blue'}>{closed ? 'Round closed' : isReopen ? 'Reopen round' : 'Group round'}</Badge>
-        <h3>{closed ? `Settled: ${winner?.title}` : `This block is contested: ${round.itemTitle}`}</h3>
-        <p>{closed
-          ? 'Applied to the Current Plan. Members who did not respond are recorded as no preference, never as agreement.'
-          : isReopen ? 'No response counts as keeping the current decision, so a change needs a clear majority.' : 'Vote on the option, not the person. Ideas stay anonymous while the group chooses what happens to this block.'}</p>
-        {isReopen && round.reason && <p><strong>Reason:</strong> {round.reason}</p>}
-      </div>
-      <DeadlineRing round={round} closed={closed}/>
-    </div>
-    <div className="roundTally">
-      <div className="voterDots" aria-label={`${voteCount} of ${round.totalMembers} responded`}>
-        {Array.from({ length: round.totalMembers }, (_, i) => <i key={i} className={cx(i < voteCount && 'filled')}/>)}
-      </div>
-      <span>{voteCount} of {round.totalMembers} responded{!closed && (isReopen ? ' · no response counts as keeping the current decision' : ' · silence counts as no preference')}</span>
-    </div>
-    <div className="roundOptions">
-      {round.options.map(option => {
-        const count = tally[option.id] || 0
-        return <button key={option.id} type="button" className={cx('roundOption', myVote === option.id && 'chosen', closed && round.winningOptionId === option.id && 'won')} disabled={closed || app.loading.action} onClick={() => app.castVote(round.id, option.id)}>
-          <span className="roundOptionTop"><span className="roundOptionLabel">{option.label}</span>{myVote === option.id && <em>Your pick</em>}</span>
-          <strong>{option.title}</strong>
-          <small>{option.body}</small>
-          <span className="voteBar"><i style={{ width: `${(count / leading) * 100}%` }}/></span>
-          <span className="voteCount">{count === 0 ? 'No votes yet' : count === 1 ? '1 vote' : `${count} votes`}</span>
-        </button>
-      })}
-    </div>
-    {!closed && <div className="roundFooter">
-      <span>Anonymous — cards are choices, not members.</span>
-      <div className="roundFooterActions">
-        {isOrganizer && <button type="button" className="roundDiscuss" disabled={app.loading.action} onClick={extend}>{app.loading.action ? 'Extending...' : 'Extend'}</button>}
-        <button type="button" className="roundDiscuss" onClick={() => onCommand?.({ type: 'navigate', to: tripHref(currentTrip.id, 'conflict') })}>None of these work — discuss instead</button>
-      </div>
-    </div>}
-    {closed && <div className="roundFooter">
-      <span>The round has been settled.</span>
-      <Link className="btn btnSecondary" to={planTarget}>View result in plan →</Link>
-    </div>}
-  </article>
-}
-
-function DeadlineRing({ round, closed }) {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    if (closed) return
-    const timer = window.setInterval(() => setNow(Date.now()), 30000)
-    return () => window.clearInterval(timer)
-  }, [closed])
-  const remaining = Math.max(0, (round.closesAt || now) - now)
-  const fraction = closed ? 0 : Math.max(0, Math.min(1, remaining / round.windowMs))
-  const hours = Math.floor(remaining / 3600000)
-  const minutes = Math.floor((remaining % 3600000) / 60000)
-  const label = closed ? 'Applied' : hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`
-  const radius = 15
-  const circumference = 2 * Math.PI * radius
-  return <div className={cx('deadlineRing', closed && 'done')}>
-    <svg viewBox="0 0 36 36" aria-hidden="true">
-      <circle className="ringTrack" cx="18" cy="18" r={radius}/>
-      <circle className="ringFill" cx="18" cy="18" r={radius} strokeDasharray={circumference} strokeDashoffset={circumference * (1 - fraction)}/>
-    </svg>
-    <div><small>{closed ? 'Round' : 'Closes in'}</small><strong>{label}</strong></div>
-  </div>
-}
-
 function PlanChatBubble({ from, children }) {
   const app = useTripApp()
   const currentUser = app.currentUser
@@ -661,9 +536,9 @@ function PlanChatBubble({ from, children }) {
   </div>
 }
 
-function ChangeConfirmCard({ message, proposedChange, currentItem, showRecognizedItem, onApply, onDismiss }) {
+function ChangeConfirmCard({ message, proposedChange, currentItem, showRecognizedItem, onApply, onReviewAlternatives, onRevise, onDismiss }) {
   const app = useTripApp()
-  const memberCount = app.trip?.people || 1
+  const [requestingChange, setRequestingChange] = useState(false)
   const verdict = proposedChange.verdict
   const patch = proposedChange.patch || {}
   const before = {
@@ -678,8 +553,13 @@ function ChangeConfirmCard({ message, proposedChange, currentItem, showRecognize
     time: patch.start_hour !== undefined ? formatPlanHour(patch.start_hour) : before.time,
     day: formatChangeDay(patch.day_date || currentItem?.dayDate),
   }
-  const presentation = decisionPresentationFor(verdict.path, memberCount)
   const isRemoval = patch.remove === true
+  const presentation = classifyConversationSuggestionPresentation({
+    verdict,
+    item: currentItem,
+    hasAlternatives: (message.candidateOptions || []).length > 0,
+    isRemoval,
+  })
   const changedField = isRemoval
     ? { label: 'Remove', before: before.title, after: 'Removed from itinerary' }
     : patch.start_hour !== undefined
@@ -703,23 +583,45 @@ function ChangeConfirmCard({ message, proposedChange, currentItem, showRecognize
       <b>→</b>
       <div className="new"><small>Proposed</small><strong>{changedField.after}</strong></div>
     </div>
-    <div className={cx('decisionStatus', `decisionStatus--${verdict.path}`)}>{presentation.status}</div>
+    <div className={cx('decisionStatus', `decisionStatus--${presentation.kind}`)}>{presentation.status}</div>
     {message.applyError && <p className="assistantError">{message.applyError}</p>}
-    <div className="changeDecisionActions">
-      <button className="changePrimaryAction" onClick={onApply} disabled={message.applied || message.applying}>{message.applied ? 'Applied' : message.applying ? 'Applying...' : presentation.action}</button>
-      {!message.applied && <button className="changeCancelAction" onClick={onDismiss}>Cancel</button>}
-    </div>
+    {requestingChange && currentItem ? (
+      <RequestChangeComposer item={currentItem} app={app} onClose={() => setRequestingChange(false)} />
+    ) : (
+      <div className="changeDecisionActions">
+        {presentation.actionKind === 'apply' && (
+          <button className="changePrimaryAction" onClick={onApply} disabled={message.applied || message.applying}>
+            {message.applied ? 'Applied' : message.applying ? 'Applying...' : presentation.actionLabel}
+          </button>
+        )}
+        {presentation.actionKind === 'request_change' && !message.applied && currentItem && (
+          <button type="button" className="changePrimaryAction" onClick={() => setRequestingChange(true)}>
+            {presentation.actionLabel}
+          </button>
+        )}
+        {presentation.actionKind === 'review_alternatives' && !message.applied && (
+          <button type="button" className="changePrimaryAction" onClick={onReviewAlternatives}>
+            {presentation.actionLabel}
+          </button>
+        )}
+        {presentation.actionKind === 'revise' && !message.applied && (
+          <button type="button" className="changePrimaryAction" onClick={onRevise}>
+            {presentation.actionLabel}
+          </button>
+        )}
+        {!message.applied && <button type="button" className="changeCancelAction" onClick={onDismiss}>Cancel</button>}
+      </div>
+    )}
   </div>
 }
 
-// Compromise options the assistant drafted alongside the requested change.
-// Picking one re-checks it on its own before anything is submitted, so a member
-// can find a change that needs no group decision without opening a round first.
+// Alternative options the assistant drafted alongside the requested change.
+// Picking one re-checks it against the current itinerary before anything is submitted.
 function CandidateOptionList({ message, onSelect }) {
   const options = message.candidateOptions || []
   if (!options.length || message.applied) return null
   const busy = message.applying || message.classifyingCandidate
-  return <div className="assistantOptions">
+  return <div id={`assistant-options-${message.id}`} className="assistantOptions">
     <span className="assistantOptionsLabel">Cadensy also drafted</span>
     <div className="assistantOptionList">
       {options.map(option => <button
@@ -860,7 +762,6 @@ function ReplacePlacePanel({ item, onCommand, onResolvedOutcome }) {
 
 function AssistantDrawer({ item, mode, onClose, onCommand, onResolvedOutcome, inline = false }) {
   const app = useTripApp()
-  const memberCount = app.trip?.people || 1
   const actionLabels = {
     global: 'Ask Cadensy',
     ask: 'Ask Cadensy',
@@ -899,18 +800,40 @@ function AssistantDrawer({ item, mode, onClose, onCommand, onResolvedOutcome, in
       <header><div><span className="eyebrow">{actionLabels[mode]}</span><h2>{item.title}</h2><p>{item.place} · {item.time}</p></div><button type="button" onClick={onClose}>×</button></header>
       <div className="drawerThread" ref={view.threadRef}>
         {mode !== 'details' && mode !== 'replacePlace' && <><div className="assistantBubbleRail"><i/><i/><i/></div><PlanChatBubble from="tripSync">{mode === 'global' ? 'Ask me about the itinerary, or tell me what you want to adjust. If I can identify the item, I will show the change before anything is submitted.' : 'Ask me about this item, or tell me a change in your own words. I will check it first and show exactly what would be submitted.'}</PlanChatBubble></>}
-        {view.messages.map(message => <div key={message.id}>
-          <PlanChatBubble from={message.from}>{message.proposedChange ? decisionPresentationFor(message.proposedChange.verdict?.path, memberCount).summary : message.text}</PlanChatBubble>
+        {view.messages.map(message => {
+          const targetItem = message.proposedChange
+            ? (view.itemById[message.proposedChange.item_id] || (item.id === message.proposedChange.item_id ? item : null))
+            : null
+          const bubbleText = message.proposedChange
+            ? classifyConversationSuggestionPresentation({
+              verdict: message.proposedChange.verdict,
+              item: targetItem,
+              hasAlternatives: (message.candidateOptions || []).length > 0,
+              isRemoval: message.proposedChange.patch?.remove === true,
+            }).summary
+            : message.text
+          return <div key={message.id}>
+          <PlanChatBubble from={message.from}>{bubbleText}</PlanChatBubble>
           {message.proposedChange && <ChangeConfirmCard
             message={message}
             proposedChange={message.proposedChange}
-            currentItem={view.itemById[message.proposedChange.item_id] || (item.id === message.proposedChange.item_id ? item : null)}
+            currentItem={targetItem}
             showRecognizedItem={mode === 'global'}
             onApply={() => actions.applyProposal(message, message.proposedChange)}
+            onReviewAlternatives={() => {
+              const container = document.getElementById(`assistant-options-${message.id}`)
+              container?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+              container?.querySelector('button')?.focus()
+            }}
+            onRevise={() => {
+              actions.dismissProposal(message.id)
+              view.inputRef.current?.focus()
+            }}
             onDismiss={() => actions.dismissProposal(message.id)}
           />}
           <CandidateOptionList message={message} onSelect={actions.selectCandidateOption} />
-        </div>)}
+        </div>
+        })}
         {view.durable.nextBefore !== null && <button type="button" className="changeCancelAction" onClick={actions.loadOlderMessages}>Load earlier messages</button>}
         {view.sending && <PlanChatBubble from="tripSync">{view.durable.pending?.submissionId ? 'Request saved. Waiting for Cadensy…' : 'Sending request…'}</PlanChatBubble>}
         {view.durable.error && <div className="assistantError"><p>{view.durable.error.text}</p>{view.durable.error.retryable && <button type="button" className="changeCancelAction" onClick={actions.retrySavedRequest}>Check saved request</button>}{view.durable.error.recoverable && view.durable.pending?.submissionId && <button type="button" className="changeCancelAction" onClick={actions.recoverSavedRequest}>Recover expired request</button>}</div>}
@@ -957,9 +880,7 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
       {app.loading.initial && <div className="planNotice"><span>…</span><div><strong>Loading trip data</strong><p>Fetching the current plan from the backend.</p></div></div>}
       {app.error && <div className="planNotice"><span>!</span><div><strong>Backend request failed</strong><p>{app.error}</p></div><button type="button" onClick={app.refreshAll}>Retry</button></div>}
       {app.planNeedsRefresh && <div className="planNotice planRefreshNotice"><span>↻</span><div><strong>Preferences updated</strong><p>Your current plan was generated using earlier preferences and has not been changed. Future replans and change proposals will use the latest planning inputs.</p></div><Link to={tripHref(currentTrip.id, 'preferences')}>Review →</Link></div>}
-      {app.conflictCreated && !app.decisionResolved && <Link className="planNotice" to={tripHref(currentTrip.id, 'updates')}><span>!</span><div><strong>Proposed change waiting for confirmation</strong><p>A hard constraint is involved. The current plan remains active until the affected members accept.</p></div><b>Review →</b></Link>}
-      {app.decisionResolved && <div className="successNotice"><span>✓</span><div><strong>The plan was updated</strong><p>Every affected member confirmed. Bookings elsewhere in the plan are unchanged.</p></div></div>}
-      <ItineraryCanvas view={view} actions={actions} canvas={view.canvas} renderRounds={item => app.activeRounds?.filter(round => round.itemId === item.id || round.itemTitle === item.title).map(round => <PlanDecisionRoundCard key={round.id} round={round} compact onCommand={onCommand}/>)} />
+      <ItineraryCanvas view={view} actions={actions} canvas={view.canvas} />
     </section>
     {!view.drawerItem && <aside className="tripMapRail" aria-label="Trip route overview">
       <div className="tripMapCard">
@@ -978,9 +899,6 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
       if (resolution.kind === 'focus-item') {
         actions.closeDrawer()
         actions.focusPlanItem(resolution.itemId)
-      } else if (resolution.kind === 'focus-round') {
-        actions.closeDrawer()
-        actions.focusPlanItem(resolution.itemId, 'round')
       }
     }} inline/>}
   </div>

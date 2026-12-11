@@ -24,7 +24,6 @@ from ..membership_policy import is_membership_access_authorized
 from ..trips import service as trips
 from .durable import _MAX_PLAN_REVISION
 from .kernel import DuplicatePlans, InvalidCredential, TripNotFound
-from .membership_lifecycle import require_no_decision_window
 from .trip_durable import _MAX_TRIP_FACTS_REVISION, TripPlanningFactsRevisionOverflow
 
 
@@ -184,7 +183,6 @@ def join_guest_invite_under_trip_root(
                     already_member=True,
                 )
             plan = _locked_plan(session, trip.id)
-            require_no_decision_window(session, trip.id)
             membership = TripMembership(
                 trip_id=trip.id,
                 user_id=None,
@@ -285,7 +283,6 @@ def join_account_invite_under_trip_root(
                     membership=current, trip_id=trip.id, already_member=True
                 )
             plan = _locked_plan(session, trip.id)
-            require_no_decision_window(session, trip.id)
             membership = TripMembership(
                 trip_id=trip.id,
                 user_id=account.id,

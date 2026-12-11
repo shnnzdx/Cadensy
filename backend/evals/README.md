@@ -38,7 +38,7 @@ $env:TEST_DATABASE_URL='postgresql+psycopg://postgres:postgres@localhost:5432/ca
 $env:DISABLE_SCHEDULER='1'
 $env:MOCK_AI='1'
 $env:GEOAPIFY_API_KEY=''
-$env:CADENSY_EVAL_DEPENDENCY_LOCK='requirements-legacy-regression.lock.txt'
+$env:CADENSY_EVAL_DEPENDENCY_LOCK='requirements.lock.txt'
 .\.venv\Scripts\python.exe -m evals.runner --output evals\reports\local\legacy-check
 ```
 
