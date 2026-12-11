@@ -227,6 +227,60 @@ This is Cost Agent's recorded execution evidence from commit `419101d28c3099c858
    - Update required checks to match the consolidated V040 CI jobs:
      - `Backend — Full Regression`
      - `Frontend — Regression and Builds`
-     - (Optionally add `Backend — Production Pydantic Image Proof` and `Backend — Migration Runner Image Proof`.)
-2. **Coordinated Integration Merge (V040-D):** Merge `codex/v040-lean-core` and `codex/v040-lean-frontend` (`74ea6e7`) together before publishing artifacts and dispatching `release-daily-v040.yml` (`component=full`, `schema_mode=v035_disposal`, with verified RDS manual snapshot ID and maintenance window ref).
+     - `Backend — Production Pydantic Image Proof`
+     - `Backend — Migration Runner Image Proof`
+2. **Coordinated Integration Merge (V040-D):** Integrated on `codex/v040-integration` from `codex/v040-lean-core` (`de2c156`) + `codex/v040-lean-frontend` (`74ea6e7`).
 3. **Closed Items:** Owner Decision Addendum (disposable pre-launch legacy data, AWS Cost Explorer investigation, and idle AWS resource cleanup) is **CLOSED**. Cost Optimization remains **CLOSED**.
+
+---
+
+## 9. Frontend B5 cutover (Frontend Section)
+
+Status: implemented on `codex/v040-lean-frontend` from baseline `b54e8f2411d69f380a164f41e4d4034142fca249`. Backend source, AWS, delivery workflows, `OLD`, and the `v0.3.5` tag were not changed. This section is the frontend record. Sections 1–8 remain the Backend Agent record.
+
+### Retired on the client
+
+- Deleted `trip/legacy/` after confirming no active imports.
+- Removed Round, Proposal, Vote, Objection, Settlement, and Conflict UI/state, including `/actions` polling and the SSE refresh of that payload.
+- Removed the non-durable `/chat`, `/classify`, and item `/changes` consumers, and `UpdateNotice.can_object`.
+- Plan item lifecycle on the client is `loose | booked | removed`. Protection still comes from the server `protection` and `permissions` objects. `"settled"` and `"touched"` are not treated as protection.
+- Updates shows A2 notices plus organizer change requests.
+- `/trip/:id/conflict` still parses, and shared navigation policy redirects it to Updates. The codec comment records that this is a retired deep link, not a nav tab.
+- `membership_change_pending_decision` is no longer a special join message.
+
+### Shared contract changes for Lead / Backend coordination
+
+- `shared/trip-navigation-policy/index.js`: retired `conflict` destinations redirect to `updates` with code `section-retired`.
+- `shared/trip-navigation-route/index.js`: `conflict` remains parseable so that redirect can run.
+- `frontend/tests/trip-navigation-characterization.test.mjs`: the join characterization no longer requires `require_no_decision_window`, which is already absent at this baseline.
+- `harness/feature-map.json` was not changed. The direct-edit and durable-conversation anchors still match.
+
+### Preserved
+
+Session runtime, navigation policy ownership, PlanFeature boundary, direct edits and canvas recovery, manual add, replace, booking, item approval, change requests, offline summaries, SSE, final-plan approval, durable Conversation, membership and invite lifecycle, preference reminders, and activation surfaces.
+
+### Conversation card semantics (V040-B5 closeout)
+
+Removed obsolete `Start group decision`, `GROUP DECISION`, `Vote result`, and `Reopened vote` wording from active Conversation surfaces (`PlanFeature.jsx`, `ItineraryCanvas.jsx`, `a2CollaborationContract.js`). `classifyConversationSuggestionPresentation` maps each suggestion to surviving V2 behavior without using historical `verdict.path` values as authorization decisions:
+
+- **Editable, valid item:** status `Ready to apply`, action `Apply change` via direct edits.
+- **Schedule conflict:** status `Schedule conflict`, action `Review alternatives` (when candidate options exist) or `Revise suggestion` (dismisses the conflicting card and focuses the composer); never presented as directly applicable.
+- **Protected item — ordinary member:** status `Protected activity`, action `Request change` opening inline `RequestChangeComposer` (`POST /api/plan-items/{item_id}/change-requests`) when `permissions.can_request_change` is true, or no action CTA when not permitted; never implies direct edit even if `verdict.path === "notice"`.
+- **Protected item — organizer:** preserves Organizer Protected Edit workflow (`Protected activity · Organizer edit` / `Apply change` with approval-reset or booking warning); booked-item removal shows `Protected activity` with no apply CTA.
+- **Hard constraint or uncertain classification:** `Blocked by trip constraint` or `Needs review` with `Review alternatives` / `Revise suggestion`; legacy `round` / `reopen_round` paths are never blindly renamed to `Apply change`.
+
+### Replacement fixture handling & integration limitations
+
+- **Replacement test place fixture:** `backend/scripts/pr06b4_e2e_fixture.py` is Backend-owned and was not modified on this frontend branch. Coordinating with Lead / Backend Agent to seed a disposable Chicago test place in the E2E fixture so local replacement E2E does not require manual DB insertion.
+- **Backend overlap verdict path:** `backend/app/domain/plans/classification.py` still emits historical `path: "round"` with overlap copy for schedule conflicts; frontend distinguishes schedule conflicts from overlap wording and defaults any other unrecognized path to truthful `Needs review` rather than `Apply change`.
+- **CI scope:** On baseline `6965a37ad025fc21fced6f0e1f46b58b3f8b7365`, GitHub Actions run `https://github.com/shnnzdx/Cadensy/actions/runs/48673966343` reported **EXECUTED-PASS** for `Frontend regression and builds`, `Classify change`, `Migration runner image proof`, and `Production Pydantic image proof`. The two failing backend jobs (`Backend legacy full regression` and `Pydantic isolated fake compatibility`) reflect the pre-existing V040-C backend CI gap handled independently by the Backend Agent.
+
+### Evidence
+
+- **EXECUTED-PASS (CI, baseline `6965a37`)** — `https://github.com/shnnzdx/Cadensy/actions/runs/48673966343` (`Frontend regression and builds` passed).
+- **EXECUTED-PASS (local closeout)** — `node harness/cli.mjs validate`; `node --test harness/harness-lib.test.mjs` (4 passed); `node harness/context-audit.mjs self-test` (16 passed).
+- **EXECUTED-PASS (local closeout)** — `cd trip && npm run build` and `cd frontend && npm run build:trip-preview` (regenerated embedded preview bundle `frontend/public/trip-app/assets/index-DmTutBa5.js` and `index-DxUb5I47.css`).
+- **EXECUTED-PASS (local closeout)** — `cd frontend && npm test` (Vinext production build, then 288 passed, 0 failed — including 7 new tests in `frontend/tests/v040-conversation-card-semantics.test.mjs` covering valid direct edits, schedule conflicts, ordinary-member vs organizer protected items, hard constraints / uncertain paths, stale suggestion rejection, and static absence of retired routes and group-decision CTA copy).
+- **EXECUTED-PASS (baseline `6965a37`)** — backend `pytest tests/test_direct_plan_edits.py` against local disposable PostgreSQL: 47 passed. `test_retired_legacy_changes_and_objection_routes_return_404`: 1 passed. These are API tests, not browser proof.
+- **EXECUTED-PASS — fake runtime, not a live provider (baseline `6965a37`)** — local uvicorn with `APP_ENV=test`, `MOCK_AI=1`, `CADENSY_E2E_FAKE_RUNTIME=1` on disposable database `cadensy_pr06b4_e2e_v040b5_test`. Two authenticated browser sessions loaded the plan, a duration edit appeared in the second session without reload, manual add and replace completed, a stale edit showed review/reapply recovery, `/conflict` redirected to `/updates`, and a deterministic `[E2E-DIRECT-CANDIDATE]` suggestion was confirmed in the drawer. The browser network log recorded zero retired-endpoint calls and zero `/actions` 404s.
+- **NOT RUN** — live DeepSeek or other paid provider calls. **NOT RUN** — the Windows `run_pr06b4_local_e2e.ps1` driver. **NOT RUN** — CI on the new closeout commit until after push.

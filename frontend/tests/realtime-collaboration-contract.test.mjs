@@ -91,18 +91,17 @@ test('workspace owns one abortable fetch stream through the session-runtime iden
   assert.doesNotMatch(source, /EventSource\s*\(/)
 })
 
-test('late Trip A refreshes do not apply Trip, current user, or actions onto Trip B', async () => {
+test('late Trip A refreshes do not apply Trip or current user onto Trip B', async () => {
   const source = await readFile(new URL('../../trip/src/final/TripAppState.jsx', import.meta.url), 'utf8')
 
   assert.match(source, /const tripFetchSeqRef = useRef\(0\)/)
-  assert.match(source, /const actionsFetchSeqRef = useRef\(0\)/)
   assert.match(source, /const meFetchSeqRef = useRef\(0\)/)
   assert.match(source, /tripFetchSeqRef\.current \+= 1/)
-  assert.match(source, /actionsFetchSeqRef\.current \+= 1/)
   assert.match(source, /meFetchSeqRef\.current \+= 1/)
   assert.match(source, /if \(activeTripIdRef\.current !== requestTripId \|\| seq !== tripFetchSeqRef\.current\) return null/)
-  assert.match(source, /if \(activeTripIdRef\.current !== requestTripId \|\| seq !== actionsFetchSeqRef\.current\) return null/)
   assert.match(source, /normalized\.tripId !== requestTripId/)
+  assert.doesNotMatch(source, /actionsFetchSeqRef/)
+  assert.doesNotMatch(source, /\/api\/trips\/\$\{requestTripId\}\/actions/)
 })
 
 test('unsaved Preferences edits survive collaborationSeq reloads of the same trip', async () => {

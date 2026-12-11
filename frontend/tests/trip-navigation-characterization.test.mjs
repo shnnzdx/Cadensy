@@ -99,7 +99,8 @@ test("characterizes current route declarations and redirects", async () => {
 
   assert.match(finalApp, /<Route path="\*" element={<Navigate to="\/" replace\/>}\/>/);
   assert.match(finalApp, /<Route path="\/trip\/:tripId\/plan" element={<PlanRoute\/>}\/>/);
-  assert.match(finalApp, /<Route path="\/trip\/:tripId\/chat" element={<ChatWorkspace thread="personal"\/>}\/>/);
+  assert.match(finalApp, /<Route path="\/trip\/:tripId\/chat" element={<ChatWorkspace\/>}\/>/);
+  assert.match(finalApp, /<Route path="\/trip\/:tripId\/conflict" element={<UpdatesPage\/>}\/>/);
   assert.match(finalApp, /<Route path="\/trip\/:tripId\/members" element={<MembersPage\/>}\/>/);
   assert.match(finalApp, /<Route path="\/trip\/:tripId\/invite" element={<InvitePage\/>}\/>/);
   assert.match(finalApp, /<Route path="\/join\/:token" element={<JoinInvitePage\/>}\/>/);
