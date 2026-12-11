@@ -1121,6 +1121,9 @@ html, body {
   .tripPage .inviteManager .linkPanel {
     min-height: 0 !important;
   }
+  .tripPage .inviteManager .shareHero .cartographicPlaceholderLabel {
+    display: none;
+  }
 }
 
 @media (max-width: 820px) {

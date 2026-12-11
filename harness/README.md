@@ -1,7 +1,7 @@
 # Cadensy Engineering Harness
 
 Status: current repository guide
-Last reviewed: 2026-12-10
+Last reviewed: 2026-12-11
 
 The Harness is Cadensy's small, repository-owned discovery and verification
 layer. It maps selected product seams to their real source, tests, and bounded
@@ -41,16 +41,31 @@ node harness/cli.mjs runtime frontend.product-browser-acceptance --run
 ```
 
 Read the printed prerequisites before adding `--run`. The mapped `verify`
-checks are targeted contracts, not an all-repository test command. The runtime
-driver currently exists only for `assistant.durable-conversation`.
+checks are targeted contracts, not an all-repository test command. The disposable
+browser runtime driver currently covers three entries:
+`assistant.durable-conversation`, `plan.canvas-browser-acceptance`, and
+`frontend.product-browser-acceptance`.
 
 ## Local runtime prerequisites and safety
 
-The browser runtime needs a local PostgreSQL service on `127.0.0.1:5432`, the
-repository's `backend/.venv`, installed `frontend/` and `trip/` dependencies,
+The browser runtime needs a local PostgreSQL service (default `127.0.0.1:5432`),
+the repository's `backend/.venv`, installed `frontend/` and `trip/` dependencies,
 and a preinstalled Playwright Chromium. It uses deterministic local fixtures
 and a fake deterministic assistant runtime; it is browser/API behavior evidence,
 not real-provider or model-quality acceptance.
+
+Local database configuration precedence (highest to lowest):
+
+1. Explicit script parameters (`-DatabaseHost`, `-DatabasePort`, `-DatabaseUser`, `-DatabasePassword`) when invoking `backend/scripts/run_pr06b4_local_e2e.ps1` directly.
+2. Standard PostgreSQL environment variables (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`) inherited from the shell (including when invoked via `node harness/cli.mjs runtime <feature-id> --run`).
+3. Safe local defaults (`127.0.0.1`, `5432`, `postgres`, `postgres`).
+
+If your local PostgreSQL uses a non-default password or port, set `$env:PGPASSWORD`
+(and `$env:PGPORT` / `$env:PGUSER` if needed) in your shell before running
+`node harness/cli.mjs runtime <feature-id> --run`. The driver builds `DATABASE_URL`
+via SQLAlchemy's `URL.create(...)` so special characters in usernames or passwords
+are encoded safely, never auto-reads `backend/.env`, and restores managed
+environment variables in `finally`.
 
 The driver enforces these boundaries:
 
@@ -83,9 +98,11 @@ time and points to executable verification; it is not a catalog of all code.
 
 ## Current capabilities and limits
 
-The map currently covers V0.4 release controls, direct itinerary editing, and
-durable assistant conversations. It can validate anchors, show prerequisites,
-run declared targeted checks, and run the one disposable Chromium flow.
+The map currently covers five feature slices: V0.4 release controls, direct
+itinerary editing, durable assistant conversations, Plan Canvas browser
+acceptance, and product-wide frontend browser acceptance. It can validate
+anchors, show prerequisites, run declared targeted checks, and run the three
+disposable Chromium flows.
 
 It does not replace broad regression coverage, prove live-production state,
 validate real AI-provider quality, or provide a browser flow for every feature.

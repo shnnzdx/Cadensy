@@ -155,7 +155,7 @@
       "runtime": {
         "kind": "owned-disposable-runtime",
         "command": ["powershell", "-ExecutionPolicy", "Bypass", "-File", "backend/scripts/run_pr06b4_local_e2e.ps1"],
-        "requires": ["local PostgreSQL at 127.0.0.1:5432", "backend/.venv", "frontend and trip npm dependencies", "Playwright browser dependencies"],
+        "requires": ["local PostgreSQL (defaults to 127.0.0.1:5432; respects PGHOST/PGPORT/PGUSER/PGPASSWORD for localhost)", "backend/.venv", "frontend and trip npm dependencies", "Playwright browser dependencies"],
         "safety": {
           "local_only": true,
           "database_pattern": "cadensy_pr06b4_e2e_*_test",
@@ -215,7 +215,7 @@
       "runtime": {
         "kind": "owned-disposable-runtime",
         "command": ["powershell", "-ExecutionPolicy", "Bypass", "-File", "backend/scripts/run_pr06b4_local_e2e.ps1", "-CanvasAcceptance"],
-        "requires": ["local PostgreSQL at 127.0.0.1:5432", "backend/.venv", "frontend and trip npm dependencies", "Playwright browser dependencies"],
+        "requires": ["local PostgreSQL (defaults to 127.0.0.1:5432; respects PGHOST/PGPORT/PGUSER/PGPASSWORD for localhost)", "backend/.venv", "frontend and trip npm dependencies", "Playwright browser dependencies"],
         "safety": {
           "local_only": true,
           "database_pattern": "cadensy_pr06b4_e2e_*_test",
@@ -275,7 +275,7 @@
       "runtime": {
         "kind": "owned-disposable-runtime",
         "command": ["powershell", "-ExecutionPolicy", "Bypass", "-File", "backend/scripts/run_pr06b4_local_e2e.ps1", "-ProductWideAcceptance"],
-        "requires": ["local PostgreSQL at 127.0.0.1:5432", "backend/.venv", "frontend and trip npm dependencies", "Playwright browser dependencies"],
+        "requires": ["local PostgreSQL (defaults to 127.0.0.1:5432; respects PGHOST/PGPORT/PGUSER/PGPASSWORD for localhost)", "backend/.venv", "frontend and trip npm dependencies", "Playwright browser dependencies"],
         "safety": {
           "local_only": true,
           "database_pattern": "cadensy_pr06b4_e2e_*_test",

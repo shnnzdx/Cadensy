@@ -1,7 +1,7 @@
 # TripSync Backend Local Development
 
 Status: current local-development guide
-Last reviewed: 2026-10-28
+Last reviewed: 2026-12-11
 
 This backend runs with FastAPI, PostgreSQL, and `backend/.env`.
 
@@ -28,37 +28,17 @@ tooling, but backend runtime and backend tests should be aligned to `backend/.en
 
 - Python 3.13
 - Backend virtual environment at `backend/.venv`
-- Local PostgreSQL running on `localhost:5432` for the test database
+- Local PostgreSQL running on `localhost:5432` (or another local port configured via `PGPORT`) for local runtime and disposable test databases
 - Cloud database access configured only if you intend to use the cloud `DATABASE_URL`
 
-On this machine, the current local PostgreSQL installation is:
-
-```text
-install dir: D:\PostgreSQL\18\pgsql
-data dir:    D:\PostgreSQL\18\data
-user:        postgres
-password:    postgres
-port:        5432
-```
-
-The separate machine note is:
-
-```text
-C:\Users\zdxzh\Desktop\PostgreSQL_使用说明.md
-```
-
-That file records the same local installation in more detail. The backend instructions
-here are the TripSync-specific layer on top of it.
-
-If your machine does not provide a working `python` command, use the full path to an
-installed interpreter when creating the virtual environment, for example:
+Create the backend virtual environment with your installed Python 3.13 interpreter:
 
 ```powershell
-D:\ANACONDA\python.exe -m venv .venv
+cd backend
+python -m venv .venv
 ```
 
-After `.venv` has been created successfully, do not switch back to bare `python` on
-this machine. Use:
+After `.venv` has been created successfully, use:
 
 ```powershell
 .\.venv\Scripts\python.exe
@@ -68,18 +48,11 @@ for installs, seeding, uvicorn, and pytest.
 
 ## 3. Create the Local Test Database
 
-From PowerShell, if `createdb` is already on your `PATH`:
+Ensure your PostgreSQL CLI directory (`bin/`) is on `PATH` (or invoke `createdb`, `pg_isready`, and `pg_ctl` from your local PostgreSQL installation's `bin/` directory). Set `PGPASSWORD` in your current shell if your local `postgres` user requires password authentication:
 
 ```powershell
+$env:PGPASSWORD = '<your-local-postgres-password>'
 createdb -h localhost -p 5432 -U postgres tripsync_test
-```
-
-If `createdb` is not on your `PATH`, call the executable from the current machine's
-PostgreSQL installation directory instead:
-
-```powershell
-$env:PGPASSWORD='postgres'
-D:\PostgreSQL\18\pgsql\bin\createdb.exe -h localhost -p 5432 -U postgres tripsync_test
 ```
 
 If `tripsync_test` already exists, keep it.
@@ -100,27 +73,11 @@ local development for seeding or offline backend work:
 createdb -h localhost -p 5432 -U postgres tripsync
 ```
 
-Current machine-specific equivalent:
-
-```powershell
-$env:PGPASSWORD='postgres'
-D:\PostgreSQL\18\pgsql\bin\createdb.exe -h localhost -p 5432 -U postgres tripsync
-```
-
 Before seeding, running uvicorn, or running pytest, make sure PostgreSQL itself is
-already accepting connections on `localhost:5432`.
-
-Quick verification:
+already accepting connections on `localhost:5432`:
 
 ```powershell
 pg_isready -h localhost -p 5432
-```
-
-If `pg_isready` is not on `PATH`, run the executable from the current machine's
-PostgreSQL installation folder instead:
-
-```powershell
-D:\PostgreSQL\18\pgsql\bin\pg_isready.exe -h localhost -p 5432
 ```
 
 The expected healthy result is:
@@ -129,11 +86,7 @@ The expected healthy result is:
 localhost:5432 - accepting connections
 ```
 
-If PostgreSQL is not running yet, start it with:
-
-```powershell
-D:\PostgreSQL\18\pgsql\bin\pg_ctl.exe -D D:\PostgreSQL\18\data start
-```
+If PostgreSQL is not running yet, start your local PostgreSQL Windows service (for example `Start-Service postgresql-x64-18`) or start the cluster with `pg_ctl -D <your-pg-data-dir> start`.
 
 ## 4. Configure `backend/.env`
 
@@ -144,14 +97,14 @@ Use URL-encoded PostgreSQL password characters in both URLs.
 Current example:
 
 ```env
-DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/tripsync
-TEST_DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/tripsync_test
+DATABASE_URL=postgresql+psycopg://postgres:<URL_ENCODED_LOCAL_PASSWORD>@localhost:5432/tripsync
+TEST_DATABASE_URL=postgresql+psycopg://postgres:<URL_ENCODED_LOCAL_PASSWORD>@localhost:5432/tripsync_test
 UNSPLASH_ACCESS_KEY=
 DEEPSEEK_API_KEY=
 DEEPSEEK_BASE_URL=https://api.deepseek.com
 DEEPSEEK_MODEL=deepseek-v4-flash
 DEEPSEEK_THINKING=disabled
-CHAT_AGENT_RUNTIME=legacy
+CHAT_AGENT_RUNTIME=pydantic
 MOCK_AI=1
 CADENSY_DURABLE_CONVERSATION_RUNTIME_ENABLED=0
 CADENSY_DURABLE_CONVERSATION_PRODUCTION_ACTIVATION_ENABLED=0
@@ -165,18 +118,20 @@ CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000
 
 Notes:
 
-- on this machine, the current active local setup points both URLs at local PostgreSQL,
-  but keeps them on two different databases: `tripsync` and `tripsync_test`
+- for local development, point both URLs at local PostgreSQL on two separate
+  databases (`tripsync` and `tripsync_test`)
 - `DATABASE_URL` may still be switched to cloud RDS later, but the backend can only
   start if that database is reachable from this machine
 - `TEST_DATABASE_URL` should stay local and disposable because tests rebuild schema
 - keep `DATABASE_URL` and `TEST_DATABASE_URL` on different databases
 - runtime AI is now DeepSeek-only through `DEEPSEEK_*`
 - `chat`, `planner`, and `explainer` all use the same DeepSeek provider path
-- Chat defaults to `CHAT_AGENT_RUNTIME=legacy`. The explicit `pydantic` Chat
-  composition requires `MOCK_AI=0`, a present `DEEPSEEK_API_KEY`, the official
+- Legacy Chat runtime was retired in v0.4.0. `CHAT_AGENT_RUNTIME` must be
+  `pydantic` (or unset); setting `legacy` fails closed with
+  `ChatRuntimeConfigurationError`. Official Pydantic Chat composition requires
+  `MOCK_AI=0`, a present `DEEPSEEK_API_KEY`, the official
   `https://api.deepseek.com` endpoint, and a configured/defaulted model. It
-  fails closed and never falls back to Legacy.
+  fails closed and never falls back to a mock or legacy runtime.
 - DeepSeek is the current real Chat Provider. To exercise Durable Chat against
   it in a non-production process, set `MOCK_AI=0`, provide the key securely,
   keep the official HTTPS endpoint, and set only
@@ -395,7 +350,7 @@ For the current Planner V1 baseline work, use:
 
 ```powershell
 cd backend
-D:\PostgreSQL\18\pgsql\bin\pg_isready.exe -h localhost -p 5432
+pg_isready -h localhost -p 5432
 $env:MOCK_AI='0'
 $env:DISABLE_SCHEDULER='1'
 .\.venv\Scripts\python.exe -u app/agents/agent-server/run_planner_eval.py
@@ -408,12 +363,8 @@ This harness:
 - keeps fixed place supply inside the harness
 - prints both human-readable summaries and machine-readable JSON
 
-If it appears to hang before any scenario output, verify PostgreSQL first. On this
-machine, the most direct startup command is:
-
-```powershell
-D:\PostgreSQL\18\pgsql\bin\pg_ctl.exe -D D:\PostgreSQL\18\data start
-```
+If it appears to hang before any scenario output, verify PostgreSQL is running
+and accepting connections (via your local PostgreSQL service or `pg_ctl`).
 
 ## 10. Common Problems
 
