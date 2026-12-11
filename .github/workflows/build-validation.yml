@@ -447,7 +447,7 @@ jobs:
       - name: Verify runner contains the complete offline migration contract
         run: >-
           docker run --rm --network none cadensy-backend-migration-runner-proof
-          sh -c 'python -m pip check && test -f alembic.ini && test -f alembic/versions/f9ff23b7b84d_baseline_existing_schema.py && test -f alembic/versions/c2a4b6d8e0f1_pr05b_phase1_trip_ledger_schema.py && python -m alembic -c alembic.ini heads && python -c "import app.db.legacy_schema_compat"'
+          sh -c 'python -m pip check && test -f alembic.ini && test -f alembic/versions/f9ff23b7b84d_baseline_existing_schema.py && test -f alembic/versions/c2a4b6d8e0f1_pr05b_phase1_trip_ledger_schema.py && test -f scripts/cd01/release_v040_schema.py && test -f scripts/cd01/run_pr06b_schema_migration.py && test -f scripts/cd01/verify_pr06b_schema.py && python scripts/cd01/release_v040_schema.py --help >/dev/null && python scripts/cd01/verify_pr06b_schema.py --help >/dev/null && python -m alembic -c alembic.ini heads && python -c "import app.db.legacy_schema_compat"'
 
   frontend-regression:
     name: Frontend — Regression and Builds

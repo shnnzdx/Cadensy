@@ -335,22 +335,59 @@ jobs:
           expected_db_name="$(cat /tmp/expected-db-name.txt)"
           if [[ "${IS_DESTRUCTIVE}" == true ]]; then
             task_env="$(jq -nc --arg host "${expected_db_host}" --arg db "${expected_db_name}" '[{"name":"CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL","value":"1"},{"name":"EXPECTED_DATABASE_HOST","value":$host},{"name":"EXPECTED_DATABASE_NAME","value":$db}]')"
-            command='python scripts/cd01/release_v040_schema.py --apply && python scripts/cd01/verify_pr06b_schema.py --expected-head e5f6a7b8c9d0'
+            command='echo "[v040-migration] starting release_v040_schema.py --apply" && python scripts/cd01/release_v040_schema.py --apply && echo "[v040-migration] release_v040_schema.py succeeded; verifying catalog e5f6a7b8c9d0" && python scripts/cd01/verify_pr06b_schema.py --expected-head e5f6a7b8c9d0 && echo "[v040-migration] catalog verification succeeded"'
           else
             # Same-schema release: strictly read-only verification without --apply.
             task_env="$(jq -nc --arg host "${expected_db_host}" --arg db "${expected_db_name}" '[{"name":"EXPECTED_DATABASE_HOST","value":$host},{"name":"EXPECTED_DATABASE_NAME","value":$db}]')"
-            command='python scripts/cd01/release_v040_schema.py && python scripts/cd01/verify_pr06b_schema.py --expected-head e5f6a7b8c9d0'
+            command='echo "[v040-verify] starting read-only release_v040_schema.py" && python scripts/cd01/release_v040_schema.py && echo "[v040-verify] verifying catalog e5f6a7b8c9d0" && python scripts/cd01/verify_pr06b_schema.py --expected-head e5f6a7b8c9d0 && echo "[v040-verify] catalog verification succeeded"'
           fi
 
           overrides="$(jq -nc --arg name "${BACKEND_CONTAINER}" --arg command "${command}" --argjson env "${task_env}" '{containerOverrides:[{name:$name,command:["sh","-eu","-c",$command],environment:$env}]}')"
           network="$(jq -c '{awsvpcConfiguration:.services[0].networkConfiguration.awsvpcConfiguration}' /tmp/backend-service.json)"
           migration_td="$(aws ecs register-task-definition --cli-input-json file:///tmp/migration-td.json --query 'taskDefinition.taskDefinitionArn' --output text)"
+          echo "Registered migration task definition: ${migration_td}"
           task="$(aws ecs run-task --cluster "${ECS_CLUSTER}" --launch-type FARGATE --task-definition "${migration_td}" --network-configuration "${network}" --overrides "${overrides}" --query 'tasks[0].taskArn' --output text)"
           test -n "${task}" && test "${task}" != None
+          echo "Launched migration task: ${task}"
+          {
+            echo "### V040 Migration / Verification Task"
+            echo "- Task ARN: \`${task}\`"
+            echo "- Task Definition ARN: \`${migration_td}\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
           aws ecs wait tasks-stopped --cluster "${ECS_CLUSTER}" --tasks "${task}"
-          exit_code="$(aws ecs describe-tasks --cluster "${ECS_CLUSTER}" --tasks "${task}" --query "tasks[0].containers[?name=='${BACKEND_CONTAINER}'].exitCode | [0]" --output text)"
-          echo "Migration/verification task ${task} exited with code ${exit_code}" >> "${GITHUB_STEP_SUMMARY}"
-          test "${exit_code}" = 0
+          aws ecs describe-tasks --cluster "${ECS_CLUSTER}" --tasks "${task}" --output json > /tmp/migration-task-after.json
+          exit_code="$(jq -r --arg name "${BACKEND_CONTAINER}" '.tasks[0].containers[] | select(.name == $name) | (.exitCode // "null")' /tmp/migration-task-after.json)"
+          stop_code="$(jq -r '.tasks[0].stopCode // "unknown"' /tmp/migration-task-after.json)"
+          stopped_reason="$(jq -r '.tasks[0].stoppedReason // "none"' /tmp/migration-task-after.json)"
+          container_reason="$(jq -r --arg name "${BACKEND_CONTAINER}" '.tasks[0].containers[] | select(.name == $name) | (.reason // "none")' /tmp/migration-task-after.json)"
+          echo "Migration task outcome: exit_code=${exit_code} stop_code=${stop_code} stopped_reason=${stopped_reason} container_reason=${container_reason}"
+          {
+            echo "- Exit Code: \`${exit_code}\`"
+            echo "- Stop Code: \`${stop_code}\`"
+            echo "- Stopped Reason: ${stopped_reason}"
+            echo "- Container Reason: ${container_reason}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          log_group="$(jq -r --arg name "${BACKEND_CONTAINER}" '.containerDefinitions[] | select(.name == $name) | .logConfiguration.options["awslogs-group"] // empty' /tmp/migration-td.json)"
+          log_prefix="$(jq -r --arg name "${BACKEND_CONTAINER}" '.containerDefinitions[] | select(.name == $name) | .logConfiguration.options["awslogs-stream-prefix"] // empty' /tmp/migration-td.json)"
+          task_id="${task##*/}"
+          if [[ "${exit_code}" != "0" ]]; then
+            echo "::error::Migration/verification task ${task} failed (exit_code=${exit_code}, stop_code=${stop_code}, stopped_reason=${stopped_reason}, container_reason=${container_reason})."
+            if [[ -n "${log_group}" && -n "${log_prefix}" && -n "${task_id}" ]]; then
+              log_stream="${log_prefix}/${BACKEND_CONTAINER}/${task_id}"
+              echo "Fetching sanitized CloudWatch logs from ${log_group} / ${log_stream}:"
+              sleep 3
+              aws logs get-log-events \
+                --log-group-name "${log_group}" \
+                --log-stream-name "${log_stream}" \
+                --start-from-head \
+                --limit 200 \
+                --query 'events[].message' \
+                --output text 2>&1 \
+                | sed -E 's#([a-zA-Z0-9+.-]+://)[^/@[:space:]]+@#\1***:***@#g' || true
+            fi
+            exit 1
+          fi
 
       - name: Promote V040 backend with schema-aware recovery and candidate deployment proof
         shell: bash

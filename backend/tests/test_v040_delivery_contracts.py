@@ -625,3 +625,41 @@ def test_v040_backend_task_definition_strips_retired_gates_and_enables_retention
     bad["containerDefinitions"][0]["environment"].append({"name": "CHAT_AGENT_RUNTIME", "value": "pydantic"})
     with pytest.raises(_td_mod.ContractError, match="Retired V035/legacy"):
         _td_mod.validate_v040_backend_task_definition(bad)
+
+
+def test_v040_backend_task_definition_allows_alb_only_health_check_and_preserves_existing():
+    alb_only = _live_v035_task_def()
+    alb_only["taskDefinition"]["containerDefinitions"][0].pop("healthCheck", None)
+    prepared = _td_mod.prepare_v040_backend_task_definition(alb_only, image=BACKEND_IMAGE)
+    assert "healthCheck" not in prepared["containerDefinitions"][0]
+
+    with_hc = _live_v035_task_def()
+    prepared_hc = _td_mod.prepare_v040_backend_task_definition(with_hc, image=BACKEND_IMAGE)
+    assert prepared_hc["containerDefinitions"][0]["healthCheck"] == with_hc["taskDefinition"]["containerDefinitions"][0]["healthCheck"]
+
+
+def test_migration_runner_dockerfile_and_ci_proof_include_release_v040_schema():
+    dockerfile = (REPO_ROOT / "backend" / "Dockerfile.r5-migration-runner").read_text(encoding="utf-8")
+    for script in (
+        "scripts/cd01/release_v040_schema.py",
+        "scripts/cd01/run_pr06b_schema_migration.py",
+        "scripts/cd01/verify_pr06b_schema.py",
+    ):
+        assert f"COPY {script} ./{script}" in dockerfile
+
+    ci_yaml = (REPO_ROOT / ".github" / "workflows" / "build-validation.yml").read_text(encoding="utf-8")
+    assert "test -f scripts/cd01/release_v040_schema.py" in ci_yaml
+    assert "python scripts/cd01/release_v040_schema.py --help" in ci_yaml
+
+
+def test_release_workflow_migration_observability_and_jq_safety():
+    wf = (REPO_ROOT / ".github" / "workflows" / "release-daily-v040.yml").read_text(encoding="utf-8")
+    # Never index .imageDetails[0] after piping .imageDetails.
+    assert ".imageDetails | length == 1 and (.imageDetails[0]" not in wf
+    # Migration task observability records task ARN, TD ARN, stop/container reasons, and CloudWatch logs on failure.
+    assert "Launched migration task:" in wf
+    assert "stop_code=" in wf
+    assert "stopped_reason=" in wf
+    assert "container_reason=" in wf
+    assert "aws logs get-log-events" in wf
+    assert "exit 1" in wf
