@@ -64,3 +64,7 @@ Keep current contracts current in the same change. Put task records in
 `application_docs/tasks/`, architecture in `application_docs/architecture/`,
 and historical material in the established archive. Preserve evidence; do not
 rewrite it to imply a newer state.
+## GitHub Presentation
+
+For README files, Mermaid diagrams, repository About/Topics, social preview, or
+release notes, follow the [GitHub presentation and release-writing standard](application_docs/designs/github-presentation/README.md).

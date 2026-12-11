@@ -1,114 +1,214 @@
-# Cadensy Engineering Harness
+# Engineering Harness
 
-Status: current repository guide
-Last reviewed: 2026-12-11
+*Discover the right source. Make the smallest change. Verify the behavior.*
 
-The Harness is Cadensy's small, repository-owned discovery and verification
-layer. It maps selected product seams to their real source, tests, and bounded
-runtime checks. It does not replace product architecture, CI, or human release
-authorization.
+[Cadensy](../README.md) · [Feature Map](feature-map.json) · [Agent Rules](../AGENTS.md) · [Engineering History](../application_docs/tasks/agent-native-engineering-harness/README.md)
 
-## Discover a feature
+The Engineering Harness is Cadensy's lightweight, repository-owned discovery and verification layer. It connects selected product features to their canonical implementation, targeted tests, invariants, and recovery guidance. It is intended to help both human developers and coding agents work with less guesswork and more executable evidence.
 
-The source of truth is [`feature-map.json`](./feature-map.json). Start by
-validating it, then list the supported feature slices:
+It is not an AI framework, the product's PydanticAI runtime, a replacement for CI, or an authorization mechanism for production operations.
 
-```powershell
+## At a glance
+
+| Feature slices | Local browser flows | Source of truth |
+| :--- | :--- | :--- |
+| 5 | 3 | [`feature-map.json`](feature-map.json) |
+
+*Repository baseline reviewed December 11, 2026. Counts describe mapped capabilities, not test results.*
+
+## How the Harness works
+
+```mermaid
+flowchart TD
+    U["Developer / coding agent"] --> C["Harness CLI"]
+    C --> V["Validate Feature Map"]
+    V --> M["Select feature slice"]
+    M --> S["Canonical source + tests"]
+    M --> P["Declared checks + prerequisites"]
+    S --> W["Smallest correct change"]
+    W --> T["Targeted verification"]
+    P --> T
+    T --> R{"Browser evidence needed<br/>and mapped?"}
+    R -->|Yes| B["Opt-in local browser runtime"]
+    R -->|No| E["Report scoped evidence"]
+    B --> E
+    E -.->|Diagnose and repair failures| W
+
+    classDef primary fill:#254963,stroke:#254963,color:#FFFFFF,stroke-width:1px;
+    classDef app fill:#E8F0F3,stroke:#8FAFB9,color:#254963,stroke-width:1px;
+    classDef neutral fill:#F7F9FA,stroke:#D7E0E3,color:#526775,stroke-width:1px;
+    class C,V primary;
+    class M,S,P,W,T,B app;
+    class U,R,E neutral;
+    linkStyle default stroke:#6F919E,stroke-width:1px;
+```
+
+*FIG H-01 — Feature-level engineering loop. The CLI discovers and executes declared checks; the developer or coding agent owns implementation and repair.*
+
+## Quick start
+
+Run from the repository root:
+
+```bash
 node harness/cli.mjs validate
 node harness/cli.mjs list
 node harness/cli.mjs doctor
 ```
 
-`doctor` only reports local dependency presence; it never reads environment
-files or secrets. It does not prove database, browser, or provider readiness.
+| Command | What it does |
+| --- | --- |
+| `validate` | Checks the map structure, source/test anchors, declared command paths, and runtime safety metadata. |
+| `list` | Lists feature IDs, purposes, check IDs and runtime availability as JSON. |
+| `doctor` | Reports Node version and local dependency presence, including the Windows backend virtual environment. It does not read environment files or secrets, or establish database, browser, or provider readiness. |
+| `verify <feature-id>` | Prints declared targeted checks and their prerequisites. |
+| `verify <feature-id> --run` | Executes only those declared checks. |
+| `runtime <feature-id>` | Prints the mapped local browser driver and safety prerequisites. |
+| `runtime <feature-id> --run` | Executes the declared disposable browser runtime, where available. |
 
-## Use the CLI
+For example, inspect direct-editing checks before running them:
+
+```bash
+node harness/cli.mjs verify plan.direct-editing
+node harness/cli.mjs verify plan.direct-editing --run
+```
+
+Review prerequisites before adding `--run`. The CLI does not install dependencies or establish their readiness. Python checks use the `python` executable on PATH; select the intended backend environment first. PostgreSQL-backed tests require a safe disposable `TEST_DATABASE_URL` as documented in the [local development guide](../backend/LOCAL_DEV.md).
+
+## Feature Map
+
+Every entry links a real implementation boundary to executable evidence.
+
+| Feature ID | Targeted verification | Browser runtime |
+| --- | --- | :---: |
+| `delivery.v040-release-contract` | Schema decision and release contract | — |
+| `plan.direct-editing` | Client operations and transactional API/domain behavior | — |
+| `assistant.durable-conversation` | Local runtime safety guards | Available |
+| `plan.canvas-browser-acceptance` | Canvas gesture contract | Available |
+| `frontend.product-browser-acceptance` | Embedded workspace integration | Available |
+
+The map additionally declares relevant source/test anchors, expected invariants and recovery guidance. A mapped test anchor is not necessarily a test invoked by `verify --run`; use the declared command list to determine execution scope. Direct editing has no dedicated runtime entry, although the separate Canvas browser flow exercises relevant direct-edit behavior.
+
+## Local browser acceptance
+
+The three runtime entries share the same [guarded PowerShell driver](../backend/scripts/run_pr06b4_local_e2e.ps1). They use the actual local frontend, backend, PostgreSQL and Chromium with synthetic fixtures and a deterministic fake assistant runtime.
 
 ```powershell
-# Print the selected feature's declared tests and prerequisites.
-node harness/cli.mjs verify <feature-id>
-
-# Run only that feature's declared targeted checks.
-node harness/cli.mjs verify <feature-id> --run
-
-# Print a feature's guarded browser-runtime command without executing it.
+# Inspect requirements; no runtime execution.
 node harness/cli.mjs runtime assistant.durable-conversation
 
-# Run the disposable local browser acceptance flows.
+# Run only the relevant browser flow after checking prerequisites.
 node harness/cli.mjs runtime assistant.durable-conversation --run
 node harness/cli.mjs runtime plan.canvas-browser-acceptance --run
 node harness/cli.mjs runtime frontend.product-browser-acceptance --run
 ```
 
-Read the printed prerequisites before adding `--run`. The mapped `verify`
-checks are targeted contracts, not an all-repository test command. The disposable
-browser runtime driver currently covers three entries:
-`assistant.durable-conversation`, `plan.canvas-browser-acceptance`, and
-`frontend.product-browser-acceptance`.
+```mermaid
+flowchart TD
+    A["Opt-in runtime command"] --> G{"Local host + safe database<br/>configuration?"}
+    G -->|No| X["Reject unsafe setup"]
+    G -->|Yes| D["Create unique disposable PostgreSQL DB"]
+    D --> F["Seed synthetic fixtures"]
+    F --> S["Start local frontend + backend"]
+    S --> B["Playwright Chromium<br/>Deterministic assistant runtime"]
+    B --> E["Scoped browser / API evidence"]
+    E --> C["Cleanup owned resources"]
+    S -.->|Failure| C
+    B -.->|Failure| C
 
-## Local runtime prerequisites and safety
+    classDef primary fill:#254963,stroke:#254963,color:#FFFFFF,stroke-width:1px;
+    classDef app fill:#E8F0F3,stroke:#8FAFB9,color:#254963,stroke-width:1px;
+    classDef neutral fill:#F7F9FA,stroke:#D7E0E3,color:#526775,stroke-width:1px;
+    classDef blocked fill:#FBF1EC,stroke:#C98870,color:#8A4F3D,stroke-width:1px;
+    class G,B primary;
+    class D,F,S,E,C app;
+    class A neutral;
+    class X blocked;
+    linkStyle default stroke:#6F919E,stroke-width:1px;
+```
 
-The browser runtime needs a local PostgreSQL service (default `127.0.0.1:5432`),
-the repository's `backend/.venv`, installed `frontend/` and `trip/` dependencies,
-and a preinstalled Playwright Chromium. It uses deterministic local fixtures
-and a fake deterministic assistant runtime; it is browser/API behavior evidence,
-not real-provider or model-quality acceptance.
+*FIG H-02 — Disposable runtime lifecycle. Simplified normal execution and failure cleanup; inspect the result rather than assuming cleanup succeeded.*
 
-Local database configuration precedence (highest to lowest):
+### Prerequisites
 
-1. Explicit script parameters (`-DatabaseHost`, `-DatabasePort`, `-DatabaseUser`, `-DatabasePassword`) when invoking `backend/scripts/run_pr06b4_local_e2e.ps1` directly.
-2. Standard PostgreSQL environment variables (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`) inherited from the shell (including when invoked via `node harness/cli.mjs runtime <feature-id> --run`).
-3. Safe local defaults (`127.0.0.1`, `5432`, `postgres`, `postgres`).
+- Windows PowerShell (the current driver uses Windows virtual-environment paths and process tooling).
+- Local PostgreSQL, `backend/.venv`, installed `frontend/` and `trip/` dependencies, and preinstalled Playwright Chromium.
+- An explicitly local database configuration. No production access or paid-provider invocation is needed.
 
-If your local PostgreSQL uses a non-default password or port, set `$env:PGPASSWORD`
-(and `$env:PGPORT` / `$env:PGUSER` if needed) in your shell before running
-`node harness/cli.mjs runtime <feature-id> --run`. The driver builds `DATABASE_URL`
-via SQLAlchemy's `URL.create(...)` so special characters in usernames or passwords
-are encoded safely, never auto-reads `backend/.env`, and restores managed
-environment variables in `finally`.
+### Database configuration
 
-The driver enforces these boundaries:
+Configuration precedence, highest first:
 
-- localhost PostgreSQL only;
-- a unique `cadensy_pr06b4_e2e_*_test` database name;
-- refusal to overwrite an existing database;
-- cleanup limited to resources it created; and
-- no production credentials, production data, deployment, or paid-provider call.
+| Priority | Configuration |
+| --- | --- |
+| 1 | Explicit script parameters: `-DatabaseHost`, `-DatabasePort`, `-DatabaseUser`, `-DatabasePassword` |
+| 2 | Inherited `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` |
+| 3 | Local defaults: `127.0.0.1`, `5432`, `postgres`, `postgres` |
 
-It creates and drops its disposable database through Python programs delivered
-on standard input, avoiding PowerShell command-line quoting of embedded SQL.
-The runner stops its child processes and removes its temporary run directory in
-`finally`; inspect its result before treating cleanup as verified.
+Explicit script parameters apply when invoking the PowerShell driver directly. When using the Harness CLI, configure non-default PostgreSQL settings through the current shell. Keep passwords out of source, screenshots, and logs.
 
-## Extend it deliberately
+The driver builds `DATABASE_URL` using SQLAlchemy `URL.create(...)`, safely encoding special characters. It does not auto-read `backend/.env`. Non-loopback `PGHOSTADDR` values are rejected; non-empty `PGSERVICE` and `PGSERVICEFILE` are rejected to prevent bypassing local-only validation.
 
-For a recurring feature seam, add a focused entry to `feature-map.json` with
-real source anchors, existing or new targeted tests, executable check commands,
-invariants, and recovery guidance. Add a `runtime` declaration only when the
-feature has an owned, disposable, local-only runtime with explicit safety
-metadata. Then run:
+### Safety boundaries
 
-```powershell
+| Boundary | Enforced behavior |
+| --- | --- |
+| Database host | Only `localhost`, `127.0.0.1`, or `::1` |
+| Database identity | Unique `cadensy_pr06b4_e2e_*_test` database by default; refuses an existing database |
+| Provider | `APP_ENV=test`, `MOCK_AI=1`, `CADENSY_E2E_FAKE_RUNTIME=1` |
+| Cleanup | Own database and child processes only; temporary run directory removed and managed environment restored in `finally` |
+| Evidence | Browser interactions, API responses and assertions for the exercised flow only |
+
+The driver delivers database setup/cleanup Python programs via standard input to avoid embedded-SQL PowerShell quoting problems. Check its final output for failures and cleanup status.
+
+## Evidence, not assumptions
+
+| Evidence layer | Establishes | Does not establish |
+| --- | --- | --- |
+| Map validation | Declared paths, anchors and metadata are valid | Product correctness |
+| Targeted tests | Exercised client, API, or domain contracts | Full regression coverage |
+| Local browser acceptance | Exercised browser and API behavior with controlled fixtures | Real AI quality or live production behavior |
+| Repository CI | Checks required by the workflow for its source and change scope | Deployment or production health |
+
+Live-provider evaluation belongs to [AI Engineering](../AI_enhanced/README.md). Release controls and production observations belong to [Cloud Infrastructure](../AWS/README.md). The Harness never grants permission to deploy, spend money, access production data, or perform destructive operations.
+
+## Extend deliberately
+
+Add a feature only when a recurring engineering task benefits from a canonical discovery and verification path. An entry should contain a stable ID, purpose, real source and test anchors, targeted executable commands, prerequisites, invariants and recovery guidance. Declare a runtime only when it is owned, disposable, local-only and carries explicit safety metadata.
+
+After changing the map or validator, run:
+
+```bash
 node harness/cli.mjs validate
 node --test harness/harness-lib.test.mjs
 ```
 
-Keep the map small. A feature entry is useful only when it reduces discovery
-time and points to executable verification; it is not a catalog of all code.
+The [validator](harness-lib.mjs) checks anchors, duplicate IDs, declared commands and runtime safety metadata. Its [negative tests](harness-lib.test.mjs) exercise missing anchors, duplicate IDs and unsafe runtime declarations. Existing [CI](../.github/workflows/README.md) integrates these checks with the existing workflow; no parallel CI system is required.
 
-## Current capabilities and limits
+## Context audit
 
-The map currently covers five feature slices: V0.4 release controls, direct
-itinerary editing, durable assistant conversations, Plan Canvas browser
-acceptance, and product-wide frontend browser acceptance. It can validate
-anchors, show prerequisites, run declared targeted checks, and run the three
-disposable Chromium flows.
+[`context-audit.mjs`](context-audit.mjs) inventories tracked agent-facing and review-candidate text and supports a controlled A/B/C evaluation of instruction sets.
 
-It does not replace broad regression coverage, prove live-production state,
-validate real AI-provider quality, or provide a browser flow for every feature.
-Use generated browser/API evidence only for the behavior actually exercised.
+```bash
+node harness/context-audit.mjs inventory .
+node harness/context-audit.mjs self-test
+```
 
-## History
+The inventory measures bytes and hashes, not token savings or agent quality. The historical instruction-ablation experiment was prepared but not run; no quality or cost improvement is claimed. The scorer can identify a candidate condition for human review, never automatically delete instructions. See the [V1 historical record](../application_docs/tasks/agent-native-engineering-harness/README.md) for its protocol and limitations.
 
-The V1 construction decisions, CI evidence, and first real-runtime records are
-preserved in the [historical engineering record](../application_docs/tasks/agent-native-engineering-harness/README.md).
+## Source & history
+
+| Source | Responsibility |
+| --- | --- |
+| [`feature-map.json`](feature-map.json) | Feature definitions and executable evidence routing |
+| [`cli.mjs`](cli.mjs) | Discovery, preview and execution interface |
+| [`harness-lib.mjs`](harness-lib.mjs) | Map loading and validation |
+| [`harness-lib.test.mjs`](harness-lib.test.mjs) | Map validator tests |
+| [`context-audit.mjs`](context-audit.mjs) | Context inventory and evaluation controls |
+| [Local browser driver](../backend/scripts/run_pr06b4_local_e2e.ps1) | Guarded disposable runtime |
+| [V1 construction record](../application_docs/tasks/agent-native-engineering-harness/README.md) | Original decisions and point-in-time evidence |
+
+The current Harness is intentionally small. Preserve existing source ownership, keep checks tied to actual behavior, and report what was verified, reported, not run, or unknown.
+
+---
+
+*Cadensy — One plan. Every voice.*
