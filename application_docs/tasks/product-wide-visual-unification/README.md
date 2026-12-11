@@ -74,3 +74,10 @@ Screenshots generated and visually inspected locally (gitignored under `frontend
 - AWS infrastructure changes, database migrations, and production deployment were **NOT RUN** (not authorized).
 
 Long-term visual foundation, CSS ownership, and browser acceptance entrypoints have been distilled into [`application_docs/architecture/frontend-architecture.md`](../../architecture/frontend-architecture.md). PR #95 historical evidence remains preserved in place.
+
+
+## 3. Post-release historical archive (2026-12-11)
+
+This task is closed; do not treat the archive as a new development or release authorization. The original acceptance record above is preserved at its historical scope. After merge, the separately authorized **frontend-only production release succeeded**; see [canonical production delivery record](../../delivery-records/2026-12-11-frontend-experience-upgrade-release.md) (PR #98 merged). Authenticated production acceptance and live paid AI remain NOT RUN.
+
+Owner requested a detailed conversation reconstruction and study archive, spanning the initial Visual Design Lead assignment through V1/V1.1, PR #95, PR #96, merge closeout and production deployment. Start with [Archive reading map](archive/README.md). Original recoverable source text and prototypes are retained separately from the retrospective, with scope and missing original binary assets explicitly recorded. Historical instructions do not replace AGENTS.md, current architecture, product rules or Harness.

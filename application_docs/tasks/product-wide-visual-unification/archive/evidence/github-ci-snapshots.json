@@ -1,0 +1,378 @@
+{
+  "recorded": "2026-12-11",
+  "scope": "Latest job attempt snapshot; historical observations may differ.",
+  "runs": [
+    {
+      "id": 48815931921,
+      "url": "https://github.com/shnnzdx/Cadensy/actions/runs/48815931921",
+      "jobs": [
+        {
+          "name": "CI — Classify Documentation or Code Change",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Migration Runner Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Production Pydantic Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Frontend — Regression and Builds",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Documentation — Relative Link Check",
+          "conclusion": "failure",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Full Regression",
+          "conclusion": "success",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": 48822283646,
+      "url": "https://github.com/shnnzdx/Cadensy/actions/runs/48822283646",
+      "jobs": [
+        {
+          "name": "CI — Classify Documentation or Code Change",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Documentation — Relative Link Check",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Full Regression",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Production Pydantic Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Migration Runner Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Frontend — Regression and Builds",
+          "conclusion": "success",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": 48828728300,
+      "url": "https://github.com/shnnzdx/Cadensy/actions/runs/48828728300",
+      "jobs": [
+        {
+          "name": "CI — Classify Documentation or Code Change",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Documentation — Relative Link Check",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Production Pydantic Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Migration Runner Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Frontend — Regression and Builds",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Full Regression",
+          "conclusion": "success",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": 48831532169,
+      "url": "https://github.com/shnnzdx/Cadensy/actions/runs/48831532169",
+      "jobs": [
+        {
+          "name": "CI — Classify Documentation or Code Change",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Documentation — Relative Link Check",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Migration Runner Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Frontend — Regression and Builds",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Full Regression",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Production Pydantic Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": 48835375938,
+      "url": "https://github.com/shnnzdx/Cadensy/actions/runs/48835375938",
+      "jobs": [
+        {
+          "name": "CI — Classify Documentation or Code Change",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Production Pydantic Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Migration Runner Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Documentation — Relative Link Check",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Frontend — Regression and Builds",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Full Regression",
+          "conclusion": "success",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": 48841926824,
+      "url": "https://github.com/shnnzdx/Cadensy/actions/runs/48841926824",
+      "jobs": [
+        {
+          "name": "CI — Classify Documentation or Code Change",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Documentation — Relative Link Check",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Production Pydantic Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Frontend — Regression and Builds",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Full Regression",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Migration Runner Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": 48843917429,
+      "url": "https://github.com/shnnzdx/Cadensy/actions/runs/48843917429",
+      "jobs": [
+        {
+          "name": "CI — Classify Documentation or Code Change",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Documentation — Relative Link Check",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Migration Runner Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Production Pydantic Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Frontend — Regression and Builds",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Full Regression",
+          "conclusion": "success",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": 48844878179,
+      "url": "https://github.com/shnnzdx/Cadensy/actions/runs/48844878179",
+      "jobs": [
+        {
+          "name": "CI — Classify Documentation or Code Change",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Frontend — Regression and Builds",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Production Pydantic Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Migration Runner Image Proof",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Full Regression",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Documentation — Relative Link Check",
+          "conclusion": "skipped",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": 48846034954,
+      "url": "https://github.com/shnnzdx/Cadensy/actions/runs/48846034954",
+      "jobs": [
+        {
+          "name": "CI — Classify Documentation or Code Change",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Documentation — Relative Link Check",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Migration Runner Image Proof",
+          "conclusion": "skipped",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Full Regression",
+          "conclusion": "skipped",
+          "status": "completed"
+        },
+        {
+          "name": "Backend — Production Pydantic Image Proof",
+          "conclusion": "skipped",
+          "status": "completed"
+        },
+        {
+          "name": "Frontend — Regression and Builds",
+          "conclusion": "skipped",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": 48848432960,
+      "url": "https://github.com/shnnzdx/Cadensy/actions/runs/48848432960",
+      "jobs": [
+        {
+          "name": "Determine whether frontend artifacts are needed",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Build, validate, and publish one immutable frontend image",
+          "conclusion": "success",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": 48849773208,
+      "url": "https://github.com/shnnzdx/Cadensy/actions/runs/48849773208",
+      "jobs": [
+        {
+          "name": "Validate approval, CI provenance, source ancestry, and immutable inputs",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Promote frontend only after preflight and (for full) healthy backend",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Controlled V040 schema decision and backend release",
+          "conclusion": "skipped",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": 48853885738,
+      "url": "https://github.com/shnnzdx/Cadensy/actions/runs/48853885738",
+      "jobs": [
+        {
+          "name": "Browser E2E Against Public URL",
+          "conclusion": "success",
+          "status": "completed"
+        }
+      ]
+    }
+  ]
+}
