@@ -275,15 +275,18 @@ function DashboardCard({ title, location, dates, status, tone, tripCover, detail
   const currentTrip = app.trip || trip || null
   const cover = resolveTripCover({ destination: location, ...(tripCover || {}) })
   const imageUrl = tripCoverImageUrlForVariant(cover.imageUrl, variant)
+  const [imageFailed, setImageFailed] = useState(false)
+  useEffect(() => { setImageFailed(false) }, [imageUrl])
+  const showImage = Boolean(imageUrl && !imageFailed)
   const destinationHref = to || (currentTrip ? tripHref(currentTrip.id, 'plan') : workspaceHomeHref())
   return <article className={`dashboardTripCard dashboardTripCard--${variant}`}>
-      <div className={cx('tripPhoto', `tripPhoto--${cover.kind}`)} aria-label={cover.label}>
+      <div className={cx('tripPhoto', `tripPhoto--${showImage ? cover.kind : 'neutral'}`)} aria-label={cover.label}>
         <Link className="dashboardTripCoverLink" to={destinationHref} onClick={onOpen} aria-label={`Open ${title}`}>
-        {imageUrl && <img className="tripCoverImage" src={imageUrl} alt="" loading={variant === 'featured' ? 'eager' : 'lazy'} fetchPriority={variant === 'featured' ? 'high' : 'auto'} decoding="async"/>}
+        {showImage && <img className="tripCoverImage" src={imageUrl} alt="" loading={variant === 'featured' ? 'eager' : 'lazy'} fetchPriority={variant === 'featured' ? 'high' : 'auto'} decoding="async" onError={() => setImageFailed(true)}/>}
         <Badge tone={tone}>{status}</Badge>
-        {!imageUrl && <CartographicPlaceholder destination={location} />}
+        {!showImage && <CartographicPlaceholder destination={location} />}
         </Link>
-        {cover.attribution && <small className="tripCoverAttribution">Photo by <a href={cover.attribution.photographerUrl} target="_blank" rel="noreferrer">{cover.attribution.name}</a> on <a href={cover.attribution.sourceUrl} target="_blank" rel="noreferrer">Unsplash</a></small>}
+        {showImage && cover.attribution && <small className="tripCoverAttribution">Photo by <a href={cover.attribution.photographerUrl} target="_blank" rel="noreferrer">{cover.attribution.name}</a> on <a href={cover.attribution.sourceUrl} target="_blank" rel="noreferrer">Unsplash</a></small>}
       </div>
       <Link className="dashboardTripBody dashboardTripBodyLink" to={destinationHref} onClick={onOpen} aria-label={`Open ${title}`}>
         <div className="tripTitle"><h2>{title}</h2>{detail && <span className="attentionDot">{detail}</span>}</div>
@@ -296,11 +299,14 @@ function DashboardCard({ title, location, dates, status, tone, tripCover, detail
 function TripCoverHero({ trip: coverTrip, className, children }) {
   const cover = resolveTripCover(coverTrip || {})
   const imageUrl = tripCoverImageUrlForVariant(cover.imageUrl, 'featured')
-  return <section className={cx(className, `tripPhoto--${cover.kind}`)} aria-label={cover.label}>
-    {imageUrl && <img className="tripCoverImage" src={imageUrl} alt="" loading="eager" fetchPriority="high" decoding="async"/>}
-    {!imageUrl && <CartographicPlaceholder destination={coverTrip?.destination} />}
+  const [imageFailed, setImageFailed] = useState(false)
+  useEffect(() => { setImageFailed(false) }, [imageUrl])
+  const showImage = Boolean(imageUrl && !imageFailed)
+  return <section className={cx(className, `tripPhoto--${showImage ? cover.kind : 'neutral'}`)} aria-label={cover.label}>
+    {showImage && <img className="tripCoverImage" src={imageUrl} alt="" loading="eager" fetchPriority="high" decoding="async" onError={() => setImageFailed(true)}/>}
+    {!showImage && <CartographicPlaceholder destination={coverTrip?.destination} />}
     <div className="tripCoverHeroContent">{children}</div>
-    {cover.attribution && <small className="inviteCoverAttribution">Photo by <a href={cover.attribution.photographerUrl} target="_blank" rel="noreferrer">{cover.attribution.name}</a> on <a href={cover.attribution.sourceUrl} target="_blank" rel="noreferrer">Unsplash</a></small>}
+    {showImage && cover.attribution && <small className="inviteCoverAttribution">Photo by <a href={cover.attribution.photographerUrl} target="_blank" rel="noreferrer">{cover.attribution.name}</a> on <a href={cover.attribution.sourceUrl} target="_blank" rel="noreferrer">Unsplash</a></small>}
   </section>
 }
 
@@ -522,6 +528,7 @@ function MissingTripShell() {
 
 function LoadedTripShell({ children, app, currentUser, currentTrip, location }) {
   const tabsRef = useRef(null)
+  const [tabsAtEnd, setTabsAtEnd] = useState(true)
   const navigation = useMemo(() => buildWorkspaceNavigationModel({
     currentRoutePath: location.pathname,
     currentUser,
@@ -529,10 +536,31 @@ function LoadedTripShell({ children, app, currentUser, currentTrip, location }) 
     activeTripId: app.activeTripId,
   }), [app.activeTripId, currentTrip, currentUser, location.pathname])
 
+  const syncTabScrollCue = useCallback(() => {
+    const nav = tabsRef.current
+    if (!nav) return
+    const lastTab = nav.lastElementChild
+    const lastTabVisible = lastTab
+      ? lastTab.getBoundingClientRect().right <= nav.getBoundingClientRect().right + 2
+      : true
+    setTabsAtEnd(
+      lastTabVisible
+      || nav.scrollWidth <= nav.clientWidth + 2
+      || nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 4
+    )
+  }, [])
+
   useEffect(() => {
     const activeTab = tabsRef.current?.querySelector('a.active')
     activeTab?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
-  }, [location.pathname])
+    syncTabScrollCue()
+  }, [location.pathname, syncTabScrollCue])
+
+  useEffect(() => {
+    syncTabScrollCue()
+    window.addEventListener('resize', syncTabScrollCue)
+    return () => window.removeEventListener('resize', syncTabScrollCue)
+  }, [syncTabScrollCue])
 
   // The organizer is not a super-user; they only get extra controls for maintaining the shared frame.
   // Plan, Chat, Updates, and Preferences are identical across the three roles.
@@ -546,7 +574,7 @@ function LoadedTripShell({ children, app, currentUser, currentTrip, location }) 
           : <Link className="brandBack brandBack--return" to={navigation.contextHref}><BrandAssets /><span className="backArrow">←</span><span>My Trips</span></Link>}
       </div>
       <div className="tripUnifiedCenter">
-        <div className="tripUnifiedTitleRow"><h1>{currentTrip.name || 'Untitled trip'}</h1><div className="tripUnifiedTabsWrap"><nav ref={tabsRef} className="tripUnifiedTabs" aria-label={`${currentTrip.name || 'Trip'} sections`}>
+        <div className="tripUnifiedTitleRow"><h1>{currentTrip.name || 'Untitled trip'}</h1><div className="tripUnifiedTabsWrap" data-scroll-end={tabsAtEnd ? 'true' : 'false'}><nav ref={tabsRef} className="tripUnifiedTabs" aria-label={`${currentTrip.name || 'Trip'} sections`} onScroll={syncTabScrollCue}>
           {navigation.entries.map(entry => <Link key={entry.id} className={entry.active ? 'active' : ''} to={entry.href}>
             {tripNavigationLabels[entry.id] || entry.id}
           </Link>)}
@@ -719,28 +747,29 @@ function PersonalThread() {
 function UpdatesPage() {
   const app = useTripApp()
   const currentTrip = useCurrentTrip()
-  const [filter, setFilter] = useState('all')
+  const [section, setSection] = useState('all')
   const updates = app.baseUpdates || []
-  const filteredUpdates = updates.filter(item => {
-    if (filter === 'all') return true
-    if (filter === 'actions') return Boolean(item.itemId) || ['action', 'confirm', 'request'].includes(item.kind)
-    return ['notice', 'personal', 'mention', 'approval'].includes(item.kind) || Boolean(item.itemId)
-  })
+  const showRequests = section === 'all' || section === 'requests'
+  const showActivity = section === 'all' || section === 'activity'
   return <TripShell>
     <div className="updatesHeadingWrap">
       <div className="pageHeading editorialPageHeading"><div><span className="eyebrow">Updates</span><h1>Trip notes</h1></div></div>
-      <div className="updatesFilterBar" role="tablist" aria-label="Filter updates">
-        {[['all', 'All'], ['for_you', 'For you'], ['actions', 'Actions']].map(([key, label]) => (
-          <button key={key} type="button" role="tab" aria-selected={filter === key} className={cx('updatesFilterTab', filter === key && 'active')} onClick={() => setFilter(key)}>{label}</button>
+      <div className="updatesFilterBar" role="tablist" aria-label="Updates view">
+        {[
+          ['all', 'All'],
+          ['requests', 'Change requests'],
+          ['activity', `Activity (${updates.length})`],
+        ].map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={section === key} className={cx('updatesFilterTab', section === key && 'active')} onClick={() => setSection(key)}>{label}</button>
         ))}
       </div>
     </div>
     {app.loading.initial && <div className="planNotice"><span>…</span><div><strong>Loading updates</strong><p>Fetching notices and change requests from the backend.</p></div></div>}
     {app.error && <div className="planNotice"><span>!</span><div><strong>Backend request failed</strong><p>{app.error}</p></div><button type="button" onClick={app.refreshAll}>Retry</button></div>}
     <section className="updatesList">
-      <OrganizerChangeRequests app={app} tripId={currentTrip.id} />
-      {filteredUpdates.length ? <div className="updatesFeedCard">{filteredUpdates.map(item => <article className="updateRow" key={item.id}><span className={`updateIcon ${item.kind}`}>{item.icon}</span><div><h3>{item.title}</h3><p>{item.body}</p>{item.itemId && <Link className="objectLink" to={tripPlanHref(currentTrip.id, item.itemId)}>View activity →</Link>}</div><time>{item.time}</time></article>)}</div>
-        : <div className="emptyState quietEmptyState"><span></span><h2>No updates yet</h2><p>{filter === 'all' ? 'Activity for this trip will appear here once members join and preferences arrive.' : 'No updates match this filter yet.'}</p></div>}
+      {showRequests && <OrganizerChangeRequests app={app} tripId={currentTrip.id} />}
+      {showActivity && (updates.length ? <div className="updatesFeedCard">{updates.map(item => <article className="updateRow" key={item.id}><span className={`updateIcon ${item.kind}`}>{item.icon}</span><div><h3>{item.title}</h3><p>{item.body}</p>{item.itemId && <Link className="objectLink" to={tripPlanHref(currentTrip.id, item.itemId)}>View activity →</Link>}</div><time>{item.time}</time></article>)}</div>
+        : <div className="emptyState quietEmptyState"><span></span><h2>No updates yet</h2><p>Activity for this trip will appear here once members join and preferences arrive.</p></div>)}
     </section>
   </TripShell>
 }

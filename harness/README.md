@@ -34,8 +34,10 @@ node harness/cli.mjs verify <feature-id> --run
 # Print a feature's guarded browser-runtime command without executing it.
 node harness/cli.mjs runtime assistant.durable-conversation
 
-# Run the disposable local browser acceptance flow.
+# Run the disposable local browser acceptance flows.
 node harness/cli.mjs runtime assistant.durable-conversation --run
+node harness/cli.mjs runtime plan.canvas-browser-acceptance --run
+node harness/cli.mjs runtime frontend.product-browser-acceptance --run
 ```
 
 Read the printed prerequisites before adding `--run`. The mapped `verify`
