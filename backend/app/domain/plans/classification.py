@@ -135,6 +135,31 @@ def _schedule_conflict_classification(conflict: PlanItem) -> Classification:
             f"{conflict.title} is already scheduled at this time. Choose an open "
             "slot instead of overlapping two activities."
         ),
+        reason_code="schedule_conflict",
+    )
+
+
+def _with_reason_code(verdict: Classification, *, booked: bool) -> Classification:
+    if verdict.reason_code:
+        return verdict
+    has_required = any(c.id == "required" and c.hit for c in verdict.checks) or bool(
+        verdict.findings
+    )
+    if has_required:
+        code = "required_constraint"
+    elif verdict.path is Path.CONFIRM and booked:
+        code = "booked_item"
+    elif verdict.path is Path.NOTICE:
+        code = "direct_edit"
+    else:
+        code = "needs_review"
+    return Classification(
+        path=verdict.path,
+        headline=verdict.headline,
+        detail=verdict.detail,
+        checks=verdict.checks,
+        findings=verdict.findings,
+        reason_code=code,
     )
 
 
@@ -162,8 +187,12 @@ def classify_change(
         ),
         requested_by_membership_id=actor_membership_id,
     )
-    verdict = classify(change, _load_constraints(db, trip.id))
-    if check_schedule:
+    verdict = _with_reason_code(
+        classify(change, _load_constraints(db, trip.id)),
+        booked=(item.settledness == "booked"),
+    )
+    # Never allow schedule-conflict handling to mask a required-constraint finding.
+    if check_schedule and verdict.reason_code != "required_constraint":
         conflict = _schedule_conflict_item(db, item, patch)
         if conflict is not None:
             return _schedule_conflict_classification(conflict)

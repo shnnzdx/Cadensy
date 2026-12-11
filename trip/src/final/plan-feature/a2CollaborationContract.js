@@ -709,15 +709,32 @@ export function classifyConversationSuggestionPresentation({
   hasAlternatives = false,
   isRemoval = false,
 } = {}) {
+  const reviseActionKind = hasAlternatives ? 'review_alternatives' : 'revise'
+  const reviseLabel = hasAlternatives ? 'Review alternatives' : 'Revise suggestion'
+
+  // 0. Missing or stale target item must NEVER produce Ready to apply.
+  if (!item) {
+    return {
+      kind: 'missing_target',
+      status: 'Activity no longer in plan',
+      summary: 'This activity is no longer in the current itinerary. Refresh or ask Cadensy for a new suggestion.',
+      actionKind: reviseActionKind,
+      actionLabel: reviseLabel,
+    }
+  }
+
   const protectedItem = itemIsProtected(item)
-  const canEdit = item ? itemCanEdit(item) : true
+  const canEdit = itemCanEdit(item)
   const canRequestChange = itemCanRequestChange(item)
+  const reasonCode = typeof verdict?.reason_code === 'string' ? verdict.reason_code : null
   const checks = Array.isArray(verdict?.checks) ? verdict.checks : []
   const findings = Array.isArray(verdict?.findings) ? verdict.findings : []
-  const hasHardConstraint = checks.some(check => check?.id === 'required' && check?.hit) || findings.length > 0
+  const hasHardConstraint = reasonCode === 'required_constraint'
+    || checks.some(check => check?.id === 'required' && check?.hit)
+    || findings.length > 0
   const verdictText = `${verdict?.headline || ''} ${verdict?.detail || ''}`.trim()
-  const isScheduleConflict = verdict?.path === 'round' && SCHEDULE_CONFLICT_PATTERN.test(verdictText)
-  const reviseLabel = hasAlternatives ? 'Review alternatives' : 'Revise suggestion'
+  const isScheduleConflict = reasonCode === 'schedule_conflict'
+    || (!reasonCode && verdict?.path === 'round' && SCHEDULE_CONFLICT_PATTERN.test(verdictText))
 
   // 1. Protected item — ordinary member (authoritative server permissions)
   if (protectedItem && !canEdit) {
@@ -730,13 +747,13 @@ export function classifyConversationSuggestionPresentation({
     }
   }
 
-  // 2. Hard constraint violation (truthful blocked/review state)
+  // 2. Hard constraint violation (truthful blocked/review state; never masked by schedule conflict)
   if (hasHardConstraint) {
     return {
       kind: 'constraint_blocked',
       status: 'Blocked by trip constraint',
       summary: findings[0]?.text || verdict?.detail || 'This suggestion conflicts with a required trip constraint.',
-      actionKind: 'revise',
+      actionKind: reviseActionKind,
       actionLabel: reviseLabel,
     }
   }
@@ -747,7 +764,22 @@ export function classifyConversationSuggestionPresentation({
       kind: 'schedule_conflict',
       status: 'Schedule conflict',
       summary: verdict?.detail || 'The proposed time conflicts with another activity on this day.',
-      actionKind: 'revise',
+      actionKind: reviseActionKind,
+      actionLabel: reviseLabel,
+    }
+  }
+
+  // Verify verdict is recognized as directly applicable before allowing apply (even for organizers).
+  const isRecognizedApplicable = reasonCode === 'direct_edit'
+    || reasonCode === 'booked_item'
+    || (!reasonCode && (verdict?.path === 'notice' || (verdict?.path === 'confirm' && item?.protection?.reason === 'actual_booking')))
+
+  if (!verdict || !isRecognizedApplicable) {
+    return {
+      kind: 'needs_review',
+      status: 'Needs review',
+      summary: verdict?.detail || 'Review this suggestion against the current itinerary before changing the plan.',
+      actionKind: reviseActionKind,
       actionLabel: reviseLabel,
     }
   }
@@ -775,7 +807,7 @@ export function classifyConversationSuggestionPresentation({
   }
 
   // 5. Editable, valid item
-  if (verdict?.path === 'notice' && canEdit) {
+  if (canEdit) {
     return {
       kind: 'ready',
       status: 'Ready to apply',
@@ -785,12 +817,12 @@ export function classifyConversationSuggestionPresentation({
     }
   }
 
-  // 6. Uncertain or unrecognized classification (truthful review state)
+  // 6. Fallback for any non-editable unprotected state
   return {
     kind: 'needs_review',
     status: 'Needs review',
     summary: verdict?.detail || 'Review this suggestion against the current itinerary before changing the plan.',
-    actionKind: 'revise',
+    actionKind: reviseActionKind,
     actionLabel: reviseLabel,
   }
 }

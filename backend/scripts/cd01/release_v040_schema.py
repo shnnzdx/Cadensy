@@ -55,17 +55,42 @@ def decide_action(current_revision: str | None, *, destructive_opt_in: bool) -> 
     )
 
 
-def verify_database_identity(database_url: str, *, expected_db_name: str | None = None) -> str:
-    """Confirm the connected database name matches the expected target when provided."""
+def verify_database_identity(
+    database_url: str,
+    *,
+    expected_db_name: str | None = None,
+    expected_db_host: str | None = None,
+) -> tuple[str, str]:
+    """Confirm URL host/database match approved targets without exposing credentials."""
     parsed = make_url(database_url)
+    url_host = (parsed.host or "").strip().lower()
     url_db = (parsed.database or "").strip()
     if not url_db:
         raise ReleaseSchemaError("DATABASE_URL does not identify a database name")
+    if expected_db_host and url_host != expected_db_host.strip().lower():
+        raise ReleaseSchemaError(
+            "DATABASE_URL hostname does not match the approved active RDS endpoint"
+        )
     if expected_db_name and url_db != expected_db_name:
         raise ReleaseSchemaError(
             f"DATABASE_URL targets {url_db!r}, not expected database {expected_db_name!r}"
         )
-    return url_db
+    return url_host, url_db
+
+
+def verify_connected_database_name(database_url: str, *, expected_db_name: str | None = None) -> str:
+    """Query PostgreSQL current_database() to prove the actual connected catalog."""
+    engine = create_engine(database_url, poolclass=NullPool)
+    try:
+        with engine.connect() as connection:
+            actual = connection.execute(text("SELECT current_database()")).scalar_one()
+    finally:
+        engine.dispose()
+    if expected_db_name and actual != expected_db_name:
+        raise ReleaseSchemaError(
+            f"Connected database is {actual!r}, not expected database {expected_db_name!r}"
+        )
+    return str(actual)
 
 
 def current_revision(database_url: str) -> str | None:
@@ -83,11 +108,18 @@ def run_schema_decision(
     apply: bool,
     destructive_opt_in: bool,
     expected_db_name: str | None = None,
+    expected_db_host: str | None = None,
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
     locked_runner=None,
 ) -> str:
     """Execute read-only verification or advisory-locked forward migration."""
-    verify_database_identity(database_url, expected_db_name=expected_db_name)
+    verify_database_identity(
+        database_url,
+        expected_db_name=expected_db_name,
+        expected_db_host=expected_db_host,
+    )
+    if expected_db_name:
+        verify_connected_database_name(database_url, expected_db_name=expected_db_name)
     before = current_revision(database_url)
     action = decide_action(before, destructive_opt_in=destructive_opt_in)
     if action == "verify-only":
@@ -131,6 +163,10 @@ def main() -> None:
         "--expected-db-name",
         default=os.getenv("EXPECTED_DATABASE_NAME", "").strip() or None,
     )
+    parser.add_argument(
+        "--expected-db-host",
+        default=os.getenv("EXPECTED_DATABASE_HOST", "").strip() or None,
+    )
     parser.add_argument("--timeout-seconds", type=int, default=DEFAULT_TIMEOUT_SECONDS)
     parser.add_argument(
         "--apply",
@@ -148,6 +184,7 @@ def main() -> None:
             apply=args.apply,
             destructive_opt_in=allowed,
             expected_db_name=args.expected_db_name,
+            expected_db_host=args.expected_db_host,
             timeout_seconds=args.timeout_seconds,
         )
     except ReleaseSchemaError as exc:

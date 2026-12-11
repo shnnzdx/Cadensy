@@ -536,7 +536,7 @@ function PlanChatBubble({ from, children }) {
   </div>
 }
 
-function ChangeConfirmCard({ message, proposedChange, currentItem, showRecognizedItem, onApply, onRevise, onDismiss }) {
+function ChangeConfirmCard({ message, proposedChange, currentItem, showRecognizedItem, onApply, onReviewAlternatives, onRevise, onDismiss }) {
   const app = useTripApp()
   const [requestingChange, setRequestingChange] = useState(false)
   const verdict = proposedChange.verdict
@@ -599,6 +599,11 @@ function ChangeConfirmCard({ message, proposedChange, currentItem, showRecognize
             {presentation.actionLabel}
           </button>
         )}
+        {presentation.actionKind === 'review_alternatives' && !message.applied && (
+          <button type="button" className="changePrimaryAction" onClick={onReviewAlternatives}>
+            {presentation.actionLabel}
+          </button>
+        )}
         {presentation.actionKind === 'revise' && !message.applied && (
           <button type="button" className="changePrimaryAction" onClick={onRevise}>
             {presentation.actionLabel}
@@ -616,7 +621,7 @@ function CandidateOptionList({ message, onSelect }) {
   const options = message.candidateOptions || []
   if (!options.length || message.applied) return null
   const busy = message.applying || message.classifyingCandidate
-  return <div className="assistantOptions">
+  return <div id={`assistant-options-${message.id}`} className="assistantOptions">
     <span className="assistantOptionsLabel">Cadensy also drafted</span>
     <div className="assistantOptionList">
       {options.map(option => <button
@@ -815,6 +820,11 @@ function AssistantDrawer({ item, mode, onClose, onCommand, onResolvedOutcome, in
             currentItem={targetItem}
             showRecognizedItem={mode === 'global'}
             onApply={() => actions.applyProposal(message, message.proposedChange)}
+            onReviewAlternatives={() => {
+              const container = document.getElementById(`assistant-options-${message.id}`)
+              container?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+              container?.querySelector('button')?.focus()
+            }}
             onRevise={() => {
               actions.dismissProposal(message.id)
               view.inputRef.current?.focus()

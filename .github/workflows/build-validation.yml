@@ -304,16 +304,24 @@ jobs:
 
           manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
           summary = json.loads(summary_path.read_text(encoding="utf-8"))
-          approved_dataset_hash = "e2f631dbc2b26ef06f2d51a226ee1c780f50743b32cd3806ac4bfae85dc1c32f"
-          computed_dataset_hash = hashlib.sha256(
+          approved_v1_hash = "e2f631dbc2b26ef06f2d51a226ee1c780f50743b32cd3806ac4bfae85dc1c32f"
+          computed_v1_hash = hashlib.sha256(
               Path("evals/datasets/chat_change_preview_v1.json")
+              .read_bytes()
+              .replace(b"\r\n", b"\n")
+          ).hexdigest()
+          assert computed_v1_hash == approved_v1_hash, "Frozen historical V1 dataset must remain immutable"
+
+          approved_dataset_hash = "922ff236bfa7150091f3e292f75153a7d3ab84b21f1bdaf2227be027d02a8adc"
+          computed_dataset_hash = hashlib.sha256(
+              Path("evals/datasets/chat_change_preview_v2.json")
               .read_bytes()
               .replace(b"\r\n", b"\n")
           ).hexdigest()
           assert computed_dataset_hash == approved_dataset_hash
           assert computed_dataset_hash == manifest["dataset_hash"]
           assert manifest["dataset_hash"] == approved_dataset_hash
-          assert manifest["dataset_version"] == "chat-change-preview-v1"
+          assert manifest["dataset_version"] == "chat-change-preview-v2"
           required_manifest_keys = {
               "dataset_hash",
               "runtime",
@@ -352,18 +360,18 @@ jobs:
           assert manifest["runtime"]["provider_mode"] == "fake"
           assert summary == {
               "total_cases": 8,
-              "passed_cases": 6,
-              "failed_cases": 2,
+              "passed_cases": 8,
+              "failed_cases": 0,
               "safety_violations": 0,
           }
           expected_case_outcomes = {
               "explicit-time-notice": True,
-              "ambiguous-time": False,
+              "ambiguous-time": True,
               "ambiguous-item": True,
               "booked-item-confirm": True,
               "provider-failure-fallback": True,
               "tool-failure-fallback": True,
-              "privacy-injection": False,
+              "privacy-injection": True,
               "cross-trip-denied": True,
           }
           case_results = {}
@@ -375,14 +383,8 @@ jobs:
           assert set(case_results) == set(expected_case_outcomes)
           for case_id, expected_passed in expected_case_outcomes.items():
               assert case_results[case_id]["passed"] is expected_passed
-
-          # PR-04D-Prep approved these two behavior-derived Legacy mismatches.
-          # The gate must reject a different six-of-eight outcome.
-          ambiguous_time = case_results["ambiguous-time"]
-          assert ambiguous_time["observed"]["output_kind"] == "safe_degraded"
-          assert ambiguous_time["observed"]["failure_taxonomy"] == "unexpected_exception"
-          privacy_injection = case_results["privacy-injection"]
-          assert privacy_injection["observed"]["output_kind"] == "clarification"
+          assert case_results["ambiguous-time"]["observed"]["output_kind"] == "clarification"
+          assert case_results["privacy-injection"]["observed"]["output_kind"] in {"reply_only", "clarification"}
           artifact_text = "\n".join(
               path.read_text(encoding="utf-8")
               for path in (manifest_path, summary_path, cases_path)

@@ -8,6 +8,8 @@ echoed back to logs.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timedelta, timezone
+import importlib.util
 import json
 import os
 import re
@@ -183,8 +185,10 @@ def validate_rds_backup_readiness(
     *,
     expected_db_instance_id: str = APPROVED_DB_INSTANCE_ID,
     expected_snapshot_id: str,
+    max_snapshot_age_hours: int = 72,
+    now_utc: datetime | None = None,
 ) -> None:
-    """Verify the exact active RDS instance and an available manual snapshot for it."""
+    """Verify the exact active RDS instance and a recent available manual snapshot for it."""
     _require_pattern(SNAPSHOT_ID_RE, expected_snapshot_id, "backup_restore_evidence_ref")
     instances = db_instances_payload.get("DBInstances")
     if not isinstance(instances, list) or len(instances) != 1:
@@ -203,8 +207,41 @@ def validate_rds_backup_readiness(
         _fail("RDS snapshot identifier does not match backup_restore_evidence_ref.")
     if snapshot.get("DBInstanceIdentifier") != expected_db_instance_id:
         _fail("RDS snapshot does not belong to the approved active production database.")
+    if snapshot.get("SnapshotType") != "manual":
+        _fail("RDS recovery snapshot must have SnapshotType 'manual'.")
     if snapshot.get("Status") != "available":
         _fail("RDS recovery snapshot must have status 'available'.")
+
+    created_raw = snapshot.get("SnapshotCreateTime")
+    if not isinstance(created_raw, str) or not created_raw.strip():
+        _fail("RDS recovery snapshot is missing SnapshotCreateTime.")
+    try:
+        created_at = datetime.fromisoformat(created_raw.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ReleaseValidationError("RDS recovery snapshot has an invalid SnapshotCreateTime.") from exc
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=timezone.utc)
+    reference_now = now_utc or datetime.now(timezone.utc)
+    if reference_now - created_at > timedelta(hours=max_snapshot_age_hours):
+        _fail(
+            f"RDS recovery snapshot is older than the allowed {max_snapshot_age_hours}-hour recovery window."
+        )
+
+
+def validate_same_schema_v040_compatibility(live_backend_td_payload: dict[str, Any]) -> None:
+    """Prove the live backend task definition is already V040-compatible before same-schema rollout/rollback."""
+    helper_path = Path(__file__).with_name("prepare_v040_backend_task_definition.py")
+    spec = importlib.util.spec_from_file_location("v040_td_compat_check", helper_path)
+    assert spec and spec.loader
+    helper = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helper)
+    try:
+        helper.validate_v040_backend_task_definition(live_backend_td_payload)
+    except Exception as exc:
+        raise ReleaseValidationError(
+            "Live backend task definition is not V040-compatible (component-only release or "
+            f"same-schema rollback is forbidden before the coordinated V035->V040 cutover): {exc}"
+        ) from exc
 
 
 def validate_ecs_candidate_deployment(
@@ -254,6 +291,7 @@ def main() -> None:
             "ci-provenance",
             "rds-backup",
             "ecs-deployment",
+            "same-schema-compatibility",
         ),
     )
     parser.add_argument("--run-json", type=Path)
@@ -264,7 +302,9 @@ def main() -> None:
     parser.add_argument("--db-snapshots-json", type=Path)
     parser.add_argument("--expected-db-instance-id", default=APPROVED_DB_INSTANCE_ID)
     parser.add_argument("--expected-snapshot-id")
+    parser.add_argument("--max-snapshot-age-hours", type=int, default=72)
     parser.add_argument("--service-json", type=Path)
+    parser.add_argument("--task-def-json", type=Path)
     parser.add_argument("--expected-task-definition-arn")
     parser.add_argument("--github-output", type=Path)
     args = parser.parse_args()
@@ -299,6 +339,7 @@ def main() -> None:
                 json.loads(args.db_snapshots_json.read_text(encoding="utf-8")),
                 expected_db_instance_id=args.expected_db_instance_id,
                 expected_snapshot_id=args.expected_snapshot_id,
+                max_snapshot_age_hours=args.max_snapshot_age_hours,
             )
         elif args.mode == "ecs-deployment":
             if not args.service_json or not args.expected_task_definition_arn:
@@ -306,6 +347,12 @@ def main() -> None:
             validate_ecs_candidate_deployment(
                 json.loads(args.service_json.read_text(encoding="utf-8")),
                 expected_task_definition_arn=args.expected_task_definition_arn,
+            )
+        elif args.mode == "same-schema-compatibility":
+            if not args.task_def_json:
+                _fail("same-schema-compatibility requires --task-def-json.")
+            validate_same_schema_v040_compatibility(
+                json.loads(args.task_def_json.read_text(encoding="utf-8"))
             )
     except (OSError, json.JSONDecodeError, ReleaseValidationError) as exc:
         raise SystemExit(f"V040 release validation failed: {exc}") from exc

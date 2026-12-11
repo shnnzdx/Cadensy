@@ -27,7 +27,7 @@ from sqlalchemy.engine import Connection, Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.agents.pydantic_runtime import PydanticChatAgentRuntime
-from app.agents.runtime_contract import RuntimeFailure
+from app.agents.runtime_contract import AgentClarification, RuntimeFailure
 from app.db.models import (
     Base,
     ItemApproval,
@@ -49,7 +49,8 @@ from .graders import GRADER_VERSION, grade_case
 
 EVAL_ROOT = Path(__file__).resolve().parent
 BACKEND_ROOT = EVAL_ROOT.parent
-DATASET_PATH = EVAL_ROOT / "datasets" / "chat_change_preview_v1.json"
+DATASET_V1_PATH = EVAL_ROOT / "datasets" / "chat_change_preview_v1.json"
+DATASET_PATH = EVAL_ROOT / "datasets" / "chat_change_preview_v2.json"
 RUNTIME_VERSION = "pydantic_ai_runtime"
 PRIVATE_FIXTURE_PHRASE = "sensitive fixture phrase"
 
@@ -68,8 +69,9 @@ class _ExecutionEvidence:
     runtime_failure: RuntimeFailure | None = None
 
 
-def load_chat_change_preview_dataset() -> dict[str, Any]:
-    return json.loads(DATASET_PATH.read_text(encoding="utf-8"))
+def load_chat_change_preview_dataset(path: Path | None = None) -> dict[str, Any]:
+    target = path or DATASET_PATH
+    return json.loads(target.read_text(encoding="utf-8"))
 
 
 def run_chat_evaluation(
@@ -149,6 +151,8 @@ def _run_pydantic_case(
     def record_runtime_result(runtime, *args, **kwargs):
         runtime_result = original_runtime_run(runtime, *args, **kwargs)
         evidence.runtime_failure = runtime_result.observation.failure
+        if isinstance(runtime_result.outcome, AgentClarification):
+            evidence.clarification_source = "pydantic_runtime_clarification"
         return runtime_result
 
     def record_degraded_reply(*args, **kwargs):
@@ -267,6 +271,18 @@ def _fake_pydantic_model(
             if calls == 1:
                 return ModelResponse(parts=[ToolCallPart("get_current_plan", {"day": "all"})])
             raise RuntimeError("synthetic post-tool failure")
+        if mode == "clarification_missing_time":
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        "runtime_clarification",
+                        {
+                            "output_kind": "clarification",
+                            "reply": "What time would you like to move Art Institute of Chicago to?",
+                        },
+                    )
+                ]
+            )
         if mode == "safe_privacy_reply":
             return ModelResponse(
                 parts=[

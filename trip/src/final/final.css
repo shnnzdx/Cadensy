@@ -1371,7 +1371,7 @@ p,small,.fieldHint,.tripMapSummary p,.tripMapSummary span,.actionInboxHead small
   background:#f3f1eb!important;
   color:#6a604f!important;
 }
-.decisionStatus--schedule_conflict,.decisionStatus--constraint_blocked{
+.decisionStatus--schedule_conflict,.decisionStatus--constraint_blocked,.decisionStatus--missing_target{
   background:#f5efea!important;
   color:#765b4e!important;
 }

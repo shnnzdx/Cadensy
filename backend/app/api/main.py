@@ -757,6 +757,7 @@ def _canonical_day_date(trip: Trip | None, day_index: int, items: list[dict]) ->
 def _classification_out(verdict) -> dict:
     return {
         "path": verdict.path.value,
+        "reason_code": getattr(verdict, "reason_code", None),
         "headline": verdict.headline,
         "detail": verdict.detail,
         "needs_reason": verdict.needs_reason,

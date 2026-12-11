@@ -154,3 +154,82 @@ def test_retained_non_durable_chat_path_passes_runtime_tool_execution_evidence(
 
     assert result.proposed_change is None
     assert captured["tool_evidence"] == (evidence,)
+
+
+def test_classify_change_emits_reason_code_and_schedule_conflict_never_masks_required_constraint(db):
+    from datetime import date
+
+    from app.db.models import MemberConstraint, Plan, PlanItem, Trip, TripMembership, User
+    from app.domain.plans.classification import classify_change
+
+    user = User(name="V040 Reason Code", email="v040-reason-code@example.test")
+    peer_user = User(name="V040 Peer", email="v040-peer@example.test")
+    db.add_all([user, peer_user])
+    db.flush()
+    trip = Trip(name="Reason Code Trip", destination="Chicago", created_by_user_id=user.id)
+    db.add(trip)
+    db.flush()
+    member = TripMembership(trip_id=trip.id, user_id=user.id, role="organizer", status="joined")
+    peer = TripMembership(trip_id=trip.id, user_id=peer_user.id, role="participant", status="joined")
+    db.add_all([member, peer])
+    db.flush()
+    db.add(
+        MemberConstraint(
+            trip_membership_id=peer.id,
+            kind="time_window",
+            importance="required",
+            params={"earliest_hour": 10.0, "latest_hour": 22.0},
+        )
+    )
+    plan = Plan(trip_id=trip.id)
+    db.add(plan)
+    db.flush()
+    morning = PlanItem(
+        plan_id=plan.id,
+        day_index=1,
+        day_date=date(2026, 8, 19),
+        start_hour=8.0,
+        duration_min=90,
+        title="Early Coffee",
+        place="Loop",
+        settledness="loose",
+    )
+    museum = PlanItem(
+        plan_id=plan.id,
+        day_index=1,
+        day_date=date(2026, 8, 19),
+        start_hour=13.0,
+        duration_min=120,
+        title="Art Institute",
+        place="Michigan Ave",
+        settledness="loose",
+    )
+    dinner = PlanItem(
+        plan_id=plan.id,
+        day_index=1,
+        day_date=date(2026, 8, 19),
+        start_hour=18.0,
+        duration_min=90,
+        title="Booked Dinner",
+        place="River North",
+        settledness="booked",
+    )
+    db.add_all([morning, museum, dinner])
+    db.flush()
+
+    # 1. Valid direct edit -> direct_edit
+    ok = classify_change(db, museum, {"start_hour": 15.0}, member.id)
+    assert ok.reason_code == "direct_edit"
+
+    # 2. Schedule overlap without required constraint hit -> schedule_conflict
+    overlap = classify_change(db, museum, {"start_hour": 18.0}, member.id)
+    assert overlap.reason_code == "schedule_conflict"
+
+    # 3. Booked item edit to open slot -> booked_item
+    booked = classify_change(db, dinner, {"start_hour": 19.5}, member.id)
+    assert booked.reason_code == "booked_item"
+
+    # 4. Both required constraint (8.0 < earliest_hour 10.0) AND overlap with Early Coffee -> required_constraint (never masked!)
+    both = classify_change(db, museum, {"start_hour": 8.0}, member.id)
+    assert both.reason_code == "required_constraint"
+    assert any(c.id == "required" and c.hit for c in both.checks)

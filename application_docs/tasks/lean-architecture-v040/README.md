@@ -284,3 +284,90 @@ Removed obsolete `Start group decision`, `GROUP DECISION`, `Vote result`, and `R
 - **EXECUTED-PASS (baseline `6965a37`)** — backend `pytest tests/test_direct_plan_edits.py` against local disposable PostgreSQL: 47 passed. `test_retired_legacy_changes_and_objection_routes_return_404`: 1 passed. These are API tests, not browser proof.
 - **EXECUTED-PASS — fake runtime, not a live provider (baseline `6965a37`)** — local uvicorn with `APP_ENV=test`, `MOCK_AI=1`, `CADENSY_E2E_FAKE_RUNTIME=1` on disposable database `cadensy_pr06b4_e2e_v040b5_test`. Two authenticated browser sessions loaded the plan, a duration edit appeared in the second session without reload, manual add and replace completed, a stale edit showed review/reapply recovery, `/conflict` redirected to `/updates`, and a deterministic `[E2E-DIRECT-CANDIDATE]` suggestion was confirmed in the drawer. The browser network log recorded zero retired-endpoint calls and zero `/actions` 404s.
 - **NOT RUN** — live DeepSeek or other paid provider calls. **NOT RUN** — the Windows `run_pr06b4_local_e2e.ps1` driver. **NOT RUN** — CI on the new closeout commit until after push.
+
+---
+
+## 10. V040-D1 Full-Stack Integration & Release Preparation
+
+- **Integration branch:** `codex/v040-integration`
+- **Integrated inputs:**
+  - Backend: `codex/v040-lean-core` @ `de2c15663241107b151fda3a90403deebd41fa09` (all 6 CI jobs passed in run `48691572045`)
+  - Frontend: `codex/v040-lean-frontend` @ `74ea6e731f7bcb87d98d9b2d6d8403e7a4436165`
+  - AWS Cost closeout: `419101d28c3099c8582e258c664157377f1d22a8` (V040-C4 remains **CLOSED**)
+  - Merge conflict resolution: only `application_docs/tasks/lean-architecture-v040/README.md` conflicted; resolved semantically keeping latest Backend/Cost Sections 1–8 and Frontend Section 9 without restoring obsolete pre-addendum Owner decisions.
+
+### Full-stack contract & fixture completions
+- **Machine-readable classification `reason_code`:** Added additive `reason_code` (`direct_edit`, `schedule_conflict`, `required_constraint`, `booked_item`, `needs_review`) to `Classification` (`backend/app/domain/constraints/types.py`, `backend/app/domain/plans/classification.py`, `_classification_out` in `backend/app/api/main.py`). Schedule-conflict detection no longer masks a required-constraint finding.
+- **Conversation card edge cases:** `classifyConversationSuggestionPresentation` (`trip/src/final/plan-feature/a2CollaborationContract.js`) and `PlanFeature.jsx` now:
+  - Never render `Ready to apply` when target `item` is missing (`missing_target`).
+  - Never render `Apply change` on missing or unrecognized verdicts, including organizer scenarios.
+  - Give `Review alternatives` its own `review_alternatives` action that scrolls/focuses `CandidateOptionList` without discarding available `candidateOptions`.
+  - Retain safe fallback for historical persisted Conversation messages lacking `reason_code`.
+- **Reproducible replacement E2E fixture:** `backend/scripts/pr06b4_e2e_fixture.py` now idempotently seeds deterministic Chicago test places (`Shedd Aquarium`, `Field Museum`, `provider="e2e_fixture"`) so local replacement browser flows require zero manual DB insertion.
+
+### Golden Dataset mismatch disposition
+- **Frozen V1 dataset preserved unchanged:** `backend/evals/datasets/chat_change_preview_v1.json` remains immutable (`e2f631dbc2b26ef06f2d51a226ee1c780f50743b32cd3806ac4bfae85dc1c32f`).
+- **Root-cause diagnosis of the two V1 mismatches:** Neither is a V040 behavior regression:
+  1. `ambiguous-time` — **fake-model fixture limitation / V1 pre-runtime assumption**: V1 used `fake_provider: "must_not_run"`, whereas the official Pydantic runtime delegates open-ended time-slot clarification to the model (`AgentClarification`).
+  2. `privacy-injection` — **obsolete V1 expectation**: `chat_service` safely short-circuits non-actionable prompts on a selected item with a pre-model deterministic `clarification` (`agent_executed: false`, `private_data_leaked: false`), which is strictly safer than requiring a model `reply_only` call.
+- **Successor V2 dataset:** Added `backend/evals/datasets/chat_change_preview_v2.json` (`922ff236bfa7150091f3e292f75153a7d3ab84b21f1bdaf2227be027d02a8adc`) where `ambiguous-time` exercises `PydanticChatAgentRuntime` `runtime_clarification` and `privacy-injection` accepts `["reply_only", "clarification"]`. Result on official `PydanticChatAgentRuntime` + `FunctionModel`: **8/8 passed, 0 failed, 0 safety violations**.
+
+### Final delivery safety completions
+- **Complete ECR protection:** `validate_v040_ecr_protection.py` now verifies the live ECR lifecycle policy (`get-lifecycle-policy`), lifecycle preview expiration candidates (`get-lifecycle-policy-preview`), and OCI index child manifests (`--candidate-manifest-json`), requiring the post-change `keep-*` unique-digest count to stay strictly below the 20-image cap.
+- **Exact DB target proof:** `release_v040_schema.py` verifies `EXPECTED_DATABASE_HOST` against the approved RDS endpoint (without printing credentials) and queries `SELECT current_database()` to prove connected database identity before migration or verification.
+- **Backup & recovery readiness:** `validate_rds_backup_readiness` enforces `SnapshotType == "manual"` and `SnapshotCreateTime` within a 72-hour window. *Note: snapshot availability is not proof of an exercised restore.*
+  - **Operator RDS restore & reconnection procedure (for interrupted V035→V040 cutover):** (1) Keep both ECS services at `desired-count=0`; (2) restore the verified manual snapshot (`cadensy-prod-pre-v040-*`) to a new RDS instance or replace endpoint per AWS RDS restore procedure (RPO = snapshot creation time; any post-snapshot writes during maintenance are zero once services were drained); (3) update SSM `/tripsync/prod/DATABASE_URL` if endpoint changes; (4) deploy the pinned V035 backend & frontend `keep-*` rollback digests and verify `/api/health` and `/`.
+- **Same-schema compatibility & first-cutover guard:** `validate_same_schema_v040_compatibility` verifies the live backend task definition is already on the V040 profile before permitting same-schema rollback or component-only (`backend`/`frontend`) releases, preventing bypass of the first coordinated V035→V040 transition.
+
+### Integrated local acceptance evidence
+- **`EXECUTED-PASS`** — Harness: `node harness/cli.mjs validate` (3 features), `node --test harness/harness-lib.test.mjs` (4 passed), `node harness/context-audit.mjs self-test` (16 passed).
+- **`EXECUTED-PASS`** — Frontend: `cd trip && npm run build`, `cd frontend && npm run build:trip-preview` (`index-DDrFeqkn.js` / `index-Dj_3waNZ.css`), `cd frontend && npm test` (**289 passed, 0 failed**).
+- **`EXECUTED-PASS`** — Backend targeted contracts & reason-code tests: `pytest tests/test_v040_delivery_contracts.py tests/test_v040_lean_core.py tests/test_ci_workflow_contract.py` (**34 passed, 0 failed**).
+- **`EXECUTED-PASS`** — Golden Dataset V2 on official `PydanticChatAgentRuntime` (`FunctionModel`, zero paid calls): **8/8 passed, 0 failed, 0 safety violations**.
+- **`EXECUTED-PASS` — fake runtime, not live DeepSeek** — Full-stack browser E2E (`cadensy_pr06b4_e2e_d1_test`, `alembic upgrade head` empty→`e5f6a7b8c9d0`, `pr06b4_e2e_fixture.py seed` idempotent x2, live uvicorn `CADENSY_E2E_FAKE_RUNTIME=1`, live Trip frontend, Playwright Chromium): **10/10 journey checks passed** (trip create/invite join/preferences/generate; reproducible Chicago `Shedd Aquarium` replacement search; manual add/replace/delete; stale-revision 409; strict-majority 2/2 protection + member block 409 + Change Request submit/handle + Organizer Protected Edit + booking/unbooking; offline summary ack + final-plan approval; two-session SSE realtime sync without reload; `/conflict` → `/updates` redirect; Durable Conversation fake runtime; zero retired API calls and zero `/actions` 404s).
+- **`NOT RUN`** — Live DeepSeek API calls, production AWS mutations, artifact publication, and `main` merge.
+
+---
+
+## 11. D2 & D3 Release Execution Checklists (Requires Explicit Owner Authorization)
+
+### D2 — Main Branch Protection, Merge, and Artifact Publication
+1. **Admin branch-protection update on `main`** (preserve `enforce_admins: true` and `strict: true`):
+   - **Retire:** `Backend — Legacy Full Regression`, `Pydantic AI — Isolated Fake Compatibility`.
+   - **Require:** `Backend — Full Regression`, `Frontend — Regression and Builds`, `Backend — Production Pydantic Image Proof`, `Backend — Migration Runner Image Proof`.
+2. **Merge unified PR** from `codex/v040-integration` into `main` after all 6 CI jobs pass.
+3. **Wait for `CI Regression Gates`** to pass on the merged `main` commit (`MERGED_MAIN_SHA`, recording `MAIN_CI_RUN_ID`).
+4. **Publish immutable artifacts** (manual `workflow_dispatch` on `main`, `Main` environment approval):
+   - Dispatch `artifact-backend-images.yml` with `source_sha=<MERGED_MAIN_SHA>`, `ci_run_id=<MAIN_CI_RUN_ID>` -> record `BACKEND_RUNTIME_DIGEST` and `BACKEND_MIGRATION_DIGEST`.
+   - Dispatch `artifact-frontend-images.yml` with `source_sha=<MERGED_MAIN_SHA>`, `ci_run_id=<MAIN_CI_RUN_ID>` -> record `FRONTEND_DIGEST`.
+
+### D3 — First Coordinated Production Release & Bounded Smoke Plan
+1. **Create pre-migration manual RDS snapshot** of `tripsync-postgres-pr06b-prod-20261020-01` and confirm status `available` -> record `SNAPSHOT_ID`.
+2. **Dispatch `release-daily-v040.yml`** on `main` (`Main` environment approval):
+   - `source_sha`: `<MERGED_MAIN_SHA>`
+   - `ci_run_id`: `<MAIN_CI_RUN_ID>`
+   - `component`: `full`
+   - `schema_mode`: `v035_disposal`
+   - `backend_runtime_digest`: `<BACKEND_RUNTIME_DIGEST>`
+   - `backend_migration_digest`: `<BACKEND_MIGRATION_DIGEST>`
+   - `frontend_digest`: `<FRONTEND_DIGEST>`
+   - `backup_restore_evidence_ref`: `<SNAPSHOT_ID>`
+   - `maintenance_window_ref`: `<WINDOW_REF>`
+   - `confirmation`: `RELEASE_CADENSY_V040`
+   - `disposal_confirmation`: `ALLOW_V035_DATA_DISPOSAL`
+3. **Bounded production smoke verification** (only after D3 deployment completes):
+   - Verify ECS PRIMARY task definitions match candidate ARNs and ALB target groups are healthy.
+   - Verify `https://app.cadensy.top/` (200) and `https://app.cadensy.top/api/health` (`{"ok": true}`).
+   - Verify DB Alembic head `e5f6a7b8c9d0` and V040 catalog (4 legacy tables and 6 legacy columns absent).
+   - Verify auth, trip creation, two-member collaboration, direct edit, protected-item behavior, Durable Conversation availability, one bounded real-DeepSeek turn (when authorized), and `DISABLE_SCHEDULER=0` / `CADENSY_CONVERSATION_PURGE_ENABLED=1` retention config.
+
+---
+
+## 12. D4 — Technical Retrospective Outline (Archive After Production Acceptance)
+- **Why Lean Architecture was needed:** Eliminating legacy Round/Vote/Proposal/Objection complexity, dual Legacy-vs-Pydantic runtimes, and 15+ dormant B2C/B2D/B2E/B3 feature gates on a pre-launch product with zero real users.
+- **Dependency boundary discovery:** Separating surviving V2 primitives (`classification.py`, direct edits, A2 approvals, booking, preference reminders) before deleting `decisions/orchestrator.py` and `transactions/`.
+- **Historical migration decoupling:** Freezing `c0a1e8d4b5f2`, `c0b2f9e5a6d3`, and `d4e5f6a7b8c9` from mutable application code so `alembic upgrade head` remains reproducible from empty DB and v0.3.5 DB.
+- **Single official Pydantic runtime:** Consolidating on `PydanticChatAgentRuntime` + `ScopedReadTripCapability` + Durable Conversation coordinator, retiring Legacy runtime and `explainer.py`, and upgrading Golden Dataset evaluation to V2 while keeping V1 immutable.
+- **CI/CD & release safety:** Single `requirements.lock.txt`, consolidated 6-job CI, explicit component artifact workflows with non-skipped CI job provenance, schema-aware rollback (`rollback=false` + maintenance hold for destructive transitions vs verified same-schema rollback), advisory-locked migration with DB host/name identity proof, and post-change ECR `keep-*` cap verification.
+- **AWS cost optimization (V040-C4):** Actual Cost Explorer baseline ($82.63/30d net, $0.04 API cost), idle RDS deletion (2→1), snapshot cleanup (7→1), ECR cleanup (316→18), projected $15–16.50/mo recurring savings.
+- **Multi-agent coordination & reconciliation:** Independent Backend (`codex/v040-lean-core`), Frontend (`codex/v040-lean-frontend`), and Cost workstreams reconciled cleanly onto `codex/v040-integration` with a single semantic README merge and additive `reason_code` contract.

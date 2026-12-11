@@ -289,6 +289,9 @@ def test_ecs_deployment_validator_rejects_silent_circuit_breaker_rollback():
 
 
 def test_rds_backup_readiness_requires_exact_active_db_and_available_snapshot():
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 12, 11, 2, 0, tzinfo=timezone.utc)
     db_ok = {
         "DBInstances": [
             {
@@ -302,32 +305,70 @@ def test_rds_backup_readiness_requires_exact_active_db_and_available_snapshot():
             {
                 "DBSnapshotIdentifier": "cadensy-prod-pre-v040-20261210",
                 "DBInstanceIdentifier": "tripsync-postgres-pr06b-prod-20261020-01",
+                "SnapshotType": "manual",
                 "Status": "available",
+                "SnapshotCreateTime": "2026-12-11T01:00:00Z",
             }
         ]
     }
     _inputs_mod.validate_rds_backup_readiness(
-        db_ok, snap_ok, expected_snapshot_id="cadensy-prod-pre-v040-20261210"
+        db_ok,
+        snap_ok,
+        expected_snapshot_id="cadensy-prod-pre-v040-20261210",
+        now_utc=now,
     )
+
+    # Automated or stale snapshots are rejected.
+    snap_automated = {
+        "DBSnapshots": [{**snap_ok["DBSnapshots"][0], "SnapshotType": "automated"}]
+    }
+    with pytest.raises(_inputs_mod.ReleaseValidationError, match="manual"):
+        _inputs_mod.validate_rds_backup_readiness(
+            db_ok, snap_automated, expected_snapshot_id="cadensy-prod-pre-v040-20261210", now_utc=now
+        )
+
+    snap_stale = {
+        "DBSnapshots": [{**snap_ok["DBSnapshots"][0], "SnapshotCreateTime": "2026-11-01T00:00:00Z"}]
+    }
+    with pytest.raises(_inputs_mod.ReleaseValidationError, match="older than"):
+        _inputs_mod.validate_rds_backup_readiness(
+            db_ok, snap_stale, expected_snapshot_id="cadensy-prod-pre-v040-20261210", now_utc=now
+        )
 
     snap_wrong_db = {
         "DBSnapshots": [
             {
-                "DBSnapshotIdentifier": "cadensy-prod-pre-v040-20261210",
+                **snap_ok["DBSnapshots"][0],
                 "DBInstanceIdentifier": "tripsync-postgres",
-                "Status": "available",
             }
         ]
     }
     with pytest.raises(_inputs_mod.ReleaseValidationError, match="does not belong"):
         _inputs_mod.validate_rds_backup_readiness(
-            db_ok, snap_wrong_db, expected_snapshot_id="cadensy-prod-pre-v040-20261210"
+            db_ok, snap_wrong_db, expected_snapshot_id="cadensy-prod-pre-v040-20261210", now_utc=now
         )
+
+
+def test_same_schema_compatibility_blocks_v035_live_profile_and_allows_v040():
+    # V035 live task def has retired CHAT_AGENT_RUNTIME / B2C gates -> must reject same-schema release/rollback.
+    with pytest.raises(_inputs_mod.ReleaseValidationError, match="not V040-compatible"):
+        _inputs_mod.validate_same_schema_v040_compatibility(_live_v035_task_def())
+
+    # Prepared V040 task def passes same-schema compatibility.
+    v040_td = _td_mod.prepare_v040_backend_task_definition(
+        _live_v035_task_def(), image=BACKEND_IMAGE
+    )
+    _inputs_mod.validate_same_schema_v040_compatibility({"taskDefinition": v040_td})
 
 
 def test_release_v040_schema_delegates_apply_to_advisory_locked_runner(monkeypatch):
     revisions = iter([_schema_mod.V035_HEAD, _schema_mod.V040_HEAD])
     monkeypatch.setattr(_schema_mod, "current_revision", lambda _url: next(revisions))
+    monkeypatch.setattr(
+        _schema_mod,
+        "verify_connected_database_name",
+        lambda _url, *, expected_db_name=None: expected_db_name or "tripsync_prod",
+    )
     calls: list[dict[str, Any]] = []
 
     class FakeLockedRunner:
@@ -342,10 +383,11 @@ def test_release_v040_schema_delegates_apply_to_advisory_locked_runner(monkeypat
             )
 
     outcome = _schema_mod.run_schema_decision(
-        database_url="postgresql+psycopg://u:p@localhost:5432/tripsync_prod",
+        database_url="postgresql+psycopg://u:p@approved.rds.local:5432/tripsync_prod",
         apply=True,
         destructive_opt_in=True,
         expected_db_name="tripsync_prod",
+        expected_db_host="approved.rds.local",
         locked_runner=FakeLockedRunner,
     )
     assert outcome == "migrated-v035-to-v040"
@@ -357,12 +399,22 @@ def test_release_v040_schema_delegates_apply_to_advisory_locked_runner(monkeypat
         }
     ]
 
-    with pytest.raises(_schema_mod.ReleaseSchemaError, match="not expected database"):
+    with pytest.raises(_schema_mod.ReleaseSchemaError, match="hostname does not match"):
         _schema_mod.run_schema_decision(
-            database_url="postgresql+psycopg://u:p@localhost:5432/wrong_db",
+            database_url="postgresql+psycopg://u:p@wrong.rds.local:5432/tripsync_prod",
             apply=False,
             destructive_opt_in=False,
             expected_db_name="tripsync_prod",
+            expected_db_host="approved.rds.local",
+        )
+
+    with pytest.raises(_schema_mod.ReleaseSchemaError, match="not expected database"):
+        _schema_mod.run_schema_decision(
+            database_url="postgresql+psycopg://u:p@approved.rds.local:5432/wrong_db",
+            apply=False,
+            destructive_opt_in=False,
+            expected_db_name="tripsync_prod",
+            expected_db_host="approved.rds.local",
         )
 
 
@@ -435,7 +487,7 @@ def test_ecr_protection_validates_post_change_unique_digest_count_and_idempotenc
     existing_images.append({"imageDigest": DIGEST_1, "imageTags": [SHA]})
     existing_images.append({"imageDigest": DIGEST_2, "imageTags": [f"{SHA}-migration"]})
 
-    with pytest.raises(_ecr_mod.EcrProtectionError, match="exceeds lifecycle cap"):
+    with pytest.raises(_ecr_mod.EcrProtectionError, match="not strictly below lifecycle cap"):
         _ecr_mod.plan_ecr_protection(
             describe_images_payload={"imageDetails": existing_images},
             candidate_tags={
@@ -446,7 +498,7 @@ def test_ecr_protection_validates_post_change_unique_digest_count_and_idempotenc
             lifecycle_keep_limit=20,
         )
 
-    # Idempotent re-run when both candidates are already protected stays within limit (2 <= 20).
+    # Lifecycle preview marking a required digest for expiration MUST fail closed.
     small_repo = {
         "imageDetails": [
             {"imageDigest": DIGEST_LIVE, "imageTags": ["keep-prod"]},
@@ -454,6 +506,21 @@ def test_ecr_protection_validates_post_change_unique_digest_count_and_idempotenc
             {"imageDigest": DIGEST_2, "imageTags": [f"{SHA}-migration"]},
         ]
     }
+    policy_payload = {
+        "lifecyclePolicyText": '{"rules":[{"rulePriority":1,"selection":{"tagStatus":"tagged","tagPrefixList":["keep-"],"countType":"imageCountMoreThan","countNumber":20},"action":{"type":"expire"}}]}'
+    }
+    with pytest.raises(_ecr_mod.EcrProtectionError, match="expiration candidates"):
+        _ecr_mod.plan_ecr_protection(
+            describe_images_payload=small_repo,
+            candidate_tags={DIGEST_1: f"keep-candidate-{SHA}"},
+            required_existing_digests={DIGEST_LIVE},
+            lifecycle_policy_payload=policy_payload,
+            lifecycle_preview_payload={
+                "previewResults": [
+                    {"imageDigest": DIGEST_LIVE, "action": {"type": "expire"}}
+                ]
+            },
+        )
     plan = _ecr_mod.plan_ecr_protection(
         describe_images_payload=small_repo,
         candidate_tags={

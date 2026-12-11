@@ -85,25 +85,54 @@ test('schedule conflict presents Schedule conflict with review/revise action and
   }
 
   const withAlternatives = classifyConversationSuggestionPresentation({
-    verdict,
+    verdict: { ...verdict, reason_code: 'schedule_conflict' },
     item: editableItem(),
     hasAlternatives: true,
   })
   assert.equal(withAlternatives.kind, 'schedule_conflict')
   assert.equal(withAlternatives.status, 'Schedule conflict')
-  assert.equal(withAlternatives.actionKind, 'revise')
+  assert.equal(withAlternatives.actionKind, 'review_alternatives')
   assert.equal(withAlternatives.actionLabel, 'Review alternatives')
   assert.notEqual(withAlternatives.actionKind, 'apply')
 
-  const withoutAlternatives = classifyConversationSuggestionPresentation({
+  const historicalFallback = classifyConversationSuggestionPresentation({
     verdict,
     item: editableItem(),
     hasAlternatives: false,
   })
-  assert.equal(withoutAlternatives.kind, 'schedule_conflict')
-  assert.equal(withoutAlternatives.actionKind, 'revise')
-  assert.equal(withoutAlternatives.actionLabel, 'Revise suggestion')
-  assert.doesNotMatch(withoutAlternatives.actionLabel, /group decision|apply/i)
+  assert.equal(historicalFallback.kind, 'schedule_conflict')
+  assert.equal(historicalFallback.actionKind, 'revise')
+  assert.equal(historicalFallback.actionLabel, 'Revise suggestion')
+  assert.doesNotMatch(historicalFallback.actionLabel, /group decision|apply/i)
+})
+
+test('missing target item and missing/unrecognized verdict never produce Ready to apply or Apply change (even for organizer)', () => {
+  const missingTarget = classifyConversationSuggestionPresentation({
+    verdict: { path: 'notice', reason_code: 'direct_edit', headline: 'Small adjustment', detail: 'Fits.', checks: [], findings: [] },
+    item: null,
+    hasAlternatives: false,
+  })
+  assert.equal(missingTarget.kind, 'missing_target')
+  assert.equal(missingTarget.actionKind, 'revise')
+  assert.notEqual(missingTarget.status, 'Ready to apply')
+
+  const missingVerdictOrganizer = classifyConversationSuggestionPresentation({
+    verdict: null,
+    item: protectedOrganizerItem({ booked: false }),
+    hasAlternatives: true,
+  })
+  assert.equal(missingVerdictOrganizer.kind, 'needs_review')
+  assert.equal(missingVerdictOrganizer.actionKind, 'review_alternatives')
+  assert.notEqual(missingVerdictOrganizer.actionKind, 'apply')
+
+  const unrecognizedVerdictOrganizer = classifyConversationSuggestionPresentation({
+    verdict: { path: 'round', reason_code: 'needs_review', headline: 'Review', detail: 'Needs check.', checks: [], findings: [] },
+    item: protectedOrganizerItem({ booked: false }),
+    hasAlternatives: false,
+  })
+  assert.equal(unrecognizedVerdictOrganizer.kind, 'needs_review')
+  assert.equal(unrecognizedVerdictOrganizer.actionKind, 'revise')
+  assert.notEqual(unrecognizedVerdictOrganizer.actionKind, 'apply')
 })
 
 test('protected item for ordinary member offers Request change (or no CTA) and never direct apply even on notice verdict', () => {

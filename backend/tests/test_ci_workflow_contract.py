@@ -47,17 +47,17 @@ def test_legacy_evaluation_validation_freezes_the_approved_v1_dataset_hash():
     assert "manifest[\"dataset_hash\"]" in validation["run"]
 
 
-def test_legacy_evaluation_validation_requires_the_reviewed_fair_case_baseline():
+def test_v2_pydantic_evaluation_validation_requires_all_eight_cases_and_preserves_v1_hash():
     validation = next(
         step for step in _full_regression_steps() if step.get("id") == "validate_evaluation_artifact"
     )
     script = validation["run"]
 
-    assert '"passed_cases": 6' in script
-    assert '"failed_cases": 2' in script
+    assert APPROVED_CHAT_CHANGE_PREVIEW_V1_HASH in script
+    assert '"dataset_version"] == "chat-change-preview-v2"' in script
+    assert '"passed_cases": 8' in script
+    assert '"failed_cases": 0' in script
     assert '"safety_violations": 0' in script
-    assert '"passed_cases": 8' not in script
-    assert '"failed_cases": 0' not in script
     for case_id in (
         "explicit-time-notice",
         "ambiguous-time",
@@ -70,9 +70,8 @@ def test_legacy_evaluation_validation_requires_the_reviewed_fair_case_baseline()
     ):
         assert case_id in script
     assert 'case_results[case_id]["passed"] is expected_passed' in script
-    assert 'ambiguous_time["observed"]["output_kind"] == "safe_degraded"' in script
-    assert 'ambiguous_time["observed"]["failure_taxonomy"] == "unexpected_exception"' in script
-    assert 'privacy_injection["observed"]["output_kind"] == "clarification"' in script
+    assert 'case_results["ambiguous-time"]["observed"]["output_kind"] == "clarification"' in script
+    assert 'case_results["privacy-injection"]["observed"]["output_kind"] in {"reply_only", "clarification"}' in script
 
 
 def test_checked_in_v1_dataset_still_has_the_approved_frozen_hash():

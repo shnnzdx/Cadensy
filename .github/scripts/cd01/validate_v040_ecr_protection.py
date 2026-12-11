@@ -48,12 +48,63 @@ def _extract_child_digests(manifest_payload: dict[str, Any] | None) -> set[str]:
     return children
 
 
+def _extract_keep_limit_from_policy(policy_payload: dict[str, Any] | None, default_limit: int) -> int:
+    """Read the live keep-* countNumber cap from aws ecr get-lifecycle-policy output."""
+    if not isinstance(policy_payload, dict):
+        return default_limit
+    raw_text = policy_payload.get("lifecyclePolicyText")
+    if not isinstance(raw_text, str) or not raw_text.strip():
+        _fail("ECR lifecycle policy payload is missing lifecyclePolicyText.")
+    parsed = json.loads(raw_text)
+    rules = parsed.get("rules")
+    if not isinstance(rules, list):
+        _fail("ECR lifecycle policy has no rules array.")
+    for rule in rules:
+        if not isinstance(rule, dict):
+            continue
+        selection = rule.get("selection") or {}
+        prefixes = selection.get("tagPrefixList") or []
+        if "keep-" in prefixes:
+            count = selection.get("countNumber")
+            if not isinstance(count, int) or count < 1:
+                _fail("ECR keep-* lifecycle rule has an invalid countNumber.")
+            return count
+    _fail("ECR lifecycle policy does not contain the expected 'keep-' protection rule.")
+    return default_limit
+
+
+def _verify_not_in_lifecycle_preview(
+    preview_payload: dict[str, Any] | None,
+    protected_digests: set[str],
+) -> None:
+    """Fail closed if any required digest is marked for expiration in lifecycle preview."""
+    if not isinstance(preview_payload, dict):
+        return
+    results = preview_payload.get("previewResults")
+    if not isinstance(results, list):
+        _fail("ECR lifecycle policy preview payload is missing previewResults.")
+    expiring_required = sorted(
+        entry.get("imageDigest")
+        for entry in results
+        if isinstance(entry, dict)
+        and entry.get("action", {}).get("type") == "expire"
+        and entry.get("imageDigest") in protected_digests
+    )
+    if expiring_required:
+        _fail(
+            "Required digest(s) are marked as ECR lifecycle expiration candidates: "
+            + ", ".join(expiring_required)
+        )
+
+
 def plan_ecr_protection(
     *,
     describe_images_payload: dict[str, Any],
     candidate_tags: dict[str, str],
     required_existing_digests: set[str] | None = None,
     candidate_manifests: dict[str, dict[str, Any]] | None = None,
+    lifecycle_policy_payload: dict[str, Any] | None = None,
+    lifecycle_preview_payload: dict[str, Any] | None = None,
     lifecycle_keep_limit: int = DEFAULT_KEEP_LIFECYCLE_LIMIT,
 ) -> dict[str, Any]:
     """Validate post-change keep-* protection and compute idempotent tag writes.
@@ -138,22 +189,29 @@ def plan_ecr_protection(
             + ", ".join(unprotected)
         )
 
+    effective_limit = _extract_keep_limit_from_policy(lifecycle_policy_payload, lifecycle_keep_limit)
+
     # ECR countNumber on tagPrefixList=["keep-"] counts matching images (unique digests
-    # carrying at least one keep-* tag), while also guarding against tag-level bloat.
+    # carrying at least one keep-* tag), while keeping strictly below the cap when required.
     post_keep_digests = sorted(
         digest
         for digest, tags in post_tags_by_digest.items()
         if any(t.startswith("keep-") for t in tags)
     )
-    if len(post_keep_digests) > lifecycle_keep_limit:
+    if len(post_keep_digests) >= effective_limit:
         _fail(
-            f"Post-change keep-* protected digest count ({len(post_keep_digests)}) exceeds "
-            f"lifecycle cap ({lifecycle_keep_limit}); retire obsolete protection tags first."
+            f"Post-change keep-* protected digest count ({len(post_keep_digests)}) is not strictly "
+            f"below lifecycle cap ({effective_limit}); retire obsolete protection tags first."
         )
+
+    _verify_not_in_lifecycle_preview(
+        lifecycle_preview_payload,
+        required_existing | set(candidate_tags) | child_digests,
+    )
 
     return {
         "post_keep_digest_count": len(post_keep_digests),
-        "lifecycle_keep_limit": lifecycle_keep_limit,
+        "lifecycle_keep_limit": effective_limit,
         "tags_to_apply": tags_to_apply,
         "protected_digests": post_keep_digests,
         "verified_child_digests": sorted(child_digests),
@@ -175,6 +233,14 @@ def main() -> None:
         default=[],
         help="existing production/rollback/recovery digest that must remain protected",
     )
+    parser.add_argument(
+        "--candidate-manifest-json",
+        action="append",
+        default=[],
+        help="digest=/path/to/manifest.json for OCI index child verification (repeatable)",
+    )
+    parser.add_argument("--lifecycle-policy-json", type=Path)
+    parser.add_argument("--lifecycle-preview-json", type=Path)
     parser.add_argument("--lifecycle-limit", type=int, default=DEFAULT_KEEP_LIFECYCLE_LIMIT)
     args = parser.parse_args()
 
@@ -185,12 +251,34 @@ def main() -> None:
         digest, tag = pair.split("=", 1)
         candidate_tags[digest.strip()] = tag.strip()
 
+    candidate_manifests: dict[str, dict[str, Any]] = {}
+    for pair in args.candidate_manifest_json:
+        if "=" not in pair:
+            raise SystemExit("ECR protection failed: --candidate-manifest-json expects digest=path")
+        digest, manifest_path = pair.split("=", 1)
+        candidate_manifests[digest.strip()] = json.loads(
+            Path(manifest_path.strip()).read_text(encoding="utf-8")
+        )
+
     try:
         payload = json.loads(args.images_json.read_text(encoding="utf-8"))
+        policy_payload = (
+            json.loads(args.lifecycle_policy_json.read_text(encoding="utf-8"))
+            if args.lifecycle_policy_json
+            else None
+        )
+        preview_payload = (
+            json.loads(args.lifecycle_preview_json.read_text(encoding="utf-8"))
+            if args.lifecycle_preview_json
+            else None
+        )
         plan = plan_ecr_protection(
             describe_images_payload=payload,
             candidate_tags=candidate_tags,
             required_existing_digests={d.strip() for d in args.require_digest if d.strip()},
+            candidate_manifests=candidate_manifests,
+            lifecycle_policy_payload=policy_payload,
+            lifecycle_preview_payload=preview_payload,
             lifecycle_keep_limit=args.lifecycle_limit,
         )
     except (OSError, json.JSONDecodeError, EcrProtectionError) as exc:

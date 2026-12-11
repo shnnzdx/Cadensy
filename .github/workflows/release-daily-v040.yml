@@ -171,19 +171,42 @@ jobs:
           live_backend_image="$(jq -r --arg name "${BACKEND_CONTAINER}" '.taskDefinition.containerDefinitions[] | select(.name == $name) | .image' /tmp/current-backend-td.json)"
           live_backend_digest="${live_backend_image##*@}"
 
-          # Verify candidate backend runtime & migration digests and SHA tags.
+          # Resolve approved RDS endpoint and DB name without exposing credentials.
+          aws rds describe-db-instances --db-instance-identifier "${APPROVED_DB_INSTANCE_ID}" --output json > /tmp/rds-instance.json
+          jq -e --arg id "${APPROVED_DB_INSTANCE_ID}" '.DBInstances | length == 1 and .[0].DBInstanceIdentifier == $id and .[0].DBInstanceStatus == "available"' /tmp/rds-instance.json >/dev/null
+          jq -r '.DBInstances[0].Endpoint.Address' /tmp/rds-instance.json > /tmp/expected-db-host.txt
+          jq -r '.DBInstances[0].DBName // "postgres"' /tmp/rds-instance.json > /tmp/expected-db-name.txt
+
+          # For same-schema backend releases, prove live backend is already V040-compatible
+          # so component-only promotion cannot bypass the first V035->V040 coordinated cutover
+          # and automatic rollback only targets a verified schema-compatible previous revision.
+          if [[ "${IS_DESTRUCTIVE}" != true ]]; then
+            python3 .github/scripts/cd01/validate_v040_release_inputs.py \
+              --mode same-schema-compatibility \
+              --task-def-json /tmp/current-backend-td.json
+          fi
+
+          # Verify candidate backend runtime & migration digests, SHA tags, and OCI manifests.
           aws ecr describe-images --repository-name "${BACKEND_REPOSITORY}" --image-ids "imageDigest=${RUNTIME_DIGEST}" --output json > /tmp/runtime.json
           jq -e --arg tag "${SOURCE_SHA}" '.imageDetails | length == 1 and (.imageDetails[0].imageTags | index($tag) != null)' /tmp/runtime.json >/dev/null
           aws ecr describe-images --repository-name "${BACKEND_REPOSITORY}" --image-ids "imageDigest=${MIGRATION_DIGEST}" --output json > /tmp/migration.json
           jq -e --arg tag "${SOURCE_SHA}-migration" '.imageDetails | length == 1 and (.imageDetails[0].imageTags | index($tag) != null)' /tmp/migration.json >/dev/null
+          aws ecr batch-get-image --repository-name "${BACKEND_REPOSITORY}" --image-ids "imageDigest=${RUNTIME_DIGEST}" --query 'images[0].imageManifest' --output text > /tmp/runtime-manifest.json
+          aws ecr batch-get-image --repository-name "${BACKEND_REPOSITORY}" --image-ids "imageDigest=${MIGRATION_DIGEST}" --query 'images[0].imageManifest' --output text > /tmp/migration-manifest.json
 
-          # Plan and verify post-change keep-* protection for backend repo before tagging.
+          # Fetch live ECR lifecycle policy and preview to prove required digests stay strictly below cap and never expire.
           aws ecr describe-images --repository-name "${BACKEND_REPOSITORY}" --output json > /tmp/backend-ecr-all.json
+          aws ecr get-lifecycle-policy --repository-name "${BACKEND_REPOSITORY}" --output json > /tmp/backend-ecr-policy.json
+          aws ecr get-lifecycle-policy-preview --repository-name "${BACKEND_REPOSITORY}" --output json > /tmp/backend-ecr-preview.json || echo '{"previewResults":[]}' > /tmp/backend-ecr-preview.json
           python3 .github/scripts/cd01/validate_v040_ecr_protection.py \
             --images-json /tmp/backend-ecr-all.json \
+            --lifecycle-policy-json /tmp/backend-ecr-policy.json \
+            --lifecycle-preview-json /tmp/backend-ecr-preview.json \
             --protect "${RUNTIME_DIGEST}=keep-candidate-${SOURCE_SHA}" \
             --protect "${MIGRATION_DIGEST}=keep-candidate-${SOURCE_SHA}-migration" \
             --require-digest "${live_backend_digest}" \
+            --candidate-manifest-json "${RUNTIME_DIGEST}=/tmp/runtime-manifest.json" \
+            --candidate-manifest-json "${MIGRATION_DIGEST}=/tmp/migration-manifest.json" \
             > /tmp/backend-ecr-plan.json
           jq -r '.tags_to_apply[] | "\(.digest)|\(.tag)"' /tmp/backend-ecr-plan.json | while IFS='|' read -r digest tag; do
             manifest="$(aws ecr batch-get-image --repository-name "${BACKEND_REPOSITORY}" --image-ids "imageDigest=${digest}" --query 'images[0].imageManifest' --output text)"
@@ -191,8 +214,15 @@ jobs:
             aws ecr put-image --repository-name "${BACKEND_REPOSITORY}" --image-tag "${tag}" --image-manifest "${manifest}" >/dev/null
           done
 
+          # Validate candidate backend task definition BEFORE any schema or ECS mutation.
+          backend_runtime_image="${APPROVED_AWS_ACCOUNT_ID}.dkr.ecr.${APPROVED_AWS_REGION}.amazonaws.com/${BACKEND_REPOSITORY}@${RUNTIME_DIGEST}"
+          python3 .github/scripts/cd01/prepare_v040_backend_task_definition.py \
+            --input /tmp/current-backend-td.json \
+            --output /tmp/release-backend-td.json \
+            --image "${backend_runtime_image}"
+
           # For coordinated full releases (required for v035_disposal), validate and protect
-          # the compatible frontend artifact BEFORE changing the database schema.
+          # the compatible frontend artifact AND task definition BEFORE changing the database schema.
           if [[ "${COMPONENT}" == full ]]; then
             aws ecs describe-services --cluster "${ECS_CLUSTER}" --services "${FRONTEND_SERVICE}" --output json > /tmp/frontend-service-pre.json
             jq -e '.services | length == 1 and .[0].status == "ACTIVE"' /tmp/frontend-service-pre.json >/dev/null
@@ -202,23 +232,33 @@ jobs:
             live_fe_digest="${live_fe_image##*@}"
             aws ecr describe-images --repository-name "${FRONTEND_REPOSITORY}" --image-ids "imageDigest=${FRONTEND_DIGEST}" --output json > /tmp/frontend-cand.json
             jq -e --arg tag "${SOURCE_SHA}" '.imageDetails | length == 1 and (.imageDetails[0].imageTags | index($tag) != null)' /tmp/frontend-cand.json >/dev/null
+            aws ecr batch-get-image --repository-name "${FRONTEND_REPOSITORY}" --image-ids "imageDigest=${FRONTEND_DIGEST}" --query 'images[0].imageManifest' --output text > /tmp/frontend-manifest.json
             aws ecr describe-images --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-all.json
+            aws ecr get-lifecycle-policy --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-policy.json
+            aws ecr get-lifecycle-policy-preview --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-preview.json || echo '{"previewResults":[]}' > /tmp/frontend-ecr-preview.json
             python3 .github/scripts/cd01/validate_v040_ecr_protection.py \
               --images-json /tmp/frontend-ecr-all.json \
+              --lifecycle-policy-json /tmp/frontend-ecr-policy.json \
+              --lifecycle-preview-json /tmp/frontend-ecr-preview.json \
               --protect "${FRONTEND_DIGEST}=keep-candidate-${SOURCE_SHA}" \
               --require-digest "${live_fe_digest}" \
+              --candidate-manifest-json "${FRONTEND_DIGEST}=/tmp/frontend-manifest.json" \
               > /tmp/frontend-ecr-plan.json
             jq -r '.tags_to_apply[] | "\(.digest)|\(.tag)"' /tmp/frontend-ecr-plan.json | while IFS='|' read -r digest tag; do
               manifest="$(aws ecr batch-get-image --repository-name "${FRONTEND_REPOSITORY}" --image-ids "imageDigest=${digest}" --query 'images[0].imageManifest' --output text)"
               test -n "${manifest}" && test "${manifest}" != None
               aws ecr put-image --repository-name "${FRONTEND_REPOSITORY}" --image-tag "${tag}" --image-manifest "${manifest}" >/dev/null
             done
+            frontend_candidate_image="${APPROVED_AWS_ACCOUNT_ID}.dkr.ecr.${APPROVED_AWS_REGION}.amazonaws.com/${FRONTEND_REPOSITORY}@${FRONTEND_DIGEST}"
+            python3 .github/scripts/cd01/prepare_frontend_task_definition.py \
+              --input /tmp/current-frontend-td-pre.json \
+              --output /tmp/release-frontend-td-pre.json \
+              --image "${frontend_candidate_image}"
           fi
 
           # For destructive v035 -> v040 transitions, verify the exact active RDS instance
-          # and an available manual recovery snapshot before quiescing writers.
+          # and a recent available manual recovery snapshot before quiescing writers.
           if [[ "${IS_DESTRUCTIVE}" == true ]]; then
-            aws rds describe-db-instances --db-instance-identifier "${APPROVED_DB_INSTANCE_ID}" --output json > /tmp/rds-instance.json
             aws rds describe-db-snapshots --db-snapshot-identifier "${BACKUP_REF}" --output json > /tmp/rds-snapshot.json
             python3 .github/scripts/cd01/validate_v040_release_inputs.py \
               --mode rds-backup \
@@ -235,13 +275,16 @@ jobs:
           IS_DESTRUCTIVE: ${{ needs.preflight.outputs.is_destructive_transition }}
         run: |
           set -euo pipefail
-          # Quiesce incompatible V035 writers before a destructive schema transition.
+          # Quiesce incompatible V035 writers before a destructive schema transition and verify
+          # both ECS services AND running task inventories are completely drained.
           if [[ "${IS_DESTRUCTIVE}" == true ]]; then
             aws ecs update-service --cluster "${ECS_CLUSTER}" --service "${BACKEND_SERVICE}" --desired-count 0 >/dev/null
             aws ecs update-service --cluster "${ECS_CLUSTER}" --service "${FRONTEND_SERVICE}" --desired-count 0 >/dev/null
             aws ecs wait services-stable --cluster "${ECS_CLUSTER}" --services "${BACKEND_SERVICE}" "${FRONTEND_SERVICE}"
             aws ecs describe-services --cluster "${ECS_CLUSTER}" --services "${BACKEND_SERVICE}" "${FRONTEND_SERVICE}" --output json > /tmp/drained-services.json
             jq -e 'all(.services[]; .runningCount == 0 and .desiredCount == 0)' /tmp/drained-services.json >/dev/null
+            test "$(aws ecs list-tasks --cluster "${ECS_CLUSTER}" --service-name "${BACKEND_SERVICE}" --desired-status RUNNING --query 'length(taskArns)' --output text)" = "0"
+            test "$(aws ecs list-tasks --cluster "${ECS_CLUSTER}" --service-name "${FRONTEND_SERVICE}" --desired-status RUNNING --query 'length(taskArns)' --output text)" = "0"
           fi
 
           python3 .github/scripts/cd01/prepare_ecs_task_definition.py \
@@ -249,16 +292,18 @@ jobs:
             --output /tmp/migration-td.json \
             --image "${MIGRATION_IMAGE}"
 
+          expected_db_host="$(cat /tmp/expected-db-host.txt)"
+          expected_db_name="$(cat /tmp/expected-db-name.txt)"
           if [[ "${IS_DESTRUCTIVE}" == true ]]; then
-            disposal='[{"name":"CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL","value":"1"}]'
+            task_env="$(jq -nc --arg host "${expected_db_host}" --arg db "${expected_db_name}" '[{"name":"CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL","value":"1"},{"name":"EXPECTED_DATABASE_HOST","value":$host},{"name":"EXPECTED_DATABASE_NAME","value":$db}]')"
             command='python scripts/cd01/release_v040_schema.py --apply && python scripts/cd01/verify_pr06b_schema.py --expected-head e5f6a7b8c9d0'
           else
             # Same-schema release: strictly read-only verification without --apply.
-            disposal='[]'
+            task_env="$(jq -nc --arg host "${expected_db_host}" --arg db "${expected_db_name}" '[{"name":"EXPECTED_DATABASE_HOST","value":$host},{"name":"EXPECTED_DATABASE_NAME","value":$db}]')"
             command='python scripts/cd01/release_v040_schema.py && python scripts/cd01/verify_pr06b_schema.py --expected-head e5f6a7b8c9d0'
           fi
 
-          overrides="$(jq -nc --arg name "${BACKEND_CONTAINER}" --arg command "${command}" --argjson env "${disposal}" '{containerOverrides:[{name:$name,command:["sh","-eu","-c",$command],environment:$env}]}')"
+          overrides="$(jq -nc --arg name "${BACKEND_CONTAINER}" --arg command "${command}" --argjson env "${task_env}" '{containerOverrides:[{name:$name,command:["sh","-eu","-c",$command],environment:$env}]}')"
           network="$(jq -c '{awsvpcConfiguration:.services[0].networkConfiguration.awsvpcConfiguration}' /tmp/backend-service.json)"
           migration_td="$(aws ecs register-task-definition --cli-input-json file:///tmp/migration-td.json --query 'taskDefinition.taskDefinitionArn' --output text)"
           task="$(aws ecs run-task --cluster "${ECS_CLUSTER}" --launch-type FARGATE --task-definition "${migration_td}" --network-configuration "${network}" --overrides "${overrides}" --query 'tasks[0].taskArn' --output text)"
@@ -373,6 +418,17 @@ jobs:
           set -euo pipefail
           test "$(aws sts get-caller-identity --query Account --output text)" = "${APPROVED_AWS_ACCOUNT_ID}"
 
+          # For frontend-only releases, prove live backend is already on the V040 profile
+          # so frontend-only promotion can never bypass the first coordinated V035->V040 cutover.
+          if [[ "${IS_DESTRUCTIVE}" != true ]]; then
+            aws ecs describe-services --cluster "${ECS_CLUSTER}" --services "${BACKEND_SERVICE}" --output json > /tmp/backend-service-check.json
+            live_be_td="$(jq -r '.services[0].taskDefinition' /tmp/backend-service-check.json)"
+            aws ecs describe-task-definition --task-definition "${live_be_td}" --output json > /tmp/live-backend-td-check.json
+            python3 .github/scripts/cd01/validate_v040_release_inputs.py \
+              --mode same-schema-compatibility \
+              --task-def-json /tmp/live-backend-td-check.json
+          fi
+
           aws ecs describe-services --cluster "${ECS_CLUSTER}" --services "${FRONTEND_SERVICE}" --output json > /tmp/frontend-service.json
           jq -e '.services | length == 1 and .[0].status == "ACTIVE"' /tmp/frontend-service.json >/dev/null
           previous="$(jq -r '.services[0].taskDefinition' /tmp/frontend-service.json)"
@@ -387,11 +443,17 @@ jobs:
 
           aws ecr describe-images --repository-name "${FRONTEND_REPOSITORY}" --image-ids "imageDigest=${FRONTEND_DIGEST}" --output json > /tmp/frontend-image.json
           jq -e --arg tag "${SOURCE_SHA}" '.imageDetails | length == 1 and (.imageDetails[0].imageTags | index($tag) != null)' /tmp/frontend-image.json >/dev/null
+          aws ecr batch-get-image --repository-name "${FRONTEND_REPOSITORY}" --image-ids "imageDigest=${FRONTEND_DIGEST}" --query 'images[0].imageManifest' --output text > /tmp/frontend-manifest.json
           aws ecr describe-images --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-all.json
+          aws ecr get-lifecycle-policy --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-policy.json
+          aws ecr get-lifecycle-policy-preview --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-preview.json || echo '{"previewResults":[]}' > /tmp/frontend-ecr-preview.json
           python3 .github/scripts/cd01/validate_v040_ecr_protection.py \
             --images-json /tmp/frontend-ecr-all.json \
+            --lifecycle-policy-json /tmp/frontend-ecr-policy.json \
+            --lifecycle-preview-json /tmp/frontend-ecr-preview.json \
             --protect "${FRONTEND_DIGEST}=keep-candidate-${SOURCE_SHA}" \
             --require-digest "${live_fe_digest}" \
+            --candidate-manifest-json "${FRONTEND_DIGEST}=/tmp/frontend-manifest.json" \
             > /tmp/frontend-ecr-plan.json
           jq -r '.tags_to_apply[] | "\(.digest)|\(.tag)"' /tmp/frontend-ecr-plan.json | while IFS='|' read -r digest tag; do
             manifest="$(aws ecr batch-get-image --repository-name "${FRONTEND_REPOSITORY}" --image-ids "imageDigest=${digest}" --query 'images[0].imageManifest' --output text)"
