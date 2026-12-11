@@ -131,8 +131,6 @@ def _validate_structural_fargate_contract(td: dict[str, Any], container: dict[st
         _fail("Task CPU and memory must be present.")
     if container.get("logConfiguration", {}).get("logDriver") != "awslogs":
         _fail("The backend container must retain its awslogs configuration.")
-    if not container.get("healthCheck"):
-        _fail("The backend container must retain its existing health check.")
 
 
 def validate_v040_backend_task_definition(payload: dict[str, Any]) -> None:
@@ -241,6 +239,9 @@ def prepare_v040_backend_task_definition(
             for entry in target["secrets"]
             if not (isinstance(entry, dict) and isinstance(entry.get("name"), str) and _is_retired_var(entry["name"]))
         ]
+
+    if container.get("healthCheck") and target.get("healthCheck") != container.get("healthCheck"):
+        _fail("The backend container must retain its existing health check.")
 
     validate_v040_backend_task_definition(prepared)
     return prepared
