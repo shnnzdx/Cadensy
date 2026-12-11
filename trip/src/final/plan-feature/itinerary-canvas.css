@@ -1171,58 +1171,9 @@
   .canvasAction:not(.canvasApproval):disabled{opacity:.45}
 }
 
-/* Mobile Canvas (<=720px): stacked Time Block above Activity Block beside Left Timeline Rail, no overflow-x masking */
+/* Mobile Canvas (<=720px): stacked Time Block above Activity Block beside Left Timeline Rail.
+   Global mobile header/tabs rules live in product-unification.css. */
 @media (max-width:720px){
-  .tripPage:has(.itineraryWorkspace) .tripUnifiedHeader{
-    grid-template-columns:minmax(0,1fr) auto!important;
-    gap:10px!important;
-    padding:10px 14px!important;
-  }
-  .tripPage:has(.itineraryWorkspace) .tripUnifiedBrand{grid-column:1/-1!important}
-  .tripPage:has(.itineraryWorkspace) .tripUnifiedCenter{min-width:0!important}
-  .tripPage:has(.itineraryWorkspace) .tripUnifiedTitleRow{
-    display:grid!important;
-    grid-template-columns:minmax(0,1fr)!important;
-    gap:6px!important;
-  }
-  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabsWrap{
-    position:relative;
-    min-width:0;
-    max-width:100%;
-  }
-  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabsWrap::after{
-    content:"";
-    position:absolute;
-    top:0;
-    right:0;
-    bottom:0;
-    width:30px;
-    background:linear-gradient(90deg,rgba(57,120,141,0) 0%,rgba(57,120,141,.92) 78%,var(--cadensy-nav) 100%);
-    pointer-events:none;
-  }
-  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs{
-    max-width:100%;
-    min-width:0!important;
-    justify-content:flex-start!important;
-    overflow-x:auto;
-    overscroll-behavior-x:contain;
-    scroll-padding-inline:16px;
-    -webkit-overflow-scrolling:touch;
-    touch-action:pan-x;
-    scrollbar-width:none;
-    gap:16px!important;
-    padding:2px 32px 4px 0!important;
-  }
-  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs::-webkit-scrollbar{display:none}
-  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs a{
-    flex:none;
-    padding:4px 2px 6px!important;
-  }
-  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs a:focus-visible{
-    outline:2px solid #fff;
-    outline-offset:2px;
-    border-radius:4px;
-  }
   .workspaceContent:has(.itineraryWorkspace){
     padding:12px 12px 48px!important;
   }

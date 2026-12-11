@@ -12,6 +12,7 @@ import { chromium } from '@playwright/test';
 const fixturePath = process.argv[2];
 const runtimeOff = process.argv.includes('--runtime-off');
 const canvasOnly = process.argv.includes('--canvas-only');
+const productWide = process.argv.includes('--product-wide');
 if (!fixturePath || !existsSync(fixturePath)) throw new Error('fixture JSON is required');
 const fixture = JSON.parse(readFileSync(fixturePath, 'utf8'));
 const root = new URL('../..', import.meta.url).pathname.replace(/^\//, '').replace(/\//g, '\\');
@@ -793,11 +794,266 @@ async function exerciseCanvasBrowserAcceptance(session) {
   report('CANVAS-BROWSER', 'PASS', `visual foundation & typography, time drag, atomic swap, native text selection, marquee, multi-source combined + Escape, committed cross-day move, invalid/protected no-write, in-drag stale revision, independent day scroll, keyboard edit, mobile 390px layout & real touch drag (${capturedShots.length} screenshots captured)`);
 }
 
+async function exerciseProductWideAcceptance(browser) {
+  const desktop = await login(browser, fixture.organizer, { viewport: { width: 1440, height: 900 } });
+  const verifyShell = async (session, label, headerSelector) => {
+    const check = await session.frame.locator('body').evaluate(async (_body, sel) => {
+      await document.fonts.ready;
+      const header = document.querySelector(sel);
+      const navBg = header ? getComputedStyle(header).backgroundColor : null;
+      const overflow = document.body.scrollWidth > document.body.clientWidth + 1;
+      const loadedFamilies = [...new Set([...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/^"|"$/g, '')))];
+      const unlabeledIconButtons = [...document.querySelectorAll('button')]
+        .filter(btn => {
+          const rect = btn.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) return false;
+          const text = (btn.textContent || '').trim();
+          const aria = (btn.getAttribute('aria-label') || '').trim();
+          return !text && !aria;
+        }).length;
+      return { navBg, overflow, loadedFamilies, unlabeledIconButtons };
+    }, headerSelector);
+    assert.equal(check.navBg, 'rgb(57, 120, 141)', `${label}: Glacier Navigation #39788D must be applied`);
+    assert.equal(check.overflow, false, `${label}: must not overflow horizontally`);
+    assert.ok(check.loadedFamilies.includes('DM Sans'), `${label}: DM Sans must be loaded`);
+    assert.equal(check.unlabeledIconButtons, 0, `${label}: icon buttons must have accessible names`);
+  };
+
+  // 1. My Trips (Multi-trip Collection: real cover + Cartographic Placeholder + long name + 1440/1280)
+  await desktop.frame.locator('.dashboardMasthead h1').waitFor({ state: 'visible', timeout: 20_000 });
+  await desktop.frame.locator('.dashboardGrid .dashboardTripCard').first().waitFor({ state: 'visible', timeout: 15_000 });
+  const collectionCount = await desktop.frame.locator('.dashboardGrid .dashboardTripCard').count();
+  assert.ok(collectionCount >= 3, `My Trips must display multi-trip Collection grid (got ${collectionCount})`);
+  const placeholderCount = await desktop.frame.locator('.dashboardGrid .cartographicPlaceholder').count();
+  assert.ok(placeholderCount >= 2, `My Trips must render CartographicPlaceholder for trips without cover photos (got ${placeholderCount})`);
+  await verifyShell(desktop, 'My Trips 1440', '.editorialNav');
+  await capture(desktop.page, 'my-trips-1440.png');
+  await desktop.page.setViewportSize({ width: 1280, height: 800 });
+  await sleep(150);
+  await verifyShell(desktop, 'My Trips 1280', '.editorialNav');
+  await capture(desktop.page, 'my-trips-1280.png');
+  await desktop.page.setViewportSize({ width: 1440, height: 900 });
+
+  // 2. New Trip (Real validation + date selection + creation API + My Trips persistence)
+  await desktop.frame.getByRole('link', { name: /new trip/i }).first().click();
+  await desktop.frame.locator('.createHero h1').waitFor({ state: 'visible', timeout: 15_000 });
+  await verifyShell(desktop, 'New Trip 1440', '.editorialNav');
+  const createBtn = desktop.frame.getByRole('button', { name: 'Create trip', exact: true });
+  assert.equal(await createBtn.isDisabled(), true, 'Create trip button must be disabled until required fields and dates are set');
+  await desktop.frame.getByPlaceholder('e.g. Summer city weekend').fill('Lisbon Coastal Design Week');
+  await desktop.frame.getByPlaceholder('e.g. Chicago, Illinois').fill('Lisbon, Portugal');
+  const calendarDays = desktop.frame.locator('.rangeCalendar .calendarGrid button:not(:disabled)');
+  await calendarDays.nth(2).click();
+  await calendarDays.nth(5).click();
+  assert.equal(await createBtn.isDisabled(), false, 'Create trip button must enable once required fields and dates are valid');
+  await capture(desktop.page, 'new-trip-1440.png');
+  await desktop.page.setViewportSize({ width: 1280, height: 800 });
+  await sleep(120);
+  await verifyShell(desktop, 'New Trip 1280', '.editorialNav');
+  await capture(desktop.page, 'new-trip-1280.png');
+  await desktop.page.setViewportSize({ width: 1440, height: 900 });
+  const createTripResponse = desktop.page.waitForResponse(r => r.request().method() === 'POST' && /\/api\/trips\/?$/.test(new URL(r.url()).pathname));
+  await createBtn.click();
+  const createdStatus = (await createTripResponse).status();
+  assert.ok([200, 201].includes(createdStatus), `POST /api/trips must succeed (got ${createdStatus})`);
+  await desktop.frame.locator('.inviteManager').waitFor({ state: 'visible', timeout: 20_000 });
+  await capture(desktop.page, 'new-trip-created-1440.png');
+
+  // Return to My Trips, confirm new trip appears, then reopen Chicago fixture workspace
+  await desktop.frame.getByRole('link', { name: /my trips/i }).first().click();
+  await desktop.frame.getByText('Lisbon Coastal Design Week', { exact: false }).first().waitFor({ state: 'visible', timeout: 15_000 });
+  await desktop.frame.getByText("Mia's 30th in Chicago", { exact: false }).first().click();
+  await desktop.frame.getByRole('link', { name: 'Chat', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+
+  // 3. Chat (Send + reply + Delete chat enabled in header + 1440/1280)
+  await desktop.frame.getByRole('link', { name: 'Chat', exact: true }).click();
+  const chatInput = desktop.frame.getByPlaceholder('Message Cadensy...');
+  await chatInput.waitFor({ state: 'visible', timeout: 15_000 });
+  await verifyShell(desktop, 'Chat 1440', '.tripUnifiedHeader');
+  await chatInput.fill('Quick visual unification check with a longer sentence to verify wrapping inside the focused conversation bubble.');
+  await chatInput.press('Enter');
+  await desktop.frame.getByText('E2E assistant completion: Quick visual unification check with a longer sentence to verify wrapping inside the focused conversation bubble.', { exact: true }).waitFor({ timeout: 20_000 });
+  await desktop.frame.locator('button[aria-label="Delete personal Cadensy conversation"]:not(:disabled)').waitFor({ state: 'visible', timeout: 10_000 });
+  await capture(desktop.page, 'chat-1440.png');
+  await desktop.page.setViewportSize({ width: 1280, height: 800 });
+  await sleep(120);
+  await verifyShell(desktop, 'Chat 1280', '.tripUnifiedHeader');
+  await capture(desktop.page, 'chat-1280.png');
+  await desktop.page.setViewportSize({ width: 1440, height: 900 });
+
+  // 4. Updates (Real notices + real open Change Request + truthful All/Change requests/Activity tabs + View activity)
+  await desktop.frame.getByRole('link', { name: 'Updates', exact: true }).click();
+  await desktop.frame.locator('.updatesFilterBar').waitFor({ state: 'visible', timeout: 15_000 });
+  await verifyShell(desktop, 'Updates 1440', '.tripUnifiedHeader');
+  await desktop.frame.getByText('Itinerary stop updated', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+  await desktop.frame.getByText('Preference reminder', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+  await desktop.frame.getByText('Could we shift this stop 30 minutes later so everyone arrives together?', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+  await desktop.frame.getByRole('button', { name: 'Mark handled', exact: true }).first().waitFor({ state: 'visible', timeout: 10_000 });
+  await capture(desktop.page, 'updates-1440.png');
+  await desktop.frame.getByRole('tab', { name: 'Change requests', exact: true }).click();
+  assert.equal(await desktop.frame.locator('.updatesFeedCard').count(), 0, 'Change requests view must focus on change requests');
+  await desktop.frame.getByRole('tab', { name: /^Activity/, exact: false }).click();
+  assert.equal(await desktop.frame.locator('.changeRequestList').count(), 0, 'Activity view must focus on update notices');
+  await desktop.frame.getByRole('tab', { name: 'All', exact: true }).click();
+  await desktop.page.setViewportSize({ width: 1280, height: 800 });
+  await sleep(120);
+  await verifyShell(desktop, 'Updates 1280', '.tripUnifiedHeader');
+  await capture(desktop.page, 'updates-1280.png');
+  await desktop.page.setViewportSize({ width: 1440, height: 900 });
+
+  // Verify View activity navigation jumps to Plan
+  await desktop.frame.getByRole('link', { name: 'View activity →', exact: true }).first().click();
+  await desktop.frame.locator('.itineraryCanvas').waitFor({ state: 'visible', timeout: 15_000 });
+
+  // 5. Preferences (Validation error + valid save + reload persistence + Complete later + Privacy box)
+  await desktop.frame.getByRole('link', { name: 'Preferences', exact: true }).click();
+  await desktop.frame.locator('.preferenceWrap').waitFor({ state: 'visible', timeout: 15_000 });
+  await verifyShell(desktop, 'Preferences 1440', '.tripUnifiedHeader');
+  const idealInput = desktop.frame.getByLabel('Ideal total budget');
+  const maxInput = desktop.frame.getByLabel('Maximum acceptable budget');
+  await idealInput.fill('900');
+  await maxInput.fill('500');
+  await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await desktop.frame.getByText('Ideal budget must be less than or equal to the maximum budget.', { exact: true }).waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.getByText('Yes, all dates', { exact: true }).click();
+  await idealInput.fill('450');
+  await maxInput.fill('750');
+  const laterDetails = desktop.frame.locator('details.laterFields');
+  if (!(await laterDetails.evaluate(el => el.open))) await laterDetails.locator('summary').click();
+  await desktop.frame.getByText('Private by default', { exact: true }).waitFor({ state: 'visible', timeout: 5_000 });
+  await capture(desktop.page, 'preferences-1440.png');
+  await desktop.page.setViewportSize({ width: 1280, height: 800 });
+  await sleep(120);
+  await verifyShell(desktop, 'Preferences 1280', '.tripUnifiedHeader');
+  await capture(desktop.page, 'preferences-1280.png');
+  await desktop.page.setViewportSize({ width: 1440, height: 900 });
+  const prefSaveResponse = desktop.page.waitForResponse(r => ['PUT', 'POST'].includes(r.request().method()) && r.url().includes('/preferences'));
+  await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  assert.equal((await prefSaveResponse).status(), 200, 'Preferences save must return HTTP 200');
+  await desktop.frame.locator('.itineraryCanvas').waitFor({ state: 'visible', timeout: 15_000 });
+  await desktop.frame.getByRole('link', { name: 'Preferences', exact: true }).click();
+  await desktop.frame.locator('.preferenceWrap').waitFor({ state: 'visible', timeout: 15_000 });
+  await sleep(400);
+  assert.equal(await desktop.frame.getByLabel('Ideal total budget').inputValue(), '450', 'Saved ideal budget must persist after reload/re-entry');
+  assert.equal(await desktop.frame.getByLabel('Maximum acceptable budget').inputValue(), '750', 'Saved max budget must persist after reload/re-entry');
+
+  // 6. Members (Real roster + Remind + Organizer limits + 1440/1280)
+  await desktop.frame.getByRole('link', { name: 'Members', exact: true }).click();
+  await desktop.frame.locator('.memberStats').waitFor({ state: 'visible', timeout: 15_000 });
+  await desktop.frame.getByText('What you cannot do here', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+  await verifyShell(desktop, 'Members 1440', '.tripUnifiedHeader');
+  await capture(desktop.page, 'members-1440.png');
+  await desktop.page.setViewportSize({ width: 1280, height: 800 });
+  await sleep(120);
+  await verifyShell(desktop, 'Members 1280', '.tripUnifiedHeader');
+  await capture(desktop.page, 'members-1280.png');
+  await desktop.page.setViewportSize({ width: 1440, height: 900 });
+
+  // 7. Invite (Generate real link + Copy + Guest Join in isolated context + 1440/1280)
+  await desktop.frame.getByRole('link', { name: 'Invite', exact: true }).click();
+  await desktop.frame.locator('.inviteManager').waitFor({ state: 'visible', timeout: 15_000 });
+  await verifyShell(desktop, 'Invite 1440', '.tripUnifiedHeader');
+  await desktop.frame.locator('.inviteLinkField').waitFor({ state: 'visible', timeout: 15_000 });
+  let inviteUrl = '';
+  for (let i = 0; i < 40; i += 1) {
+    inviteUrl = (await desktop.frame.locator('.inviteLinkField').inputValue()).trim();
+    if (/\/join\//.test(inviteUrl)) break;
+    const genBtn = desktop.frame.getByRole('button', { name: '生成新链接', exact: true });
+    if (i === 5 && await genBtn.count() && !(await genBtn.isDisabled())) {
+      await genBtn.click();
+    }
+    await sleep(250);
+  }
+  assert.match(inviteUrl, /\/join\//, `Invite page must produce a real /join/ link (got ${inviteUrl})`);
+  await capture(desktop.page, 'invite-1440.png');
+  await desktop.page.setViewportSize({ width: 1280, height: 800 });
+  await sleep(120);
+  await verifyShell(desktop, 'Invite 1280', '.tripUnifiedHeader');
+  await capture(desktop.page, 'invite-1280.png');
+  await desktop.page.setViewportSize({ width: 1440, height: 900 });
+
+  // Auxiliary surface: Account / Profile page
+  await desktop.frame.getByRole('button', { name: 'Profile menu' }).click();
+  await desktop.frame.locator('.profileMenuItem').first().click();
+  await desktop.frame.locator('.accountShell').waitFor({ state: 'visible', timeout: 15_000 });
+  await verifyShell(desktop, 'Account Profile 1440', '.editorialNav');
+
+  // Guest Join Invite flow in isolated anonymous Chromium context
+  const guestContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const guestPage = await guestContext.newPage();
+  const guestErrors = [];
+  guestPage.on('pageerror', err => guestErrors.push(err.stack || err.message));
+  await guestPage.goto(inviteUrl, { waitUntil: 'domcontentloaded' });
+  await guestPage.locator('.invitePanel').waitFor({ state: 'visible', timeout: 20_000 });
+  await capture(guestPage, 'join-invite-1440.png');
+  await guestPage.getByPlaceholder('Name shown in this trip').fill('Jordan Guest');
+  await guestPage.getByRole('button', { name: 'Continue as guest', exact: true }).click();
+  await guestPage.locator('.preferenceWrap, .itineraryCanvas').first().waitFor({ state: 'visible', timeout: 20_000 });
+  assert.deepEqual(guestErrors, [], 'Guest Join Invite flow must emit zero page errors');
+  await guestContext.close();
+
+  // Participant permission check on Updates (sees own change request, cannot Mark handled)
+  const participant = await login(browser, fixture.member, { viewport: { width: 1440, height: 900 } });
+  await participant.frame.getByText("Mia's 30th in Chicago", { exact: false }).first().click();
+  await participant.frame.getByRole('link', { name: 'Updates', exact: true }).click();
+  await participant.frame.locator('.updatesFilterBar').waitFor({ state: 'visible', timeout: 15_000 });
+  await participant.frame.getByText('Could we shift this stop 30 minutes later so everyone arrives together?', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+  assert.equal(await participant.frame.getByRole('button', { name: 'Mark handled', exact: true }).count(), 0, 'Participant must not see Organizer-only Mark handled control');
+  assert.deepEqual(participant.pageErrors, [], 'Participant Updates check must emit zero page errors');
+  await participant.context.close();
+
+  assert.deepEqual(desktop.pageErrors, [], 'product-wide desktop tour must emit zero page errors');
+  await desktop.context.close();
+
+  // Mobile 390px tour across all 7 pages (zero overflow + nav scroll end-fade clears Invite)
+  const mobile = await login(browser, fixture.organizer, {
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  await mobile.frame.locator('.dashboardMasthead h1').waitFor({ state: 'visible', timeout: 20_000 });
+  await verifyShell(mobile, 'My Trips 390', '.editorialNav');
+  await capture(mobile.page, 'my-trips-390.png');
+
+  await mobile.frame.getByRole('link', { name: /new trip/i }).first().click();
+  await mobile.frame.locator('.createHero h1').waitFor({ state: 'visible', timeout: 15_000 });
+  await verifyShell(mobile, 'New Trip 390', '.editorialNav');
+  await capture(mobile.page, 'new-trip-390.png');
+
+  await mobile.frame.getByRole('link', { name: /my trips/i }).first().click();
+  await mobile.frame.getByText("Mia's 30th in Chicago", { exact: false }).first().click();
+  await mobile.frame.getByRole('link', { name: 'Chat', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+
+  for (const [tabName, selector, shot] of [
+    ['Chat', '.chatPanel', 'chat-390.png'],
+    ['Updates', '.updatesFilterBar', 'updates-390.png'],
+    ['Preferences', '.preferenceWrap', 'preferences-390.png'],
+    ['Members', '.memberStats', 'members-390.png'],
+    ['Invite', '.inviteManager', 'invite-390.png'],
+  ]) {
+    const link = mobile.frame.getByRole('link', { name: tabName, exact: true });
+    await link.scrollIntoViewIfNeeded();
+    await link.click();
+    await mobile.frame.locator(selector).waitFor({ state: 'visible', timeout: 15_000 });
+    await verifyShell(mobile, `${tabName} 390`, '.tripUnifiedHeader');
+    if (tabName === 'Invite') {
+      const fadeHiddenAtEnd = await mobile.frame.locator('.tripUnifiedTabsWrap').getAttribute('data-scroll-end');
+      assert.equal(fadeHiddenAtEnd, 'true', 'right-edge scroll fade must hide when scrolled to Invite tab');
+    }
+    await capture(mobile.page, shot);
+  }
+  assert.deepEqual(mobile.pageErrors, [], 'product-wide mobile tour must emit zero page errors');
+  await mobile.context.close();
+  report('PRODUCT-WIDE-BROWSER', 'PASS', 'My Trips multi-trip Collection & Cartographic Placeholder, New Trip creation, Chat, Updates truthful filters & permissions, Preferences validation & persistence, Members, Invite & Guest Join, Account auxiliary page verified across 1440px, 1280px, and 390px');
+}
+
 await waitForHealth();
 await waitForFrontend();
 const browser = await chromium.launch({ headless: true, executablePath: installedChromium });
 try {
-  if (canvasOnly) {
+  if (productWide) {
+    await exerciseProductWideAcceptance(browser);
+  } else if (canvasOnly) {
     const session = await login(browser, fixture.organizer);
     await exerciseCanvasBrowserAcceptance(session);
     await session.context.close();

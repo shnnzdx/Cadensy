@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -26,8 +27,10 @@ from app.db.models import (
     Place,
     Plan,
     PlanItem,
+    PlanItemChangeRequest,
     Trip,
     TripMembership,
+    UpdateNotice,
     User,
 )
 from app.db.seed import seed
@@ -72,7 +75,12 @@ def seed_fixture(output: Path) -> None:
                 TripMembership.trip_id == trip.id, TripMembership.user_id == member.id
             )
         )
-        if item is None or member_membership is None:
+        organizer_membership = db.scalar(
+            select(TripMembership).where(
+                TripMembership.trip_id == trip.id, TripMembership.user_id == organizer.id
+            )
+        )
+        if item is None or member_membership is None or organizer_membership is None:
             raise RuntimeError("demo seed lacks the member or plan item required by E2E")
 
         owner = User(
@@ -151,6 +159,89 @@ def seed_fixture(output: Path) -> None:
                 db.flush()
             seeded_place_ids.append(existing_place.id)
         db.flush()
+        # Multi-trip Collection fixtures for organizer (real cover, Cartographic Placeholder,
+        # long trip name, and varied statuses) so My Trips tests 3/2/1-column layouts.
+        collection_trips = [
+            Trip(
+                name="Kyoto Autumn Food & Temple Circuit",
+                destination="Kyoto, Japan",
+                preferred_start_date=date(2026, 10, 12),
+                preferred_end_date=date(2026, 10, 18),
+                expected_group_size=4,
+                status="upcoming",
+                created_by_user_id=organizer.id,
+                cover_image_url="https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=1000&q=80",
+                cover_attribution_name="Su San Lee",
+                cover_attribution_url="https://unsplash.com/@susanlee",
+                cover_source_url="https://unsplash.com/photos/gEedl88k2gI",
+            ),
+            Trip(
+                name="Reykjavik Winter Aurora Expedition",
+                destination="Reykjavik, Iceland",
+                preferred_start_date=date(2026, 11, 20),
+                preferred_end_date=date(2026, 11, 25),
+                expected_group_size=5,
+                status="planning",
+                created_by_user_id=organizer.id,
+                cover_image_fetched_at=datetime.now(timezone.utc),
+            ),
+            Trip(
+                name="Grand Pacific Coast Highway & Big Sur Photography Weekend Reunion",
+                destination="Big Sur, California",
+                preferred_start_date=date(2026, 6, 4),
+                preferred_end_date=date(2026, 6, 8),
+                expected_group_size=6,
+                status="completed",
+                created_by_user_id=organizer.id,
+                cover_image_fetched_at=datetime.now(timezone.utc),
+            ),
+        ]
+        collection_trip_ids: list[str] = []
+        for extra_trip in collection_trips:
+            db.add(extra_trip)
+            db.flush()
+            db.add(
+                TripMembership(
+                    trip_id=extra_trip.id,
+                    user_id=organizer.id,
+                    role="organizer",
+                    join_method="creator",
+                    status="joined",
+                )
+            )
+            collection_trip_ids.append(extra_trip.id)
+
+        # Real Updates notices (group plan notice with item link + private reminder)
+        # and one open member ChangeRequest for Updates QA.
+        db.add(
+            UpdateNotice(
+                trip_id=trip.id,
+                plan_item_id=item.id,
+                kind="plan",
+                title="Itinerary stop updated",
+                body=f"{item.title} timing was adjusted for the group.",
+                recipient_membership_id=None,
+            )
+        )
+        db.add(
+            UpdateNotice(
+                trip_id=trip.id,
+                plan_item_id=None,
+                kind="reminder",
+                title="Preference reminder",
+                body="A member reminder is ready for review.",
+                recipient_membership_id=organizer_membership.id,
+            )
+        )
+        change_request = PlanItemChangeRequest(
+            plan_item_id=item.id,
+            requested_by_membership_id=member_membership.id,
+            body="Could we shift this stop 30 minutes later so everyone arrives together?",
+            status="open",
+        )
+        db.add(change_request)
+        db.flush()
+
         payload = {
             "trip_id": trip.id,
             "trip_facts_revision": trip.planning_facts_revision,
@@ -163,6 +254,8 @@ def seed_fixture(output: Path) -> None:
             "owner_a": {"email": OWNER_EMAIL, "password": OWNER_PASSWORD, "membership_id": owner_membership.id, "user_id": owner.id},
             "unrelated_trip_id": unrelated_trip.id,
             "unrelated_membership_id": unrelated_membership.id,
+            "collection_trip_ids": collection_trip_ids,
+            "change_request_id": change_request.id,
             "seeded_replacement_place_ids": seeded_place_ids,
         }
     output.write_text(json.dumps(payload), encoding="utf-8")

@@ -5,7 +5,8 @@ param(
   [int]$DatabasePort = 5432,
   [string]$DatabaseUser = 'postgres',
   [string]$DatabasePassword = 'postgres',
-  [switch]$CanvasAcceptance
+  [switch]$CanvasAcceptance,
+  [switch]$ProductWideAcceptance
 )
 
 $ErrorActionPreference = 'Stop'
@@ -135,7 +136,9 @@ try {
     $frontendProcess = Start-Process -FilePath 'npm.cmd' -ArgumentList 'run','dev','--','--host=localhost','--port=4499','--strictPort' -WorkingDirectory $frontend -WindowStyle Hidden -PassThru
     Push-Location $frontend
     try {
-      if ($CanvasAcceptance) {
+      if ($ProductWideAcceptance) {
+        & node tests/pr06b4-local-browser-e2e.mjs $fixture --product-wide
+      } elseif ($CanvasAcceptance) {
         & node tests/pr06b4-local-browser-e2e.mjs $fixture --canvas-only
       } else {
         & node tests/pr06b4-local-browser-e2e.mjs $fixture
@@ -151,7 +154,7 @@ try {
     $backendProcess = $null
   }
 
-  if ($CanvasAcceptance) { return }
+  if ($CanvasAcceptance -or $ProductWideAcceptance) { return }
 
   # Runtime-off is a distinct process so Chromium observes the actual backend
   # capability declaration rather than a client-side stub.

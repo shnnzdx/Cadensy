@@ -230,6 +230,66 @@
         "A drag source remains a same-size placeholder while its presentation-only overlay follows the pointer."
       ],
       "recovery": "Cancel with Escape or pointer cancellation; on stale revision, review the authoritative Current Plan before forming a new edit."
+    },
+    {
+      "id": "frontend.product-browser-acceptance",
+      "purpose": "A real Chromium browser verifies all seven primary workspace pages, auxiliary surfaces, responsive layouts (1440px/1280px/390px), and core user journeys against the disposable local runtime.",
+      "entrypoints": [
+        {
+          "path": "trip/src/final/product-unification.css",
+          "needle": "Cadensy Increment 02",
+          "role": "shared Urban Cartography V1.1 styling across all seven pages and mobile navigation"
+        },
+        {
+          "path": "frontend/tests/pr06b4-local-browser-e2e.mjs",
+          "needle": "exerciseProductWideAcceptance",
+          "role": "real Playwright multi-page product journeys, responsive checks, and screenshots"
+        },
+        {
+          "path": "backend/scripts/run_pr06b4_local_e2e.ps1",
+          "needle": "ProductWideAcceptance",
+          "role": "owned local-only disposable runtime driver"
+        }
+      ],
+      "tests": [
+        {
+          "path": "frontend/tests/trip-preview-integration.test.mjs",
+          "needle": "plan accordion styles preserve open and closed states",
+          "purpose": "embedded Trip preview and shared shell contract"
+        },
+        {
+          "path": "frontend/tests/pr06b4-local-browser-e2e.mjs",
+          "needle": "PRODUCT-WIDE-BROWSER",
+          "purpose": "real Chromium multi-page product journey, permission, responsive, and screenshot evidence"
+        }
+      ],
+      "checks": [
+        {
+          "id": "preview-integration-contract",
+          "kind": "targeted-test",
+          "command": ["node", "--test", "frontend/tests/trip-preview-integration.test.mjs"],
+          "requires": ["Node 18+"],
+          "evidence": "embedded Trip preview and shell integration checks"
+        }
+      ],
+      "runtime": {
+        "kind": "owned-disposable-runtime",
+        "command": ["powershell", "-ExecutionPolicy", "Bypass", "-File", "backend/scripts/run_pr06b4_local_e2e.ps1", "-ProductWideAcceptance"],
+        "requires": ["local PostgreSQL at 127.0.0.1:5432", "backend/.venv", "frontend and trip npm dependencies", "Playwright browser dependencies"],
+        "safety": {
+          "local_only": true,
+          "database_pattern": "cadensy_pr06b4_e2e_*_test",
+          "refuses_existing_database": true,
+          "cleans_only_owned_resources": true
+        },
+        "evidence": "Real browser journeys across My Trips, New Trip, Chat, Updates, Preferences, Members, Invite, Guest Join, and Account at 1440px/1280px/390px."
+      },
+      "invariants": [
+        "All seven primary pages share the Urban Cartography V1.1 tokens, Glacier Navigation, and DM Sans typography without horizontal overflow.",
+        "Updates filters strictly reflect real backend contracts and never fabricate personal or action-required semantics.",
+        "Product-wide visual unification preserves Plan Workspace, Option C Invite, privacy, and session/navigation boundaries."
+      ],
+      "recovery": "Inspect captured screenshots under frontend/test-results/canvas-browser-acceptance/<run-id>/ and re-run plan.canvas-browser-acceptance if shared styles changed."
     }
   ]
 }
