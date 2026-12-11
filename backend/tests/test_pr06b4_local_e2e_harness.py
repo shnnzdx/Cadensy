@@ -41,6 +41,14 @@ def test_fixture_seed_stdout_is_credential_free():
     assert ".order_by(PlanItem.day_index, PlanItem.start_hour, PlanItem.id)" in source
 
 
+def test_runtime_driver_supplies_and_restores_a_synthetic_invite_keyring():
+    source = RUNNER.read_text(encoding="utf-8")
+
+    assert "'CADENSY_INVITE_HMAC_KEY'" in source
+    assert '$env:CADENSY_INVITE_HMAC_KEY = ' in source
+    assert 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' in source
+
+
 def test_browser_acceptance_uses_direct_candidate_and_checks_current_then_stale_resolution():
     source = BROWSER.read_text(encoding="utf-8")
 
@@ -52,3 +60,6 @@ def test_browser_acceptance_uses_direct_candidate_and_checks_current_then_stale_
     assert "ownerFresh = await login" in source
     assert "J08-CURRENT" in source
     assert "J08-STALE" in source
+    assert 'async function reloadWorkspace(session)' in source
+    assert "await session.page.reload({ waitUntil: 'domcontentloaded' });" in source
+    assert "page.reload({ waitUntil: 'networkidle' })" not in source

@@ -49,7 +49,7 @@ $managedEnvironmentNames = @(
   'APP_ENV', 'DISABLE_SCHEDULER', 'DEV_ALLOW_MEMBERSHIP_HEADER', 'MOCK_AI',
   'CADENSY_E2E_FAKE_RUNTIME', 'CADENSY_DURABLE_CONVERSATION_RUNTIME_ENABLED',
   'CADENSY_E2E_RUNTIME_CONTROL_DIR', 'CADENSY_E2E_FRONTEND_URL', 'CORS_ORIGINS',
-  'CADENSY_B2C_HMAC_KEY', 'CADENSY_B2C_PROTECTED_BOOKING_WRITES'
+  'CADENSY_INVITE_HMAC_KEY', 'CADENSY_B2C_HMAC_KEY', 'CADENSY_B2C_PROTECTED_BOOKING_WRITES'
 )
 $previousEnvironment = @{}
 foreach ($name in $managedEnvironmentNames) {
@@ -72,6 +72,9 @@ $env:CADENSY_DURABLE_CONVERSATION_RUNTIME_ENABLED = '1'
 $env:CADENSY_E2E_RUNTIME_CONTROL_DIR = $control
 $env:CADENSY_E2E_FRONTEND_URL = 'http://localhost:4499'
 $env:CORS_ORIGINS = $env:CADENSY_E2E_FRONTEND_URL
+# Synthetic test-only keyring (32 zero bytes, base64url). It enables the
+# current HMAC invite contract without reading a local or production secret.
+$env:CADENSY_INVITE_HMAC_KEY = '{"v":1,"active_key_id":1,"keys":{"1":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}'
 $env:CADENSY_B2C_HMAC_KEY = 'cadensy-pr06b4-e2e-local-only'
 $env:CADENSY_B2C_PROTECTED_BOOKING_WRITES = '1'
 
@@ -101,7 +104,7 @@ try {
   if (-not (Test-NetConnection $DatabaseHost -Port $DatabasePort -InformationLevel Quiet -WarningAction SilentlyContinue)) {
     throw "Local PostgreSQL is not reachable at $DatabaseHost`:$DatabasePort; no database was changed."
   }
-  & $python -c $createDatabase
+  $createDatabase | & $python -
   if ($LASTEXITCODE -ne 0) { throw 'Disposable database creation failed.' }
   $databaseCreated = $true
 
@@ -168,7 +171,7 @@ try {
   $cleanupFailures = @()
   if ($databaseCreated) {
     try {
-      & $python -c $dropDatabase
+      $dropDatabase | & $python -
       if ($LASTEXITCODE -ne 0) { $cleanupFailures += 'Disposable database cleanup failed.' }
     } catch {
       $cleanupFailures += 'Disposable database cleanup failed.'

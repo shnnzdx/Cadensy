@@ -9,6 +9,8 @@ infer current behavior from historical handoffs or generated output.
 1. Read `README.md` and `application_docs/README.md`.
 2. Run `node harness/cli.mjs list` to discover a mapped feature. Run
    `node harness/cli.mjs validate` before relying on the map.
+   See [`harness/README.md`](harness/README.md) for current Harness commands,
+   local-runtime prerequisites, safety boundaries, and limitations.
 3. For a mapped slice, use `node harness/cli.mjs verify <feature-id>` to see
    its declared checks, then add `--run` only when its prerequisites are met.
 4. Read the feature-local source and tests named by the map before changing it.

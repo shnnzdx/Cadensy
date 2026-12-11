@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from datetime import date, datetime, timedelta, timezone
 
 # Synthetic HMAC keyring for the disposable test process. 32 zero bytes,
@@ -32,6 +33,19 @@ from app.db.models import (
 )
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
+WINDOWS_ONLY_POWERSHELL_TEST = (
+    BACKEND_ROOT / "tests" / "windows" / "test_pr06b4_local_e2e_powershell.py"
+)
+
+
+def pytest_ignore_collect(collection_path, config):
+    """Keep a native PowerShell regression out of Linux JUnit collection."""
+
+    del config
+    return (
+        sys.platform != "win32"
+        and Path(str(collection_path)).resolve() == WINDOWS_ONLY_POWERSHELL_TEST
+    )
 
 
 def _load_test_database_url_from_environment() -> str:
