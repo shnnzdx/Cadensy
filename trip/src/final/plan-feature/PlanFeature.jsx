@@ -875,7 +875,6 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
   <div className={cx('planSplit', 'itineraryWorkspace', !view.drawerItem && 'withMap', view.drawerItem && 'withAssistant')}>
     <section className="planMainPane">
       <div className="pageHeading planHeading"><div className="planSummaryIntro"><span className="eyebrow">{tripCityLabel(currentTrip)}</span><h1>{currentTrip.name || 'Untitled trip'}</h1><p>{currentTrip.dates || 'Dates not set'} · {view.days.length} days · {view.days.reduce((total, day) => total + day.items.length, 0)} stops</p></div><div className="planHeadingActions"><button type="button" className="btn askCadensyBtn" onClick={actions.openGlobalAssistant}>Ask Cadensy about this trip</button></div><div className="planCollaboratorStrip"><span>Collaborators</span><div className="collaboratorMeta"><div className="collaboratorAvatars"><i>{app.currentUser?.initials || 'You'}</i>{(currentTrip.people || 1) > 1 && <i className="collaboratorCount">+{(currentTrip.people || 1) - 1}</i>}</div><span className="collaboratorMemberCount">{currentTrip.people || 1} {(currentTrip.people || 1) === 1 ? 'member' : 'members'}</span></div>{isOrganizer && <Link to={tripHref(currentTrip.id, 'members')}>Manage members →</Link>}</div></div>
-      <FinalPlanApprovalPanel tripId={currentTrip.id} app={app}/>
       <OfflineChangeSummaryBanner tripId={currentTrip.id} membershipId={app.membershipId} app={app} />
       {app.loading.initial && <div className="planNotice"><span>…</span><div><strong>Loading trip data</strong><p>Fetching the current plan from the backend.</p></div></div>}
       {app.error && <div className="planNotice"><span>!</span><div><strong>Backend request failed</strong><p>{app.error}</p></div><button type="button" onClick={app.refreshAll}>Retry</button></div>}
@@ -894,6 +893,7 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
           <p>Pins follow the saved plan. Lines show order, not a driving route.</p>
         </div>
       </div>
+      <FinalPlanApprovalPanel tripId={currentTrip.id} app={app}/>
     </aside>}
     {view.drawerItem && <AssistantDrawer item={view.drawerItem} mode={view.drawerMode} onClose={actions.closeDrawer} onCommand={onCommand} onResolvedOutcome={resolution => {
       if (resolution.kind === 'focus-item') {

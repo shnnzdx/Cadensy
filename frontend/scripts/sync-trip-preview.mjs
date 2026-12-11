@@ -78,6 +78,11 @@ export async function syncTripPreview({
   await rm(targetDir, { force: true, recursive: true });
   await mkdir(targetDir, { recursive: true });
   await cp(sourceDistDir, targetDir, { recursive: true });
+  // Vite preserves the checkout's Windows line endings. Keep the tracked
+  // embedded entry stable across hosts without changing its generated markup.
+  const previewIndexPath = path.join(targetDir, "index.html");
+  const previewIndex = await readFile(previewIndexPath, "utf8");
+  await writeFile(previewIndexPath, previewIndex.replaceAll("\r\n", "\n"), "utf8");
 
   const manifest = await buildTripPreviewManifest({ sourceRoot, sourceDistDir });
   await writeFile(

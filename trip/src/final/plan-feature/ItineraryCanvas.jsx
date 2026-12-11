@@ -27,6 +27,7 @@ const Icon = ({ name }) => {
     spark: 'M12 3.5 13.4 8.6 18.5 10 13.4 11.4 12 16.5 10.6 11.4 5.5 10 10.6 8.6z',
     replace: 'M4 8h12M13 4.5 16.5 8 13 11.5M20 16H8M11 12.5 7.5 16 11 19.5',
     book: 'M7 4.5h10v15l-5-2.5-5 2.5z',
+    history: 'M12 5.5a6.5 6.5 0 1 1-5.3 2.7M5.5 5.5v3.8h3.8M12 8v4.3l3 1.8',
     remove: 'M5 7.5h14M9 7.5V5.5h6v2M8 7.5l.8 11h6.4l.8-11',
     lock: 'M8 11V8.5a4 4 0 0 1 8 0V11M6.5 11h11v8h-11z',
     grip: 'M9 7h.01M9 12h.01M9 17h.01M15 7h.01M15 12h.01M15 17h.01',
@@ -215,10 +216,10 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
   const comments = view.comments[item.id] || []
   const history = view.changeHistory[item.id] || []
 
-  return <div className={cx('canvasStop', item.id === canvas.drag?.itemId && 'isSource')}>
+  return <div className={cx('canvasStop', item.id === canvas.drag?.itemId && 'isSource', item.id === canvas.drag?.itemId && canvas.drag?.mode && `is-${canvas.drag.mode}`)}>
     <div className="canvasRow">
       <div
-        className={cx('timeBlock', timeSelected && 'isSelected', protectedItem && 'isProtected', canvas.feedback?.tone === 'submitting' && canvas.drag?.itemId === item.id && 'isSubmitting')}
+        className={cx('timeBlock', timeSelected && 'isSelected', protectedItem && 'isProtected', dropType && `drop-${dropType}`, canvas.feedback?.tone === 'submitting' && canvas.drag?.itemId === item.id && 'isSubmitting')}
         data-canvas-block="time"
         data-item-id={item.id}
         data-day-id={day.id}
@@ -270,12 +271,13 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
           </div>
           <div className="canvasActions">
             <ActivityApprovalControl item={item} app={app} />
-            <button type="button" className="canvasAction" aria-label={`Discuss ${item.title}`} title="Discuss" onClick={() => actions.toggleCommentComposer(item.id)}><Icon name="discuss" /><span>Discuss</span>{comments.length > 0 && <i>{comments.length}</i>}</button>
-            <button type="button" className="canvasAction" aria-label={`Ask Cadensy about ${item.title}`} title="Ask Cadensy" onClick={() => actions.openDrawer(item, 'ask', day)}><Icon name="spark" /><span>Ask Cadensy</span></button>
-            {canEdit && <button type="button" className="canvasAction" aria-label={`Replace place for ${item.title}`} title="Replace place" onClick={() => canvas.openReplace(canvas.replaceItemId === item.id ? null : item.id)}><Icon name="replace" /><span>Replace</span></button>}
-            {canManageBooking && <button type="button" className="canvasAction" aria-label={item.booked ? `Remove booked status for ${item.title}` : `Mark ${item.title} as booked`} title={item.booked ? 'Booked' : 'Mark booked'} disabled={app.loading.action} onClick={() => actions.toggleBooked(item)}><Icon name="book" /><span>{item.booked ? 'Booked' : 'Book'}</span></button>}
-            {canEdit && <button type="button" className="canvasAction canvasRemove" aria-label={`Remove ${item.title}`} title="Remove" onClick={() => canvas.requestRemove(item.id)}><Icon name="remove" /><span>Remove</span></button>}
-            {canRequestChange && <button type="button" className="canvasAction" aria-label={`Request a change to ${item.title}`} title="Request change" onClick={() => canvas.openRequestChange(canvas.requestChangeItemId === item.id ? null : item.id)}><Icon name="discuss" /><span>Request change</span></button>}
+            <button type="button" className="canvasAction" aria-label={`Discuss ${item.title}`} title="Discuss" onClick={() => actions.toggleCommentComposer(item.id)}><Icon name="discuss" /><span className="canvasActionLabel">Discuss</span>{comments.length > 0 && <i>{comments.length}</i>}</button>
+            <button type="button" className="canvasAction" aria-label={`Ask Cadensy about ${item.title}`} title="Ask Cadensy" onClick={() => actions.openDrawer(item, 'ask', day)}><Icon name="spark" /><span className="canvasActionLabel">Ask Cadensy</span></button>
+            {canEdit && <button type="button" className="canvasAction" aria-label={`Replace place for ${item.title}`} title="Replace place" onClick={() => canvas.openReplace(canvas.replaceItemId === item.id ? null : item.id)}><Icon name="replace" /><span className="canvasActionLabel">Replace</span></button>}
+            {canManageBooking && <button type="button" className="canvasAction" aria-label={item.booked ? `Remove booked status for ${item.title}` : `Mark ${item.title} as booked`} title={item.booked ? 'Booked' : 'Mark booked'} disabled={app.loading.action} onClick={() => actions.toggleBooked(item)}><Icon name="book" /><span className="canvasActionLabel">{item.booked ? 'Booked' : 'Book'}</span></button>}
+            <button type="button" className="canvasAction" aria-label={`View history for ${item.title}`} title="History" disabled={!history.length} onClick={() => actions.toggleHistory(item.id)}><Icon name="history" /><span className="canvasActionLabel">History</span></button>
+            {canEdit && <button type="button" className="canvasAction canvasRemove" aria-label={`Remove ${item.title}`} title="Remove" onClick={() => canvas.requestRemove(item.id)}><Icon name="remove" /><span className="canvasActionLabel">Remove</span></button>}
+            {canRequestChange && <button type="button" className="canvasAction" aria-label={`Request a change to ${item.title}`} title="Request change" onClick={() => canvas.openRequestChange(canvas.requestChangeItemId === item.id ? null : item.id)}><Icon name="discuss" /><span className="canvasActionLabel">Request change</span></button>}
           </div>
           {canvas.confirmRemoveId === item.id && <div className="canvasConfirm" role="group" aria-label="Confirm remove">
             <p>{item.booked ? 'This changes the itinerary, not the external reservation. The server may reject removing a booked activity.' : 'Remove this stop? The plan changes only if the server accepts it.'}</p>
@@ -289,7 +291,6 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
             <div className="itemHistoryHead"><strong>Change history</strong><span>{history.length} records</span></div>
             <ol>{history.map(change => <li key={change.id}><span>{originLabel(change.origin)}</span><p>{formatChangeSummary(change)}</p></li>)}</ol>
           </div>}
-          {history.length > 0 && <button type="button" className="canvasTextButton" onClick={() => actions.toggleHistory(item.id)}>{view.historyOpen === item.id ? 'Hide history' : 'History'}</button>}
           {view.commenting === item.id && <div className="publicComposer"><label>Group note<textarea rows="2" value={view.commentDraft} onChange={event => actions.updateCommentDraft(event.target.value)} placeholder="The whole group can see this note." /></label>{view.commentError && <p className="formError">{view.commentError}</p>}<div><button type="button" onClick={actions.cancelCommentComposer}>Cancel</button><button type="button" disabled={app.loading.action || !view.commentDraft.trim()} onClick={() => actions.submitComment(item.id)}>{app.loading.action ? 'Posting…' : 'Post note'}</button></div></div>}
         </div>
       </article>
@@ -336,7 +337,7 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
 
   const selectionCount = canvas.selection.times.length + canvas.selection.activities.length
 
-  return <div className="itineraryCanvas accordionPlan">
+  return <div className={cx('itineraryCanvas', 'accordionPlan', canvas.drag && 'isDragging')}>
     <div className="canvasStatus" role="status" aria-live="polite">
       {selectionCount > 0 && <span>{selectionCount} selected · Esc clears</span>}
       {canvas.feedback && <span className={`canvasFeedback is-${canvas.feedback.tone}`}>{canvas.feedback.text}</span>}
@@ -402,9 +403,9 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
       document.body,
     )}
     {canvas.drag && createPortal(
-      <div className={cx('dragOverlay', `is-${canvas.drag.type}`, canvas.drag.phase === 'returning' && 'isReturning')} style={{ transform: `translate3d(${canvas.drag.x}px, ${canvas.drag.y}px, 0)` }} role="status">
+      <div className={cx('dragOverlay', `is-${canvas.drag.type}`, `is-${canvas.drag.mode}`, canvas.drag.phase === 'returning' && 'isReturning')} style={{ transform: `translate3d(${canvas.drag.x}px, ${canvas.drag.y}px, 0)` }} role="status">
         <strong>{canvas.drag.title}</strong>
-        <span>{canvas.drag.label}</span>
+        <span>{canvas.drag.count > 1 ? `${canvas.drag.count} selected blocks · ${canvas.drag.label}` : canvas.drag.label}</span>
       </div>,
       document.body,
     )}

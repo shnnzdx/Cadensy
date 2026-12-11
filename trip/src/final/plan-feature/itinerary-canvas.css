@@ -1,41 +1,52 @@
 .workspaceContent:has(.itineraryWorkspace){
+  --cadensy-navigation:#39788D;
+  --cadensy-action:#254963;
+  --cadensy-accent:#8FAFB9;
+  --cadensy-terracotta:#C98870;
+  --cadensy-canvas:#F1F4F5;
+  --cadensy-surface:#FFFFFF;
+  --cadensy-ink:#222F3C;
+  --cadensy-muted:#526775;
+  --cadensy-border:#D7E0E3;
   max-width:1440px!important;
   padding-top:16px!important;
-  background:#F7F7F4!important;
+  background:var(--cadensy-canvas)!important;
   font-family:"DM Sans","Avenir Next","Nunito Sans",sans-serif;
   color:#202F35;
 }
 .workspaceContent:has(.itineraryWorkspace) .planCoverMasthead{
-  min-height:48px!important;
-  max-height:56px!important;
-  margin:0 0 8px!important;
-  padding:8px 12px!important;
-  border-radius:10px!important;
+  min-height:clamp(128px,12vw,160px)!important;
+  max-height:none!important;
+  margin:0 0 16px!important;
+  padding:0!important;
+  border-radius:14px!important;
   box-shadow:none!important;
 }
 .workspaceContent:has(.itineraryWorkspace) .finalPlanPanel{
-  display:flex!important;
-  align-items:center!important;
-  gap:12px!important;
-  margin:0 0 10px!important;
-  padding:8px 12px!important;
-  border-radius:10px!important;
+  display:grid!important;
+  gap:10px!important;
+  margin:14px 0 0!important;
+  padding:16px!important;
+  border:1px solid var(--cadensy-border)!important;
+  border-radius:12px!important;
+  background:var(--cadensy-surface)!important;
+  box-shadow:none!important;
 }
 .workspaceContent:has(.itineraryWorkspace) .finalPlanPanel h2{
-  margin:0!important;
-  font-size:16px!important;
-  font-weight:600!important;
+  margin:3px 0 0!important;
+  font-size:18px!important;
+  font-weight:700!important;
 }
-.workspaceContent:has(.itineraryWorkspace) .finalPlanPanel p{display:none!important}
+.workspaceContent:has(.itineraryWorkspace) .finalPlanPanel p{display:block!important;margin:0!important;color:var(--cadensy-muted)!important;font-size:13px!important}
 .workspaceContent:has(.itineraryWorkspace) .finalPlanRoster{
-  display:flex!important;
-  gap:12px!important;
-  margin:0 0 0 auto!important;
+  display:grid!important;
+  gap:0!important;
+  margin:2px 0!important;
 }
 .workspaceContent:has(.itineraryWorkspace) .finalPlanRoster li{
-  border:0!important;
-  padding:0!important;
-  gap:8px!important;
+  border-top:1px solid var(--cadensy-border)!important;
+  padding:8px 0!important;
+  gap:10px!important;
 }
 .workspaceContent:has(.itineraryWorkspace) .planSummaryIntro h1{
   font-family:"Instrument Serif",Georgia,serif!important;
@@ -49,8 +60,8 @@
   align-items:end!important;
 }
 .workspaceContent:has(.itineraryWorkspace) .planSplit.itineraryWorkspace.withMap{
-  grid-template-columns:minmax(0,65fr) minmax(260px,35fr)!important;
-  gap:16px!important;
+  grid-template-columns:minmax(0,64fr) minmax(320px,36fr)!important;
+  gap:20px!important;
 }
 .workspaceContent:has(.itineraryWorkspace) .tripMapRail{
   display:block!important;
@@ -62,7 +73,7 @@
   box-shadow:none!important;
 }
 .workspaceContent:has(.itineraryWorkspace) .tripLeafletMap{
-  height:min(62dvh,560px)!important;
+  height:clamp(360px,52dvh,560px)!important;
 }
 .itineraryCanvas{
   display:grid;
@@ -125,6 +136,7 @@
 .canvasDay.drop-protected,
 .canvasDay.drop-invalid{outline:2px solid #c4a27a}
 .dayCanvasViewport{
+  position:relative;
   max-height:62dvh;
   overflow-x:hidden;
   overflow-y:auto;
@@ -155,7 +167,19 @@
 }
 .canvasEmptyDay button,
 .canvasConnector button{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 8px}
-.canvasStop{display:grid;gap:0}
+.dayCanvasViewport::before{
+  content:"";
+  position:absolute;
+  z-index:0;
+  top:20px;
+  bottom:20px;
+  left:58px;
+  width:1px;
+  background:var(--cadensy-accent);
+  opacity:.75;
+  pointer-events:none;
+}
+.canvasStop{position:relative;z-index:1;display:grid;gap:0}
 .canvasRow{
   display:grid!important;
   grid-template-columns:118px minmax(0,1fr)!important;
@@ -164,7 +188,7 @@
 }
 .timeBlock,
 .canvasActivity{
-  border:1px solid #E1E5DF;
+  border:1px solid var(--cadensy-border);
   border-radius:6px;
   background:#fff;
   box-shadow:none;
@@ -174,7 +198,7 @@
   flex-direction:column;
   gap:6px;
   padding:8px;
-  cursor:grab;
+  cursor:default;
 }
 .timeBlock.isSelected,
 .canvasActivity.isSelected{
@@ -189,7 +213,14 @@
 .canvasActivity.drop-swap{outline:2px solid #28566A;background:#f4f8f8}
 .canvasActivity.drop-protected,
 .timeBlock.drop-protected{outline:2px solid #a45313}
-.canvasStop.isSource{opacity:.55}
+.canvasStop.isSource.is-time .timeBlock,
+.canvasStop.isSource.is-activity .canvasActivity,
+.canvasStop.isSource.is-combined .timeBlock,
+.canvasStop.isSource.is-combined .canvasActivity{
+  border-style:dashed;
+  background:rgba(255,255,255,.45);
+  opacity:.42;
+}
 .timeLabel,
 .canvasFacts label{
   display:grid;
@@ -222,7 +253,16 @@
   padding:0;
   touch-action:none;
   cursor:grab;
+  border-radius:6px;
+  -webkit-user-select:none;
+  user-select:none;
 }
+.dragHandle:hover,.dragHandle:focus-visible{
+  background:#E5EEF0;
+  color:var(--cadensy-action);
+  outline:2px solid transparent;
+}
+.dragHandle:active{cursor:grabbing}
 .canvasIcon{
   width:16px;
   height:16px;
@@ -357,6 +397,7 @@
   opacity:1!important;
 }
 .canvasAction{
+  position:relative;
   display:inline-flex;
   align-items:center;
   gap:5px;
@@ -368,6 +409,27 @@
   color:#202F35;
   font-size:13px;
   font-weight:500;
+}
+.canvasActionLabel{white-space:nowrap}
+.canvasAction:hover::after,
+.canvasAction:focus-visible::after{
+  content:attr(aria-label);
+  position:absolute;
+  z-index:90;
+  left:50%;
+  bottom:calc(100% + 8px);
+  width:max-content;
+  max-width:220px;
+  padding:5px 7px;
+  border-radius:5px;
+  background:var(--cadensy-ink);
+  color:#fff;
+  font-size:11px;
+  font-weight:600;
+  line-height:1.25;
+  text-align:center;
+  transform:translateX(-50%);
+  pointer-events:none;
 }
 .canvasAction i{
   min-width:16px;
@@ -433,19 +495,26 @@
   top:0;
   z-index:70;
   width:max-content;
-  max-width:240px;
-  padding:8px 10px;
-  border-radius:8px;
-  background:#202F35;
-  color:#fff;
+  min-width:190px;
+  max-width:280px;
+  padding:12px 14px;
+  border:1px solid rgba(37,73,99,.22);
+  border-radius:10px;
+  background:#fff;
+  color:var(--cadensy-ink);
   pointer-events:none;
-  box-shadow:0 12px 28px rgba(32,47,53,.24);
+  box-shadow:0 18px 36px rgba(34,47,60,.22),0 4px 10px rgba(34,47,60,.12);
+  will-change:transform;
 }
 .dragOverlay strong,.dragOverlay span{display:block}
-.dragOverlay span{font-size:12px;font-weight:500;opacity:.86}
+.dragOverlay strong{font-size:14px;font-weight:700}
+.dragOverlay span{margin-top:3px;color:var(--cadensy-muted);font-size:12px;font-weight:500}
+.dragOverlay.is-combined{border-color:var(--cadensy-navigation);box-shadow:0 20px 42px rgba(57,120,141,.25),0 4px 10px rgba(34,47,60,.12)}
 .dragOverlay.isReturning{transition:transform 180ms ease}
-.dragOverlay.is-invalid,.dragOverlay.is-noop{background:#526068}
-.dragOverlay.is-protected{background:#8a4b12}
+.dragOverlay.is-invalid,.dragOverlay.is-noop{border-color:#B1BEC4;background:#F7F9FA}
+.dragOverlay.is-protected{border-color:#C98870;background:#FFF8F5}
+.canvasActivity.drop-swap,.timeBlock.drop-swap{outline:2px solid var(--cadensy-navigation);outline-offset:2px;background:#F0F6F7}
+.canvasActivity.drop-cross-day,.timeBlock.drop-cross-day,.canvasActivity.drop-combined,.timeBlock.drop-combined{outline:2px solid var(--cadensy-action);outline-offset:2px;background:#EEF4F7}
 @media (prefers-reduced-motion:reduce){
   .dragOverlay.isReturning,.itineraryCanvas *,.canvasActivity,.timeBlock{transition:none!important;animation:none!important}
 }
@@ -455,4 +524,17 @@
   .canvasRow{grid-template-columns:96px minmax(0,1fr)!important}
   .canvasConnector{margin-left:0}
   .workspaceContent:has(.itineraryWorkspace) .planSummaryIntro h1{font-size:32px!important}
+}
+@media (min-width:721px){
+  .canvasAction:not(.canvasApproval){width:34px;min-width:34px;justify-content:center;padding:0}
+  .canvasAction:not(.canvasApproval) .canvasActionLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .canvasAction:not(.canvasApproval) .canvasIcon{width:17px;height:17px}
+  .canvasAction:not(.canvasApproval):disabled{opacity:.45}
+}
+@media (max-width:720px){
+  .workspaceContent:has(.itineraryWorkspace) .planCoverMasthead{min-height:128px!important}
+  .dayCanvasViewport::before{left:47px}
+  .canvasRow{grid-template-columns:94px minmax(0,1fr)!important}
+  .canvasAction:hover::after,.canvasAction:focus-visible::after{display:none}
+  .canvasAction{min-height:38px;padding:0 10px}
 }

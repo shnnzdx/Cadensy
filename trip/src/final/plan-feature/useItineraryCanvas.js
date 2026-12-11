@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   freezeGestureContext,
   pointerEndAction,
+  pointerGesturePolicy,
   resetWorkspaceEditingState,
   resolveGestureFinish,
   resolveTargetDay,
@@ -295,8 +296,10 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       itemId: primary.id,
       title: primary.title,
       mode,
-      x,
-      y,
+      count: sources.length,
+      // Keep the pointer in view instead of covering it with the lifted preview.
+      x: x + 14,
+      y: y + 14,
       originX: gesture.originX,
       originY: gesture.originY,
       type: drop.type,
@@ -331,6 +334,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       if (!gesture || event.pointerId !== gesture.pointerId) return
       pointerRef.current = { x: event.clientX, y: event.clientY }
       const distance = Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY)
+      if (gesture.kind !== 'marquee' && !gesture.canDrag) return
       if (!gesture.moved && distance < 6) return
       if (!gesture.moved) {
         gesture.moved = true
@@ -415,6 +419,11 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
             : { times, activities })
         }
         setMarquee(null)
+        return
+      }
+      if (!gesture.canDrag) {
+        finishSelection(gesture.itemId, gesture.blockType, gesture.additive)
+        setDrag(null)
         return
       }
       const latest = describeFromGesture(gesture, event.clientX, event.clientY)
@@ -525,6 +534,11 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     if (event.button != null && event.button !== 0) return
     const handle = event.target.closest?.('[data-drag-handle]')
     const interactive = event.target.closest?.('input, textarea, select, a, button')
+    const gesturePolicy = pointerGesturePolicy({
+      isHandle: Boolean(handle),
+      isInteractive: Boolean(interactive),
+      pointerType: event.pointerType,
+    })
     clearReturnTimer()
     clearExpandTimer()
     if (info.kind === 'marquee') {
@@ -548,8 +562,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       }
       return
     }
-    if (event.pointerType === 'touch' && !handle) return
-    if (interactive && !handle) return
+    if (gesturePolicy === 'ignore') return
     const block = event.currentTarget.getBoundingClientRect()
     gestureRef.current = {
       kind: 'block',
@@ -562,6 +575,9 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       originX: block.left + 12,
       originY: block.top + 8,
       moved: false,
+      // A drag must begin from the dedicated handle. Card text remains selectable
+      // and form controls retain their native interaction.
+      canDrag: gesturePolicy === 'drag',
       additive: event.shiftKey || event.metaKey || event.ctrlKey,
       frozen: freezeGestureContext({
         tripId: app.activeTripId,
@@ -572,7 +588,10 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
         days: daysRef.current,
       }),
     }
-    event.currentTarget.setPointerCapture?.(event.pointerId)
+    if (handle) {
+      event.preventDefault()
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+    }
   }, [app.activeTripId, app.planId, app.planRevision])
 
   const onTimeKeyDown = useCallback((event, item) => {

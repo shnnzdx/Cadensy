@@ -16,6 +16,15 @@ export function pointerEndAction(eventType) {
   return 'ignore'
 }
 
+// Card text remains available for normal selection/copy. Only a dedicated
+// handle turns a pointer sequence into a drag; regular card clicks still use
+// the existing independent-selection path.
+export function pointerGesturePolicy({ isHandle, isInteractive, pointerType }) {
+  if (pointerType === 'touch' && !isHandle) return 'ignore'
+  if (isInteractive && !isHandle) return 'ignore'
+  return isHandle ? 'drag' : 'select'
+}
+
 export function identitiesMatch(left, right) {
   return Boolean(
     left

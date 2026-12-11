@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   freezeGestureContext,
   pointerEndAction,
+  pointerGesturePolicy,
   resetWorkspaceEditingState,
   resolveGestureFinish,
   resolveTargetDay,
@@ -18,6 +19,13 @@ const item = (id, startHour, dayDate, extra = {}) => ({
   dayId: extra.dayId || 'day1',
   settledness: 'loose',
   ...extra,
+})
+
+test('only a drag handle initiates drag; card text and form controls retain their native intent', () => {
+  assert.equal(pointerGesturePolicy({ isHandle: true, isInteractive: true, pointerType: 'mouse' }), 'drag')
+  assert.equal(pointerGesturePolicy({ isHandle: false, isInteractive: false, pointerType: 'mouse' }), 'select')
+  assert.equal(pointerGesturePolicy({ isHandle: false, isInteractive: true, pointerType: 'mouse' }), 'ignore')
+  assert.equal(pointerGesturePolicy({ isHandle: false, isInteractive: false, pointerType: 'touch' }), 'ignore')
 })
 
 test('pointercancel, lostpointercapture, Escape, and unmount never submit', () => {
