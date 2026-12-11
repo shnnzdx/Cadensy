@@ -188,9 +188,9 @@ jobs:
 
           # Verify candidate backend runtime & migration digests, SHA tags, and OCI manifests.
           aws ecr describe-images --repository-name "${BACKEND_REPOSITORY}" --image-ids "imageDigest=${RUNTIME_DIGEST}" --output json > /tmp/runtime.json
-          jq -e --arg tag "${SOURCE_SHA}" '.imageDetails | length == 1 and (.imageDetails[0].imageTags | index($tag) != null)' /tmp/runtime.json >/dev/null
+          jq -e --arg tag "${SOURCE_SHA}" '.imageDetails | length == 1 and ((.[0].imageTags // []) | index($tag) != null)' /tmp/runtime.json >/dev/null
           aws ecr describe-images --repository-name "${BACKEND_REPOSITORY}" --image-ids "imageDigest=${MIGRATION_DIGEST}" --output json > /tmp/migration.json
-          jq -e --arg tag "${SOURCE_SHA}-migration" '.imageDetails | length == 1 and (.imageDetails[0].imageTags | index($tag) != null)' /tmp/migration.json >/dev/null
+          jq -e --arg tag "${SOURCE_SHA}-migration" '.imageDetails | length == 1 and ((.[0].imageTags // []) | index($tag) != null)' /tmp/migration.json >/dev/null
           aws ecr batch-get-image --repository-name "${BACKEND_REPOSITORY}" --image-ids "imageDigest=${RUNTIME_DIGEST}" --query 'images[0].imageManifest' --output text > /tmp/runtime-manifest.json
           aws ecr batch-get-image --repository-name "${BACKEND_REPOSITORY}" --image-ids "imageDigest=${MIGRATION_DIGEST}" --query 'images[0].imageManifest' --output text > /tmp/migration-manifest.json
 
@@ -271,7 +271,7 @@ jobs:
             live_fe_image="$(jq -r --arg name "${FRONTEND_CONTAINER}" '.taskDefinition.containerDefinitions[] | select(.name == $name) | .image' /tmp/current-frontend-td-pre.json)"
             live_fe_digest="${live_fe_image##*@}"
             aws ecr describe-images --repository-name "${FRONTEND_REPOSITORY}" --image-ids "imageDigest=${FRONTEND_DIGEST}" --output json > /tmp/frontend-cand.json
-            jq -e --arg tag "${SOURCE_SHA}" '.imageDetails | length == 1 and (.imageDetails[0].imageTags | index($tag) != null)' /tmp/frontend-cand.json >/dev/null
+            jq -e --arg tag "${SOURCE_SHA}" '.imageDetails | length == 1 and ((.[0].imageTags // []) | index($tag) != null)' /tmp/frontend-cand.json >/dev/null
             aws ecr batch-get-image --repository-name "${FRONTEND_REPOSITORY}" --image-ids "imageDigest=${FRONTEND_DIGEST}" --query 'images[0].imageManifest' --output text > /tmp/frontend-manifest.json
             aws ecr describe-images --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-all.json
             aws ecr get-lifecycle-policy --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-policy.json
@@ -493,7 +493,7 @@ jobs:
           live_fe_digest="${live_fe_image##*@}"
 
           aws ecr describe-images --repository-name "${FRONTEND_REPOSITORY}" --image-ids "imageDigest=${FRONTEND_DIGEST}" --output json > /tmp/frontend-image.json
-          jq -e --arg tag "${SOURCE_SHA}" '.imageDetails | length == 1 and (.imageDetails[0].imageTags | index($tag) != null)' /tmp/frontend-image.json >/dev/null
+          jq -e --arg tag "${SOURCE_SHA}" '.imageDetails | length == 1 and ((.[0].imageTags // []) | index($tag) != null)' /tmp/frontend-image.json >/dev/null
           aws ecr batch-get-image --repository-name "${FRONTEND_REPOSITORY}" --image-ids "imageDigest=${FRONTEND_DIGEST}" --query 'images[0].imageManifest' --output text > /tmp/frontend-manifest.json
           aws ecr describe-images --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-all.json
           aws ecr get-lifecycle-policy --repository-name "${FRONTEND_REPOSITORY}" --output json > /tmp/frontend-ecr-policy.json
