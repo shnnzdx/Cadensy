@@ -1,7 +1,7 @@
 # Cadensy Application Documentation
 
 Status: current documentation index  
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-11
 
 Application product and engineering documentation has one home: this directory. AI-agent engineering evidence belongs in [AI_enhanced](../AI_enhanced/README.md); infrastructure and operations belong in [AWS](../AWS/README.md). Do not create a parallel top-level documentation tree.
 
@@ -19,7 +19,7 @@ Application product and engineering documentation has one home: this directory. 
 | Trip context | [Trip-independent X-Trip-Id](architecture/trip-independent-x-trip-id.md) |
 | Active task — lean architecture v0.4.0 | [Task home (scope, B1–B5, migration preflight, API manifest)](tasks/lean-architecture-v040/README.md) |
 | Active task — governed realtime collaboration V2 | [Task home (product, API, A0, roadmap, evidence)](tasks/governed-realtime-collaboration/README.md) |
-| Active task — product-wide visual unification (Increment 02) | [Task home (Urban Cartography V1.1 across all 7 pages & browser evidence)](tasks/product-wide-visual-unification/README.md) |
+| Completed task — product-wide visual unification (Increment 02) | [Closed task record (Urban Cartography V1.1 across all 7 pages, PR #96 merged)](tasks/product-wide-visual-unification/README.md) |
 | Engineering harness | [Current guide](../harness/README.md); [V1 historical record](tasks/agent-native-engineering-harness/README.md) |
 | Feature designs | [Option C invite](designs/option-c-invite/README.md) |
 | Analytics and privacy | [Activation funnel](analytics/activation-funnel.md) |

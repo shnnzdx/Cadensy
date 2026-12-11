@@ -1,8 +1,8 @@
 # Cadensy Frontend Architecture
 
 Status: current repository architecture map  
-Source baseline: `ed2fbd282b5b1d6c3a24e2e443a0fd96f4d4fca5` (Option C merged via PR #66)  
-Last reviewed: 2026-12-08
+Source baseline: `738bc9bb6775a7a2589bc6361a038c7721556671` (PR #95 & PR #96 merged)  
+Last reviewed: 2026-12-11
 
 This is the unified architecture entry point for the three existing frontend source directories. It describes repository behavior, not proof that a particular build is running in production.
 
@@ -57,5 +57,14 @@ Option C in the merged repository retrieves the same active HMAC invite across d
 - After workspace changes, run `cd frontend` then `npm run build:trip-preview` to build trip/ and sync the embedded bundle and manifest.
 - Generated dist and embedded assets are not primary source. Keep source changes in the owning module.
 - Test session, navigation, Plan behavior and embedded integration at their respective seams.
+
+## 5. Visual foundation, CSS ownership and browser verification
+
+- **Design Tokens:** [`shared/design-tokens.css`](../../shared/design-tokens.css) is the single source of truth for the Urban Cartography V1.1 palette (Glacier Navigation `#39788D`, Harbor Blue `#254963`, Glacier Accent `#8FAFB9`, Terracotta `#C98870`, Canvas `#F1F4F5`, Surface `#FFFFFF`, Ink `#222F3C`, Secondary `#526775`, Border `#D7E0E3`) and typography (`DM Sans` for UI, `Instrument Serif` for display headings only).
+- **CSS Import Order & Ownership (`trip/src/App.jsx`):** `tokens.css` → [`final.css`](../../trip/src/final/final.css) → [`product-unification.css`](../../trip/src/final/product-unification.css) → `FinalApp` / [`itinerary-canvas.css`](../../trip/src/final/plan-feature/itinerary-canvas.css). `product-unification.css` owns the global shell, Glacier Navigation, mobile tab scroll cue (`data-scroll-end`), and non-Plan page unification; `itinerary-canvas.css` owns Plan Workspace canvas interactions; legacy `final.css` retains historical `!important` blocks that are intentionally left untouched unless modified in scope.
+- **Browser Acceptance Harness:** Reuse the existing local-only disposable PostgreSQL + Chromium Harness features (`node harness/cli.mjs list`):
+  - `plan.canvas-browser-acceptance` — Plan Canvas drag/drop, Map sync, Final Plan Approval, Assistant Drawer, and 390px touch drag.
+  - `frontend.product-browser-acceptance` — All seven primary workspace pages, auxiliary surfaces, multi-trip Collection + `CartographicPlaceholder`, core product journeys, and 1440px/1280px/390px responsive checks.
+  - `assistant.durable-conversation` — Durable private conversation lifecycle, quarantine, and runtime-off behavior.
 
 [Backend architecture](backend-architecture.md) · [Repository rules](../../AGENTS.md) · [Product rules](../product/PRODUCT.md) · [Historical frontend handoffs](../frontend/README.md).
