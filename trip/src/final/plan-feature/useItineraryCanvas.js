@@ -46,6 +46,17 @@ function dragDelta(mode, primary, deltaY, targetDay) {
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
 
+const hasNativeTextSelection = itemId => {
+  const selected = window.getSelection?.()
+  if (!selected || selected.isCollapsed || !selected.toString().trim()) return false
+  const blockFor = node => {
+    const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement
+    return element?.closest?.('[data-canvas-block]') || null
+  }
+  return [blockFor(selected.anchorNode), blockFor(selected.focusNode)]
+    .some(block => block?.dataset.itemId === itemId)
+}
+
 export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPlanItem }) {
   const [selection, setSelection] = useState(emptySelection)
   const [drag, setDrag] = useState(null)
@@ -296,7 +307,14 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       itemId: primary.id,
       title: primary.title,
       mode,
-      count: sources.length,
+      sourceItemIds: sources.map(item => item.id),
+      sourceItems: sources.map(item => ({
+        id: item.id,
+        title: item.title,
+        place: item.place,
+        startHour: item.startHour,
+        durationMin: item.durationMin,
+      })),
       // Keep the pointer in view instead of covering it with the lifted preview.
       x: x + 14,
       y: y + 14,
@@ -422,6 +440,12 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
         return
       }
       if (!gesture.canDrag) {
+        // Selecting text in a card is a native browser interaction. It must
+        // not also change the Canvas selection or move map focus on release.
+        if (hasNativeTextSelection(gesture.itemId)) {
+          setDrag(null)
+          return
+        }
         finishSelection(gesture.itemId, gesture.blockType, gesture.additive)
         setDrag(null)
         return

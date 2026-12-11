@@ -170,6 +170,66 @@
         "A runtime-disabled server reports unavailability instead of using a client-side fake."
       ],
       "recovery": "Use the API's submission recovery route or reload the persisted conversation; do not fall back to the retired chat path."
+    },
+    {
+      "id": "plan.canvas-browser-acceptance",
+      "purpose": "A real Chromium browser proves that the Plan Canvas keeps native text and form interaction, while handle-only drags preserve authoritative direct-edit and protected-item behavior.",
+      "entrypoints": [
+        {
+          "path": "trip/src/final/plan-feature/useItineraryCanvas.js",
+          "needle": "hasNativeTextSelection",
+          "role": "native selection guard and handle-only pointer gesture owner"
+        },
+        {
+          "path": "frontend/tests/pr06b4-local-browser-e2e.mjs",
+          "needle": "exerciseCanvasBrowserAcceptance",
+          "role": "actual Playwright pointer and keyboard acceptance"
+        },
+        {
+          "path": "backend/scripts/run_pr06b4_local_e2e.ps1",
+          "needle": "CanvasAcceptance",
+          "role": "owned local-only disposable runtime driver"
+        }
+      ],
+      "tests": [
+        {
+          "path": "frontend/tests/canvas-gesture-contract.test.mjs",
+          "needle": "only a drag handle initiates drag",
+          "purpose": "pure gesture cancellation and pointer-intent contract"
+        },
+        {
+          "path": "frontend/tests/pr06b4-local-browser-e2e.mjs",
+          "needle": "CANVAS-BROWSER",
+          "purpose": "real Chromium gesture, DOM, API, responsive, and screenshot evidence"
+        }
+      ],
+      "checks": [
+        {
+          "id": "canvas-gesture-contract",
+          "kind": "targeted-test",
+          "command": ["node", "--test", "frontend/tests/canvas-gesture-contract.test.mjs"],
+          "requires": ["Node 18+"],
+          "evidence": "handle-only, cancellation, stale revision, and frozen-context unit contract"
+        }
+      ],
+      "runtime": {
+        "kind": "owned-disposable-runtime",
+        "command": ["powershell", "-ExecutionPolicy", "Bypass", "-File", "backend/scripts/run_pr06b4_local_e2e.ps1", "-CanvasAcceptance"],
+        "requires": ["local PostgreSQL at 127.0.0.1:5432", "backend/.venv", "frontend and trip npm dependencies", "Playwright browser dependencies"],
+        "safety": {
+          "local_only": true,
+          "database_pattern": "cadensy_pr06b4_e2e_*_test",
+          "refuses_existing_database": true,
+          "cleans_only_owned_resources": true
+        },
+        "evidence": "Real browser pointer and keyboard gesture assertions, API responses, DOM/computed-style checks, responsive screenshots, and owned-resource cleanup."
+      },
+      "invariants": [
+        "Only a dedicated handle initiates a Canvas drag; text selection and native form controls do not write a plan.",
+        "Every accepted Canvas edit is confirmed by the authoritative direct-edits API; invalid, protected, and cancelled gestures make no write.",
+        "A drag source remains a same-size placeholder while its presentation-only overlay follows the pointer."
+      ],
+      "recovery": "Cancel with Escape or pointer cancellation; on stale revision, review the authoritative Current Plan before forming a new edit."
     }
   ]
 }

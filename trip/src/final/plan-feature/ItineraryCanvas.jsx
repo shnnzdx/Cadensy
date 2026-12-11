@@ -210,14 +210,18 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
   const protectionLabel = protectionReasonLabel(item)
   const timeSelected = canvas.isSelected(item.id, 'time')
   const activitySelected = canvas.isSelected(item.id, 'activity')
-  const dropType = canvas.drag?.targetItemId === item.id ? canvas.drag.type : null
+  const isDragSource = canvas.drag?.sourceItemIds?.includes(item.id)
+  const dropType = canvas.drag?.mode === 'activity' && canvas.drag?.targetItemId === item.id
+    ? canvas.drag.type
+    : null
   const category = categoryPresentation(item)
   const distance = nextItem ? straightLineLabel(item, nextItem) : null
   const comments = view.comments[item.id] || []
   const history = view.changeHistory[item.id] || []
 
-  return <div className={cx('canvasStop', item.id === canvas.drag?.itemId && 'isSource', item.id === canvas.drag?.itemId && canvas.drag?.mode && `is-${canvas.drag.mode}`)}>
+  return <div className={cx('canvasStop', isDragSource && 'isSource', isDragSource && canvas.drag?.mode && `is-${canvas.drag.mode}`)}>
     <div className="canvasRow">
+      <span className="canvasTimelineNode" aria-hidden="true" />
       <div
         className={cx('timeBlock', timeSelected && 'isSelected', protectedItem && 'isProtected', dropType && `drop-${dropType}`, canvas.feedback?.tone === 'submitting' && canvas.drag?.itemId === item.id && 'isSubmitting')}
         data-canvas-block="time"
@@ -225,7 +229,7 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
         data-day-id={day.id}
         onPointerDown={event => canvas.beginPointer(event, { kind: 'block', blockType: 'time', itemId: item.id, dayId: day.id })}
       >
-        <button type="button" className="dragHandle" data-drag-handle aria-label={`Drag time for ${item.title}`}><Icon name="grip" /></button>
+        <button type="button" className="dragHandle" data-drag-handle aria-label={`Drag time for ${item.title}`} onPointerDown={event => { event.stopPropagation(); canvas.beginPointer(event, { kind: 'block', blockType: 'time', itemId: item.id, dayId: day.id }) }}><Icon name="grip" /></button>
         <label className="timeLabel">
           <span>Start</span>
           <input
@@ -248,7 +252,7 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
         data-day-id={day.id}
         onPointerDown={event => canvas.beginPointer(event, { kind: 'block', blockType: 'activity', itemId: item.id, dayId: day.id })}
       >
-        <button type="button" className="dragHandle" data-drag-handle aria-label={`Drag activity ${item.title}`}><Icon name="grip" /></button>
+        <button type="button" className="dragHandle" data-drag-handle aria-label={`Drag activity ${item.title}`} onPointerDown={event => { event.stopPropagation(); canvas.beginPointer(event, { kind: 'block', blockType: 'activity', itemId: item.id, dayId: day.id }) }}><Icon name="grip" /></button>
         <div className="canvasActivityBody">
           <div className="canvasTitleLine">
             <h3>{placeDisplayName(item.title)}</h3>
@@ -404,8 +408,10 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
     )}
     {canvas.drag && createPortal(
       <div className={cx('dragOverlay', `is-${canvas.drag.type}`, `is-${canvas.drag.mode}`, canvas.drag.phase === 'returning' && 'isReturning')} style={{ transform: `translate3d(${canvas.drag.x}px, ${canvas.drag.y}px, 0)` }} role="status">
-        <strong>{canvas.drag.title}</strong>
-        <span>{canvas.drag.count > 1 ? `${canvas.drag.count} selected blocks · ${canvas.drag.label}` : canvas.drag.label}</span>
+        {canvas.drag.mode !== 'activity' && <div className="dragPreviewTime"><span>Start</span><strong>{timeInputFromHour(canvas.drag.sourceItems?.[0]?.startHour || 0)}</strong></div>}
+        {canvas.drag.mode !== 'time' && <div className="dragPreviewActivity"><strong>{canvas.drag.title}</strong><span>{canvas.drag.sourceItems?.[0]?.place || 'Activity'}</span></div>}
+        {canvas.drag.sourceItems?.length > 1 && <span className="dragPreviewCount">+{canvas.drag.sourceItems.length - 1} more item{canvas.drag.sourceItems.length > 2 ? 's' : ''}</span>}
+        <span className="dragOverlayOutcome">{canvas.drag.sourceItems?.length || 1} item{canvas.drag.sourceItems?.length === 1 ? '' : 's'} · {canvas.drag.label}</span>
       </div>,
       document.body,
     )}

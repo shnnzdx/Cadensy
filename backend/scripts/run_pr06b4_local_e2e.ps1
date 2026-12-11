@@ -4,7 +4,8 @@ param(
   [string]$DatabaseHost = '127.0.0.1',
   [int]$DatabasePort = 5432,
   [string]$DatabaseUser = 'postgres',
-  [string]$DatabasePassword = 'postgres'
+  [string]$DatabasePassword = 'postgres',
+  [switch]$CanvasAcceptance
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,6 +37,8 @@ if (-not $runRoot.StartsWith($temporaryRoot, [System.StringComparison]::OrdinalI
 }
 $fixture = Join-Path $runRoot 'fixture.json'
 $control = Join-Path $runRoot 'runtime-control'
+$artifactRoot = Join-Path $repo 'frontend\test-results\canvas-browser-acceptance'
+$artifactDirectory = Join-Path $artifactRoot $runId
 $admin = "postgresql://$DatabaseUser@$DatabaseHost`:$DatabasePort/postgres"
 
 $databaseCreated = $false
@@ -48,7 +51,7 @@ $managedEnvironmentNames = @(
   'PGPASSWORD', 'CADENSY_E2E_DATABASE_NAME', 'CADENSY_E2E_ADMIN_URL', 'DATABASE_URL',
   'APP_ENV', 'DISABLE_SCHEDULER', 'DEV_ALLOW_MEMBERSHIP_HEADER', 'MOCK_AI',
   'CADENSY_E2E_FAKE_RUNTIME', 'CADENSY_DURABLE_CONVERSATION_RUNTIME_ENABLED',
-  'CADENSY_E2E_RUNTIME_CONTROL_DIR', 'CADENSY_E2E_FRONTEND_URL', 'CORS_ORIGINS',
+  'CADENSY_E2E_RUNTIME_CONTROL_DIR', 'CADENSY_E2E_ARTIFACT_DIR', 'CADENSY_E2E_FRONTEND_URL', 'CORS_ORIGINS',
   'CADENSY_INVITE_HMAC_KEY', 'CADENSY_B2C_HMAC_KEY', 'CADENSY_B2C_PROTECTED_BOOKING_WRITES'
 )
 $previousEnvironment = @{}
@@ -70,6 +73,7 @@ $env:MOCK_AI = '1'
 $env:CADENSY_E2E_FAKE_RUNTIME = '1'
 $env:CADENSY_DURABLE_CONVERSATION_RUNTIME_ENABLED = '1'
 $env:CADENSY_E2E_RUNTIME_CONTROL_DIR = $control
+$env:CADENSY_E2E_ARTIFACT_DIR = $artifactDirectory
 $env:CADENSY_E2E_FRONTEND_URL = 'http://localhost:4499'
 $env:CORS_ORIGINS = $env:CADENSY_E2E_FRONTEND_URL
 # Synthetic test-only keyring (32 zero bytes, base64url). It enables the
@@ -131,7 +135,11 @@ try {
     $frontendProcess = Start-Process -FilePath 'npm.cmd' -ArgumentList 'run','dev','--','--host=localhost','--port=4499','--strictPort' -WorkingDirectory $frontend -WindowStyle Hidden -PassThru
     Push-Location $frontend
     try {
-      & node tests/pr06b4-local-browser-e2e.mjs $fixture
+      if ($CanvasAcceptance) {
+        & node tests/pr06b4-local-browser-e2e.mjs $fixture --canvas-only
+      } else {
+        & node tests/pr06b4-local-browser-e2e.mjs $fixture
+      }
       if ($LASTEXITCODE -ne 0) { throw 'Browser E2E run failed.' }
     } finally {
       Pop-Location
@@ -142,6 +150,8 @@ try {
     $frontendProcess = $null
     $backendProcess = $null
   }
+
+  if ($CanvasAcceptance) { return }
 
   # Runtime-off is a distinct process so Chromium observes the actual backend
   # capability declaration rather than a client-side stub.

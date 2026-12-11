@@ -1,3 +1,13 @@
+:root{
+  --cadensy-navigation:#39788D;
+  --cadensy-action:#254963;
+  --cadensy-accent:#8FAFB9;
+  --cadensy-canvas:#F1F4F5;
+  --cadensy-surface:#FFFFFF;
+  --cadensy-ink:#222F3C;
+  --cadensy-muted:#526775;
+  --cadensy-border:#D7E0E3;
+}
 .workspaceContent:has(.itineraryWorkspace){
   --cadensy-navigation:#39788D;
   --cadensy-action:#254963;
@@ -167,24 +177,39 @@
 }
 .canvasEmptyDay button,
 .canvasConnector button{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 8px}
-.dayCanvasViewport::before{
+.canvasStop{position:relative;z-index:1;display:grid;gap:0}
+.canvasStop::before{
   content:"";
   position:absolute;
   z-index:0;
-  top:20px;
-  bottom:20px;
-  left:58px;
+  top:18px;
+  bottom:0;
+  left:13px;
   width:1px;
   background:var(--cadensy-accent);
-  opacity:.75;
+  opacity:.8;
   pointer-events:none;
 }
-.canvasStop{position:relative;z-index:1;display:grid;gap:0}
 .canvasRow{
+  position:relative;
   display:grid!important;
   grid-template-columns:118px minmax(0,1fr)!important;
   gap:8px!important;
-  align-items:stretch!important;
+  align-items:start!important;
+  padding-left:28px;
+}
+.canvasTimelineNode{
+  position:absolute;
+  z-index:2;
+  top:13px;
+  left:6px;
+  width:15px;
+  height:15px;
+  border:3px solid var(--cadensy-surface);
+  border-radius:50%;
+  background:var(--cadensy-navigation);
+  box-shadow:0 0 0 1px var(--cadensy-accent);
+  pointer-events:none;
 }
 .timeBlock,
 .canvasActivity{
@@ -194,6 +219,7 @@
   box-shadow:none;
 }
 .timeBlock{
+  align-self:start;
   display:flex;
   flex-direction:column;
   gap:6px;
@@ -477,7 +503,7 @@
   align-items:center;
   justify-content:space-between;
   gap:8px;
-  margin:0 0 8px 126px;
+  margin:0 0 8px 154px;
   color:#526068;
   font-size:12px;
 }
@@ -497,7 +523,9 @@
   width:max-content;
   min-width:190px;
   max-width:280px;
-  padding:12px 14px;
+  display:grid;
+  gap:8px;
+  padding:10px;
   border:1px solid rgba(37,73,99,.22);
   border-radius:10px;
   background:#fff;
@@ -506,15 +534,26 @@
   box-shadow:0 18px 36px rgba(34,47,60,.22),0 4px 10px rgba(34,47,60,.12);
   will-change:transform;
 }
-.dragOverlay strong,.dragOverlay span{display:block}
-.dragOverlay strong{font-size:14px;font-weight:700}
-.dragOverlay span{margin-top:3px;color:var(--cadensy-muted);font-size:12px;font-weight:500}
+.dragPreviewTime,.dragPreviewActivity{
+  border:1px solid var(--cadensy-border);
+  border-radius:7px;
+  background:var(--cadensy-surface);
+  padding:8px 9px;
+}
+.dragPreviewTime{display:flex;align-items:baseline;justify-content:space-between;gap:16px;background:#F6FAFB}
+.dragPreviewTime span,.dragPreviewActivity span,.dragOverlayOutcome,.dragPreviewCount{display:block;color:var(--cadensy-muted);font-size:12px;font-weight:500}
+.dragPreviewTime strong,.dragPreviewActivity strong{display:block;font-size:14px;font-weight:700}
+.dragPreviewActivity{min-width:210px}
+.dragPreviewActivity span{margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dragPreviewCount{font-weight:600;color:var(--cadensy-action)}
+.dragOverlayOutcome{border-top:1px solid var(--cadensy-border);padding-top:7px}
 .dragOverlay.is-combined{border-color:var(--cadensy-navigation);box-shadow:0 20px 42px rgba(57,120,141,.25),0 4px 10px rgba(34,47,60,.12)}
 .dragOverlay.isReturning{transition:transform 180ms ease}
 .dragOverlay.is-invalid,.dragOverlay.is-noop{border-color:#B1BEC4;background:#F7F9FA}
 .dragOverlay.is-protected{border-color:#C98870;background:#FFF8F5}
-.canvasActivity.drop-swap,.timeBlock.drop-swap{outline:2px solid var(--cadensy-navigation);outline-offset:2px;background:#F0F6F7}
-.canvasActivity.drop-cross-day,.timeBlock.drop-cross-day,.canvasActivity.drop-combined,.timeBlock.drop-combined{outline:2px solid var(--cadensy-action);outline-offset:2px;background:#EEF4F7}
+.canvasActivity.drop-swap{outline:2px solid var(--cadensy-navigation);outline-offset:2px;background:#F0F6F7}
+.canvasDay.drop-cross-day,.canvasDay.drop-combined{outline-color:var(--cadensy-action)}
+.canvasDay.drop-invalid,.canvasDay.drop-noop{outline:2px dashed #B1BEC4;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){
   .dragOverlay.isReturning,.itineraryCanvas *,.canvasActivity,.timeBlock{transition:none!important;animation:none!important}
 }
@@ -522,7 +561,7 @@
   .workspaceContent:has(.itineraryWorkspace) .planSplit.itineraryWorkspace.withMap{grid-template-columns:1fr!important}
   .workspaceContent:has(.itineraryWorkspace) .tripMapRail{position:relative!important;top:auto!important}
   .canvasRow{grid-template-columns:96px minmax(0,1fr)!important}
-  .canvasConnector{margin-left:0}
+  .canvasConnector{margin-left:126px}
   .workspaceContent:has(.itineraryWorkspace) .planSummaryIntro h1{font-size:32px!important}
 }
 @media (min-width:721px){
@@ -532,9 +571,26 @@
   .canvasAction:not(.canvasApproval):disabled{opacity:.45}
 }
 @media (max-width:720px){
+  .tripPage:has(.itineraryWorkspace){overflow-x:hidden}
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedHeader{
+    grid-template-columns:minmax(0,1fr) auto!important;
+    gap:12px!important;
+  }
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedBrand{grid-column:1/-1!important}
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedCenter{min-width:0!important}
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs{
+    max-width:100%;
+    overflow-x:auto;
+    overscroll-behavior-x:contain;
+    gap:18px!important;
+    padding-bottom:2px;
+  }
+  .tripPage:has(.itineraryWorkspace) .tripUnifiedTabs a{flex:none}
   .workspaceContent:has(.itineraryWorkspace) .planCoverMasthead{min-height:128px!important}
-  .dayCanvasViewport::before{left:47px}
-  .canvasRow{grid-template-columns:94px minmax(0,1fr)!important}
+  .canvasStop::before{left:11px}
+  .canvasTimelineNode{left:4px}
+  .canvasRow{grid-template-columns:94px minmax(0,1fr)!important;padding-left:24px}
+  .canvasConnector{margin-left:118px}
   .canvasAction:hover::after,.canvasAction:focus-visible::after{display:none}
   .canvasAction{min-height:38px;padding:0 10px}
 }

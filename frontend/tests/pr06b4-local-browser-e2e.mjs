@@ -5,12 +5,13 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
 
 const fixturePath = process.argv[2];
 const runtimeOff = process.argv.includes('--runtime-off');
+const canvasOnly = process.argv.includes('--canvas-only');
 if (!fixturePath || !existsSync(fixturePath)) throw new Error('fixture JSON is required');
 const fixture = JSON.parse(readFileSync(fixturePath, 'utf8'));
 const root = new URL('../..', import.meta.url).pathname.replace(/^\//, '').replace(/\//g, '\\');
@@ -18,6 +19,7 @@ const python = `${root}backend\\.venv\\Scripts\\python.exe`;
 const base = 'http://127.0.0.1:8000';
 const web = process.env.CADENSY_E2E_FRONTEND_URL || 'http://localhost:4499';
 const control = process.env.CADENSY_E2E_RUNTIME_CONTROL_DIR;
+const artifactDir = process.env.CADENSY_E2E_ARTIFACT_DIR || null;
 const evidence = [];
 const installedChromium = [
   path.join(process.env.LOCALAPPDATA || '', 'ms-playwright', 'chromium-1223', 'chrome-win64', 'chrome.exe'),
@@ -216,11 +218,199 @@ async function exercisePlanMapLifecycle(session) {
   assert.deepEqual(session.pageErrors, [], 'Plan map lifecycle must not emit browser page errors, including Leaflet _leaflet_pos');
 }
 
+async function openPlanCanvas(session) {
+  if (await session.frame.getByRole('link', { name: 'Plan', exact: true }).count()) {
+    await session.frame.getByRole('link', { name: 'Plan', exact: true }).click();
+  } else {
+    await session.frame.getByText('Review current plan', { exact: false }).first().click();
+  }
+  const canvas = session.frame.locator('.itineraryCanvas');
+  await canvas.waitFor({ state: 'visible', timeout: 20_000 });
+  const firstClosedDay = session.frame.locator('button.accordionHead[aria-expanded="false"]').first();
+  if (await firstClosedDay.count()) await firstClosedDay.click();
+  await session.frame.locator('.dayCanvasViewport').first().waitFor({ state: 'visible', timeout: 20_000 });
+  return canvas;
+}
+
+async function pointerDrag(session, source, destination) {
+  const box = await source.boundingBox();
+  assert.ok(box, 'drag source must have a browser layout box');
+  // Let Playwright perform the iframe-aware hit test for the initial pointer
+  // location; subsequent moves are real Chromium mouse input at viewport coords.
+  await source.hover();
+  const target = typeof destination?.boundingBox === 'function'
+    ? await destination.boundingBox()
+    : null;
+  const point = target
+    ? { x: target.x + target.width / 2, y: target.y + target.height / 2 }
+    : destination;
+  assert.ok(point, 'drag destination must have a browser layout box');
+  await session.page.mouse.down();
+  await session.page.mouse.move(point.x, point.y, { steps: 5 });
+  await session.frame.locator('.dragOverlay').waitFor({ state: 'visible', timeout: 5_000 });
+}
+
+async function capture(page, filename) {
+  if (!artifactDir) return null;
+  mkdirSync(artifactDir, { recursive: true });
+  const screenshot = path.join(artifactDir, filename);
+  await page.screenshot({ path: screenshot, fullPage: true });
+  return screenshot;
+}
+
+async function exerciseCanvasBrowserAcceptance(session) {
+  const canvas = await openPlanCanvas(session);
+  const firstViewport = session.frame.locator('.dayCanvasViewport').first();
+  const firstStop = session.frame.locator('.canvasStop').first();
+  const secondStop = session.frame.locator('.canvasStop').nth(1);
+  await firstStop.waitFor({ state: 'visible', timeout: 20_000 });
+  await secondStop.waitFor({ state: 'visible', timeout: 20_000 });
+
+  // The rail must grow with a stop, rather than being an overlay limited to
+  // the viewport height; the compact time block must not match card height.
+  const timeline = await firstStop.evaluate(node => {
+    const rail = getComputedStyle(node, '::before');
+    const time = node.querySelector('.timeBlock');
+    const activity = node.querySelector('.canvasActivity');
+    return {
+      railPosition: rail.position,
+      railBottom: rail.bottom,
+      timeHeight: time?.getBoundingClientRect().height || 0,
+      activityHeight: activity?.getBoundingClientRect().height || 0,
+    };
+  });
+  assert.equal(timeline.railPosition, 'absolute');
+  assert.equal(timeline.railBottom, '0px');
+  assert.ok(timeline.timeHeight < timeline.activityHeight, 'time block must remain compact beside an expanded activity card');
+  const desktopScreenshot = await capture(session.page, 'plan-workspace-1440.png');
+
+  const initialWrites = session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
+  const timeHandle = firstStop.locator('.timeBlock [data-drag-handle]');
+  const timeBox = await timeHandle.boundingBox();
+  assert.ok(timeBox);
+  await pointerDrag(session, timeHandle, { x: timeBox.x + timeBox.width / 2, y: timeBox.y + timeBox.height / 2 + 32 });
+  await session.frame.locator('.dragOverlay.is-time').waitFor({ state: 'visible' });
+  assert.equal(await firstStop.locator('.timeBlock').evaluate(node => getComputedStyle(node).opacity), '0.42');
+  assert.equal(await firstStop.locator('.canvasActivity').evaluate(node => getComputedStyle(node).opacity), '1');
+  const timeDragScreenshot = await capture(session.page, 'plan-time-drag-lift.png');
+  const timeWrite = session.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/direct-edits'));
+  await session.page.mouse.up();
+  assert.equal((await timeWrite).status(), 200);
+  await session.frame.locator('.canvasStop').first().waitFor({ state: 'visible', timeout: 10_000 });
+  await sleep(900); // wait for the authoritative post-write snapshot boundary
+
+  const refreshedStops = session.frame.locator('.canvasStop');
+  const activitySource = refreshedStops.nth(1).locator('.canvasActivity [data-drag-handle]');
+  const activityTarget = refreshedStops.first().locator('.canvasActivity');
+  const targetBox = await activityTarget.boundingBox();
+  assert.ok(targetBox);
+  await pointerDrag(session, activitySource, { x: targetBox.x + targetBox.width / 2, y: targetBox.y + targetBox.height / 2 });
+  await session.frame.locator('.dragOverlay.is-swap').waitFor({ state: 'visible' });
+  assert.equal(await activityTarget.evaluate(node => getComputedStyle(node).outlineStyle), 'solid');
+  const activityDragScreenshot = await capture(session.page, 'plan-activity-drag-lift.png');
+  const swapWrite = session.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/direct-edits'));
+  await session.page.mouse.up();
+  assert.equal((await swapWrite).status(), 200);
+  await session.frame.locator('.canvasStop').first().waitFor({ state: 'visible', timeout: 10_000 });
+  await sleep(900); // wait for the authoritative post-write snapshot boundary
+
+  // A native range selection is not a Canvas selection or map focus action.
+  const title = session.frame.locator('.canvasActivity h3').first();
+  const titleBox = await title.boundingBox();
+  assert.ok(titleBox);
+  await session.page.mouse.move(titleBox.x + titleBox.width - 2, titleBox.y + titleBox.height / 2);
+  await session.page.mouse.down();
+  await session.page.mouse.move(titleBox.x + 2, titleBox.y + titleBox.height / 2, { steps: 4 });
+  await session.page.mouse.up();
+  const nativeSelection = await title.evaluate(() => window.getSelection()?.toString() || '');
+  assert.ok(nativeSelection.trim().length > 0, 'card title must retain native text selection');
+  assert.equal(session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length, initialWrites + 2);
+
+  // Combined selection is built with regular clicks; only the handle starts
+  // the physical pickup, then Escape returns it without a write.
+  const combinedStop = session.frame.locator('.canvasStop').first();
+  await combinedStop.locator('.timeBlock').click();
+  await combinedStop.locator('.canvasActivity').click({ modifiers: ['Control'] });
+  const combinedHandle = combinedStop.locator('.canvasActivity [data-drag-handle]');
+  const combinedBox = await combinedHandle.boundingBox();
+  assert.ok(combinedBox);
+  await pointerDrag(session, combinedHandle, { x: combinedBox.x + combinedBox.width / 2, y: combinedBox.y + combinedBox.height / 2 + 28 });
+  await session.frame.locator('.dragOverlay.is-combined').waitFor({ state: 'visible' });
+  assert.equal(await combinedStop.locator('.timeBlock').evaluate(node => getComputedStyle(node).opacity), '0.42');
+  assert.equal(await combinedStop.locator('.canvasActivity').evaluate(node => getComputedStyle(node).opacity), '0.42');
+  await combinedHandle.focus();
+  await combinedHandle.press('Escape');
+  await session.frame.locator('.dragOverlay').waitFor({ state: 'hidden' });
+
+  // An activity dropped in empty canvas space is invalid and makes no write.
+  const viewportBox = await firstViewport.boundingBox();
+  assert.ok(viewportBox);
+  const invalidHandle = session.frame.locator('.canvasStop').nth(1).locator('.canvasActivity [data-drag-handle]');
+  const writesBeforeInvalid = session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
+  await pointerDrag(session, invalidHandle, { x: viewportBox.x + viewportBox.width - 12, y: viewportBox.y + viewportBox.height - 12 });
+  await session.frame.locator('.dragOverlay.is-invalid').waitFor({ state: 'visible' });
+  const invalidScreenshot = await capture(session.page, 'plan-invalid-drop-feedback.png');
+  await session.page.mouse.up();
+  await sleep(250);
+  assert.equal(session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length, writesBeforeInvalid);
+
+  // Organizers retain the documented ability to revise protected content. A
+  // participant must instead receive the real protected rejection in a
+  // separate authenticated browser session.
+  const participant = await login(browser, fixture.member);
+  await openPlanCanvas(participant);
+  await participant.frame.locator('.dayCanvasViewport').first().evaluate(node => { node.scrollTop = 0; });
+  const participantProtectedStop = participant.frame.locator('.canvasStop').filter({ has: participant.frame.locator('.isProtected') }).first();
+  await participantProtectedStop.waitFor({ state: 'visible', timeout: 20_000 });
+  const protectedHandle = participantProtectedStop.locator('.canvasActivity [data-drag-handle]');
+  const protectedTarget = participant.frame.locator('.canvasStop').first().locator('.canvasActivity');
+  const protectedSourceId = await participantProtectedStop.locator('.canvasActivity').getAttribute('data-item-id');
+  const protectedTargetId = await protectedTarget.getAttribute('data-item-id');
+  const protectedTargetBox = await protectedTarget.boundingBox();
+  assert.ok(protectedTargetBox);
+  const writesBeforeProtected = participant.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
+  await pointerDrag(participant, protectedHandle, protectedTarget);
+  const protectedOverlay = participant.frame.locator('.dragOverlay');
+  assert.match(await protectedOverlay.getAttribute('class') || '', /\bis-(?:protected|invalid)\b/, `a participant drag from a protected item must not preview a valid write (source ${protectedSourceId}, target ${protectedTargetId})`);
+  await participant.page.mouse.up();
+  await sleep(250);
+  assert.equal(participant.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length, writesBeforeProtected);
+  await participant.context.close();
+
+  // The viewport owns its own scroll position. Keyboard time edits remain the
+  // accessible alternative to pointer drag and hit the same authoritative API.
+  const internalScroll = await firstViewport.evaluate(node => ({ before: node.scrollTop, height: node.scrollHeight, client: node.clientHeight }));
+  if (internalScroll.height > internalScroll.client) {
+    const scrollBox = await firstViewport.boundingBox();
+    assert.ok(scrollBox);
+    await firstViewport.hover({ position: { x: scrollBox.width / 2, y: scrollBox.height - 16 } });
+    await session.page.mouse.wheel(0, 240);
+    assert.ok(await firstViewport.evaluate(node => node.scrollTop) > internalScroll.before, 'day canvas must scroll independently');
+  }
+  const keyboardTime = session.frame.locator('.activityStartTime').first();
+  await keyboardTime.focus();
+  const keyboardWrite = session.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/direct-edits'));
+  await keyboardTime.press('ArrowDown');
+  assert.equal((await keyboardWrite).status(), 200);
+
+  await session.page.setViewportSize({ width: 390, height: 844 });
+  await sleep(200);
+  const mobileScreenshot = await capture(session.page, 'plan-workspace-mobile-390.png');
+  const mobileOverflow = await session.frame.locator('body').evaluate(node => node.scrollWidth > node.clientWidth + 1);
+  assert.equal(mobileOverflow, false, 'mobile Canvas must not introduce horizontal overflow');
+
+  report('CANVAS-BROWSER', 'PASS', `pointer time/activity drags, atomic swap, combined cancel, invalid and protected-item no-write paths, native text selection, internal scrolling, keyboard edit, and desktop/mobile evidence${[desktopScreenshot, timeDragScreenshot, activityDragScreenshot, invalidScreenshot, mobileScreenshot].filter(Boolean).length ? ' captured' : ''}`);
+}
+
 await waitForHealth();
 await waitForFrontend();
 const browser = await chromium.launch({ headless: true, executablePath: installedChromium });
 try {
-  if (runtimeOff) {
+  if (canvasOnly) {
+    const session = await login(browser, fixture.organizer);
+    await exerciseCanvasBrowserAcceptance(session);
+    await session.context.close();
+  } else if (runtimeOff) {
     const session = await login(browser, fixture.organizer);
     await openPersonal(session);
     await session.frame.getByText('Assistant delivery is unavailable here. You can review saved history, but new messages cannot be sent.').waitFor();
