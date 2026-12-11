@@ -12,6 +12,7 @@ Files here are retained for auditability and context. They must not be used as c
 | `release-history/` | CD-01 and R5 point-in-time build/deployment records |
 | `navigation-history/` | Pre-implementation navigation plan and the 2026-08-11 roadmap snapshot |
 | `handoff-history/` | Superseded operational handoffs |
+| `architecture-refactor-2026-12/` | 2026-12-11 historical architecture audit, refactor, authorization, and test-baseline stabilization decision record |
 | Archive root | Original proposal/business-case source artifacts retained from the earlier archive |
 
 For current documentation, start at [`../README.md`](../README.md). Do not edit an archived file to make it appear current; update the current contract and, when useful, add a new dated evidence record.
