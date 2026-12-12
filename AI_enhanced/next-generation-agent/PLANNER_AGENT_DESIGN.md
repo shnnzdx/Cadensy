@@ -1,0 +1,143 @@
+# Planner Agent — First-principles Development Plan
+
+*Design the travel intelligence first. Choose tools and frameworks to serve it.*
+
+**Date:** 2026-12-12  
+**Status:** Owner-directed development direction; proposed architecture and initial work plan, not implemented.  
+**Priority:** Planner first, Chat second.  
+**Resume:** [Living research record](README.md) · [AI engineering index](../README.md) · [Previous optimization evidence](../archive/README.md).
+
+## 1. The decision and its rationale
+
+The Owner is dissatisfied with the existing fixed, day-by-day Planner Workflow and has decided to build a real Planner Agent, not another standalone demonstration or a disposable feasibility experiment to decide whether to adopt an agent. The current workflow is historical implementation evidence and a useful quality reference where available; it is not the architecture to preserve or a mandatory A/B gate before development.
+
+The latest Owner correction is essential: **start from zero in thinking, not necessarily in code.** Existing tools, prompts, schemas, candidate selection, scoring, constraints, validation, fallback, data suppliers and orchestration are not automatically correct just because they exist. Begin with what an excellent collaborative travel planner should accomplish, then decide how each capability should work. Inspect earlier implementations as evidence, not as the specification of the future agent.
+
+This does not authorize a blind rewrite of the entire product. Preserve the applicable product contracts and safety invariants, including authorization, private requirements, current revisions, explicit user authority, data integrity and valid plan persistence. If an existing contract needs to change for a better product, identify the change and its impact explicitly rather than bypassing it.
+
+The objective is a capable, maintainable vertical agent, with first-principles understanding for the Owner and credible evaluation. No real-user or commercial superiority claims are established.
+
+## 2. Begin with the problem, not the implementation
+
+A Planner Agent should transform a travel goal, authorized member needs and available evidence into a feasible, well-explained candidate itinerary. It should know what is missing, research what matters, make and revise decisions, and report uncertainty or infeasibility rather than invent facts.
+
+Representative target tasks (not current supported behavior):
+
+| User goal | Capability needed |
+| --- | --- |
+| Plan a multi-day trip with different member interests and a shared budget | Requirement discovery, whole-trip reasoning and preference trade-offs |
+| Arrange activities around a fixed event, opening windows and travel time | Temporal and geographic feasibility, evidence and dependencies |
+| Avoid exhausting schedules without a precisely defined limit | Clarify ambiguous preferences, propose reasonable options and disclose assumptions |
+| Replace an unavailable attraction while preserving important bookings | Adaptive research, local/global repair and protected state |
+| Reconcile conflicting preferences without exposing private reasons | Group coordination and scoped evidence |
+| No feasible itinerary satisfies all hard constraints | Explicit blocked/clarification outcome, not an invented or silently relaxed plan |
+
+For the first vertical slice, use a bounded existing trip and generate a complete candidate itinerary from a clear set of requirements. More complex research, multi-city travel, long-lived tasks, group negotiation and replanning can be added incrementally. The exact supported scope must be explicit; unsupported tasks must not masquerade as success.
+
+## 3. Capability-first design inventory
+
+For every capability below: explain the fundamental mechanism to the Owner; define the desired behavior, inputs, outputs, authority, failure modes and success criteria; research suitable approaches; then audit existing code and choose **reuse / adapt / replace / build / defer**. A module's existence is not evidence of its adequacy. Do not pre-commit to reusing the current tool list or validation functions.
+
+| Capability | First-principles questions | Candidate approaches (not frozen) |
+| --- | --- | --- |
+| Goal and requirement understanding | What is the user asking for? What must be clarified? Which preferences are inferred vs confirmed? | Structured requirements, LLM interpretation, targeted questions |
+| Group intelligence | Whose interests matter? Which constraints are private or non-negotiable? How are conflicts and trade-offs represented? | Member-scoped preferences, conflict detection, utility/fairness research, negotiated alternatives |
+| Constraint representation | How do hard constraints, soft preferences, fixed commitments, budgets and uncertainty differ? | Typed facts and constraints, semantic interpretation, independent numerical/temporal checks |
+| External knowledge and research | What facts are required to make a feasible plan? Are they current, complete and trustworthy? | Place data, route/time data, authoritative web research; provider selection by task needs |
+| Tool engineering | What actions and information does the model actually need? What is the smallest reliable contract? | Domain-first tool definitions, typed results, provenance, explicit unavailable/unknown states |
+| Global planning and reasoning | How can the agent coordinate days, dependencies and resource allocation instead of selecting each day in isolation? | Dynamic task decomposition, adaptive search, heuristics, optional solver tools |
+| Working state and artifacts | What must survive a model call? What belongs in context, task state or canonical trip state? | Scoped task workspace, typed requirement/candidate/draft/validation artifacts, selective retrieval |
+| Context and memory | Which information is relevant now? How do we avoid losing critical constraints when history grows? | Context assembly, offloading, compaction, structured memory, privacy-aware retrieval |
+| Feedback and repair | How does the agent identify and resolve genuine problems? When is repair insufficient? | Independent validation, evidence feedback, bounded adaptive replanning, blocked/clarify outcomes |
+| Runtime and Harness | How is progress represented, execution bounded, cancellation handled and tools restricted? | Framework-native loop/middleware, optional checkpoints, event streaming, explicit resource budgets |
+| Output and product integration | How can a user review an itinerary and understand its trade-offs? How is it safely applied? | Typed candidate and explanation, existing authorized product seam where suitable, revision revalidation |
+| Evaluation | How do we know the itinerary solves the real problem rather than just looking plausible? | Independent graders, synthetic fixtures, task/trajectory evaluation, bounded real-model checks |
+
+A later implementation brief should record the rationale and selected approach for the relevant capability in a few lines; no new mandatory document or gate per tool.
+
+### Reassessment of the old Planner
+
+The previously inspected source includes [planner.py](https://github.com/shnnzdx/Cadensy/blob/f8c7022be7436071055cf3514bab10628eec2524/backend/app/agents/planner.py), [generator.py](https://github.com/shnnzdx/Cadensy/blob/f8c7022be7436071055cf3514bab10628eec2524/backend/app/domain/plans/generator.py), [tools.py](https://github.com/shnnzdx/Cadensy/blob/f8c7022be7436071055cf3514bab10628eec2524/backend/app/agents/tools.py), the [place service](https://github.com/shnnzdx/Cadensy/blob/f8c7022be7436071055cf3514bab10628eec2524/backend/app/domain/places/service.py) and [constraint engine](https://github.com/shnnzdx/Cadensy/blob/f8c7022be7436071055cf3514bab10628eec2524/backend/app/domain/constraints/engine.py). The Phase 00 audit was at a different SHA; the last Planner source/dependency check was at [f8c7022b](https://github.com/shnnzdx/Cadensy/commit/f8c7022be7436071055cf3514bab10628eec2524).
+
+Reassess the existing candidate schema, ranking/filtering, day-level prompt, meal anchors, availability, budget assumptions, place coverage, validator completeness, deterministic fallback, transaction and revision integration. Do not wrap the old fixed-day loop as a tool and call that a new agent. Do not treat the existing Geoapify provider, data model or constraint coverage as a final choice. Reuse demonstrably sound functions or seams, adapt those with partial value, replace unsuitable behavior, and document any proposed business contract change. This inventory is a review agenda, not a finding that every old component is defective.
+
+## 4. Technology direction
+
+The Owner prefers two different agent stacks to gain practical expertise and fit different tasks. The Chat Agent should keep PydanticAI, with Pydantic AI Harness as its future enhancement direction; do not upgrade Chat now. The Planner should explore a new framework and harness. The advisor's preferred starting stack is below; exact package versions, compatibility, model support and individual capabilities are open engineering decisions, not independently proven superiority or a frozen dependency contract.
+
+| Layer | Planner direction | Chat direction |
+| --- | --- | --- |
+| Agent framework | LangChain | Existing PydanticAI |
+| Orchestration/runtime | LangGraph | Existing PydanticAI execution path |
+| Harness | Deep Agents, narrowed to travel capabilities | Pydantic AI Harness, later |
+| Model | DeepSeek as a convenient initial baseline if compatible; evaluate appropriate alternatives | Existing provider unchanged |
+| Business services | Framework-neutral, purpose-designed travel contracts shared where genuinely appropriate | Same domain authority, not necessarily the same runtime |
+
+Official reference starting points: [Deep Agents](https://docs.langchain.com/oss/python/deepagents/overview), [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview), [Pydantic AI Harness](https://pydantic.dev/docs/ai/harness/). Recheck version-specific documentation and source when implementing. Prefer native capabilities where they fit; if Deep Agents cannot be safely narrowed or integrated, use LangChain/LangGraph with selected middleware or revisit the choice with the Owner. No migration of the existing Chat runtime merely for uniformity.
+
+The inspected [dependency lock](https://github.com/shnnzdx/Cadensy/blob/f8c7022be7436071055cf3514bab10628eec2524/backend/requirements.lock.txt) includes pydantic-ai-slim 2.54.0 and pydantic-graph 2.54.0; it does not contain LangChain, LangGraph, Deep Agents or Pydantic AI Harness. Compatibility and license review, dependency resolution, provider structured output and tool calling are NOT RUN in this documentation change. Do not install incompatible dependencies blindly or silently alter the functioning Chat stack.
+
+## 5. Candidate architecture and authority
+
+```mermaid
+flowchart TD
+    U[Travel goal and authorized trip facts] --> A[Planner Agent]
+    A <-->|Dynamic tool selection and observations| H[Travel-scoped Harness]
+    H <--> W[Working state and candidate artifacts]
+    H <--> R[Research and evidence tools]
+    H <--> P[Planning and optimization tools]
+    H <--> V[Validation and feedback tools]
+    A --> F[Independent final validation]
+    F -->|Valid candidate| C[Reviewable itinerary and explanation]
+    F -->|Needs clarification or repair| A
+    F -->|Bounded failure| B[Explicit blocked or incomplete outcome]
+    C --> X[Authorized application boundary]
+    X --> D[(Authoritative trip state)]
+    classDef agent fill:#254963,stroke:#254963,color:#FFFFFF
+    classDef domain fill:#E8F0F3,stroke:#8FAFB9,color:#254963
+    classDef human fill:#FBF1EC,stroke:#C98870,color:#8A4F3D
+    class A agent
+    class H,W,R,P,V,F,D domain
+    class C,X human
+```
+
+The loop is dynamic: the agent decides what information or action is useful next, rather than executing a hard-coded sequence of days. The drawing describes responsibilities, not a required sequence, new services or an unrestricted repair loop. Set termination and resource budgets. The independent final validator must be outside model discretion; the model cannot declare its own output valid or bypass authorization.
+
+Three different states must not be confused: **Task Plan** (agent's work list), **Draft Itinerary** (candidate artifact the agent may edit), and **Authoritative Plan** (shared product state protected by the application). A framework's workspace/checkpointer is not authoritative business storage. Retain private facts only in allowed scopes; do not expose raw credentials, unrestricted databases, server filesystem or shell tools. External content is untrusted data, not instructions.
+
+### Harness selection
+
+V1 needs an agent loop, scoped tools, typed input/output, working state/artifacts, task planning as appropriate to the task, validation feedback, deadlines/usage and safe cancellation. Assess offloading, compaction, checkpoint/resume and truthful execution streaming according to the actual lifecycle. Subagents, cross-trip memory, generic filesystem and code execution are not default requirements. Verify actual model-visible tools and restrict framework defaults. Avoid duplicating native mechanisms unless the domain requires different behavior. Share domain contracts rather than forcing both frameworks into an artificial common runtime.
+
+### Planning and constraints
+
+The agent should discover, interpret and organize requirements dynamically. Do not attempt to anticipate every combination with fixed branches. Quantifiable requirements should be enforced independently, while ambiguous or subjective preferences need semantic reasoning, user clarification or clearly identified assumptions. Treat hard constraints separately from soft preference trade-offs; unknown feasibility is not verified feasibility. Consider heuristics, optimization or a solver as tools only where useful, not as a preselected planning architecture. Candidate research, cost and travel-time calculations require source and uncertainty information. Never invent evidence.
+
+## 6. Delivery order — Planner first
+
+Proceed directly toward the formal product capability, not a separate toy or architecture-selection experiment. Learn the needed fundamentals alongside implementation. These are proposed work slices, not new approval gates or a requirement to finish an entire framework course before writing code.
+
+| Slice | Work | Exit evidence |
+| --- | --- | --- |
+| PA-01 — First-principles foundation | Start with representative travel tasks and desired agent behavior; define minimal domain/state/tool contracts, review all relevant existing seams; choose exact compatible Planner packages/provider and safe harness configuration; build a real scoped vertical slice | Runnable planner entry with typed candidate or explicit incomplete result, at least one purpose-designed real domain read, deterministic fixtures, no unauthorized business mutation; record reuse/adapt/replace/build rationale |
+| PA-02 — Planning workspace and research | Implement task state, evidence/artifacts, appropriate tools and context selection based on planning needs | Agent can retrieve missing facts and maintain a coherent candidate draft without inventing evidence |
+| PA-03 — Adaptive itinerary generation | Global planning, constraints, independent validation and bounded repair; study group needs and optimization | Complete feasible multi-day candidate on supported fixtures, clear blocked outcomes on infeasible cases |
+| PA-04 — Product integration and hardening | Connect to existing generation UX/authorized apply path or explicitly agreed replacement contract; cancellation, revisions, failures and real progress as needed | Targeted API/domain and local end-to-end evidence, no unintended Chat regression |
+| PA-05 — Planner evaluation and improvement | Evaluate task completion, feasibility, grounding, preference coverage, robustness, latency and cost; fix material failures | Recorded scope, results, limitations, and an explicit readiness decision |
+| Later — Chat enhancement | Revisit Chat with Pydantic AI Harness after the Planner reaches its agreed V1 integration and evaluation checkpoint | Separate scoped work; lessons from Planner inform Chat |
+
+The slices can overlap or be combined. PA-01 should not be merely installing packages or wrapping old tools. It starts with requirements and capability design, then delivers an actual feature slice. Keep PA-01 small; advance to larger tasks as mechanisms become justified. Agentic Search and Group Intelligence are continuing core research tracks; V1 does not wait for every advanced feature.
+
+## 7. Evaluation and working boundaries
+
+The architecture direction is decided; quality is not. Use existing archived evidence and a minimal current baseline where useful, without delaying implementation for an extensive old-Workflow vs new-Agent contest. Do not require a standalone proof-of-concept to approve agentic planning. Evaluate the actual new system during development. Use fixtures for repeatable checks of hard constraints, grounded candidates, privacy, authorization, revision safety, cancellation and explicit failure outcomes; assess realistic task quality and repeated stability separately. Compare the old workflow when informative, not as a mandatory architecture-choice gate. A more capable agent must not trade away hard safety or data integrity.
+
+Use the existing evaluation infrastructure where suitable; redesign cases/graders if they do not measure the desired capabilities, without rewriting historical results. No arbitrary passing score or budget has been approved. Paid inference/provider access and production deployment require explicit authorization. Keep model/version, data, tool evidence, latency, token use and grading conditions with results. Do not claim synthetic preferences are real-user satisfaction.
+
+Before implementation, follow current [repository rules](../../AGENTS.md), the relevant application contracts and [Engineering Harness](../../harness/README.md). Work with the existing Grok DD/development team when delegated; the research advisor remains an independent teaching and design partner. This document records the Owner's direction, not a blanket permission to merge, deploy, spend or delete production code.
+
+## 8. Resume checkpoint
+
+Phase 01.01 Harness Fundamentals, 01.02 Industry Harness Review and 01.03 Framework/Harness Design were delivered. Next: **01.04 / PA-01 — start the actual Planner Agent development with a first-principles capability and task design, then integrate the smallest working product-oriented slice.** No further generic pre-development course and no independent experimental agent required. Chat is deliberately deferred.
+
+Evidence for this record: explicit Owner decisions and prior read-only source observations; new implementation, tests, dependency compatibility, live-provider performance and quality gains are NOT RUN / UNKNOWN. Update this document and the living research record as important choices change. Preserve earlier decisions in Git history and the archive.
