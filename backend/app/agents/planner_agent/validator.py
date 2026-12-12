@@ -603,6 +603,13 @@ def _check_day_walk_constraints(
     constraint_violated: dict[str, list[str]],
     constraint_insufficient: dict[str, list[str]],
 ) -> None:
+    """Evaluate strict walking limits using Haversine as a lower-bound estimate only.
+
+    Straight-line Haversine distance can prove a violation when it already
+    exceeds the limit (real pedestrian distance >= straight-line distance), but
+    it CANNOT prove that real walking distance satisfies the limit without
+    actual pedestrian route evidence (deferred to PA-02).
+    """
     for constraint in constraints:
         if constraint.kind != "walk_limit":
             continue
@@ -626,8 +633,8 @@ def _check_day_walk_constraints(
             constraint_insufficient[cid].append(msg)
         elif day_walk_km > float(limit) + 1e-6:
             msg = (
-                f"Day {day_index} estimated walking distance ({day_walk_km:.2f} km) "
-                f"exceeds a required walking limit ({constraint.safe_summary})."
+                f"Day {day_index} straight-line geographic distance ({day_walk_km:.2f} km) "
+                f"already exceeds a required walking limit ({constraint.safe_summary})."
             )
             findings.append(
                 ValidationFinding(
@@ -638,6 +645,21 @@ def _check_day_walk_constraints(
                 )
             )
             constraint_violated[cid].append(msg)
+        else:
+            msg = (
+                f"Day {day_index} straight-line geographic estimate ({day_walk_km:.2f} km) "
+                "cannot prove real pedestrian walking distance satisfies the required "
+                "walking limit without route evidence."
+            )
+            findings.append(
+                ValidationFinding(
+                    code="HARD_CONSTRAINT_UNVERIFIED_WALK_LIMIT",
+                    severity=ValidationSeverity.ERROR,
+                    message=msg,
+                    day_index=day_index,
+                )
+            )
+            constraint_insufficient[cid].append(msg)
 
 
 def _check_trip_budget_constraints(

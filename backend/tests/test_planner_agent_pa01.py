@@ -828,26 +828,27 @@ def test_empty_place_search_downgrades_unproven_infeasible_to_incomplete() -> No
     assert result.blockers
 
 
-def test_provably_impossible_budget_ceiling_returns_infeasible() -> None:
+def test_partial_expensive_search_results_downgrade_infeasible_to_incomplete() -> None:
+    """FIX-01: Searched places all exceed budget, but unsearched candidates may still fit."""
     brief = _kyoto_brief(
         start_date=date(2026, 10, 10),
         end_date=date(2026, 10, 11),
         hard_constraints=(
             HardConstraintSpec(
-                constraint_id="hc-impossible-budget",
+                constraint_id="hc-tight-budget",
                 kind="budget_ceiling",
                 params={"max_total_per_person": 10.0},
                 safe_summary="This would push the trip past a required budget ceiling.",
             ),
         ),
     )
-    # Only known-price expensive places exist ($50 and $60 -> min 2-day cost = $110 > $10)
     prov = FactProvenance(
         source=FactSourceKind.DETERMINISTIC_FIXTURE,
-        source_ref="fixture:expensive",
+        source_ref="fixture:mixed",
         verified=True,
     )
-    expensive_places = (
+    # Destination contains expensive places AND unsearched free places ($0)
+    mixed_places = (
         PlaceEvidence(
             place_id="exp-1",
             name="Expensive Museum",
@@ -862,7 +863,7 @@ def test_provably_impossible_budget_ceiling_returns_infeasible() -> None:
             closes_hour=17.0,
             opening_hours_text="09:00-17:00",
             is_meal_venue=False,
-            tags=("museum",),
+            tags=("museum", "luxury"),
             provenance=prov,
         ),
         PlaceEvidence(
@@ -879,20 +880,44 @@ def test_provably_impossible_budget_ceiling_returns_infeasible() -> None:
             closes_hour=17.0,
             opening_hours_text="09:00-17:00",
             is_meal_venue=False,
-            tags=("park",),
+            tags=("park", "luxury"),
+            provenance=prov,
+        ),
+        PlaceEvidence(
+            place_id="free-1",
+            name="Free Riverside Walk",
+            destination="Kyoto",
+            category="park",
+            address="Kyoto",
+            latitude=35.02,
+            longitude=135.72,
+            price_per_person=0.0,
+            duration_min=90,
+            opens_hour=7.0,
+            closes_hour=20.0,
+            opening_hours_text="07:00-20:00",
+            is_meal_venue=False,
+            tags=("park", "free"),
             provenance=prov,
         ),
     )
     trip_reader = InMemoryTripFactsReader(
         {brief.trip_id: brief}, {brief.trip_id: {"m-org"}}
     )
-    place_reader = InMemoryPlaceEvidenceReader({"Kyoto": expensive_places})
+    place_reader = InMemoryPlaceEvidenceReader({"Kyoto": mixed_places})
 
+    # Model only queries "Expensive" places, sees $50/$60 > $10, and prematurely claims infeasible
     model = ScriptedChatModel(
         responses=[
             AIMessage(
                 content="",
-                tool_calls=[{"id": "t1", "name": "search_destination_places", "args": {}}],
+                tool_calls=[
+                    {
+                        "id": "t1",
+                        "name": "search_destination_places",
+                        "args": {"query": "Expensive"},
+                    }
+                ],
             ),
             AIMessage(
                 content="",
@@ -902,13 +927,13 @@ def test_provably_impossible_budget_ceiling_returns_infeasible() -> None:
                         "name": "submit_planner_outcome",
                         "args": {
                             "status": "infeasible",
-                            "summary": "All verified places exceed the $10 budget ceiling.",
-                            "blockers": ["Minimum 2-day cost ($110) exceeds $10 ceiling."],
+                            "summary": "All retrieved places exceed the $10 budget ceiling.",
+                            "blockers": ["Retrieved places cost $50-$60."],
                         },
                     }
                 ],
             ),
-            AIMessage(content="Proven infeasible under the $10 ceiling."),
+            AIMessage(content="Could not find budget-fitting places."),
         ]
     )
 
@@ -923,8 +948,163 @@ def test_provably_impossible_budget_ceiling_returns_infeasible() -> None:
         place_reader=place_reader,
     )
 
+    # Partial search does not cover the full solution space -> must NOT claim INFEASIBLE
+    assert result.status is PlannerOutcomeStatus.INCOMPLETE
+    assert result.blockers
+
+
+def test_provably_impossible_date_windows_returns_infeasible() -> None:
+    """Closed-domain date contradiction on authoritative trip facts is genuinely infeasible."""
+    brief = _kyoto_brief(
+        start_date=date(2026, 10, 10),
+        end_date=date(2026, 10, 11),
+        hard_constraints=(
+            HardConstraintSpec(
+                constraint_id="hc-no-overlap",
+                kind="date_range",
+                params={"start": "2026-10-15", "end": "2026-10-18"},
+                safe_summary="This date falls outside a required availability window.",
+            ),
+        ),
+    )
+    trip_reader = InMemoryTripFactsReader(
+        {brief.trip_id: brief}, {brief.trip_id: {"m-org"}}
+    )
+    place_reader = InMemoryPlaceEvidenceReader({"Kyoto": _kyoto_places()})
+
+    model = ScriptedChatModel(
+        responses=[
+            AIMessage(
+                content="",
+                tool_calls=[{"id": "t1", "name": "get_trip_planning_brief", "args": {}}],
+            ),
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "id": "t2",
+                        "name": "submit_planner_outcome",
+                        "args": {
+                            "status": "infeasible",
+                            "summary": "Trip dates do not overlap required availability window.",
+                            "blockers": ["Zero shared dates within 2026-10-10..2026-10-11."],
+                        },
+                    }
+                ],
+            ),
+            AIMessage(content="Proven infeasible due to non-overlapping availability dates."),
+        ]
+    )
+
+    result = run_planner_agent(
+        PlannerRequest(
+            trip_id=brief.trip_id,
+            actor_membership_id="m-org",
+            goal="Plan our Kyoto trip.",
+        ),
+        model=model,
+        trip_reader=trip_reader,
+        place_reader=place_reader,
+    )
+
     assert result.status is PlannerOutcomeStatus.INFEASIBLE
     assert result.blockers
+
+
+def test_haversine_distance_never_proves_walk_limit_satisfied() -> None:
+    """FIX-02: Straight-line Haversine distance is an estimate only; cannot verify walk_limit SATISFIED."""
+    places = {p.place_id: p for p in _kyoto_places()}
+    walk_brief = _kyoto_brief(
+        start_date=date(2026, 10, 10),
+        end_date=date(2026, 10, 10),
+        hard_constraints=(
+            HardConstraintSpec(
+                constraint_id="hc-walk",
+                kind="walk_limit",
+                params={"max_km_per_day": 5.0},
+                safe_summary="This day would exceed a required walking limit.",
+            ),
+        ),
+    )
+
+    # Case 1: Straight-line distance is ~0.43 km (<= 5.0 km), but without route evidence
+    # it must return INSUFFICIENT_DATA (never SATISFIED) while preserving the estimate.
+    nearby_draft = DraftItinerary(
+        destination="Kyoto",
+        currency="USD",
+        days=(
+            DraftDay(
+                day_index=1,
+                day_date=date(2026, 10, 10),
+                theme="Nearby Stops",
+                activities=(
+                    DraftActivity(
+                        place_id="kyoto-kiyomizu",
+                        place_name="Kiyomizu-dera Temple",
+                        start_hour=9.0,
+                        duration_min=90,
+                    ),
+                    DraftActivity(
+                        place_id="kyoto-nishiki-veg",
+                        place_name="Shigetsu Vegetarian Kitchen",
+                        start_hour=12.0,
+                        duration_min=60,
+                        is_meal=True,
+                    ),
+                ),
+            ),
+        ),
+        estimated_known_cost_per_person=27.0,
+        has_unknown_prices=False,
+    )
+    nearby_report = validate_draft_itinerary(
+        brief=walk_brief, draft=nearby_draft, verified_places=places
+    )
+    assert nearby_report.estimated_walk_km_by_day[1] is not None
+    assert nearby_report.estimated_walk_km_by_day[1] < 5.0
+    assert nearby_report.is_valid is False
+    assert len(nearby_report.satisfied_constraints) == 0
+    assert len(nearby_report.unverified_constraints) == 1
+    assert nearby_report.unverified_constraints[0].kind == "walk_limit"
+    assert nearby_report.unverified_constraints[0].status is ConstraintEvaluationStatus.INSUFFICIENT_DATA
+
+    # Case 2: Straight-line distance is ~9.75 km (> 5.0 km) -> lower bound proves VIOLATED
+    far_draft = DraftItinerary(
+        destination="Kyoto",
+        currency="USD",
+        days=(
+            DraftDay(
+                day_index=1,
+                day_date=date(2026, 10, 10),
+                theme="Far Stops",
+                activities=(
+                    DraftActivity(
+                        place_id="kyoto-museum",
+                        place_name="Kyoto National Museum",
+                        start_hour=10.0,
+                        duration_min=90,
+                    ),
+                    DraftActivity(
+                        place_id="kyoto-arashiyama",
+                        place_name="Arashiyama Bamboo Grove",
+                        start_hour=14.0,
+                        duration_min=90,
+                    ),
+                ),
+            ),
+        ),
+        estimated_known_cost_per_person=12.0,
+        has_unknown_prices=False,
+    )
+    far_report = validate_draft_itinerary(
+        brief=walk_brief, draft=far_draft, verified_places=places
+    )
+    assert far_report.estimated_walk_km_by_day[1] is not None
+    assert far_report.estimated_walk_km_by_day[1] > 5.0
+    assert far_report.is_valid is False
+    assert len(far_report.violated_constraints) == 1
+    assert far_report.violated_constraints[0].kind == "walk_limit"
+    assert far_report.violated_constraints[0].status is ConstraintEvaluationStatus.VIOLATED
 
 
 def test_unknown_facts_prevent_hard_constraints_from_being_marked_satisfied() -> None:
@@ -1249,9 +1429,9 @@ def test_real_sqlalchemy_readers_preserve_privacy_and_never_mutate_authoritative
             mc = MemberConstraint(
                 id="mc-1",
                 trip_membership_id="mem-org-1",
-                kind="walk_limit",
+                kind="time_window",
                 importance="required",
-                params={"max_km_per_day": 5.0},
+                params={"earliest_hour": 9.0, "latest_hour": 18.0},
             )
             mc2 = MemberConstraint(
                 id="mc-2",
@@ -1395,7 +1575,7 @@ def test_real_sqlalchemy_readers_preserve_privacy_and_never_mutate_authoritative
     brief_read = trip_reader.read_trip_brief(trip_id="trip-db-1", actor_membership_id="mem-org-1")
     assert len(brief_read.member_preferences) == 2
     assert {mp.travel_style for mp in brief_read.member_preferences} == {"relaxed", "active"}
-    assert {hc.kind for hc in brief_read.hard_constraints} == {"walk_limit", "avoid_tag"}
+    assert {hc.kind for hc in brief_read.hard_constraints} == {"time_window", "avoid_tag"}
 
     all_tool_text = "\n".join(
         str(m.content)

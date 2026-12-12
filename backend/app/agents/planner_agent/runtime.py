@@ -436,11 +436,13 @@ def _finalize_outcome(
 def _deterministic_infeasibility_proof(workspace: PlanningWorkspace) -> str | None:
     """Return a concrete deterministic proof of infeasibility if one holds, else None.
 
-    Empty place search or missing prices are NOT proof of infeasibility (they are
-    insufficient data -> INCOMPLETE). Proof requires a verifiable contradiction:
-    1. Required date_range constraints leave zero valid dates within trip dates.
-    2. Verified destination places were inspected, all have known prices, and even
-       the cheapest possible 1-activity-per-day schedule exceeds a hard budget_ceiling.
+    Only closed-domain contradictions on authoritative trip facts qualify as
+    deterministic proof (e.g. end_date < start_date or required date_range
+    windows leaving zero valid dates within the trip's date span).
+
+    Partial place search results never guarantee complete coverage of the
+    destination's solution space, so high prices or empty searches are NOT
+    proof of global infeasibility and downgrade to INCOMPLETE.
     """
     brief = workspace.brief
     if brief is None:
@@ -450,7 +452,7 @@ def _deterministic_infeasibility_proof(workspace: PlanningWorkspace) -> str | No
     if brief.start_date is not None and brief.end_date is not None and not planned_dates:
         return "Trip end_date precedes start_date, leaving zero valid travel dates."
 
-    # 1. Conflicting required date_range constraints
+    # Conflicting required date_range constraints over the closed trip date span
     if planned_dates:
         for hc in brief.hard_constraints:
             if hc.kind != "date_range":
@@ -471,21 +473,5 @@ def _deterministic_infeasibility_proof(workspace: PlanningWorkspace) -> str | No
             ]
             if not valid_days:
                 return "Trip dates fall completely outside required member availability windows."
-
-    # 2. Deterministic budget lower-bound contradiction on known-price verified places
-    places = tuple(workspace.evidence_by_place_id.values())
-    if planned_dates and places and all(p.price_per_person is not None for p in places):
-        known_prices = sorted(float(p.price_per_person) for p in places if p.price_per_person is not None)
-        day_count = len(planned_dates)
-        if len(known_prices) >= day_count:
-            min_possible_cost = sum(known_prices[:day_count])
-            for hc in brief.hard_constraints:
-                if hc.kind == "budget_ceiling" and hc.params.get("max_total_per_person") is not None:
-                    ceiling = float(hc.params["max_total_per_person"])
-                    if min_possible_cost > ceiling + 1e-6:
-                        return (
-                            f"Minimum verified cost across {day_count} day(s) "
-                            f"({min_possible_cost:.2f}) exceeds required budget ceiling ({ceiling:.2f})."
-                        )
 
     return None
