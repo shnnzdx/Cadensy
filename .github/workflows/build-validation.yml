@@ -151,7 +151,19 @@ jobs:
           changed = subprocess.check_output(
               ["git", "diff", "--name-only", base_sha, head_sha], text=True
           ).splitlines()
-          markdown_files = [root / path for path in changed if path.lower().endswith(".md")]
+          # Historical AI evidence preserves original paths and links. Its archive
+          # index remains navigable and is therefore still checked.
+          historical_archive_prefix = "AI_enhanced/archive/"
+          historical_archive_index = "AI_enhanced/archive/README.md"
+          markdown_files = [
+              root / path
+              for path in changed
+              if path.lower().endswith(".md")
+              and not (
+                  path.startswith(historical_archive_prefix)
+                  and path != historical_archive_index
+              )
+          ]
           pattern = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\n]+)\)")
           failures: list[str] = []
 
