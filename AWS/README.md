@@ -16,6 +16,7 @@ Cadensy runs on a compact AWS architecture designed for a small pre-launch produ
 | Locate AWS resources and consoles | [URL and resource index](TRIPSYNC_AWS_URLS.md) — includes historical references; verify against current release evidence |
 | Understand the domain and routing | [Custom domain and HTTPS](CUSTOM_DOMAIN_HTTPS_RESULT.md) — original setup record; its database identifier predates the current RDS instance |
 | Inspect release and CI contracts | [Active workflow inventory](../.github/workflows/README.md) |
+| Apply public presentation or release-note conventions | [GitHub presentation and release standard](../application_docs/designs/github-presentation/README.md) |
 | Review the current architecture and release decisions | [v0.4.0 architecture retrospective](../application_docs/tasks/lean-architecture-v040/01-architecture-decisions.md) |
 | Review recorded production state | [v0.4.0 release and incident evidence](../application_docs/tasks/lean-architecture-v040/03-production-incident-and-cost.md) · [v0.4.1 frontend delivery](../application_docs/delivery-records/2026-12-11-frontend-experience-upgrade-release.md) · [v0.4.1 release](https://github.com/shnnzdx/Cadensy/releases/tag/v0.4.1) |
 

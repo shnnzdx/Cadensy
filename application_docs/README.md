@@ -16,6 +16,7 @@ This directory is the home of Cadensy's product contracts, application architect
 | Architecture | [Architecture index](architecture/README.md) · [Frontend](architecture/frontend-architecture.md) · [Backend](architecture/backend-architecture.md) | Application boundaries and source ownership |
 | Engineering | [Repository rules](../AGENTS.md) · [Documentation rules](AGENTS.md) · [Harness](../harness/README.md) | Feature discovery, targeted verification and working conventions |
 | Delivery | [Delivery records](delivery-records/README.md) · [Operational handoff](../HANDOFF.md) · [Integration roadmap](../INTEGRATION-ROADMAP.md) | Recorded changes, release evidence and continuation context |
+| GitHub presentation | [Presentation and release standard](designs/github-presentation/README.md) | Public README, Mermaid, repository metadata, social preview and release-note conventions |
 
 > **Reading precedence:** Some linked product, architecture, roadmap and handoff documents retain pre-v0.3.5 or pre-v0.4.0 descriptions. For direct editing, collaboration, retired APIs and the single PydanticAI Chat Runtime, start with the accepted milestone records below and verify against the relevant current source. Do not revive superseded behavior merely because an older document calls it current.
 

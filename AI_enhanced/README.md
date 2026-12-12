@@ -41,9 +41,9 @@ flowchart TD
     end
     subgraph OUT["03 · Structured outcome"]
         O["Reply / clarification / suggested change"]
-        O -->|Suggestion| V["Domain preview and validation"]
+        O -->|Suggested change| V["Domain preview and validation"]
         O -->|Reply or clarification| Q["User-facing response"]
-        V -->|Blocked| Q
+        V -->|Blocked suggestion| Q
     end
     subgraph ACT["04 · Authorized application"]
         R["User review"] -->|Explicit action| G["Deterministic domain services"]
@@ -52,7 +52,7 @@ flowchart TD
     API --> C
     H --> A
     A --> O
-    V -->|Actionable option| R
+    V -->|Actionable suggestion| R
     C <-->|Conversation state| D
     T -->|Authorized domain reads| G
     G -->|Validated writes| D

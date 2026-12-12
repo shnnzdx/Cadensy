@@ -124,9 +124,11 @@ flowchart TD
         A["PydanticAI"] <-->|Inference| M["DeepSeek"]
         A <-->|Tool calls| T["Scoped read tools"]
     end
-    subgraph OUT["03 · Outcome"]
-        O["Structured outcome"] --> V["Domain validation"]
-        V --> Q["Answer / clarification / blocked"]
+    subgraph OUT["03 · Structured outcome"]
+        O["Reply / clarification / suggested change"]
+        O -->|Reply or clarification| Q["User-facing response"]
+        O -->|Suggested change| V["Domain preview and validation"]
+        V -->|Blocked suggestion| Q
     end
     subgraph ACT["04 · Application"]
         R["User review"] -->|Explicit action| G["Deterministic domain services"]
