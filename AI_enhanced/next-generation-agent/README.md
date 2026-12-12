@@ -1,10 +1,10 @@
 # Next-generation Cadensy AI — Research & Decision Record
 
-**Status:** Owner-approved research direction, 2026-12-12; implementation and experiment results pending.
-**Current stage:** Phase 00 completed (lessons delivered, not a mastery certification). Next: Phase 01, Agent Harness Engineering.
+**Status:** Owner-directed Planner Agent development direction, revised 2026-12-12; architecture details and implementation pending.
+**Current stage:** Phase 00 and Phase 01.01–01.03 delivered (not a mastery certification). Next: 01.04 / PA-01, first-principles Planner Agent development. Chat enhancement follows Planner V1.
 **Purpose:** Living checkpoint for recovering the AI Agent research advisor's context across sessions. Update this record at consequential decisions or phase closure rather than creating a document per conversation.
 
-[AI engineering index](../README.md) · [Previous optimization archive](../archive/README.md) · [Research advisor skill](https://github.com/shnnzdx/Skills/tree/main/skills/ai-agent-research-advisor) · [Current product architecture](../../application_docs/tasks/lean-architecture-v040/01-architecture-decisions.md)
+[Planner Agent first-principles development plan](PLANNER_AGENT_DESIGN.md) · [AI engineering index](../README.md) · [Previous optimization archive](../archive/README.md) · [Research advisor skill](https://github.com/shnnzdx/Skills/tree/main/skills/ai-agent-research-advisor) · [Current product architecture](../../application_docs/tasks/lean-architecture-v040/01-architecture-decisions.md)
 
 ## 1. Owner intent and role
 
@@ -30,50 +30,42 @@ The read-only architecture audit was pinned to [46f215b4](https://github.com/shn
 ### Observed baseline and research gaps
 
 - Chat: PydanticAI Core + DeepSeek, typed outcomes, scoped read tools, tool evidence, durable server-owned conversation, application-level preview/authorization/revision checks.
-- Planner: independent candidate-based day-planning pipeline using `base.call_model()`, validation/repair and deterministic fallback. Retain as experimental baseline, not an assumption that this is the best final architecture.
+- Planner: independent candidate-based day-planning pipeline using `base.call_model()`, validation/repair and deterministic fallback. Historical quality reference and source of possible reusable code, not the target architecture or a mandatory comparison gate.
 - Tool coverage: current trip reads and bounded replacement suggestions; open-ended research, richer travel facts and global planning are research gaps.
 - Context: server-owned history with recency/character budget; task-relevant retrieval and broader memory remain candidates.
 - Audit identified possible prompt/tool drift: instructions reference `classify_change` while the formal model-visible tool registration does not directly include it. Reconfirm against current code; runtime impact not measured. Also assess independent tool/request budgets and potentially duplicative execution wrappers, without weakening cancellation or privacy.
 - Existing deterministic Golden Dataset V2 recorded 8/8 with zero violations in its limited suite; prior release records include three synthetic real-provider smoke submissions. Neither establishes broad live model quality or commercial-agent superiority. See [historical index](../archive/README.md) and [evaluation source](../../backend/evals/).
 - Source anchors: [Chat Runtime](https://github.com/shnnzdx/Cadensy/blob/46f215b4a0cf5ec37f8d96373542f860cdb5e1c0/backend/app/agents/pydantic_runtime.py), [Planner](https://github.com/shnnzdx/Cadensy/blob/46f215b4a0cf5ec37f8d96373542f860cdb5e1c0/backend/app/agents/planner.py), [generation pipeline](https://github.com/shnnzdx/Cadensy/blob/46f215b4a0cf5ec37f8d96373542f860cdb5e1c0/backend/app/domain/plans/generator.py), [tools](https://github.com/shnnzdx/Cadensy/blob/46f215b4a0cf5ec37f8d96373542f860cdb5e1c0/backend/app/agents/tools.py), [context](https://github.com/shnnzdx/Cadensy/blob/46f215b4a0cf5ec37f8d96373542f860cdb5e1c0/backend/app/domain/conversations/context.py).
 
-## 3. Decision Record 001 — revised and accepted
+## 3. Decision Record 002 — superseding updates
 
-The Owner explicitly agreed on 2026-12-12 to the revised direction below. Agreement authorizes research direction, not a blanket implementation, merge, deployment, or spending authorization.
+The Owner approved the original research direction on 2026-12-12, then clarified that the Planner Agent is the chosen development direction, not a disposable experiment; Planner comes first, with Chat on PydanticAI plus its Harness later; and the new Planner must be designed from zero in thinking. This updated record supersedes conflicting earlier choices. [Decision Record 001 at the previous checkpoint](https://github.com/shnnzdx/Cadensy/blob/f8c7022be7436071055cf3514bab10628eec2524/AI_enhanced/next-generation-agent/README.md) remains historical evidence. Specific implementation choices remain subject to practical review; no blanket authorization to merge, deploy or spend.
 
 | ID | Decision | Status / unresolved question |
 | --- | --- | --- |
-| D01 | Retain Python, FastAPI, PostgreSQL, AWS and PydanticAI; DeepSeek as baseline | KEEP; evaluate providers/models against task needs, not loyalty |
+| D01 | Keep Python, FastAPI, PostgreSQL, AWS and current Chat PydanticAI; Planner may use a distinct framework | KEEP platform; Planner model/provider open, DeepSeek initial candidate |
 | D02 | Unified AI assistant entry; preserve task-specific execution paths and useful direct UI actions | APPROVED direction; routing/controller design open |
 | D03 | Agentic Search as shared core capability | APPROVED; provider, tool scope, evidence and retrieval strategy open |
-| D04 | Agentic Planner as primary research candidate; preserve current Workflow as control | APPROVED direction, not proven superior; evaluate dynamic planning and replanning |
+| D04 | Build a formal adaptive Planner Agent; supersede fixed Workflow | OWNER DECISION; no separate architecture-selection experiment. Existing Workflow is a reference, quality still to be measured |
 | D05 | Group Intelligence as core differentiation research | APPROVED; preference model, fairness and coordination mechanisms open |
-| D06 | Allow Chat and Planner specialization; no role proliferation | APPROVED; two Agent configurations vs one with delegation, additional subagents only with benefit |
-| D07 | Evaluation throughout all phases | APPROVED; baseline before capability changes, lean evidence |
-| D08 | Application Agent Harness as explicit target architecture | APPROVED need; exact capability set and Pydantic AI Harness adoption remain open |
-| D09 | Deterministic optimization/solver as possible Planner tools | EXPERIMENT; do not prescribe CP-SAT or replace planning logic before evidence |
+| D06 | Specialized Chat and Planner; different frameworks permitted | OWNER DIRECTION; shared domain authority; additional subagents only when useful |
+| D07 | Evaluation throughout development | APPROVED; use relevant baseline evidence, no mandatory standalone old-vs-new architecture contest |
+| D08 | Application Harness for each agent's needs | Chat: Pydantic AI Harness later; Planner: new harness candidate (Deep Agents), scope and compatibility open |
+| D09 | Deterministic optimization/solver as possible Planner tools | RESEARCH AS NEEDED; no preselected solver |
+| D10 | First-principles Planner design | OWNER DECISION; reassess all relevant capabilities before reuse/adapt/replace/build/defer |
+| D11 | Planner first, Chat second | OWNER DECISION; start formal Planner development now, defer Chat optimization until Planner V1 integration/evaluation |
 
 Keep scoped tool access, structured contracts, authoritative state, independent validation, privacy and confirmation boundaries. Simplify custom timeout/dispatcher/threadpool/telemetry only when equivalence is demonstrated; do not create a second large runtime refactor. Study native event streaming with truthful tool/task events. Defer language rewrite, Redis/vector DB without a real need, microservices, generic shell/filesystem execution, hierarchical multi-agent, fine-tuning and proactive background agents until justified.
 
-### Planner decision — the key Owner correction
+### Planner and Harness decision — first principles, Planner first
 
-The Owner prefers exploring an agentic planner because complex travel planning contains unpredictable requirements and execution branches; it is impractical to hand-code every possible scenario in a fixed workflow. The advisor agrees with the direction, but separates **constraint discovery and interpretation** (LLM, tools, user clarification) from **constraint enforcement** (independent rules/algorithms when formalizable). The Planner Agent dynamically chooses research, scheduling, validation, and repair tools, maintains global task state, and can ask questions or report unresolved facts/infeasibility. A final independent validation and explicit authorized application boundary remain mandatory. A flexible agent is not a reason to remove deterministic workflows for well-defined steps.
+The Owner is dissatisfied with the existing fixed Workflow and has selected Agentic Planner as the development direction. We will not build a disposable Minimal Planning Harness or require a separate architecture-selection experiment. Learn while developing the formal Planner. The old system is a quality/reference baseline where useful, not the specification or a gate.
 
-Compare A = current Workflow, B = Agentic Planner with bounded feedback and dynamic tool selection, C = B plus deterministic optimization/solver tools. Hold data snapshots, task definitions, model/config, applicable constraints, and independent grading comparable; distinguish end-to-end architecture gains from isolated component gains. No implementation or winner yet.
+The new Planner starts from zero in thinking: define desired travel behavior and capability contracts before reviewing tools, providers, prompts, data models, planning, constraints, state, memory, validation and fallback. Assess each old component on its merits; reuse only if it fits the redesigned problem. Preserve applicable product authority, privacy and data-integrity invariants; propose changes explicitly when needed. Constraint discovery/interpretation may be model-directed, but formal hard constraints and authorized application need independent enforcement.
 
-### Application Agent Harness — scope to be decided
+The Owner favors PydanticAI + Pydantic AI Harness for Chat later, and a different framework/harness for Planner now. The advisor recommends LangChain/LangGraph + Deep Agents as the initial Planner stack, subject to practical compatibility and safe capability selection. This is not a proven framework ranking. Keep shared domain logic framework-neutral without assuming every current domain tool must be retained.
 
-Distinguish application-time Agent Harness from development-time Engineering Harness (`harness/`) and Evaluation Harness (`backend/evals/`). PydanticAI Core does not establish use of Pydantic AI Harness. Study mature systems (Pydantic AI Harness, Claude Agent SDK/Claude Code, Deep Agents) and extract relevant mechanisms; verify current API/version/licensing before adoption.
-
-| Candidate | Initial direction |
-| --- | --- |
-| Planning/task tracking, working memory, structured intermediate artifacts | Priority research |
-| Context and tool management, evidence feedback and execution control | Priority research; reuse existing seams |
-| Context compaction, long-term memory, checkpoints/resume | Introduce when task demands justify them |
-| Subagents, dynamic workflows | Controlled experiments |
-| Generic filesystem, shell and arbitrary code execution | Not part of initial travel agent scope |
-
-A shared Harness may support both Chat and Planner without sharing private context across users. Investigate failure modes, bounded resource use and graceful cancellation. Decide module by module (reuse, adapt, build, defer); not an approval to install an entire framework.
+Harness scope, state/artifact contracts, candidate tools, planning mechanism, validation, and delivery slices are in the [Planner Agent first-principles development plan](PLANNER_AGENT_DESIGN.md). Distinguish application-time Harness from Engineering Harness and Evaluation Harness. PydanticAI Core is not Pydantic AI Harness. Do not enable generic shell/filesystem execution or unrestricted database access. Recheck framework-native behavior and defaults before integrating.
 
 ### Agentic Search and Group Intelligence
 
@@ -83,31 +75,14 @@ Group Intelligence: study preference elicitation, hard constraints vs soft prefe
 
 ## 4. Candidate architecture (not implemented)
 
-```mermaid
-flowchart TD
-    U[Unified AI assistant] --> R[Task controller]
-    R --> C[Chat capability]
-    R --> P[Agentic Planner capability]
-    C --> H[Shared application Agent Harness]
-    P --> H
-    H --> T[Scoped tools and grounded search]
-    H --> G[Planning and group intelligence]
-    T --> V[Independent domain validation]
-    G --> V
-    V --> A[Human review and authorized apply]
-    A --> D[(Authoritative trip state)]
-    D -. Scoped facts and revisions .-> T
-    E[Evaluation and observability] -. Evidence .-> H
-```
-
-Logical capabilities, not separate services or a mandatory fixed workflow. Chat and Planner may use different Agent configurations; search and optimization may be tools. No LLM receives unrestricted authority to write itinerary state.
+Unified assistant experience, separate Planner and Chat execution stacks where beneficial, common domain authority and independent validation. Planner receives priority, while the existing Chat runtime remains unchanged. See the [Planner design and architecture](PLANNER_AGENT_DESIGN.md) for the current logical diagram, task workspace, candidate versus authoritative state, and open design choices. No new service, framework dependency or production behavior is implied by this document.
 
 ## 5. Revised learning and development route
 
 | Phase | Topic | Intent |
 | --- | --- | --- |
 | 00 | AI Agent Fundamentals | Completed lessons and first decisions |
-| 01 | Agent Harness Engineering | Principles, current application harness, mature implementations, capability selection |
+| 01 | Agent Harness Engineering | 01.01 fundamentals, 01.02 industry review and 01.03 design delivered; 01.04 / PA-01 starts formal Planner development |
 | 02 | Tool Engineering & Agentic Search | Tool contracts, MCP/direct APIs, evidence, reliable retrieval |
 | 03 | Context & Memory Engineering | Working state, relevant context, compaction, privacy-aware persistence |
 | 04 | Agentic Planning & Reasoning | Dynamic task decomposition, global planning, feedback, solver experiments |
@@ -115,16 +90,16 @@ Logical capabilities, not separate services or a mandatory fixed workflow. Chat 
 | 06 | Agent Orchestration | Unified entry, specialization, routing, selective delegation, adaptation |
 | 07 | Advanced Agent Optimization | Model selection, quality, efficiency and comparative benchmark |
 
-Evaluation & Model Engineering are cross-phase, not postponed to the end. Each phase: understand prerequisites, audit current implementation, research official docs and credible research, compare alternatives with the Owner, implement a bounded change if warranted, evaluate and explain trade-offs. Adapt order if evidence suggests a different bottleneck.
+Evaluation & Model Engineering are cross-phase, not postponed to the end. The remaining phases are learning topics developed in parallel with the formal Planner rather than prerequisites to complete before building. Start PA-01 with first-principles problem/capability design, then research, assess current implementation, choose appropriate mechanisms, build, evaluate and explain trade-offs. The concrete Planner-first delivery order is in the [development plan](PLANNER_AGENT_DESIGN.md); Chat enhancement follows Planner V1.
 
 ## 6. Baseline and scientific method
 
-Before the first behavior-changing capability experiment, pin code/data/model configuration and independent graders. Reuse existing evaluation infrastructure. A proposed exploratory baseline is 12 representative tasks x 3 repetitions (36 tasks, not model calls): itinerary facts/time, precise change, clarification, historical reference, candidate selection, indoor replacement, nonexistent place, protected change, overloaded day, three-day budget, and conflicting group needs. Mark unsupported tasks honestly; adjust dataset design with Owner agreement. Separate deterministic/fake/replay/live runs; preserve failure traces and snapshots. Measure task success, hard-constraint violations, grounding, tool selection, preference coverage/fairness, repeated success (pass^k), latency, actual tokens/cost per successful task. Compare like for like. Keep privacy/authorization/false action claims non-compensable. No paid experiment without explicit budget authorization; do not use real private user data or production credentials.
+For meaningful capability evaluations, pin code/data/model configuration and independent graders. Reuse or adapt existing evaluation infrastructure if it measures the desired behavior. The earlier proposed 12-task x 3-repetition baseline (36 tasks, not model calls) is an optional starting point, not an approved paid run or mandatory pre-development gate: itinerary facts/time, precise change, clarification, historical reference, candidate selection, indoor replacement, nonexistent place, protected change, overloaded day, three-day budget, and conflicting group needs. Prioritize Planner tasks now, defer Chat-specific tasks where appropriate, mark unsupported tasks honestly and redesign graders for new capabilities. Preserve existing evidence; do not tune historical scores. Compare against the previous Workflow when useful, not to reopen the Owner's architecture decision. Separate deterministic/fake/replay/live runs; preserve failure traces and snapshots. Measure task success, hard-constraint violations, grounding, tool selection, preference coverage/fairness, repeated success (pass^k), latency, actual tokens/cost per successful task. Compare like for like. Keep privacy/authorization/false action claims non-compensable. No paid experiment without explicit budget authorization; do not use real private user data or production credentials.
 
 ## 7. Resume exactly here
 
-Next step: **Phase 01 — Agent Harness Engineering**, beginning with first principles and an audit of existing application-time capabilities. Study mature harnesses and compare what is genuinely reusable before choosing which components Cadensy needs. Establish/record baseline before behavioral changes; no requirement to install a new library merely to study it. Discuss the proposed harness capability map with the Owner before selecting an experiment.
+Next step: **Phase 01.04 / PA-01 — Planner Agent development**, following the [first-principles development plan](PLANNER_AGENT_DESIGN.md). Start with concrete travel tasks, capability requirements and independent authority boundaries, then evaluate what can be reused, adapted, replaced or built. Confirm framework/harness compatibility and deliver the first real product-oriented vertical slice. Teach relevant concepts while working; no separate toy agent, no further generic prerequisite lesson, and no Chat enhancement before Planner V1. The last Planner source/dependency check and this documentation base were at [f8c7022b](https://github.com/shnnzdx/Cadensy/commit/f8c7022be7436071055cf3514bab10628eec2524).
 
 Read current advisor skill, this record, current AGENTS.md and relevant source at a pinned SHA. If an archive says Legacy was active or an old migration was pending, treat that as dated evidence. Do not restart Phase 00 unless the Owner asks. If this record is stale, reconcile newer explicit Owner choices and current repository evidence. Update the checkpoint on consequential decisions/phase close.
 
-**Evidence status:** Owner-approved direction; static audit and previously reported evidence only. New Harness, Agentic Planner, Group Intelligence, external provider selection, and comparative quality gains are NOT RUN / UNKNOWN. No new code, dependency, live inference, or deployment authorized by this document.
+**Evidence status:** Owner-directed development plan; static source observations and previously reported evidence only. Planner implementation, framework compatibility, tests, live inference, external provider selection and quality gains are NOT RUN / UNKNOWN. Documentation only; no code changes, dependency installation, paid call, merge or deployment performed by this record update.

@@ -10,7 +10,8 @@ This is the canonical AI engineering entry point. The research direction agreed 
 
 | Track | Read |
 | --- | --- |
-| **Active — Next-generation Agent research** | [Decision Record 001 and living roadmap](next-generation-agent/README.md). Phase 00 delivered; next: Agent Harness Engineering. |
+| **Active — Next-generation Agent research** | [Living research record](next-generation-agent/README.md). Phase 01.01–01.03 delivered; next: Planner Agent development (PA-01). |
+| **Active — Planner Agent development** | [First-principles development plan](next-generation-agent/PLANNER_AGENT_DESIGN.md). Planner first, Chat enhancement later. |
 | **Archive — Previous AI optimization** | [Historical engineering index](archive/README.md), audit, PR-00 through PR-09, evaluation artifacts and release evidence. |
 | Current application contracts | [v0.4.0 architecture decisions](../application_docs/tasks/lean-architecture-v040/01-architecture-decisions.md) and [agent source map](../backend/app/agents/AI_AGENT_SUMMARY.md). |
 | Research advisor | [AI Agent Research & Engineering Advisor skill](https://github.com/shnnzdx/Skills/tree/main/skills/ai-agent-research-advisor). |
@@ -23,7 +24,9 @@ The historical index records v0.4.1 release evidence, deterministic V2 8/8 (zero
 
 ## Agreed research direction
 
-Application Agent Harness (select capabilities rather than wholesale adoption); Agentic Search; agentic planning with independent constraint enforcement; Group Intelligence; and continuous Evaluation. Unified assistant experience with specialized execution paths, retaining existing Workflow as a comparison baseline. Implementation, models, provider selection and optimization experiments remain open; see the active record.
+Build a formal adaptive Planner Agent from first principles, not an experimental demo or a wrapper around the old fixed Workflow. The Owner has chosen the Planner-first sequence: rethink requirements, search, tools, planning, constraints, working state, validation and evaluation before selecting what to reuse, adapt, replace or build. The existing implementation is a reference, not the design specification.
+
+The Chat Agent remains on PydanticAI, with Pydantic AI Harness as its later enhancement direction. For Planner, explore a distinct stack; LangChain/LangGraph with a travel-scoped Deep Agents Harness is the advisor's preferred starting candidate, subject to dependency, provider and capability checks. Shared domain authority does not require identical frameworks. Agentic Search, Group Intelligence and continuous Evaluation remain central. See the [Planner development plan](next-generation-agent/PLANNER_AGENT_DESIGN.md) for scope, architecture, unresolved choices and delivery sequence.
 
 ## Archive policy
 
