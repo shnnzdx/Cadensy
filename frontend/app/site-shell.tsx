@@ -1,5 +1,6 @@
 import Link from "next/link";
 import BrandLogo from "./BrandLogo";
+import CreateTripLink from "./CreateTripLink";
 import Header from "./Header";
 import SessionAwareLink from "./SessionAwareLink";
 
@@ -25,7 +26,7 @@ export function Footer() {
         <div>
           <strong>Account</strong>
           <SessionAwareLink fallbackHref="/login" fallbackLabel="Log in" signedInLabel="Open trip" />
-          <SessionAwareLink fallbackHref="/signup?next=/trip" fallbackLabel="Create a trip" signedInLabel="Open trip" />
+          <CreateTripLink label="Create a trip" />
         </div>
       </div>
       <div className="shell copyright"><span>© 2026 CADENSY</span><span className="brand-story">旅有谋 · 择道行 · 程皆宜</span></div>

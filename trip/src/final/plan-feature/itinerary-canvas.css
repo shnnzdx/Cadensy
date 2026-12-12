@@ -720,7 +720,7 @@
   z-index:0;
   top:22px;
   bottom:0;
-  left:13px;
+  left:51px;
   width:2px;
   background:var(--cadensy-accent);
   opacity:.65;
@@ -729,45 +729,48 @@
 .canvasRow{
   position:relative;
   display:grid!important;
-  grid-template-columns:162px minmax(0,1fr)!important;
-  gap:8px!important;
+  grid-template-columns:124px minmax(0,1fr)!important;
+  gap:12px!important;
   align-items:start!important;
   padding-left:32px;
 }
 .canvasTimelineNode{
   position:absolute;
   z-index:2;
-  top:10px;
-  left:3px;
+  top:43px;
+  left:41px;
   display:grid;
   place-items:center;
-  width:22px;
-  height:22px;
+  width:18px;
+  height:18px;
   border:2px solid var(--cadensy-surface);
   border-radius:50%;
   background:var(--day-accent,var(--cadensy-nav));
   color:#fff;
   font-family:var(--cadensy-font-sans);
-  font-size:11px;
-  font-weight:700;
-  font-variant-numeric:tabular-nums;
+  font-size:0;
   box-shadow:0 0 0 1px var(--cadensy-accent);
   pointer-events:none;
 }
 
-.timeBlock,
 .canvasActivity{
   border:1px solid var(--cadensy-border);
-  border-radius:8px;
+  border-radius:14px;
   background:var(--cadensy-surface);
   box-shadow:none;
 }
 .timeBlock{
   align-self:start;
-  display:flex;
-  flex-direction:column;
-  gap:6px;
-  padding:8px;
+  position:relative;
+  width:104px;
+  min-height:104px;
+  display:grid;
+  place-items:center;
+  padding:12px;
+  border:2px solid var(--day-accent,var(--cadensy-nav));
+  border-radius:50%;
+  background:var(--cadensy-surface);
+  text-align:center;
   cursor:default;
 }
 .timeBlock.isSelected,
@@ -783,7 +786,7 @@
 .canvasActivity.isProtected,
 .timeBlock.isProtected{background:var(--cadensy-surface-subtle)}
 .canvasActivity.isHighlighted{outline:2px solid var(--cadensy-nav)}
-.canvasActivity.drop-swap{outline:2px solid var(--cadensy-nav);outline-offset:2px;background:#F0F6F7}
+.canvasActivity.drop-swap{outline:2px solid var(--cadensy-nav);outline-offset:2px;background:#F0F6F7;box-shadow:0 0 0 4px rgba(57,120,141,.14),var(--cadensy-shadow-lift)}
 .canvasActivity.drop-protected,
 .timeBlock.drop-protected{outline:2px solid var(--cadensy-terracotta)}
 .canvasStop.isSource.is-time .timeBlock,
@@ -802,7 +805,6 @@
   font-size:11px;
   font-weight:600;
 }
-.activityStartTime,
 .canvasFacts input,
 .canvasFacts select,
 .replaceSearchRow input{
@@ -819,11 +821,41 @@
   font-weight:500;
   padding:6px 8px;
 }
+.timeLabel{place-items:center;gap:2px;min-width:0}
+.timeNodeStart{color:var(--cadensy-ink);font-size:18px;font-weight:750;line-height:1;font-variant-numeric:tabular-nums}
+.timeNodeEnd{max-width:82px;color:var(--cadensy-muted);font-size:10px;font-weight:650;line-height:1.25}
 .activityStartTime{
-  font-size:13px;
-  font-weight:700;
-  padding:5px 6px;
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  opacity:0;
+  cursor:text;
 }
+.timeDragHandle{
+  position:absolute;
+  z-index:2;
+  top:-8px;
+  right:-8px;
+  width:30px;
+  height:30px;
+  display:grid;
+  place-items:center;
+  padding:0;
+  border:1px solid var(--cadensy-border);
+  border-radius:50%;
+  background:var(--cadensy-surface);
+  color:#334A59;
+  box-shadow:0 2px 7px rgba(34,47,60,.12);
+  touch-action:none;
+  cursor:grab;
+  -webkit-user-select:none;
+  user-select:none;
+}
+.timeDragHandle:hover,.timeDragHandle:focus-visible{background:var(--cadensy-accent-soft);border-color:var(--cadensy-accent);color:var(--cadensy-action)}
+.timeDragHandle:focus-visible{outline:2px solid var(--cadensy-nav);outline-offset:1px}
+.timeDragHandle:active{cursor:grabbing;background:#DCE8EC}
+.timeDragHandle .canvasIcon{stroke-width:2.4}
 .dragHandle{
   width:28px;
   height:26px;
@@ -872,9 +904,10 @@
 }
 .canvasActivity{
   display:grid;
-  grid-template-columns:28px minmax(0,1fr);
+  grid-template-columns:minmax(0,1fr);
   gap:4px;
-  padding:9px 10px 10px;
+  padding:13px 14px 14px;
+  position:relative;
 }
 .canvasActivityBody{min-width:0;display:grid;gap:6px}
 .canvasTitleLine{
@@ -884,6 +917,10 @@
   justify-content:space-between;
   gap:4px 10px;
 }
+.canvasActivity > .dragHandle{position:absolute;top:10px;right:10px}
+.canvasActivityBody{padding-right:34px}
+.canvasTitleLine h3{display:flex;align-items:center;gap:8px}
+.canvasActivityIndex{display:inline-grid;place-items:center;flex:none;width:21px;height:21px;border-radius:50%;background:var(--day-accent,var(--cadensy-nav));color:#fff;font-size:11px;font-variant-numeric:tabular-nums}
 .canvasTitleLine h3{
   margin:0;
   font-family:var(--cadensy-font-sans)!important;
@@ -997,6 +1034,9 @@
 }
 .canvasFacts{display:flex;flex-wrap:wrap;gap:8px}
 .canvasFacts label{min-width:120px;flex:1 1 130px;max-width:200px}
+.canvasDetails{margin:1px 0 0}
+.canvasDetails summary{width:max-content;max-width:100%;color:var(--cadensy-action);font-size:12px;font-weight:650;cursor:pointer}
+.canvasDetails[open] summary{margin-bottom:8px}
 .canvasActions{
   display:flex;
   flex-wrap:wrap;
@@ -1089,7 +1129,7 @@
   align-items:center;
   justify-content:space-between;
   gap:8px;
-  margin:4px 0 8px 202px;
+  margin:6px 0 10px 168px;
   color:var(--cadensy-muted);
   font-size:12px;
 }
@@ -1122,17 +1162,17 @@
   box-shadow:var(--cadensy-shadow-lift);
   will-change:transform;
 }
-.dragPreviewTime,.dragPreviewActivity{
+.dragPreviewTimeNode,.dragPreviewActivityCard{
   border:1px solid var(--cadensy-border);
-  border-radius:7px;
+  border-radius:12px;
   background:var(--cadensy-surface);
   padding:8px 9px;
 }
-.dragPreviewTime{display:flex;align-items:baseline;justify-content:space-between;gap:16px;background:var(--cadensy-surface-subtle)}
-.dragPreviewTime span,.dragPreviewActivity span,.dragOverlayOutcome,.dragPreviewCount{display:block;color:var(--cadensy-muted);font-size:12px;font-weight:500}
-.dragPreviewTime strong,.dragPreviewActivity strong{display:block;font-size:14px;font-weight:700}
-.dragPreviewActivity{min-width:210px}
-.dragPreviewActivity span{margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dragPreviewTimeNode{width:74px;height:74px;display:grid;place-content:center;gap:2px;border:2px solid var(--cadensy-nav);border-radius:50%;background:var(--cadensy-surface-subtle);text-align:center}
+.dragPreviewTimeNode span,.dragPreviewActivityCard span,.dragOverlayOutcome,.dragPreviewCount{display:block;color:var(--cadensy-muted);font-size:12px;font-weight:500}
+.dragPreviewTimeNode strong,.dragPreviewActivityCard strong{display:block;font-size:14px;font-weight:700}
+.dragPreviewActivityCard{min-width:210px;box-shadow:0 8px 22px rgba(34,47,60,.12)}
+.dragPreviewActivityCard span{margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dragPreviewCount{font-weight:600;color:var(--cadensy-action)}
 .dragOverlayOutcome{border-top:1px solid var(--cadensy-border);padding-top:7px}
 .dragOverlay.is-combined{border-color:var(--cadensy-nav);box-shadow:0 20px 42px rgba(57,120,141,.25),0 4px 10px rgba(34,47,60,.12)}
@@ -1194,48 +1234,37 @@
     padding:4px 10px 12px;
   }
   .canvasStop::before{
-    left:10px;
-    top:22px;
+    left:35px;
+    top:40px;
   }
   .canvasTimelineNode{
-    left:0;
-    top:10px;
-    width:20px;
-    height:20px;
-    font-size:10px;
+    left:26px;
+    top:34px;
+    width:16px;
+    height:16px;
   }
   .canvasRow{
     grid-template-columns:minmax(0,1fr)!important;
-    gap:6px!important;
-    padding-left:26px;
+    gap:8px!important;
+    padding-left:44px;
   }
   .timeBlock{
-    flex-direction:row;
-    align-items:center;
-    justify-content:space-between;
-    gap:8px;
-    padding:6px 8px;
+    width:78px;
+    min-height:78px;
+    padding:9px;
+    border-radius:50%;
   }
-  .timeBlock .timeLabel{
-    display:flex;
-    align-items:center;
-    gap:8px;
-    flex:1 1 auto;
-    min-width:0;
-  }
-  .timeBlock .activityStartTime{
-    max-width:140px;
-    min-height:38px;
-  }
-  .dragHandle{
-    width:40px;
-    height:40px;
-    flex:none;
+  .timeNodeStart{font-size:15px}
+  .timeNodeEnd{max-width:62px;font-size:9px}
+  .timeDragHandle{top:2px;right:2px;width:28px;height:28px}
+  .canvasActivity > .dragHandle{
+    width:34px;
+    height:34px;
   }
   .canvasActivity{
-    grid-template-columns:40px minmax(0,1fr);
+    grid-template-columns:minmax(0,1fr);
     gap:6px;
-    padding:8px 10px 10px;
+    padding:11px 12px 12px;
   }
   .canvasFacts{
     display:grid;
@@ -1251,7 +1280,7 @@
     min-height:38px;
   }
   .canvasConnector{
-    margin:4px 0 8px 26px;
+    margin:6px 0 10px 44px;
     flex-wrap:wrap;
   }
   .canvasConnector button{

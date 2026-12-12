@@ -557,7 +557,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   const beginPointer = useCallback((event, info) => {
     if (event.button != null && event.button !== 0) return
     const handle = event.target.closest?.('[data-drag-handle]')
-    const interactive = event.target.closest?.('input, textarea, select, a, button')
+    const interactive = event.target.closest?.('input, textarea, select, summary, a, button')
     const gesturePolicy = pointerGesturePolicy({
       isHandle: Boolean(handle),
       isInteractive: Boolean(interactive),

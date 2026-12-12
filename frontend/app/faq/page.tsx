@@ -1,4 +1,5 @@
 import Link from "next/link";
+import CreateTripLink from "../CreateTripLink";
 import { Footer, Header } from "../page";
 
 const questions = [
@@ -13,7 +14,7 @@ const questions = [
 
 export default function FAQ() {
   return <main><Header />
-    <section className="subhero shell"><p className="eyebrow">FAQ</p><h1>Clear rules.<br />Plan together.</h1><Link className="button dark" href="/signup?next=/trips/new">Create a trip</Link></section>
+    <section className="subhero shell"><p className="eyebrow">FAQ</p><h1>Clear rules.<br />Plan together.</h1><CreateTripLink className="button dark" label="Create a trip" /></section>
     <section className="faq-page shell"><div className="faq-list">{questions.map(([question,answer])=><details key={question}><summary>{question}<span>+</span></summary><p>{answer}</p></details>)}</div><aside><p className="eyebrow">SEE IT IN ACTION</p><h2>Follow the complete planning flow.</h2><Link className="button ghost" href="/how-it-works">How It Works</Link></aside></section>
     <Footer />
   </main>;

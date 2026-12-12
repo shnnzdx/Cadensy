@@ -8,6 +8,7 @@ import { useGSAP } from "@gsap/react";
 import { BrandConstellation, HeroAbsorptionLayer, HeroInputCluster, HeroSharedPlan } from "./ui";
 import type { IdeaSphereStoryMotion } from "./IdeaSphereCanvas";
 import type { RestingAnchorGeometry } from "./HomeIntroSequence";
+import CreateTripLink from "./CreateTripLink";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger);
 
@@ -581,7 +582,7 @@ export default function HeroStory({
       </div>
       <div className="hero-actions">
         <div className="actions">
-          <Link className="button dark" href="/signup?next=/trips/new">Create a trip</Link>
+          <CreateTripLink className="button dark" label="Create a trip" />
           <Link className="button ghost" href="/how-it-works">See how it works</Link>
         </div>
         <p className="fineprint">Free to use &middot; No credit card required</p>
