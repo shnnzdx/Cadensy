@@ -720,7 +720,7 @@
   z-index:0;
   top:22px;
   bottom:0;
-  left:51px;
+  left:84px;
   width:2px;
   background:var(--cadensy-accent);
   opacity:.65;
@@ -734,25 +734,6 @@
   align-items:start!important;
   padding-left:32px;
 }
-.canvasTimelineNode{
-  position:absolute;
-  z-index:2;
-  top:43px;
-  left:41px;
-  display:grid;
-  place-items:center;
-  width:18px;
-  height:18px;
-  border:2px solid var(--cadensy-surface);
-  border-radius:50%;
-  background:var(--day-accent,var(--cadensy-nav));
-  color:#fff;
-  font-family:var(--cadensy-font-sans);
-  font-size:0;
-  box-shadow:0 0 0 1px var(--cadensy-accent);
-  pointer-events:none;
-}
-
 .canvasActivity{
   border:1px solid var(--cadensy-border);
   border-radius:14px;
@@ -821,17 +802,33 @@
   font-weight:500;
   padding:6px 8px;
 }
-.timeLabel{place-items:center;gap:2px;min-width:0}
-.timeNodeStart{color:var(--cadensy-ink);font-size:18px;font-weight:750;line-height:1;font-variant-numeric:tabular-nums}
+.timeLabel{display:grid;place-items:center;gap:2px;min-width:0;width:100%}
+.timeEditButton,.timeNodeStart{color:var(--cadensy-ink);font-size:18px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.timeEditButton{min-width:0;padding:2px 4px;border:0;border-radius:6px;background:transparent;font-family:var(--cadensy-font-sans);cursor:text}
+.timeEditButton:hover{background:var(--cadensy-accent-soft)}
+.timeEditButton:focus-visible{outline:2px solid var(--cadensy-nav);outline-offset:3px;background:var(--cadensy-accent-soft)}
 .timeNodeEnd{max-width:82px;color:var(--cadensy-muted);font-size:10px;font-weight:650;line-height:1.25}
 .activityStartTime{
-  position:absolute;
-  inset:0;
-  width:100%;
-  height:100%;
-  opacity:0;
+  width:74px;
+  min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
+  min-height:30px;
+  padding:2px 0;
+  border:0;
+  border-radius:6px;
+  appearance:none;
+  -webkit-appearance:none;
+  background:transparent;
+  color:var(--cadensy-ink);
+  font-family:var(--cadensy-font-sans);
+  font-size:18px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  text-align:center;
   cursor:text;
 }
+.activityStartTime:focus-visible{outline:2px solid var(--cadensy-nav);outline-offset:3px;background:var(--cadensy-accent-soft)}
 .timeDragHandle{
   position:absolute;
   z-index:2;
@@ -1168,13 +1165,23 @@
   background:var(--cadensy-surface);
   padding:8px 9px;
 }
-.dragPreviewTimeNode{width:74px;height:74px;display:grid;place-content:center;gap:2px;border:2px solid var(--cadensy-nav);border-radius:50%;background:var(--cadensy-surface-subtle);text-align:center}
+.dragOverlay.is-time,.dragOverlay.is-activity{min-width:0;padding:0;border:0;background:transparent;box-shadow:none}
+.dragPreviewTimeNode{width:104px;height:104px;display:grid;place-content:center;gap:2px;border:2px solid var(--cadensy-nav);border-radius:50%;background:var(--cadensy-surface);box-shadow:0 14px 28px rgba(34,47,60,.2);text-align:center}
 .dragPreviewTimeNode span,.dragPreviewActivityCard span,.dragOverlayOutcome,.dragPreviewCount{display:block;color:var(--cadensy-muted);font-size:12px;font-weight:500}
 .dragPreviewTimeNode strong,.dragPreviewActivityCard strong{display:block;font-size:14px;font-weight:700}
-.dragPreviewActivityCard{min-width:210px;box-shadow:0 8px 22px rgba(34,47,60,.12)}
+.dragPreviewTimeNode em{display:block;max-width:78px;color:var(--cadensy-muted);font-size:10px;font-style:normal;font-weight:650;line-height:1.25}
+.dragPreviewActivityCard{min-width:244px;display:grid;gap:5px;padding:13px 14px;border-radius:14px;box-shadow:0 14px 28px rgba(34,47,60,.2)}
+.dragPreviewActivityType{color:var(--cadensy-action)!important;font-size:11px!important;font-weight:700!important}
 .dragPreviewActivityCard span{margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dragPreviewCardActions{display:flex!important;gap:5px;margin-top:4px!important;overflow:visible!important}
+.dragPreviewCardActions i{display:block;width:24px;height:20px;border:1px solid var(--cadensy-border);border-radius:5px;background:var(--cadensy-surface-subtle)}
 .dragPreviewCount{font-weight:600;color:var(--cadensy-action)}
 .dragOverlayOutcome{border-top:1px solid var(--cadensy-border);padding-top:7px}
+.dragOverlay.is-time .dragOverlayOutcome,.dragOverlay.is-activity .dragOverlayOutcome{max-width:244px;padding:5px 8px;border:1px solid var(--cadensy-border);border-radius:6px;background:var(--cadensy-surface);box-shadow:0 5px 12px rgba(34,47,60,.12)}
+.dragOverlay.is-combined{grid-template-columns:auto minmax(210px,1fr);align-items:start}
+.dragOverlay.is-combined .dragPreviewTimeNode{grid-column:1}
+.dragOverlay.is-combined .dragPreviewActivityCard{grid-column:2}
+.dragOverlay.is-combined .dragPreviewCount,.dragOverlay.is-combined .dragOverlayOutcome{grid-column:1 / -1}
 .dragOverlay.is-combined{border-color:var(--cadensy-nav);box-shadow:0 20px 42px rgba(57,120,141,.25),0 4px 10px rgba(34,47,60,.12)}
 .dragOverlay.isReturning{transition:transform 180ms ease}
 .dragOverlay.is-invalid,.dragOverlay.is-noop{border-color:#B1BEC4;background:#F7F9FA}
@@ -1234,14 +1241,8 @@
     padding:4px 10px 12px;
   }
   .canvasStop::before{
-    left:35px;
+    left:83px;
     top:40px;
-  }
-  .canvasTimelineNode{
-    left:26px;
-    top:34px;
-    width:16px;
-    height:16px;
   }
   .canvasRow{
     grid-template-columns:minmax(0,1fr)!important;
@@ -1254,7 +1255,8 @@
     padding:9px;
     border-radius:50%;
   }
-  .timeNodeStart{font-size:15px}
+  .timeEditButton,.timeNodeStart{font-size:15px}
+  .activityStartTime{width:52px;min-height:26px;font-size:15px}
   .timeNodeEnd{max-width:62px;font-size:9px}
   .timeDragHandle{top:2px;right:2px;width:28px;height:28px}
   .canvasActivity > .dragHandle{

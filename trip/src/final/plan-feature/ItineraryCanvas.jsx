@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   itemMapCoords,
@@ -213,6 +213,8 @@ function ReplacePopover({ item, app, onClose }) {
 
 function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
   const { app } = view
+  const [timeEditing, setTimeEditing] = useState(false)
+  const timeInputRef = useRef(null)
   const protectedItem = itemIsProtected(item)
   const canEdit = itemCanEdit(item)
   const canManageBooking = itemCanManageBooking(item)
@@ -230,9 +232,12 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
   const comments = view.comments[item.id] || []
   const history = view.changeHistory[item.id] || []
 
+  useEffect(() => {
+    if (timeEditing) timeInputRef.current?.focus()
+  }, [timeEditing])
+
   return <div className={cx('canvasStop', isDragSource && 'isSource', isDragSource && canvas.drag?.mode && `is-${canvas.drag.mode}`)}>
     <div className="canvasRow">
-      <span className="canvasTimelineNode" aria-hidden="true" />
       <div
         className={cx('timeBlock', timeSelected && 'isSelected', protectedItem && 'isProtected', dropType && `drop-${dropType}`, canvas.feedback?.tone === 'submitting' && canvas.drag?.itemId === item.id && 'isSubmitting')}
         data-canvas-block="time"
@@ -241,20 +246,24 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
         onPointerDown={event => canvas.beginPointer(event, { kind: 'block', blockType: 'time', itemId: item.id, dayId: day.id })}
       >
         <button type="button" className="timeDragHandle" data-drag-handle aria-label={`Drag time for ${item.title}`} onPointerDown={event => { event.stopPropagation(); canvas.beginPointer(event, { kind: 'block', blockType: 'time', itemId: item.id, dayId: day.id }) }}><Icon name="grip" /></button>
-        <label className="timeLabel">
-          <span className="timeNodeStart">{timeInputFromHour(item.startHour)}</span>
-          <span className="timeNodeEnd">{endTime ? `Ends ${endTime}` : 'End time unavailable'}</span>
-          <input
+        <div className="timeLabel">
+          {timeEditing ? <input
+            ref={timeInputRef}
             className="activityStartTime"
             type="time"
             step="60"
             aria-label={`Start time for ${item.title}`}
             value={timeInputFromHour(item.startHour)}
             disabled={!canEdit}
+            onBlur={() => setTimeEditing(false)}
             onChange={event => canvas.onTimeInput(item, event.target.value)}
-            onKeyDown={event => canvas.onTimeKeyDown(event, item)}
-          />
-        </label>
+            onKeyDown={event => {
+              if (event.key === 'Escape') setTimeEditing(false)
+              canvas.onTimeKeyDown(event, item)
+            }}
+          /> : <button type="button" className="timeEditButton timeNodeStart" aria-label={`Edit start time for ${item.title}`} disabled={!canEdit} onPointerDown={event => event.stopPropagation()} onClick={() => setTimeEditing(true)}>{timeInputFromHour(item.startHour)}</button>}
+          <span className="timeNodeEnd">{endTime ? `Ends ${endTime}` : 'End time unavailable'}</span>
+        </div>
       </div>
       <article
         id={`trip-item-${item.id}`}
@@ -423,8 +432,13 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
     )}
     {canvas.drag && createPortal(
       <div className={cx('dragOverlay', `is-${canvas.drag.type}`, `is-${canvas.drag.mode}`, canvas.drag.phase === 'returning' && 'isReturning')} style={{ transform: `translate3d(${canvas.drag.x}px, ${canvas.drag.y}px, 0)` }} role="status">
-        {canvas.drag.mode !== 'activity' && <div className="dragPreviewTimeNode"><span>Start</span><strong>{timeInputFromHour(canvas.drag.sourceItems?.[0]?.startHour || 0)}</strong></div>}
-        {canvas.drag.mode !== 'time' && <div className="dragPreviewActivityCard"><strong>{canvas.drag.title}</strong><span>{canvas.drag.sourceItems?.[0]?.place || 'Activity'}</span></div>}
+        {canvas.drag.mode !== 'activity' && <div className="dragPreviewTimeNode"><span>Start</span><strong>{timeInputFromHour(canvas.drag.sourceItems?.[0]?.startHour || 0)}</strong><em>{endTimeFor(canvas.drag.sourceItems?.[0] || {}) ? `Ends ${endTimeFor(canvas.drag.sourceItems?.[0] || {})}` : 'End time unavailable'}</em></div>}
+        {canvas.drag.mode !== 'time' && <div className="dragPreviewActivityCard">
+          <span className="dragPreviewActivityType">Activity{canvas.drag.sourceItems?.[0]?.durationMin ? ` · ${canvas.drag.sourceItems[0].durationMin} min` : ''}</span>
+          <strong>{canvas.drag.title}</strong>
+          <span>{canvas.drag.sourceItems?.[0]?.place || 'Location unavailable'}</span>
+          <span className="dragPreviewCardActions" aria-hidden="true"><i /><i /><i /></span>
+        </div>}
         {canvas.drag.sourceItems?.length > 1 && <span className="dragPreviewCount">+{canvas.drag.sourceItems.length - 1} more item{canvas.drag.sourceItems.length > 2 ? 's' : ''}</span>}
         <span className="dragOverlayOutcome">{canvas.drag.mode === 'activity' ? 'Activity target' : 'Time target'} · {canvas.drag.label}</span>
       </div>,

@@ -339,7 +339,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
     const tripPage = document.querySelector('.tripPage');
     const dayTitle = document.querySelector('.canvasDay .dayHeaderMain h2');
     const activityTitle = document.querySelector('.canvasTitleLine h3');
-    const timeInput = document.querySelector('.activityStartTime');
+    const timeInput = document.querySelector('.timeEditButton, .activityStartTime');
     const heroTitle = document.querySelector('.planSummaryIntro h1');
     const tilePane = document.querySelector('.tripLeafletMap.realMap .leaflet-tile-pane');
     const day3MarkerSpan = document.querySelector('.tripLeafletMap .leafletTripMarker.day2 span');
@@ -459,6 +459,47 @@ async function exerciseCanvasBrowserAcceptance(session) {
   assert.equal(timeline.railBottom, '0px');
   assert.ok(timeline.timeHeight < timeline.activityHeight, 'time block must remain compact beside an expanded activity card');
 
+  // Time Node Selection, Time Editing, and Time Dragging remain separate
+  // interactions. The exposed input owns editing; the circular ring owns
+  // selection; only the dedicated handle begins a drag.
+  const firstTimeNode = firstStop.locator('.timeBlock');
+  const secondTimeNode = session.frame.locator('.canvasStop').nth(1).locator('.timeBlock');
+  const selectionPosition = await firstTimeNode.evaluate(node => {
+    const input = node.querySelector('.activityStartTime')?.getBoundingClientRect();
+    const rect = node.getBoundingClientRect();
+    return {
+      x: Math.max(4, Math.floor((input?.left || rect.left) - rect.left - 5)),
+      y: Math.floor(rect.height / 2),
+    };
+  });
+  await firstTimeNode.click({ position: selectionPosition });
+  assert.equal(await firstTimeNode.evaluate(node => node.classList.contains('isSelected')), true, 'clicking the visible time-node ring must select its time block');
+  await secondTimeNode.click({ modifiers: ['Control'], position: selectionPosition });
+  assert.equal(await secondTimeNode.evaluate(node => node.classList.contains('isSelected')), true, 'Ctrl-clicking a second time-node ring must add it to the time selection');
+  await session.frame.locator('body').press('Escape');
+  assert.equal(await session.frame.locator('.timeBlock.isSelected').count(), 0, 'Escape must clear time-node selection before a standalone drag');
+
+  const timeEditControl = firstStop.locator('.timeEditButton');
+  const timeEditControlPresentation = await timeEditControl.evaluate(node => {
+    const style = getComputedStyle(node);
+    const rect = node.getBoundingClientRect();
+    return { opacity: style.opacity, width: rect.width, height: rect.height };
+  });
+  assert.equal(timeEditControlPresentation.opacity, '1', 'time editing entry point must be visible, not an invisible click overlay');
+  assert.ok(timeEditControlPresentation.width > 30 && timeEditControlPresentation.height > 16, 'time editing entry point must provide a real target');
+  await timeEditControl.click();
+  const visibleTimeEditor = firstStop.locator('.activityStartTime');
+  await visibleTimeEditor.waitFor({ state: 'visible' });
+  const timeEditorPresentation = await visibleTimeEditor.evaluate(node => {
+    const style = getComputedStyle(node);
+    const rect = node.getBoundingClientRect();
+    return { opacity: style.opacity, width: rect.width, height: rect.height, pointerEvents: style.pointerEvents };
+  });
+  assert.equal(timeEditorPresentation.opacity, '1', 'opened time editing control must be visible');
+  assert.ok(timeEditorPresentation.width > 40 && timeEditorPresentation.height > 20, 'time editing control must provide a real focusable target');
+  await visibleTimeEditor.focus();
+  assert.equal(await visibleTimeEditor.evaluate(node => document.activeElement === node), true, 'time editing must focus the native time control');
+
   // 1. Time drag: assert HTTP 200 AND authoritative Current Plan revision + start_hour change.
   const planBeforeTime = await fetchCurrentPlan(session);
   const firstItemId = await firstStop.locator('.canvasActivity').getAttribute('data-item-id');
@@ -468,6 +509,17 @@ async function exerciseCanvasBrowserAcceptance(session) {
   assert.ok(timeBox);
   await pointerDrag(session, timeHandle, { x: timeBox.x + timeBox.width / 2, y: timeBox.y + timeBox.height / 2 + 32 });
   await session.frame.locator('.dragOverlay.is-time').waitFor({ state: 'visible' });
+  const timeLiftedPreview = await session.frame.locator('.dragOverlay.is-time').evaluate(node => {
+    const preview = node.querySelector('.dragPreviewTimeNode');
+    const shell = getComputedStyle(node);
+    const style = preview ? getComputedStyle(preview) : null;
+    const rect = preview?.getBoundingClientRect();
+    return { shellBackground: shell.backgroundColor, shellBorderWidth: shell.borderWidth, radius: style?.borderRadius, width: rect?.width || 0, height: rect?.height || 0 };
+  });
+  assert.equal(timeLiftedPreview.shellBackground, 'rgba(0, 0, 0, 0)', 'time drag must lift the circular node without an outer rectangular prompt');
+  assert.equal(timeLiftedPreview.shellBorderWidth, '0px');
+  assert.equal(timeLiftedPreview.radius, '50%');
+  assert.ok(Math.abs(timeLiftedPreview.width - timeLiftedPreview.height) < 1, 'lifted time preview must remain circular');
   assert.equal(await firstStop.locator('.timeBlock').evaluate(node => getComputedStyle(node).opacity), '0.42');
   assert.equal(await firstStop.locator('.canvasActivity').evaluate(node => getComputedStyle(node).opacity), '1');
   const timeWrite = session.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/direct-edits'));
@@ -493,6 +545,9 @@ async function exerciseCanvasBrowserAcceptance(session) {
   assert.ok(targetBox);
   await pointerDrag(session, activitySource, { x: targetBox.x + targetBox.width / 2, y: targetBox.y + targetBox.height / 2 });
   await session.frame.locator('.dragOverlay.is-swap').waitFor({ state: 'visible' });
+  const activityLiftedPreview = session.frame.locator('.dragOverlay.is-swap .dragPreviewActivityCard');
+  assert.equal(await activityLiftedPreview.locator('.dragPreviewCardActions i').count(), 3, 'activity drag preview must retain card-like action affordances');
+  assert.equal(await activityLiftedPreview.evaluate(node => getComputedStyle(node).borderRadius), '14px', 'activity drag preview must retain the activity-card silhouette');
   assert.equal(await activityTarget.evaluate(node => getComputedStyle(node).outlineStyle), 'solid');
   const swapWrite = session.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/direct-edits'));
   await session.page.mouse.up();
@@ -690,7 +745,9 @@ async function exerciseCanvasBrowserAcceptance(session) {
   await session.page.setViewportSize({ width: 1440, height: 1080 });
   await sleep(150);
   const planBeforeKeyboard = await fetchCurrentPlan(session);
-  const keyboardTime = session.frame.locator('.activityStartTime').first();
+  const keyboardTimeStop = session.frame.locator('.canvasStop').first();
+  await keyboardTimeStop.locator('.timeEditButton').click();
+  const keyboardTime = keyboardTimeStop.locator('.activityStartTime');
   await keyboardTime.focus();
   const keyboardWrite = session.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/direct-edits'));
   await keyboardTime.press('ArrowDown');
@@ -792,6 +849,47 @@ async function exerciseCanvasBrowserAcceptance(session) {
     mobileHeaderShot, mobileActivityShot, mobileTouchShot,
   ].filter(Boolean);
   report('CANVAS-BROWSER', 'PASS', `visual foundation & typography, time drag, atomic swap, native text selection, marquee, multi-source combined + Escape, committed cross-day move, invalid/protected no-write, in-drag stale revision, independent day scroll, keyboard edit, mobile 390px layout & real touch drag (${capturedShots.length} screenshots captured)`);
+}
+
+async function exercisePublicSignupToCreateTrip(browser) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.stack || error.message));
+  const email = `public-signup-${Date.now()}@example.test`;
+
+  await page.goto(web, { waitUntil: 'networkidle' });
+  const createLink = page.getByRole('link', { name: /create a trip/i }).first();
+  await createLink.click();
+  await page.waitForURL(url => url.pathname === '/signup' && url.searchParams.get('next') === '/trip-app/index.html#/create', { timeout: 15_000 });
+  await page.locator('#name').fill('Public Signup Organizer');
+  await page.locator('#signup-email').fill(email);
+  await page.locator('#signup-password').fill('PublicSignup123!');
+  await page.locator('#confirm-password').fill('PublicSignup123!');
+  await page.locator('.signup-consent input[type="checkbox"]').check();
+  const registered = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/auth/register');
+  await page.getByRole('button', { name: /create account/i }).click();
+  assert.equal((await registered).status(), 201, 'public signup must create an account');
+  await page.waitForURL(url => url.pathname === '/trip-app/index.html' && url.hash === '#/create', { timeout: 20_000 });
+  await page.locator('.createHero h1').waitFor({ state: 'visible', timeout: 20_000 });
+  assert.ok(await page.evaluate(() => localStorage.getItem('tripsync:authToken')), 'signup must persist the account session for the workspace');
+  await capture(page, 'public-signup-create-trip.png');
+
+  const createTrip = page.getByRole('button', { name: 'Create trip', exact: true });
+  await page.getByPlaceholder('e.g. Summer city weekend').fill('Public Signup Create Trip');
+  await page.getByPlaceholder('e.g. Chicago, Illinois').fill('Seattle, Washington');
+  const calendarDays = page.locator('.rangeCalendar .calendarGrid button:not(:disabled)');
+  await calendarDays.nth(2).click();
+  await calendarDays.nth(5).click();
+  assert.equal(await createTrip.isDisabled(), false, 'publicly signed-up organizer must be able to create a trip');
+  const created = page.waitForResponse(response => response.request().method() === 'POST' && /^\/api\/trips\/?$/.test(new URL(response.url()).pathname));
+  await createTrip.click();
+  assert.ok([200, 201].includes((await created).status()), 'public signup Create trip must persist through the live API');
+  await page.locator('.inviteManager').waitFor({ state: 'visible', timeout: 20_000 });
+  await capture(page, 'public-signup-trip-created.png');
+  assert.deepEqual(pageErrors, [], 'public signup-to-create-trip flow must emit zero page errors');
+  await context.close();
+  report('PUBLIC-SIGNUP-CREATE-TRIP', 'PASS', 'landing Create a trip, real registration, persisted session, workspace create form, and POST /api/trips completed in Chromium');
 }
 
 async function exerciseProductWideAcceptance(browser) {
@@ -1052,6 +1150,7 @@ await waitForFrontend();
 const browser = await chromium.launch({ headless: true, executablePath: installedChromium });
 try {
   if (productWide) {
+    await exercisePublicSignupToCreateTrip(browser);
     await exerciseProductWideAcceptance(browser);
   } else if (canvasOnly) {
     const session = await login(browser, fixture.organizer);
