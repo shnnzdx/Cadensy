@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { createSessionRuntime } from "../../shared/session-runtime/index.js";
 
 const sessionRuntime = createSessionRuntime();
@@ -13,6 +13,7 @@ type SessionAwareLinkProps = {
   signedInLabel?: string;
   className?: string;
   onClick?: () => void;
+  children?: ReactNode;
 };
 
 export default function SessionAwareLink({
@@ -22,6 +23,7 @@ export default function SessionAwareLink({
   signedInLabel = fallbackLabel,
   className,
   onClick,
+  children,
 }: SessionAwareLinkProps) {
   const [resolved, setResolved] = useState({
     href: fallbackHref,
@@ -46,7 +48,7 @@ export default function SessionAwareLink({
 
   return (
     <Link className={className} href={resolved.href} onClick={onClick}>
-      {resolved.label}
+      {children ?? resolved.label}
     </Link>
   );
 }

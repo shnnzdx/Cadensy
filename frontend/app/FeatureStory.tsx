@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { planningFlowSteps } from "../../shared/tripsync-product-content.js";
+import CreateTripLink from "./CreateTripLink";
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const easeOutCubic = (value: number) => 1 - Math.pow(1 - value, 3);
@@ -201,7 +202,7 @@ export default function FeatureStory() {
                             </div>
                           ))}
                         </div>
-                        <Link href={index === 0 ? "/signup?next=/trips/new" : "/how-it-works"}>{feature.action}<span>-&gt;</span></Link>
+                        {index === 0 ? <CreateTripLink label={feature.action}>{feature.action}<span>-&gt;</span></CreateTripLink> : <Link href="/how-it-works">{feature.action}<span>-&gt;</span></Link>}
                       </div>
                     </div>
                   </article>

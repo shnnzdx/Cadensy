@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import BrandLogo from "./BrandLogo";
+import CreateTripLink from "./CreateTripLink";
 import SessionAwareLink from "./SessionAwareLink";
 
 const navLinks = [
@@ -35,7 +36,7 @@ export default function Header() {
 
         <div className="nav-actions desktop-actions">
           <SessionAwareLink fallbackHref="/login" fallbackLabel="Log in" signedInLabel="Open trip" />
-          <SessionAwareLink className="button dark compact" fallbackHref="/signup?next=/trips/new" fallbackLabel="Create a trip" signedInLabel="Open trip" />
+          <CreateTripLink className="button dark compact" label="Create a trip" />
         </div>
 
         <button
@@ -77,7 +78,7 @@ export default function Header() {
 
           <div className="mobile-nav-actions">
             <SessionAwareLink fallbackHref="/login" fallbackLabel="Log in" signedInLabel="Open trip" onClick={() => setOpen(false)} />
-            <SessionAwareLink className="button dark" fallbackHref="/signup?next=/trips/new" fallbackLabel="Create a trip" signedInLabel="Open trip" onClick={() => setOpen(false)} />
+            <CreateTripLink className="button dark" label="Create a trip" onClick={() => setOpen(false)} />
           </div>
         </div>
       </div>

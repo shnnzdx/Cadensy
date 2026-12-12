@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   itemMapCoords,
@@ -90,6 +90,16 @@ const durationChoices = item => {
   const choices = [30, 45, 60, 90, 120, 150, 180]
   if (item.durationMin && !choices.includes(item.durationMin)) choices.push(item.durationMin)
   return choices.sort((a, b) => a - b)
+}
+
+// A missing duration is meaningful: the API model allows it to be null, so the
+// timeline must not invent an end time from a display-only default.
+const endTimeFor = item => {
+  const startHour = Number(item.startHour)
+  const durationMin = Number(item.durationMin)
+  if (!Number.isFinite(startHour) || !Number.isFinite(durationMin) || durationMin <= 0) return null
+  const endHour = startHour + durationMin / 60
+  return endHour <= 24 ? timeInputFromHour(endHour) : null
 }
 
 function ReplacePopover({ item, app, onClose }) {
@@ -203,6 +213,8 @@ function ReplacePopover({ item, app, onClose }) {
 
 function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
   const { app } = view
+  const [timeEditing, setTimeEditing] = useState(false)
+  const timeInputRef = useRef(null)
   const protectedItem = itemIsProtected(item)
   const canEdit = itemCanEdit(item)
   const canManageBooking = itemCanManageBooking(item)
@@ -215,13 +227,17 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
     ? canvas.drag.type
     : null
   const category = categoryPresentation(item)
+  const endTime = endTimeFor(item)
   const distance = nextItem ? straightLineLabel(item, nextItem) : null
   const comments = view.comments[item.id] || []
   const history = view.changeHistory[item.id] || []
 
+  useEffect(() => {
+    if (timeEditing) timeInputRef.current?.focus()
+  }, [timeEditing])
+
   return <div className={cx('canvasStop', isDragSource && 'isSource', isDragSource && canvas.drag?.mode && `is-${canvas.drag.mode}`)}>
     <div className="canvasRow">
-      <span className="canvasTimelineNode" aria-hidden="true">{index + 1}</span>
       <div
         className={cx('timeBlock', timeSelected && 'isSelected', protectedItem && 'isProtected', dropType && `drop-${dropType}`, canvas.feedback?.tone === 'submitting' && canvas.drag?.itemId === item.id && 'isSubmitting')}
         data-canvas-block="time"
@@ -229,20 +245,25 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
         data-day-id={day.id}
         onPointerDown={event => canvas.beginPointer(event, { kind: 'block', blockType: 'time', itemId: item.id, dayId: day.id })}
       >
-        <button type="button" className="dragHandle" data-drag-handle aria-label={`Drag time for ${item.title}`} onPointerDown={event => { event.stopPropagation(); canvas.beginPointer(event, { kind: 'block', blockType: 'time', itemId: item.id, dayId: day.id }) }}><Icon name="grip" /></button>
-        <label className="timeLabel">
-          <span>Start</span>
-          <input
+        <button type="button" className="timeDragHandle" data-drag-handle aria-label={`Drag time for ${item.title}`} onPointerDown={event => { event.stopPropagation(); canvas.beginPointer(event, { kind: 'block', blockType: 'time', itemId: item.id, dayId: day.id }) }}><Icon name="grip" /></button>
+        <div className="timeLabel">
+          {timeEditing ? <input
+            ref={timeInputRef}
             className="activityStartTime"
             type="time"
             step="60"
             aria-label={`Start time for ${item.title}`}
             value={timeInputFromHour(item.startHour)}
             disabled={!canEdit}
+            onBlur={() => setTimeEditing(false)}
             onChange={event => canvas.onTimeInput(item, event.target.value)}
-            onKeyDown={event => canvas.onTimeKeyDown(event, item)}
-          />
-        </label>
+            onKeyDown={event => {
+              if (event.key === 'Escape') setTimeEditing(false)
+              canvas.onTimeKeyDown(event, item)
+            }}
+          /> : <button type="button" className="timeEditButton timeNodeStart" aria-label={`Edit start time for ${item.title}`} disabled={!canEdit} onPointerDown={event => event.stopPropagation()} onClick={() => setTimeEditing(true)}>{timeInputFromHour(item.startHour)}</button>}
+          <span className="timeNodeEnd">{endTime ? `Ends ${endTime}` : 'End time unavailable'}</span>
+        </div>
       </div>
       <article
         id={`trip-item-${item.id}`}
@@ -255,7 +276,7 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
         <button type="button" className="dragHandle" data-drag-handle aria-label={`Drag activity ${item.title}`} onPointerDown={event => { event.stopPropagation(); canvas.beginPointer(event, { kind: 'block', blockType: 'activity', itemId: item.id, dayId: day.id }) }}><Icon name="grip" /></button>
         <div className="canvasActivityBody">
           <div className="canvasTitleLine">
-            <h3>{placeDisplayName(item.title)}</h3>
+            <h3><span className="canvasActivityIndex" aria-hidden="true">{index + 1}</span>{placeDisplayName(item.title)}</h3>
             <span>{category.label}{item.durationMin ? ` · ${item.durationMin} min` : ''}</span>
           </div>
           {usefulLocalName(item) && <p className="canvasLocal">{usefulLocalName(item)}</p>}
@@ -263,16 +284,19 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
           {protectedItem && <p className="canvasLock"><Icon name="lock" />{protectionLabel || 'Protected'}</p>}
           {canEdit && protectedItem && item.protection?.reason === 'majority_consensus' && <p className="canvasHint">Editing this activity will reset its current approvals.</p>}
           {canEdit && item.protection?.reason === 'actual_booking' && <p className="canvasHint">This changes the itinerary, not the external reservation.</p>}
-          <div className="canvasFacts">
-            <label>Date
-              <input type="date" aria-label={`Date for ${item.title}`} value={item.dayDate || ''} min={app.trip?.preferredStartDate || undefined} max={app.trip?.preferredEndDate || undefined} disabled={!canEdit} onChange={event => canvas.onDateChange(item, event.target.value)} />
-            </label>
-            <label>Duration
-              <select aria-label={`Duration for ${item.title}`} value={item.durationMin || 60} disabled={!canEdit} onChange={event => canvas.onDurationChange(item, event.target.value)}>
-                {durationChoices(item).map(minutes => <option key={minutes} value={minutes}>{minutes} min</option>)}
-              </select>
-            </label>
-          </div>
+          <details className="canvasDetails">
+            <summary>Schedule details</summary>
+            <div className="canvasFacts">
+              <label>Date
+                <input type="date" aria-label={`Date for ${item.title}`} value={item.dayDate || ''} min={app.trip?.preferredStartDate || undefined} max={app.trip?.preferredEndDate || undefined} disabled={!canEdit} onChange={event => canvas.onDateChange(item, event.target.value)} />
+              </label>
+              <label>Duration
+                <select aria-label={`Duration for ${item.title}`} value={item.durationMin || 60} disabled={!canEdit} onChange={event => canvas.onDurationChange(item, event.target.value)}>
+                  {durationChoices(item).map(minutes => <option key={minutes} value={minutes}>{minutes} min</option>)}
+                </select>
+              </label>
+            </div>
+          </details>
           <div className="canvasActions">
             <ActivityApprovalControl item={item} app={app} />
             <button type="button" className="canvasAction" aria-label={`Discuss ${item.title}`} title="Discuss" onClick={() => actions.toggleCommentComposer(item.id)}><Icon name="discuss" /><span className="canvasActionLabel">Discuss</span>{comments.length > 0 && <i>{comments.length}</i>}</button>
@@ -408,10 +432,15 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
     )}
     {canvas.drag && createPortal(
       <div className={cx('dragOverlay', `is-${canvas.drag.type}`, `is-${canvas.drag.mode}`, canvas.drag.phase === 'returning' && 'isReturning')} style={{ transform: `translate3d(${canvas.drag.x}px, ${canvas.drag.y}px, 0)` }} role="status">
-        {canvas.drag.mode !== 'activity' && <div className="dragPreviewTime"><span>Start</span><strong>{timeInputFromHour(canvas.drag.sourceItems?.[0]?.startHour || 0)}</strong></div>}
-        {canvas.drag.mode !== 'time' && <div className="dragPreviewActivity"><strong>{canvas.drag.title}</strong><span>{canvas.drag.sourceItems?.[0]?.place || 'Activity'}</span></div>}
+        {canvas.drag.mode !== 'activity' && <div className="dragPreviewTimeNode"><span>Start</span><strong>{timeInputFromHour(canvas.drag.sourceItems?.[0]?.startHour || 0)}</strong><em>{endTimeFor(canvas.drag.sourceItems?.[0] || {}) ? `Ends ${endTimeFor(canvas.drag.sourceItems?.[0] || {})}` : 'End time unavailable'}</em></div>}
+        {canvas.drag.mode !== 'time' && <div className="dragPreviewActivityCard">
+          <span className="dragPreviewActivityType">Activity{canvas.drag.sourceItems?.[0]?.durationMin ? ` · ${canvas.drag.sourceItems[0].durationMin} min` : ''}</span>
+          <strong>{canvas.drag.title}</strong>
+          <span>{canvas.drag.sourceItems?.[0]?.place || 'Location unavailable'}</span>
+          <span className="dragPreviewCardActions" aria-hidden="true"><i /><i /><i /></span>
+        </div>}
         {canvas.drag.sourceItems?.length > 1 && <span className="dragPreviewCount">+{canvas.drag.sourceItems.length - 1} more item{canvas.drag.sourceItems.length > 2 ? 's' : ''}</span>}
-        <span className="dragOverlayOutcome">{canvas.drag.sourceItems?.length || 1} item{canvas.drag.sourceItems?.length === 1 ? '' : 's'} · {canvas.drag.label}</span>
+        <span className="dragOverlayOutcome">{canvas.drag.mode === 'activity' ? 'Activity target' : 'Time target'} · {canvas.drag.label}</span>
       </div>,
       document.body,
     )}

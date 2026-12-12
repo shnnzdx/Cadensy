@@ -3,25 +3,15 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import BrandLogo from "./BrandLogo";
+import CreateTripLink from "./CreateTripLink";
 import SessionAwareLink from "./SessionAwareLink";
-import { createSessionRuntime } from "../../shared/session-runtime/index.js";
 
 const links = [["Product", "/"], ["How It Works", "/how-it-works"], ["Privacy", "/privacy"], ["FAQ", "/faq"]];
-const sessionRuntime = createSessionRuntime();
 
 function AuthActions({ mobile = false, onClick }: { mobile?: boolean; onClick?: () => void }) {
-  const [signedIn, setSignedIn] = useState(() => sessionRuntime.restoreTechnicalSession().facts.kind === "account");
-  useEffect(() => {
-    setSignedIn(sessionRuntime.restoreTechnicalSession().facts.kind === "account");
-  }, []);
-
-  if (signedIn) {
-    return <SessionAwareLink className={mobile ? "button dark" : "button dark compact"} fallbackHref="/trip" fallbackLabel="Open trip" signedInLabel="Open trip" onClick={onClick} />;
-  }
-
   return <>
-    <SessionAwareLink fallbackHref="/login" fallbackLabel="Log in" signedInLabel="Open trip" />
-    <SessionAwareLink className={mobile ? "button dark" : "button dark compact"} fallbackHref="/signup?next=/trips/new" fallbackLabel="Sign up" signedInLabel="Open trip" onClick={onClick} />
+    <SessionAwareLink fallbackHref="/login" fallbackLabel="Log in" signedInLabel="Open trip" onClick={onClick} />
+    <CreateTripLink className={mobile ? "button dark" : "button dark compact"} label="Create a trip" onClick={onClick} />
   </>;
 }
 
