@@ -11,7 +11,7 @@ Use this only for new broad backend cleanup or repository consolidation, not rou
 >
 > Do not refactor solely because a module is large. Do not weaken membership authorization, server-owned conversation context, transaction ownership, idempotency, concurrency fencing, redaction, or fail-closed runtime selection. Keep `shared/session-runtime/` responsible for browser session mechanics and identity-header assembly; backend code remains responsible for authorization and persisted truth.
 >
-> Recorded production is Pydantic on `tripsync-backend:31`, while local configuration can default to Legacy. Preserve that distinction. CD-03 is activation evidence but not real-provider Pydantic end-to-end acceptance. Historical `AI_enhanced/PR-*` reports must not override newer status evidence.
+> Recorded production is Pydantic on `tripsync-backend:31`, while local configuration can default to Legacy. Preserve that distinction. CD-03 is activation evidence but not real-provider Pydantic end-to-end acceptance. Historical `AI_enhanced/archive/PR-*` reports must not override newer status evidence.
 >
 > Prefer compatibility-preserving migrations with tests at each seam. Do not perform live AWS changes, database migrations, or provider calls unless the task explicitly authorizes them. Never expose secret values.
 
