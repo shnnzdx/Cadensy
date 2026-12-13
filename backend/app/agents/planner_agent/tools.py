@@ -1,15 +1,32 @@
-"""Travel-scoped, run-isolated tools for the LangChain/LangGraph Planner Agent.
+"""Travel-scoped, run-isolated tools for the LangChain/LangGraph Planner Agent (PA-02A).
+
+Capability-oriented Tool Inventory (10 domain tools + ``write_todos``):
+1. ``get_trip_planning_brief`` — authorized, privacy-safe detached trip facts.
+2. ``search_places`` — unified Geographic-first place discovery (Cadensy Place
+   Cache / fixtures + optional Geoapify Places v2). Replaces PA-01
+   ``search_destination_places`` to avoid parallel duplicate place search tools.
+3. ``get_place_details`` — verified place detail lookup (Cache / Geoapify Place
+   Details v2) AND optional Entity Resolution linking a web-discovered name to
+   verified geographic places. Replaces PA-01 ``inspect_place_details``.
+4. ``search_web`` — Adaptive Hybrid Search (``standard`` / ``supplementary`` /
+   ``cross_check``) routed across DeepSeek Search and Tavily Search.
+5. ``read_web_page`` — Level-2 on-demand web extraction routed across DeepSeek
+   Fetch and Tavily Extract with public-URL / SSRF boundary enforcement.
+6. ``record_research_fact`` — submit a structured fact grounded in a server-
+   minted ``source_evidence_id`` + verbatim excerpt (programmatically verified;
+   conflicts preserved rather than overwritten).
+7. ``read_research_evidence`` — selective retrieval from the run-scoped
+   Research Workspace (by place, fact type, evidence ID, source, or unresolved).
+8. ``update_draft_itinerary`` — update run-scoped candidate Draft Itinerary.
+9. ``validate_draft_itinerary`` — run independent deterministic validation.
+10. ``submit_planner_outcome`` — record proposed terminal outcome (final
+    ``completed`` and ``infeasible`` remain gated by the Harness).
 
 Security & isolation invariants:
-- ``trip_id``, ``actor_membership_id``, ``PlanningWorkspace``, and domain
-  readers are bound in Python closures per run. Model-visible schemas never
-  accept ``trip_id``, ``actor_membership_id``, SQL, filesystem paths, or shell
-  commands.
-- No tool mutates the Authoritative Plan or any database table.
-- ``PlanningWorkspace`` is strictly per-run: Draft Itinerary and gathered place
-  evidence cannot leak across runs or trips.
-- Unknown or nonexistent places always return explicit ``not_found`` /
-  ``unknown_fields`` markers; nothing is fabricated.
+- ``trip_id``, ``actor_membership_id``, ``PlanningWorkspace``, and routers are
+  bound in Python closures per run.
+- No shell, filesystem, raw SQL, arbitrary HTTP, or authoritative-plan writes.
+- External search/page payloads are size-capped and framed as untrusted data.
 """
 
 from __future__ import annotations
@@ -26,17 +43,28 @@ from .contracts import (
     DraftActivity,
     DraftDay,
     DraftItinerary,
+    PlaceEntityMatch,
     PlaceEvidence,
     PlannerOutcomeStatus,
+    ResearchBudget,
+    SearchMode,
     TripPlanningBrief,
     ValidationReport,
+)
+from .entity_resolution import resolve_web_candidate_to_places
+from .evidence import EvidenceStore
+from .router import AdaptiveResearchRouter
+from .security import (
+    ProtectedDataRegistry,
+    frame_untrusted_payload,
+    truncate_text,
 )
 from .validator import validate_draft_itinerary
 
 
 @dataclass
 class ProposedOutcome:
-    """Agent-proposed terminal outcome (still subject to independent validation)."""
+    """Agent-proposed terminal outcome (still subject to independent gating)."""
 
     status: PlannerOutcomeStatus
     summary: str
@@ -60,6 +88,11 @@ class PlanningWorkspace:
     actor_membership_id: str
     brief: TripPlanningBrief | None = None
     evidence_by_place_id: dict[str, PlaceEvidence] = field(default_factory=dict)
+    evidence_store: EvidenceStore = field(default_factory=EvidenceStore)
+    protected_registry: ProtectedDataRegistry = field(
+        default_factory=ProtectedDataRegistry
+    )
+    entity_matches: dict[str, PlaceEntityMatch] = field(default_factory=dict)
     draft_itinerary: DraftItinerary | None = None
     last_validation: ValidationReport | None = None
     proposed_outcome: ProposedOutcome | None = None
@@ -67,7 +100,7 @@ class PlanningWorkspace:
 
 
 # ---------------------------------------------------------------------------
-# Tool input schemas (Pydantic v2 models for clean LangChain tool binding)
+# Tool input schemas (Pydantic v2 models)
 # ---------------------------------------------------------------------------
 
 
@@ -78,7 +111,7 @@ class SearchPlacesArgs(BaseModel):
     )
     category: str | None = Field(
         default=None,
-        description="Optional category filter (e.g., museum, park, restaurant, landmark).",
+        description="Optional category filter (e.g., museum, park, restaurant, landmark, catering.restaurant).",
     )
     meal_only: bool | None = Field(
         default=None,
@@ -88,6 +121,20 @@ class SearchPlacesArgs(BaseModel):
         default_factory=list,
         description="Optional required tags or dietary tags (e.g., ['vegetarian']).",
     )
+    latitude: float | None = Field(
+        default=None,
+        description="Optional center latitude for radius/nearby geographic search.",
+    )
+    longitude: float | None = Field(
+        default=None,
+        description="Optional center longitude for radius/nearby geographic search.",
+    )
+    radius_m: int | None = Field(
+        default=None,
+        ge=100,
+        le=25000,
+        description="Optional search radius in meters when latitude/longitude are provided.",
+    )
     limit: int = Field(
         default=12,
         ge=1,
@@ -96,9 +143,90 @@ class SearchPlacesArgs(BaseModel):
     )
 
 
-class InspectPlaceArgs(BaseModel):
-    place_id: str = Field(
-        description="Exact place_id returned by search_destination_places."
+class GetPlaceDetailsArgs(BaseModel):
+    place_id: str | None = Field(
+        default=None,
+        description="Exact place_id returned by search_places (e.g., 'geoapify:...').",
+    )
+    candidate_name: str | None = Field(
+        default=None,
+        description="Optional web-discovered place name to resolve against verified geographic places.",
+    )
+    address_hint: str | None = Field(
+        default=None,
+        description="Optional address or district hint to disambiguate entity resolution.",
+    )
+    source_url: str | None = Field(
+        default=None,
+        description="Optional original source URL where candidate_name was discovered.",
+    )
+
+
+class SearchWebArgs(BaseModel):
+    query: str = Field(
+        description="Public travel search query (1-128 chars; never include private member info)."
+    )
+    mode: Literal["standard", "supplementary", "cross_check"] = Field(
+        default="standard",
+        description=(
+            "'standard' uses the default provider; 'supplementary' prefers a different "
+            "provider than previously tried; 'cross_check' queries both providers within "
+            "budget and deduplicates by canonical original URL."
+        ),
+    )
+    max_results: int = Field(default=5, ge=1, le=15)
+    include_domains: list[str] = Field(default_factory=list)
+    exclude_domains: list[str] = Field(default_factory=list)
+    time_range: Literal["day", "week", "month", "year"] | None = Field(default=None)
+    force_refresh: bool = Field(default=False)
+
+
+class ReadWebPageArgs(BaseModel):
+    url: str = Field(
+        description="Public http/https URL from search results to fetch/extract on demand."
+    )
+    query: str | None = Field(
+        default=None,
+        description="Optional focus topic (e.g., 'ticket price opening hours') for extraction.",
+    )
+    force_refresh: bool = Field(default=False)
+
+
+class RecordResearchFactArgs(BaseModel):
+    subject_place_id: str = Field(
+        description="Target place_id or web-candidate identifier this fact describes."
+    )
+    fact_type: str = Field(
+        description="Fact field (e.g., price, opening_hours, dietary, reservation, accessibility)."
+    )
+    value: Any = Field(description="Structured extracted value.")
+    source_evidence_id: str | None = Field(
+        default=None,
+        description="Exact server-minted evidence_id returned by search_web, read_web_page, or search_places.",
+    )
+    supporting_excerpt: str = Field(
+        description="Verbatim excerpt from the cited source supporting this value."
+    )
+    is_estimate: bool = Field(
+        default=False,
+        description="Set True if this is an explicit planning assumption rather than sourced evidence.",
+    )
+    applicable_date: str | None = Field(
+        default=None,
+        description="Optional ISO date (YYYY-MM-DD) or season when this fact applies.",
+    )
+    currency: str | None = Field(default=None)
+    unit: str | None = Field(default=None)
+
+
+class ReadResearchEvidenceArgs(BaseModel):
+    subject_place_id: str | None = Field(default=None)
+    fact_type: str | None = Field(default=None)
+    evidence_id: str | None = Field(default=None)
+    source_provider: str | None = Field(default=None)
+    unresolved_only: bool = Field(
+        default=False,
+        description="When True, return only unknown/conflicting facts, conflicts, and open gaps.",
     )
 
 
@@ -149,7 +277,7 @@ class SubmitOutcomeArgs(BaseModel):
     status: Literal["completed", "needs_clarification", "infeasible", "incomplete"] = Field(
         description=(
             "Proposed terminal status. 'completed' requires a valid draft itinerary; "
-            "independent validation will still verify before completion is accepted."
+            "'infeasible' requires deterministic closed-domain proof."
         )
     )
     summary: str = Field(description="Concise traveler-facing summary of the result.")
@@ -175,8 +303,17 @@ def build_planner_tools(
     workspace: PlanningWorkspace,
     trip_reader: TripFactsReader,
     place_reader: PlaceEvidenceReader,
+    research_router: AdaptiveResearchRouter | None = None,
+    research_budget: ResearchBudget | None = None,
 ) -> list[BaseTool]:
     """Create the exact set of travel-scoped tools for a single Planner run."""
+    budget = research_budget or ResearchBudget()
+    router = research_router or AdaptiveResearchRouter(
+        budget=budget,
+        evidence_store=workspace.evidence_store,
+        protected_registry=workspace.protected_registry,
+        place_reader=place_reader,
+    )
 
     def _ensure_brief() -> TripPlanningBrief:
         if workspace.brief is None:
@@ -193,60 +330,264 @@ def build_planner_tools(
         brief = _ensure_brief()
         return _serialize_brief(brief)
 
-    @tool("search_destination_places", args_schema=SearchPlacesArgs)
-    def search_destination_places(
+    @tool("search_places", args_schema=SearchPlacesArgs)
+    def search_places(
         query: str | None = None,
         category: str | None = None,
         meal_only: bool | None = None,
         tags: list[str] | None = None,
+        latitude: float | None = None,
+        longitude: float | None = None,
+        radius_m: int | None = None,
         limit: int = 12,
     ) -> dict[str, Any]:
-        """Search verified place candidates for the trip's destination. Returns grounded place_ids, known facts, and explicit unknown_fields."""
-        workspace.tool_call_names.append("search_destination_places")
+        """Search verified geographic place candidates (Cadensy Place Cache / Geoapify Places). Returns grounded place_ids, known facts, and explicit unknown_fields."""
+        workspace.tool_call_names.append("search_places")
         brief = _ensure_brief()
-        places = place_reader.search_places(
+        places, errors, status = router.search_places(
             destination=brief.destination,
             query=query,
             category=category,
             meal_only=meal_only,
             tags=tags or (),
+            latitude=latitude,
+            longitude=longitude,
+            radius_m=radius_m,
             limit=limit,
         )
         for place in places:
             workspace.evidence_by_place_id[place.place_id] = place
+            workspace.evidence_store.register_place_source(place)
         return {
+            "status": status,
             "destination": brief.destination,
             "count": len(places),
             "places": [_serialize_place(p) for p in places],
+            "errors": errors,
         }
 
-    @tool("inspect_place_details", args_schema=InspectPlaceArgs)
-    def inspect_place_details(place_id: str) -> dict[str, Any]:
-        """Inspect verified details for a specific place_id. Returns status='not_found' if the place does not exist in verified evidence."""
-        workspace.tool_call_names.append("inspect_place_details")
+    @tool("get_place_details", args_schema=GetPlaceDetailsArgs)
+    def get_place_details(
+        place_id: str | None = None,
+        candidate_name: str | None = None,
+        address_hint: str | None = None,
+        source_url: str | None = None,
+    ) -> dict[str, Any]:
+        """Inspect verified details for a place_id OR resolve a web-discovered candidate_name against verified geographic places."""
+        workspace.tool_call_names.append("get_place_details")
         brief = _ensure_brief()
-        place = workspace.evidence_by_place_id.get(place_id)
-        if place is None:
-            place = place_reader.get_place(
-                destination=brief.destination, place_id=place_id
-            )
-            if place is not None:
-                workspace.evidence_by_place_id[place.place_id] = place
-        if place is None:
+
+        if place_id:
+            place = workspace.evidence_by_place_id.get(place_id)
+            errors: list[dict[str, str]] = []
+            if place is None:
+                place, errors = router.get_place_details(
+                    destination=brief.destination, place_id=place_id
+                )
+                if place is not None:
+                    workspace.evidence_by_place_id[place.place_id] = place
+                    workspace.evidence_store.register_place_source(place)
+            if place is None:
+                return {
+                    "status": "not_found",
+                    "verified": False,
+                    "place_id": place_id,
+                    "errors": errors,
+                    "message": (
+                        "Place not found in verified destination evidence. "
+                        "Do not invent facts or schedule unverified places."
+                    ),
+                }
             return {
-                "status": "not_found",
-                "verified": False,
-                "place_id": place_id,
-                "message": (
-                    "Place not found in verified destination evidence. "
-                    "Do not invent facts or schedule unverified places."
-                ),
+                "status": "found",
+                "verified": place.provenance.verified,
+                "place": _serialize_place(place),
+                "errors": errors,
             }
+
+        if candidate_name and candidate_name.strip():
+            # Ensure we have geographic candidates to match against
+            known = list(workspace.evidence_by_place_id.values())
+            if not known:
+                fetched, _, _ = router.search_places(
+                    destination=brief.destination,
+                    query=candidate_name.strip(),
+                    limit=10,
+                )
+                for p in fetched:
+                    workspace.evidence_by_place_id[p.place_id] = p
+                    workspace.evidence_store.register_place_source(p)
+                known = list(workspace.evidence_by_place_id.values())
+
+            match = resolve_web_candidate_to_places(
+                candidate_name=candidate_name.strip(),
+                destination=brief.destination,
+                known_places=known,
+                address_hint=address_hint,
+                source_url=source_url,
+            )
+            workspace.entity_matches[candidate_name.strip().casefold()] = match
+            return {
+                "status": match.status.value,
+                "candidate_name": match.candidate_name,
+                "matched_place_id": match.matched_place_id,
+                "candidate_place_ids": list(match.candidate_place_ids),
+                "navigable": match.navigable,
+                "coordinates_verified": match.coordinates_verified,
+                "source_url": match.source_url,
+                "reason": match.reason,
+            }
+
         return {
-            "status": "found",
-            "verified": place.provenance.verified,
-            "place": _serialize_place(place),
+            "status": "invalid_request",
+            "message": "Provide either place_id or candidate_name.",
         }
+
+    @tool("search_web", args_schema=SearchWebArgs)
+    def search_web(
+        query: str,
+        mode: Literal["standard", "supplementary", "cross_check"] = "standard",
+        max_results: int = 5,
+        include_domains: list[str] | None = None,
+        exclude_domains: list[str] | None = None,
+        time_range: Literal["day", "week", "month", "year"] | None = None,
+        force_refresh: bool = False,
+    ) -> dict[str, Any]:
+        """Search the public web for travel facts, niche experiences, ticket prices, or policies using Adaptive Hybrid Search."""
+        workspace.tool_call_names.append("search_web")
+        outcome = router.search_web(
+            query=query,
+            mode=SearchMode(mode),
+            max_results=max_results,
+            include_domains=include_domains or (),
+            exclude_domains=exclude_domains or (),
+            time_range=time_range,
+            force_refresh=force_refresh,
+        )
+        max_snippet = max(120, budget.max_tool_output_chars // max(1, max_results))
+        serialized_hits = []
+        for hit in outcome.hits:
+            snippet_bounded, _ = truncate_text(hit.snippet, max_snippet)
+            serialized_hits.append(
+                {
+                    "evidence_id": hit.evidence_id,
+                    "title": hit.title,
+                    "url": hit.url,
+                    "canonical_url": hit.canonical_url,
+                    "snippet": snippet_bounded,
+                    "source_provider": hit.source_provider,
+                    "retrieval_timestamp": hit.retrieval_timestamp,
+                    "published_at": hit.published_at,
+                    "also_returned_by": list(hit.also_returned_by),
+                }
+            )
+        return frame_untrusted_payload(
+            source_provider=",".join(outcome.providers_used) or "router",
+            payload={
+                "status": outcome.status,
+                "mode": outcome.mode.value,
+                "providers_used": list(outcome.providers_used),
+                "deduplicated_from_cache": outcome.deduplicated_from_cache,
+                "shared_original_urls": list(outcome.shared_original_urls),
+                "result_count": len(serialized_hits),
+                "results": serialized_hits,
+                "errors": list(outcome.errors),
+                "message": outcome.message,
+            },
+        )
+
+    @tool("read_web_page", args_schema=ReadWebPageArgs)
+    def read_web_page(
+        url: str,
+        query: str | None = None,
+        force_refresh: bool = False,
+    ) -> dict[str, Any]:
+        """Fetch and extract bounded main text from a public http/https webpage on demand for verifying prices, hours, or policies."""
+        workspace.tool_call_names.append("read_web_page")
+        outcome = router.read_web_page(
+            url=url, query=query, force_refresh=force_refresh
+        )
+        if outcome.page is None:
+            return frame_untrusted_payload(
+                source_provider=outcome.provider_used or "router",
+                original_url=url,
+                payload={
+                    "status": outcome.status,
+                    "errors": list(outcome.errors),
+                    "message": outcome.message,
+                },
+            )
+        return frame_untrusted_payload(
+            source_provider=outcome.page.source_provider,
+            original_url=outcome.page.url,
+            payload={
+                "status": outcome.status,
+                "evidence_id": outcome.page.evidence_id,
+                "title": outcome.page.title,
+                "canonical_url": outcome.page.canonical_url,
+                "content_excerpt": outcome.page.content_excerpt,
+                "truncated": outcome.page.truncated,
+                "retrieval_timestamp": outcome.page.retrieval_timestamp,
+                "deduplicated_from_cache": outcome.deduplicated_from_cache,
+                "errors": list(outcome.errors),
+                "message": outcome.message,
+            },
+        )
+
+    @tool("record_research_fact", args_schema=RecordResearchFactArgs)
+    def record_research_fact(
+        subject_place_id: str,
+        fact_type: str,
+        value: Any,
+        source_evidence_id: str | None = None,
+        supporting_excerpt: str = "",
+        is_estimate: bool = False,
+        applicable_date: str | None = None,
+        currency: str | None = None,
+        unit: str | None = None,
+    ) -> dict[str, Any]:
+        """Record a structured candidate fact grounded in a server-minted source_evidence_id and verbatim excerpt."""
+        workspace.tool_call_names.append("record_research_fact")
+        fact, note = workspace.evidence_store.record_candidate_fact(
+            subject_place_id=subject_place_id,
+            fact_type=fact_type,
+            value=value,
+            source_evidence_id=source_evidence_id,
+            supporting_excerpt=supporting_excerpt,
+            is_estimate=is_estimate,
+            applicable_date=applicable_date,
+            currency=currency,
+            unit=unit,
+        )
+        return {
+            "evidence_id": fact.evidence_id,
+            "subject_place_id": fact.subject_place_id,
+            "fact_type": fact.fact_type,
+            "value": fact.value,
+            "status": fact.status.value,
+            "source_provider": fact.source_provider,
+            "original_source_url": fact.original_source_url,
+            "retrieval_timestamp": fact.retrieval_timestamp,
+            "verification_note": note,
+        }
+
+    @tool("read_research_evidence", args_schema=ReadResearchEvidenceArgs)
+    def read_research_evidence(
+        subject_place_id: str | None = None,
+        fact_type: str | None = None,
+        evidence_id: str | None = None,
+        source_provider: str | None = None,
+        unresolved_only: bool = False,
+    ) -> dict[str, Any]:
+        """Selectively retrieve stored facts, conflicts, and evidence artifacts from this run's Research Workspace."""
+        workspace.tool_call_names.append("read_research_evidence")
+        return workspace.evidence_store.query(
+            subject_place_id=subject_place_id,
+            fact_type=fact_type,
+            evidence_id=evidence_id,
+            source_provider=source_provider,
+            unresolved_only=unresolved_only,
+        )
 
     @tool("update_draft_itinerary", args_schema=UpdateDraftArgs)
     def update_draft_itinerary(
@@ -339,7 +680,6 @@ def build_planner_tools(
             assumptions=tuple(assumptions or ()),
             tradeoffs=tuple(tradeoffs or ()),
         )
-        # Clear stale validation result until re-validated
         workspace.last_validation = None
 
         return {
@@ -361,6 +701,7 @@ def build_planner_tools(
             brief=brief,
             draft=workspace.draft_itinerary,
             verified_places=workspace.evidence_by_place_id,
+            evidence_store=workspace.evidence_store,
         )
         workspace.last_validation = report
         return _serialize_validation(report)
@@ -374,7 +715,7 @@ def build_planner_tools(
         assumptions: list[str] | None = None,
         tradeoffs: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Record the agent's proposed final outcome. Final 'completed' status is still gated by independent harness validation."""
+        """Record the agent's proposed final outcome. Final 'completed' and 'infeasible' are gated by independent harness verification."""
         workspace.tool_call_names.append("submit_planner_outcome")
         outcome_status = PlannerOutcomeStatus(status)
         workspace.proposed_outcome = ProposedOutcome(
@@ -397,8 +738,12 @@ def build_planner_tools(
 
     return [
         get_trip_planning_brief,
-        search_destination_places,
-        inspect_place_details,
+        search_places,
+        get_place_details,
+        search_web,
+        read_web_page,
+        record_research_fact,
+        read_research_evidence,
         update_draft_itinerary,
         validate_draft_itinerary_tool,
         submit_planner_outcome,
