@@ -1,0 +1,467 @@
+"""Application-level Run Snapshot & Recovery-ready State (PA-02C C08).
+
+Why Application-level Snapshot instead of LangGraph Checkpoint alone:
+Cadensy's authoritative domain working state (``EvidenceStore``,
+``PlaceEvidence``, ``RouteEvidence``, ``DraftItinerary``, consumed research
+budget, and authorization scope) lives in ``PlanningWorkspace``, NOT inside
+LangGraph graph messages.
+
+Security & Integrity invariants:
+- Strictly excludes API keys, auth tokens, DB sessions, HTTP clients, raw
+  private member texts, and unlicensed full webpage bodies.
+- Recovery requires re-authorization via ``TripFactsReader`` for the exact
+  ``(trip_id, actor_membership_id)``; cross-trip or unauthorized recovery
+  fails closed with ``PlannerAuthorizationError``.
+- Facts whose backing raw excerpt/source is absent from the snapshot are
+  downgraded to ``EvidenceStatus.UNKNOWN`` / ``VerificationLevel.UNVERIFIED``
+  rather than automatically trusted by historical ``evidence_id``.
+- Consumed usage counts are preserved so recovery never resets budgets.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from datetime import date, datetime, timezone
+import json
+from typing import Any
+
+from .capabilities import PlannerAuthorizationError, TripFactsReader
+from .contracts import (
+    CostEstimate,
+    CostKind,
+    CostScope,
+    DraftActivity,
+    DraftDay,
+    DraftItinerary,
+    EvidenceStatus,
+    FactEvidence,
+    FactProvenance,
+    FactSourceKind,
+    PlaceEvidence,
+    PlannedLeg,
+    PricingUnit,
+    RouteEvidence,
+    RunSnapshot,
+    SourceConflict,
+    TaskPlanItem,
+    TransportMode,
+    VerificationLevel,
+)
+from .effective_facts import reproject_draft_with_effective_facts
+from .tools import PlanningWorkspace
+
+SNAPSHOT_SCHEMA_VERSION = "1.0"
+
+
+def export_run_snapshot(
+    *,
+    workspace: PlanningWorkspace,
+    goal: str,
+    task_plan: tuple[TaskPlanItem, ...] = (),
+    consumed_usage: dict[str, int] | None = None,
+) -> RunSnapshot:
+    """Capture a consistent, sanitized, versioned snapshot of ``PlanningWorkspace``."""
+    brief = workspace.brief
+    trip_rev = brief.authoritative_plan.revision if brief else 0
+    hard_constraints = tuple(
+        {
+            "constraint_id": hc.constraint_id,
+            "kind": hc.kind,
+            "params": hc.params,
+            "safe_summary": hc.safe_summary,
+            "affected_member_count": hc.affected_member_count,
+        }
+        for hc in (brief.hard_constraints if brief else ())
+    )
+    places = tuple(
+        {
+            "place_id": p.place_id,
+            "name": p.name,
+            "local_name": p.local_name,
+            "destination": p.destination,
+            "category": p.category,
+            "address": p.address,
+            "latitude": p.latitude,
+            "longitude": p.longitude,
+            "price_per_person": p.price_per_person,
+            "duration_min": p.duration_min,
+            "opens_hour": p.opens_hour,
+            "closes_hour": p.closes_hour,
+            "opening_hours_text": p.opening_hours_text,
+            "is_meal_venue": p.is_meal_venue,
+            "tags": list(p.tags),
+            "dietary_tags": list(p.dietary_tags),
+            "provenance": {
+                "source": p.provenance.source.value,
+                "source_ref": p.provenance.source_ref,
+                "retrieved_at_iso": p.provenance.retrieved_at_iso,
+                "verified": p.provenance.verified,
+            },
+        }
+        for p in workspace.evidence_by_place_id.values()
+    )
+    facts = tuple(
+        {
+            "evidence_id": f.evidence_id,
+            "subject_place_id": f.subject_place_id,
+            "fact_type": f.fact_type,
+            "value": f.value,
+            "source_provider": f.source_provider,
+            "original_source_url": f.original_source_url,
+            "retrieval_timestamp": f.retrieval_timestamp,
+            "supporting_excerpt": f.supporting_excerpt,
+            "status": f.status.value,
+            "source_published_at": f.source_published_at,
+            "applicable_date": f.applicable_date,
+            "applicable_days": f.applicable_days,
+            "audience": f.audience,
+            "currency": f.currency,
+            "unit": f.unit,
+            "source_evidence_id": f.source_evidence_id,
+            "verification_level": f.verification_level.value,
+            "verification_notes": list(f.verification_notes),
+            "has_supporting_excerpt": bool(f.supporting_excerpt and f.supporting_excerpt.strip()),
+        }
+        for f in workspace.evidence_store.facts_by_id.values()
+    )
+    routes = tuple(
+        {
+            "route_evidence_id": r.route_evidence_id,
+            "origin_place_id": r.origin_place_id,
+            "destination_place_id": r.destination_place_id,
+            "origin_lat": r.origin_lat,
+            "origin_lon": r.origin_lon,
+            "destination_lat": r.destination_lat,
+            "destination_lon": r.destination_lon,
+            "direction_key": r.direction_key,
+            "mode": r.mode.value,
+            "route_distance_m": r.route_distance_m,
+            "walking_distance_m": r.walking_distance_m,
+            "estimated_duration_sec": r.estimated_duration_sec,
+            "provider": r.provider,
+            "retrieval_timestamp": r.retrieval_timestamp,
+            "departure_time_iso": r.departure_time_iso,
+            "status": r.status.value,
+            "limitations": list(r.limitations),
+        }
+        for r in workspace.route_evidence_by_id.values()
+    )
+    conflicts = tuple(
+        {
+            "conflict_id": c.conflict_id,
+            "subject_place_id": c.subject_place_id,
+            "fact_type": c.fact_type,
+            "applicable_date": c.applicable_date,
+            "evidence_ids": list(c.evidence_ids),
+            "summary": c.summary,
+            "resolved": c.resolved,
+            "resolved_by_evidence_id": c.resolved_by_evidence_id,
+            "resolution_reason": c.resolution_reason,
+        }
+        for c in workspace.evidence_store.conflicts_by_id.values()
+    )
+    draft_dict = _serialize_draft(workspace.draft_itinerary) if workspace.draft_itinerary else None
+    todos_tuple = tuple(
+        {"content": t.content, "status": t.status} for t in task_plan
+    )
+
+    return RunSnapshot(
+        schema_version=SNAPSHOT_SCHEMA_VERSION,
+        run_id=workspace.run_id,
+        trip_id=workspace.trip_id,
+        actor_membership_id=workspace.actor_membership_id,
+        trip_revision=trip_rev,
+        goal=goal,
+        destination=brief.destination if brief else "",
+        currency=brief.currency if brief else "USD",
+        start_date_iso=brief.start_date.isoformat() if brief and brief.start_date else None,
+        end_date_iso=brief.end_date.isoformat() if brief and brief.end_date else None,
+        hard_constraints=hard_constraints,
+        places=places,
+        facts=facts,
+        routes=routes,
+        draft=draft_dict,
+        task_plan=todos_tuple,
+        conflicts=conflicts,
+        consumed_usage=dict(consumed_usage or {}),
+        created_at_iso=datetime.now(timezone.utc).isoformat(),
+    )
+
+
+def serialize_run_snapshot(snapshot: RunSnapshot) -> str:
+    """Serialize a ``RunSnapshot`` to JSON (contains zero credentials or sessions)."""
+    return json.dumps(asdict(snapshot), ensure_ascii=False, sort_keys=True)
+
+
+def deserialize_run_snapshot(raw_json: str) -> RunSnapshot:
+    """Deserialize and validate schema version of a JSON ``RunSnapshot``."""
+    data = json.loads(raw_json)
+    if data.get("schema_version") != SNAPSHOT_SCHEMA_VERSION:
+        raise ValueError(f"Unsupported snapshot schema_version: {data.get('schema_version')}")
+    return RunSnapshot(
+        schema_version=str(data["schema_version"]),
+        run_id=str(data["run_id"]),
+        trip_id=str(data["trip_id"]),
+        actor_membership_id=str(data["actor_membership_id"]),
+        trip_revision=int(data.get("trip_revision", 0)),
+        goal=str(data.get("goal", "")),
+        destination=str(data.get("destination", "")),
+        currency=str(data.get("currency", "USD")),
+        start_date_iso=data.get("start_date_iso"),
+        end_date_iso=data.get("end_date_iso"),
+        hard_constraints=tuple(data.get("hard_constraints") or ()),
+        places=tuple(data.get("places") or ()),
+        facts=tuple(data.get("facts") or ()),
+        routes=tuple(data.get("routes") or ()),
+        draft=data.get("draft"),
+        task_plan=tuple(data.get("task_plan") or ()),
+        conflicts=tuple(data.get("conflicts") or ()),
+        consumed_usage=dict(data.get("consumed_usage") or {}),
+        created_at_iso=str(data.get("created_at_iso", "")),
+    )
+
+
+def restore_workspace_from_snapshot(
+    snapshot: RunSnapshot,
+    *,
+    expected_trip_id: str,
+    expected_actor_membership_id: str,
+    trip_reader: TripFactsReader,
+) -> tuple[PlanningWorkspace, dict[str, int]]:
+    """Re-authorize and reconstruct a domain ``PlanningWorkspace`` from a snapshot.
+
+    Returns ``(restored_workspace, prior_consumed_usage)``.
+    - Fails closed if ``expected_trip_id`` or ``expected_actor_membership_id``
+      does not match the snapshot scope or fails ``trip_reader`` authorization.
+    - Facts lacking a non-empty supporting excerpt or source URL are downgraded
+      to ``UNKNOWN`` / ``UNVERIFIED`` (never auto-trusted by historical ID).
+    - Re-projects any restored ``DraftItinerary`` against the freshly loaded
+      ``TripPlanningBrief`` and restored ``EvidenceStore``.
+    """
+    if (
+        snapshot.trip_id != expected_trip_id
+        or snapshot.actor_membership_id != expected_actor_membership_id
+    ):
+        raise PlannerAuthorizationError(
+            "Snapshot scope does not match requested trip_id or actor_membership_id."
+        )
+
+    # Re-authorize against authoritative TripFactsReader
+    brief = trip_reader.read_trip_brief(
+        trip_id=expected_trip_id,
+        actor_membership_id=expected_actor_membership_id,
+    )
+
+    ws = PlanningWorkspace(
+        run_id=snapshot.run_id,
+        trip_id=expected_trip_id,
+        actor_membership_id=expected_actor_membership_id,
+        brief=brief,
+    )
+
+    for p in snapshot.places:
+        prov_d = p.get("provenance") or {}
+        place = PlaceEvidence(
+            place_id=str(p["place_id"]),
+            name=str(p["name"]),
+            local_name=p.get("local_name"),
+            destination=str(p.get("destination", brief.destination)),
+            category=p.get("category"),
+            address=p.get("address"),
+            latitude=p.get("latitude"),
+            longitude=p.get("longitude"),
+            price_per_person=p.get("price_per_person"),
+            duration_min=p.get("duration_min"),
+            opens_hour=p.get("opens_hour"),
+            closes_hour=p.get("closes_hour"),
+            opening_hours_text=p.get("opening_hours_text"),
+            is_meal_venue=bool(p.get("is_meal_venue", False)),
+            tags=tuple(p.get("tags") or ()),
+            dietary_tags=tuple(p.get("dietary_tags") or ()),
+            provenance=FactProvenance(
+                source=FactSourceKind(prov_d.get("source", "unknown")),
+                source_ref=str(prov_d.get("source_ref", "")),
+                retrieved_at_iso=prov_d.get("retrieved_at_iso"),
+                verified=bool(prov_d.get("verified", False)),
+            ),
+        )
+        ws.evidence_by_place_id[place.place_id] = place
+        ws.evidence_store.register_place_source(place)
+
+    for f in snapshot.facts:
+        excerpt = str(f.get("supporting_excerpt") or "").strip()
+        src_url = str(f.get("original_source_url") or "").strip()
+        has_backing = bool(excerpt and src_url and not src_url.startswith("unverified://"))
+        status = (
+            EvidenceStatus(f["status"])
+            if has_backing
+            else EvidenceStatus.UNKNOWN
+        )
+        ver_level = (
+            VerificationLevel(f.get("verification_level", "source_cited"))
+            if has_backing
+            else VerificationLevel.UNVERIFIED
+        )
+        fact = FactEvidence(
+            evidence_id=str(f["evidence_id"]),
+            subject_place_id=str(f["subject_place_id"]),
+            fact_type=str(f["fact_type"]),
+            value=f.get("value"),
+            source_provider=str(f.get("source_provider", "unknown")),
+            original_source_url=src_url,
+            retrieval_timestamp=str(f.get("retrieval_timestamp", "")),
+            supporting_excerpt=excerpt,
+            status=status,
+            source_published_at=f.get("source_published_at"),
+            applicable_date=f.get("applicable_date"),
+            applicable_days=f.get("applicable_days"),
+            audience=f.get("audience"),
+            currency=f.get("currency"),
+            unit=f.get("unit"),
+            source_evidence_id=f.get("source_evidence_id"),
+            verification_level=ver_level,
+            verification_notes=tuple(f.get("verification_notes") or ()),
+        )
+        ws.evidence_store.facts_by_id[fact.evidence_id] = fact
+
+    for c in snapshot.conflicts:
+        conflict = SourceConflict(
+            conflict_id=str(c["conflict_id"]),
+            subject_place_id=str(c["subject_place_id"]),
+            fact_type=str(c["fact_type"]),
+            applicable_date=c.get("applicable_date"),
+            evidence_ids=tuple(c.get("evidence_ids") or ()),
+            summary=str(c.get("summary", "")),
+            resolved=bool(c.get("resolved", False)),
+            resolved_by_evidence_id=c.get("resolved_by_evidence_id"),
+            resolution_reason=str(c.get("resolution_reason", "")),
+        )
+        ws.evidence_store.conflicts_by_id[conflict.conflict_id] = conflict
+
+    for r in snapshot.routes:
+        route = RouteEvidence(
+            route_evidence_id=str(r["route_evidence_id"]),
+            origin_place_id=str(r["origin_place_id"]),
+            destination_place_id=str(r["destination_place_id"]),
+            origin_lat=float(r["origin_lat"]),
+            origin_lon=float(r["origin_lon"]),
+            destination_lat=float(r["destination_lat"]),
+            destination_lon=float(r["destination_lon"]),
+            direction_key=str(r["direction_key"]),
+            mode=TransportMode(r["mode"]),
+            route_distance_m=float(r["route_distance_m"]),
+            walking_distance_m=r.get("walking_distance_m"),
+            estimated_duration_sec=float(r["estimated_duration_sec"]),
+            provider=str(r["provider"]),
+            retrieval_timestamp=str(r["retrieval_timestamp"]),
+            departure_time_iso=r.get("departure_time_iso"),
+            status=EvidenceStatus(r.get("status", "supported")),
+            limitations=tuple(r.get("limitations") or ()),
+        )
+        ws.route_evidence_by_id[route.route_evidence_id] = route
+
+    if snapshot.draft is not None:
+        raw_draft = _deserialize_draft(snapshot.draft)
+        ws.draft_itinerary = reproject_draft_with_effective_facts(
+            draft=raw_draft,
+            brief=brief,
+            verified_places=ws.evidence_by_place_id,
+            evidence_store=ws.evidence_store,
+        )
+
+    return ws, dict(snapshot.consumed_usage)
+
+
+def _serialize_draft(draft: DraftItinerary) -> dict[str, Any]:
+    return {
+        "destination": draft.destination,
+        "currency": draft.currency,
+        "assumptions": list(draft.assumptions),
+        "tradeoffs": list(draft.tradeoffs),
+        "cost_scope_note": draft.cost_scope_note,
+        "days": [
+            {
+                "day_index": d.day_index,
+                "day_date": d.day_date.isoformat(),
+                "theme": d.theme,
+                "activities": [
+                    {
+                        "place_id": a.place_id,
+                        "place_name": a.place_name,
+                        "start_hour": a.start_hour,
+                        "duration_min": a.duration_min,
+                        "is_meal": a.is_meal,
+                        "rationale": a.rationale,
+                        "price_per_person": a.price_per_person,
+                        "source": a.source,
+                        "unknown_fields": list(a.unknown_fields),
+                    }
+                    for a in d.activities
+                ],
+                "planned_legs": [
+                    {
+                        "origin_place_id": leg.origin_place_id,
+                        "destination_place_id": leg.destination_place_id,
+                        "mode": leg.mode.value,
+                        "route_evidence_id": leg.route_evidence_id,
+                        "buffer_min": leg.buffer_min,
+                    }
+                    for leg in d.planned_legs
+                ],
+            }
+            for d in draft.days
+        ],
+    }
+
+
+def _deserialize_draft(data: dict[str, Any]) -> DraftItinerary:
+    days: list[DraftDay] = []
+    for d in data.get("days") or ():
+        acts = tuple(
+            DraftActivity(
+                place_id=str(a["place_id"]),
+                place_name=str(a["place_name"]),
+                start_hour=float(a["start_hour"]),
+                duration_min=a.get("duration_min"),
+                is_meal=bool(a.get("is_meal", False)),
+                rationale=str(a.get("rationale", "")),
+                price_per_person=a.get("price_per_person"),
+                source=a.get("source"),
+                unknown_fields=tuple(a.get("unknown_fields") or ()),
+            )
+            for a in d.get("activities") or ()
+        )
+        legs = tuple(
+            PlannedLeg(
+                origin_place_id=str(leg["origin_place_id"]),
+                destination_place_id=str(leg["destination_place_id"]),
+                mode=TransportMode(leg["mode"]),
+                route_evidence_id=leg.get("route_evidence_id"),
+                buffer_min=leg.get("buffer_min"),
+            )
+            for leg in d.get("planned_legs") or ()
+        )
+        days.append(
+            DraftDay(
+                day_index=int(d["day_index"]),
+                day_date=date.fromisoformat(str(d["day_date"])),
+                theme=str(d.get("theme", "")),
+                activities=acts,
+                planned_legs=legs,
+            )
+        )
+    return DraftItinerary(
+        destination=str(data.get("destination", "")),
+        currency=str(data.get("currency", "USD")),
+        days=tuple(days),
+        estimated_known_cost_per_person=None,
+        has_unknown_prices=True,
+        assumptions=tuple(data.get("assumptions") or ()),
+        tradeoffs=tuple(data.get("tradeoffs") or ()),
+        cost_scope_note=str(
+            data.get(
+                "cost_scope_note",
+                "Covers activities, meals, and ground transport only; excludes lodging and flights.",
+            )
+        ),
+    )

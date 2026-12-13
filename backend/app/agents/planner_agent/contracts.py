@@ -112,6 +112,27 @@ class OpeningHoursStatus(str, Enum):
     UNKNOWN = "unknown"
 
 
+class ExecutionTerminationReason(str, Enum):
+    """Execution lifecycle termination reason (PA-02C C07 — distinct from business outcome)."""
+
+    NORMAL_COMPLETION = "normal_completion"
+    DEADLINE_EXCEEDED = "deadline_exceeded"
+    CALLER_CANCELLED = "caller_cancelled"
+    BUDGET_EXHAUSTED = "budget_exhausted"
+    CONTEXT_BUDGET_EXHAUSTED = "context_budget_exhausted"
+    PROVIDER_UNAVAILABLE = "provider_unavailable"
+    INTERNAL_ERROR = "internal_error"
+
+
+class CancellationState(str, Enum):
+    """Explicit lifecycle state of cancellation handling (PA-02C C06)."""
+
+    NONE = "none"
+    REQUESTED = "requested"
+    IN_PROGRESS = "in_progress"
+    TERMINATED = "terminated"
+
+
 class SearchMode(str, Enum):
     """Adaptive Hybrid Search modes selectable by the Planner Agent."""
 
@@ -625,17 +646,74 @@ class ResearchBudget:
 
 
 @dataclass(frozen=True)
-class PlannerBudget:
-    """Explicit execution resource limits actively enforced by the Planner Harness.
+class ContextBudgetConfig:
+    """Token-aware context profile and progressive compaction thresholds (PA-02C C03-C05).
 
-    Wall-clock timeout / async cancellation is intentionally NOT declared here
-    until PA-02C async execution integration implements it.
+    ``pruning_trigger_ratio`` (default 0.45) and ``summarization_trigger_ratio``
+    (default 0.80) are applied to ``effective_message_budget`` (after reserving
+    output tokens, tool schemas, domain state anchor, and safety margin), NOT
+    the raw advertised context window.
     """
+
+    model_context_window: int = 32000
+    output_token_reserve: int = 2048
+    tool_schema_overhead_tokens: int = 2400
+    domain_state_reserve_tokens: int = 1200
+    safety_margin_tokens: int = 1000
+    pruning_trigger_ratio: float = 0.45
+    summarization_trigger_ratio: float = 0.80
+    keep_recent_tool_uses: int = 3
+    max_anchored_state_chars: int = 3200
+
+    @property
+    def effective_message_budget(self) -> int:
+        reserved = (
+            self.output_token_reserve
+            + self.tool_schema_overhead_tokens
+            + self.domain_state_reserve_tokens
+            + self.safety_margin_tokens
+        )
+        return max(256, self.model_context_window - reserved)
+
+    @property
+    def pruning_trigger_tokens(self) -> int:
+        return max(64, int(self.effective_message_budget * self.pruning_trigger_ratio))
+
+    @property
+    def summarization_trigger_tokens(self) -> int:
+        return max(
+            self.pruning_trigger_tokens + 1,
+            int(self.effective_message_budget * self.summarization_trigger_ratio),
+        )
+
+
+@dataclass(frozen=True)
+class LifecycleConfig:
+    """Whole-agent async deadline and cleanup reserve configuration (PA-02C C06)."""
+
+    overall_deadline_seconds: float | None = None
+    finalization_reserve_seconds: float = 0.5
+
+
+@dataclass(frozen=True)
+class ConcurrencyConfig:
+    """Bounded per-run concurrency limits (PA-02C C10)."""
+
+    max_external_io_concurrency: int = 4
+    max_sync_db_workers: int = 2
+
+
+@dataclass(frozen=True)
+class PlannerBudget:
+    """Explicit execution resource limits actively enforced by the Planner Harness."""
 
     max_model_calls: int = 12
     max_tool_calls: int = 24
     recursion_limit: int = 80
     research: ResearchBudget = field(default_factory=ResearchBudget)
+    context: ContextBudgetConfig = field(default_factory=ContextBudgetConfig)
+    lifecycle: LifecycleConfig = field(default_factory=LifecycleConfig)
+    concurrency: ConcurrencyConfig = field(default_factory=ConcurrencyConfig)
 
 
 @dataclass(frozen=True)
@@ -650,7 +728,7 @@ class PlannerRequest:
 
 @dataclass(frozen=True)
 class ExecutionMetrics:
-    """Truthful execution counters captured by the Harness."""
+    """Truthful execution counters captured at actual call boundaries (PA-02C C09)."""
 
     run_id: str
     model_calls: int
@@ -665,6 +743,63 @@ class ExecutionMetrics:
         "recursion_limit",
     )
     wall_clock_timeout_enforced: bool = False
+    termination_reason: ExecutionTerminationReason = (
+        ExecutionTerminationReason.NORMAL_COMPLETION
+    )
+    cancellation_state: CancellationState = CancellationState.NONE
+    main_model_calls: int = 0
+    summary_model_calls: int = 0
+    input_tokens_reported: int | None = None
+    output_tokens_reported: int | None = None
+    input_tokens_estimated: int = 0
+    output_tokens_estimated: int = 0
+    token_counting_method: str = "tiktoken_cl100k_base_estimate"
+    context_editing_count: int = 0
+    summarization_count: int = 0
+    cleared_tool_messages_count: int = 0
+    max_input_context_tokens: int = 0
+    last_state_anchor_chars: int = 0
+    context_budget_exhausted: bool = False
+    web_search_requests: int = 0
+    web_extract_requests: int = 0
+    place_queries: int = 0
+    route_queries: int = 0
+    retries: int = 0
+    failovers: int = 0
+    cache_hits: int = 0
+    security_blocks: int = 0
+    deadline_seconds: float | None = None
+    cleanup_completed: bool = True
+    unfinished_sync_operations: int = 0
+
+
+@dataclass(frozen=True)
+class RunSnapshot:
+    """Versioned, serializable Application-level Recovery Snapshot (PA-02C C08).
+
+    Intentionally excludes API keys, auth tokens, DB sessions, HTTP clients,
+    raw private member constraint text, and unlicensed full webpage bodies.
+    """
+
+    schema_version: str
+    run_id: str
+    trip_id: str
+    actor_membership_id: str
+    trip_revision: int
+    goal: str
+    destination: str
+    currency: str
+    start_date_iso: str | None
+    end_date_iso: str | None
+    hard_constraints: tuple[dict[str, Any], ...]
+    places: tuple[dict[str, Any], ...]
+    facts: tuple[dict[str, Any], ...]
+    routes: tuple[dict[str, Any], ...]
+    draft: dict[str, Any] | None
+    task_plan: tuple[dict[str, Any], ...]
+    conflicts: tuple[dict[str, Any], ...]
+    consumed_usage: dict[str, int]
+    created_at_iso: str
 
 
 @dataclass(frozen=True)

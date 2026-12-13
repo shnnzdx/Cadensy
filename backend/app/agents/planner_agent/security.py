@@ -284,3 +284,34 @@ def frame_untrusted_payload(
     if original_url:
         framed["original_url"] = original_url
     return framed
+
+
+def cap_tool_output(payload: dict[str, Any], max_chars: int) -> dict[str, Any]:
+    """Ensure the ENTIRE serialized JSON tool output fits within ``max_chars`` (PA-02C C02)."""
+    import json
+
+    raw = json.dumps(payload, ensure_ascii=False, default=str)
+    if len(raw) <= max_chars:
+        return payload
+
+    # Trim list fields proportionally while preserving metadata and evidence references
+    trimmed = dict(payload)
+    trimmed["output_truncated"] = True
+    trimmed["truncation_note"] = (
+        f"Tool output exceeded {max_chars} chars and was bounded; use "
+        "read_research_evidence with pagination/evidence_id to inspect full details."
+    )
+    for list_key in ("results", "hits", "places", "facts", "errors", "warnings"):
+        val = trimmed.get(list_key)
+        if isinstance(val, list) and len(val) > 0:
+            while len(val) > 0 and len(json.dumps(trimmed, ensure_ascii=False, default=str)) > max_chars:
+                val = val[:-1]
+                trimmed[list_key] = val
+
+    # If still over budget (e.g. a single large excerpt), truncate string fields
+    if len(json.dumps(trimmed, ensure_ascii=False, default=str)) > max_chars:
+        for str_key in ("content_excerpt", "message", "summary"):
+            if isinstance(trimmed.get(str_key), str):
+                bounded, _ = truncate_text(trimmed[str_key], max(120, max_chars // 2))
+                trimmed[str_key] = bounded
+    return trimmed

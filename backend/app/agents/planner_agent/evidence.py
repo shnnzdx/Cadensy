@@ -446,19 +446,22 @@ class EvidenceStore:
         fact_type: str | None = None,
         evidence_id: str | None = None,
         source_provider: str | None = None,
+        applicable_date: str | None = None,
         unresolved_only: bool = False,
+        limit: int = 10,
+        cursor: int = 0,
     ) -> dict[str, Any]:
-        """Selective retrieval over run-scoped evidence (avoids dumping all context)."""
+        """Selective, bounded, paginated retrieval over run-scoped evidence (PA-02C C02)."""
         if evidence_id:
             if evidence_id in self.facts_by_id:
-                return {"facts": [_serialize_fact(self.facts_by_id[evidence_id])]}
+                return {"facts": [_serialize_fact(self.facts_by_id[evidence_id])], "has_more": False}
             if evidence_id in self.web_hits_by_id:
                 hit = self.web_hits_by_id[evidence_id]
-                return {"web_hits": [_serialize_hit(hit)]}
+                return {"web_hits": [_serialize_hit(hit)], "has_more": False}
             if evidence_id in self.pages_by_id:
                 page = self.pages_by_id[evidence_id]
-                return {"pages": [_serialize_page(page)]}
-            return {"status": "not_found", "evidence_id": evidence_id}
+                return {"pages": [_serialize_page(page)], "has_more": False}
+            return {"status": "not_found", "evidence_id": evidence_id, "has_more": False}
 
         facts = list(self.facts_by_id.values())
         if subject_place_id:
@@ -469,6 +472,11 @@ class EvidenceStore:
         if source_provider:
             sp = source_provider.strip().casefold()
             facts = [f for f in facts if f.source_provider.casefold() == sp]
+        if applicable_date:
+            ad = applicable_date.strip()
+            facts = [
+                f for f in facts if not f.applicable_date or f.applicable_date == ad
+            ]
         if unresolved_only:
             facts = [
                 f
@@ -476,16 +484,29 @@ class EvidenceStore:
                 if f.status in {EvidenceStatus.UNKNOWN, EvidenceStatus.CONFLICTING}
             ]
 
+        total_facts = len(facts)
+        bounded_limit = max(1, min(limit, 30))
+        start = max(0, cursor)
+        page_facts = facts[start : start + bounded_limit]
+        has_more = (start + bounded_limit) < total_facts
+        next_cursor = (start + bounded_limit) if has_more else None
+
         conflicts = list(self.conflicts_by_id.values())
         if subject_place_id:
             conflicts = [c for c in conflicts if c.subject_place_id == subject_place_id]
         if fact_type:
             ft = fact_type.strip().casefold()
             conflicts = [c for c in conflicts if c.fact_type == ft]
+        if unresolved_only:
+            conflicts = [c for c in conflicts if not c.resolved]
 
         return {
-            "fact_count": len(facts),
-            "facts": [_serialize_fact(f) for f in facts],
+            "total_fact_count": total_facts,
+            "fact_count": len(page_facts),
+            "cursor": start,
+            "has_more": has_more,
+            "next_cursor": next_cursor,
+            "facts": [_serialize_fact(f) for f in page_facts],
             "conflict_count": len(conflicts),
             "conflicts": [
                 {
@@ -494,11 +515,13 @@ class EvidenceStore:
                     "fact_type": c.fact_type,
                     "applicable_date": c.applicable_date,
                     "evidence_ids": list(c.evidence_ids),
+                    "resolved": c.resolved,
+                    "resolved_by_evidence_id": c.resolved_by_evidence_id,
                     "summary": c.summary,
                 }
-                for c in conflicts
+                for c in conflicts[:bounded_limit]
             ],
-            "unresolved_gaps": list(self.unresolved_gaps),
+            "unresolved_gaps": list(self.unresolved_gaps[:bounded_limit]),
         }
 
     def conflicting_facts_for(

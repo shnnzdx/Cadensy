@@ -223,6 +223,18 @@ def _make_client(
     return httpx.Client(**kwargs)
 
 
+def _make_async_client(
+    *, timeout_seconds: float, transport: httpx.AsyncBaseTransport | None
+) -> httpx.AsyncClient:
+    kwargs: dict[str, Any] = {
+        "timeout": httpx.Timeout(timeout_seconds),
+        "follow_redirects": False,
+    }
+    if transport is not None:
+        kwargs["transport"] = transport
+    return httpx.AsyncClient(**kwargs)
+
+
 # ---------------------------------------------------------------------------
 # DeepSeek Search & Fetch Adapters
 # ---------------------------------------------------------------------------
@@ -239,10 +251,79 @@ class DeepSeekSearchAdapter:
         api_key: str,
         base_url: str = DEEPSEEK_SEARCH_URL,
         transport: httpx.BaseTransport | None = None,
+        async_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._api_key = api_key.strip()
         self._url = base_url
         self._transport = transport
+        self._async_transport = async_transport
+
+    async def asearch(
+        self,
+        *,
+        query: str,
+        max_results: int = 5,
+        timeout_seconds: float = 12.0,
+        ori_question: str | None = None,
+        search_depth: str = "basic",
+        include_domains: Sequence[str] = (),
+        exclude_domains: Sequence[str] = (),
+        time_range: str | None = None,
+    ) -> tuple[RawWebHit, ...]:
+        if not self._api_key:
+            raise ProviderAuthError(
+                self.provider_name, "missing_api_key", "DeepSeek API key is missing."
+            )
+        effective_query = query
+        if include_domains:
+            site_clause = " ".join(f"site:{d.strip()}" for d in include_domains if d.strip())
+            if site_clause and len(effective_query) + 1 + len(site_clause) <= 128:
+                effective_query = f"{effective_query} {site_clause}"
+        if exclude_domains:
+            excl_clause = " ".join(f"-site:{d.strip()}" for d in exclude_domains if d.strip())
+            if excl_clause and len(effective_query) + 1 + len(excl_clause) <= 128:
+                effective_query = f"{effective_query} {excl_clause}"
+        body: dict[str, Any] = {
+            "query": effective_query[:128],
+            "count": max(1, min(max_results, 50)),
+            "need_content": False,
+        }
+        if ori_question and ori_question.strip():
+            body["ori_question"] = ori_question.strip()[:128]
+        try:
+            async with _make_async_client(
+                timeout_seconds=timeout_seconds, transport=self._async_transport
+            ) as client:
+                resp = await client.post(
+                    self._url,
+                    headers={
+                        "Authorization": f"Bearer {self._api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json=body,
+                )
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(
+                self.provider_name, "timeout", "DeepSeek Search request timed out."
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailableError(
+                self.provider_name, "network_error", "DeepSeek Search network failure."
+            ) from exc
+        _raise_for_provider_status(self.provider_name, resp)
+        data = resp.json()
+        return tuple(
+            RawWebHit(
+                title=str(item.get("title") or item.get("url") or "").strip(),
+                url=str(item.get("url") or "").strip(),
+                snippet=str(item.get("snippet") or str(item.get("summary") or "")[:240]).strip(),
+                summary=str(item.get("summary") or "").strip(),
+                source_provider=self.provider_name,
+                authority=int(item["authority"]) if isinstance(item.get("authority"), int) else None,
+            )
+            for item in (data.get("results") or ())
+            if isinstance(item, dict) and str(item.get("url") or "").strip()
+        )
 
     def search(
         self,
@@ -344,10 +425,58 @@ class DeepSeekFetchAdapter:
         api_key: str,
         base_url: str = DEEPSEEK_FETCH_URL,
         transport: httpx.BaseTransport | None = None,
+        async_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._api_key = api_key.strip()
         self._url = base_url
         self._transport = transport
+        self._async_transport = async_transport
+
+    async def aextract(
+        self,
+        *,
+        url: str,
+        query: str | None = None,
+        timeout_seconds: float = 12.0,
+        max_chars: int = 3000,
+    ) -> RawExtractedPage | None:
+        if not self._api_key:
+            raise ProviderAuthError(
+                self.provider_name, "missing_api_key", "DeepSeek API key is missing."
+            )
+        try:
+            async with _make_async_client(
+                timeout_seconds=timeout_seconds, transport=self._async_transport
+            ) as client:
+                resp = await client.post(
+                    self._url,
+                    headers={
+                        "Authorization": f"Bearer {self._api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={"url": url},
+                )
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(
+                self.provider_name, "timeout", "DeepSeek Fetch request timed out."
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailableError(
+                self.provider_name, "network_error", "DeepSeek Fetch network failure."
+            ) from exc
+        _raise_for_provider_status(self.provider_name, resp)
+        data = resp.json()
+        content = str(data.get("content") or "").strip()
+        if not content:
+            return None
+        excerpt, truncated = truncate_text(content, max_chars)
+        return RawExtractedPage(
+            url=url,
+            title=str(data.get("title") or url).strip(),
+            content=excerpt,
+            source_provider=self.provider_name,
+            truncated=truncated,
+        )
 
     def extract(
         self,
@@ -420,10 +549,96 @@ class TavilySearchAdapter:
         api_key: str,
         base_url: str = TAVILY_SEARCH_URL,
         transport: httpx.BaseTransport | None = None,
+        async_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._api_key = api_key.strip()
         self._url = base_url
         self._transport = transport
+        self._async_transport = async_transport
+
+    async def asearch(
+        self,
+        *,
+        query: str,
+        max_results: int = 5,
+        timeout_seconds: float = 12.0,
+        ori_question: str | None = None,
+        search_depth: str = "basic",
+        include_domains: Sequence[str] = (),
+        exclude_domains: Sequence[str] = (),
+        time_range: str | None = None,
+    ) -> tuple[RawWebHit, ...]:
+        if not self._api_key:
+            raise ProviderAuthError(
+                self.provider_name, "missing_api_key", "Tavily API key is missing."
+            )
+        body: dict[str, Any] = {
+            "query": query,
+            "search_depth": search_depth if search_depth in {"basic", "advanced"} else "basic",
+            "max_results": max(1, min(max_results, 20)),
+            "include_answer": False,
+            "include_raw_content": False,
+            "include_images": False,
+        }
+        if include_domains:
+            body["include_domains"] = [d.strip() for d in include_domains if d.strip()]
+        if exclude_domains:
+            body["exclude_domains"] = [d.strip() for d in exclude_domains if d.strip()]
+        if time_range in {"day", "week", "month", "year"}:
+            body["time_range"] = time_range
+
+        try:
+            async with _make_async_client(
+                timeout_seconds=timeout_seconds, transport=self._async_transport
+            ) as client:
+                resp = await client.post(
+                    self._url,
+                    headers={
+                        "Authorization": f"Bearer {self._api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json=body,
+                )
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(
+                self.provider_name, "timeout", "Tavily Search request timed out."
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailableError(
+                self.provider_name, "network_error", "Tavily Search network failure."
+            ) from exc
+
+        _raise_for_provider_status(self.provider_name, resp)
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            raise ProviderUnavailableError(
+                self.provider_name, "invalid_json", "Tavily Search returned invalid JSON."
+            ) from exc
+        return self._parse_search_response(data)
+
+    def _parse_search_response(self, data: dict[str, Any]) -> tuple[RawWebHit, ...]:
+        hits: list[RawWebHit] = []
+        for item in data.get("results") or ():
+            if not isinstance(item, dict):
+                continue
+            url = str(item.get("url") or "").strip()
+            title = str(item.get("title") or "").strip()
+            if not url:
+                continue
+            content = str(item.get("content") or "").strip()
+            pub = item.get("published_date")
+            hits.append(
+                RawWebHit(
+                    title=title or url,
+                    url=url,
+                    snippet=content[:300],
+                    summary=content,
+                    source_provider=self.provider_name,
+                    published_at=str(pub).strip() if pub else None,
+                )
+            )
+        return tuple(hits)
 
     def search(
         self,
@@ -519,10 +734,77 @@ class TavilyExtractAdapter:
         api_key: str,
         base_url: str = TAVILY_EXTRACT_URL,
         transport: httpx.BaseTransport | None = None,
+        async_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._api_key = api_key.strip()
         self._url = base_url
         self._transport = transport
+        self._async_transport = async_transport
+
+    async def aextract(
+        self,
+        *,
+        url: str,
+        query: str | None = None,
+        timeout_seconds: float = 12.0,
+        max_chars: int = 3000,
+    ) -> RawExtractedPage | None:
+        if not self._api_key:
+            raise ProviderAuthError(
+                self.provider_name, "missing_api_key", "Tavily API key is missing."
+            )
+        body: dict[str, Any] = {
+            "urls": [url],
+            "extract_depth": "basic",
+            "include_images": False,
+        }
+        if query and query.strip():
+            body["query"] = query.strip()[:128]
+            body["chunks_per_source"] = 3
+
+        try:
+            async with _make_async_client(
+                timeout_seconds=timeout_seconds, transport=self._async_transport
+            ) as client:
+                resp = await client.post(
+                    self._url,
+                    headers={
+                        "Authorization": f"Bearer {self._api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json=body,
+                )
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(
+                self.provider_name, "timeout", "Tavily Extract request timed out."
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailableError(
+                self.provider_name, "network_error", "Tavily Extract network failure."
+            ) from exc
+
+        _raise_for_provider_status(self.provider_name, resp)
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            raise ProviderUnavailableError(
+                self.provider_name, "invalid_json", "Tavily Extract returned invalid JSON."
+            ) from exc
+
+        results = data.get("results") or []
+        if not results or not isinstance(results[0], dict):
+            return None
+        raw_content = str(results[0].get("raw_content") or "").strip()
+        if not raw_content:
+            return None
+        excerpt, truncated = truncate_text(raw_content, max_chars)
+        return RawExtractedPage(
+            url=str(results[0].get("url") or url),
+            title=str(results[0].get("title") or url).strip(),
+            content=excerpt,
+            source_provider=self.provider_name,
+            truncated=truncated,
+        )
 
     def extract(
         self,
@@ -608,12 +890,156 @@ class GeoapifyPlacesAdapter:
         places_url: str = GEOAPIFY_PLACES_URL,
         details_url: str = GEOAPIFY_PLACE_DETAILS_URL,
         transport: httpx.BaseTransport | None = None,
+        async_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._api_key = api_key.strip()
         self._geocode_url = geocode_url
         self._places_url = places_url
         self._details_url = details_url
         self._transport = transport
+        self._async_transport = async_transport
+
+    async def asearch_places(
+        self,
+        *,
+        destination: str,
+        categories: Sequence[str] = (),
+        query: str | None = None,
+        latitude: float | None = None,
+        longitude: float | None = None,
+        radius_m: int | None = None,
+        limit: int = 10,
+        timeout_seconds: float = 12.0,
+    ) -> tuple[PlaceEvidence, ...]:
+        if not self._api_key:
+            raise ProviderAuthError(
+                self.provider_name, "missing_api_key", "Geoapify API key is missing."
+            )
+        headers = {"x-api-key": self._api_key}
+        cat_param = ",".join(c.strip() for c in categories if c.strip()) or "tourism.sights"
+
+        try:
+            async with _make_async_client(
+                timeout_seconds=timeout_seconds, transport=self._async_transport
+            ) as client:
+                params: dict[str, Any] = {
+                    "categories": cat_param,
+                    "limit": max(1, min(limit, 30)),
+                    "lang": "en",
+                }
+                if query and query.strip():
+                    params["name"] = query.strip()[:120]
+
+                if latitude is not None and longitude is not None:
+                    r_m = max(100, min(radius_m or 3000, 25000))
+                    params["filter"] = f"circle:{longitude},{latitude},{r_m}"
+                else:
+                    geo_resp = await client.get(
+                        self._geocode_url,
+                        headers=headers,
+                        params={
+                            "text": destination,
+                            "type": "city",
+                            "limit": 1,
+                            "format": "json",
+                            "lang": "en",
+                        },
+                    )
+                    _raise_for_provider_status(self.provider_name, geo_resp)
+                    geo_results = geo_resp.json().get("results") or []
+                    if not geo_results or not geo_results[0].get("place_id"):
+                        return ()
+                    params["filter"] = f"place:{geo_results[0]['place_id']}"
+
+                places_resp = await client.get(
+                    self._places_url,
+                    headers=headers,
+                    params=params,
+                )
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(
+                self.provider_name, "timeout", "Geoapify Places request timed out."
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailableError(
+                self.provider_name, "network_error", "Geoapify Places network failure."
+            ) from exc
+
+        _raise_for_provider_status(self.provider_name, places_resp)
+        try:
+            payload = places_resp.json()
+        except ValueError as exc:
+            raise ProviderUnavailableError(
+                self.provider_name, "invalid_json", "Geoapify Places returned invalid JSON."
+            ) from exc
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        results: list[PlaceEvidence] = []
+        for feature in payload.get("features") or ():
+            place = _feature_to_place_evidence(
+                feature,
+                destination=destination,
+                source_kind=FactSourceKind.GEOAPIFY_PLACES,
+                retrieved_at_iso=now_iso,
+            )
+            if place is not None:
+                results.append(place)
+        return tuple(results)
+
+    async def aget_place_details(
+        self,
+        *,
+        destination: str,
+        provider_place_id: str,
+        timeout_seconds: float = 12.0,
+    ) -> PlaceEvidence | None:
+        if not self._api_key:
+            raise ProviderAuthError(
+                self.provider_name, "missing_api_key", "Geoapify API key is missing."
+            )
+        raw_id = provider_place_id.removeprefix("geoapify:").strip()
+        if not raw_id:
+            return None
+        try:
+            async with _make_async_client(
+                timeout_seconds=timeout_seconds, transport=self._async_transport
+            ) as client:
+                resp = await client.get(
+                    self._details_url,
+                    headers={"x-api-key": self._api_key},
+                    params={"id": raw_id, "features": "details"},
+                )
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(
+                "geoapify_place_details", "timeout", "Geoapify Place Details timed out."
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailableError(
+                "geoapify_place_details",
+                "network_error",
+                "Geoapify Place Details network failure.",
+            ) from exc
+
+        _raise_for_provider_status("geoapify_place_details", resp)
+        try:
+            payload = resp.json()
+        except ValueError as exc:
+            raise ProviderUnavailableError(
+                "geoapify_place_details",
+                "invalid_json",
+                "Geoapify Place Details returned invalid JSON.",
+            ) from exc
+
+        features = payload.get("features") or []
+        if not features:
+            return None
+        now_iso = datetime.now(timezone.utc).isoformat()
+        return _feature_to_place_evidence(
+            features[0],
+            destination=destination,
+            source_kind=FactSourceKind.GEOAPIFY_PLACE_DETAILS,
+            retrieved_at_iso=now_iso,
+        )
 
     def search_places(
         self,

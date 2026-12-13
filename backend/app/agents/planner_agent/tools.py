@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal
 
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import BaseTool, StructuredTool, tool
 from pydantic import BaseModel, Field
 
 from .capabilities import PlaceEvidenceReader, TripFactsReader
@@ -62,6 +62,7 @@ from .evidence import EvidenceStore
 from .router import AdaptiveResearchRouter
 from .security import (
     ProtectedDataRegistry,
+    cap_tool_output,
     frame_untrusted_payload,
     truncate_text,
 )
@@ -258,9 +259,24 @@ class ReadResearchEvidenceArgs(BaseModel):
     fact_type: str | None = Field(default=None)
     evidence_id: str | None = Field(default=None)
     source_provider: str | None = Field(default=None)
+    applicable_date: str | None = Field(
+        default=None,
+        description="Optional ISO date filter (YYYY-MM-DD).",
+    )
     unresolved_only: bool = Field(
         default=False,
         description="When True, return only unknown/conflicting facts, conflicts, and open gaps.",
+    )
+    limit: int = Field(
+        default=10,
+        ge=1,
+        le=30,
+        description="Maximum number of facts to return in this page.",
+    )
+    cursor: int = Field(
+        default=0,
+        ge=0,
+        description="Pagination cursor (0-based offset) from previous next_cursor.",
     )
 
 
@@ -362,6 +378,7 @@ def build_planner_tools(
     place_reader: PlaceEvidenceReader,
     research_router: AdaptiveResearchRouter | None = None,
     research_budget: ResearchBudget | None = None,
+    lifecycle: Any = None,
 ) -> list[BaseTool]:
     """Create the exact set of travel-scoped tools for a single Planner run."""
     budget = research_budget or ResearchBudget()
@@ -370,7 +387,11 @@ def build_planner_tools(
         evidence_store=workspace.evidence_store,
         protected_registry=workspace.protected_registry,
         place_reader=place_reader,
+        lifecycle=lifecycle,
     )
+
+    def _can_commit() -> bool:
+        return True if lifecycle is None else bool(lifecycle.can_commit_state())
 
     def _ensure_brief() -> TripPlanningBrief:
         if workspace.brief is None:
@@ -500,27 +521,7 @@ def build_planner_tools(
             "message": "Provide either place_id or candidate_name.",
         }
 
-    @tool("search_web", args_schema=SearchWebArgs)
-    def search_web(
-        query: str,
-        mode: Literal["standard", "supplementary", "cross_check"] = "standard",
-        max_results: int = 5,
-        include_domains: list[str] | None = None,
-        exclude_domains: list[str] | None = None,
-        time_range: Literal["day", "week", "month", "year"] | None = None,
-        force_refresh: bool = False,
-    ) -> dict[str, Any]:
-        """Search the public web for travel facts, niche experiences, ticket prices, or policies using Adaptive Hybrid Search."""
-        workspace.tool_call_names.append("search_web")
-        outcome = router.search_web(
-            query=query,
-            mode=SearchMode(mode),
-            max_results=max_results,
-            include_domains=include_domains or (),
-            exclude_domains=exclude_domains or (),
-            time_range=time_range,
-            force_refresh=force_refresh,
-        )
+    def _search_web_format(outcome: Any, max_results: int) -> dict[str, Any]:
         max_snippet = max(120, budget.max_tool_output_chars // max(1, max_results))
         serialized_hits = []
         for hit in outcome.hits:
@@ -538,7 +539,7 @@ def build_planner_tools(
                     "also_returned_by": list(hit.also_returned_by),
                 }
             )
-        return frame_untrusted_payload(
+        framed = frame_untrusted_payload(
             source_provider=",".join(outcome.providers_used) or "router",
             payload={
                 "status": outcome.status,
@@ -552,44 +553,117 @@ def build_planner_tools(
                 "message": outcome.message,
             },
         )
+        return cap_tool_output(framed, budget.max_tool_output_chars)
 
-    @tool("read_web_page", args_schema=ReadWebPageArgs)
-    def read_web_page(
+    def _search_web_sync(
+        query: str,
+        mode: Literal["standard", "supplementary", "cross_check"] = "standard",
+        max_results: int = 5,
+        include_domains: list[str] | None = None,
+        exclude_domains: list[str] | None = None,
+        time_range: Literal["day", "week", "month", "year"] | None = None,
+        force_refresh: bool = False,
+    ) -> dict[str, Any]:
+        workspace.tool_call_names.append("search_web")
+        outcome = router.search_web(
+            query=query,
+            mode=SearchMode(mode),
+            max_results=max_results,
+            include_domains=include_domains or (),
+            exclude_domains=exclude_domains or (),
+            time_range=time_range,
+            force_refresh=force_refresh,
+        )
+        return _search_web_format(outcome, max_results)
+
+    async def _search_web_async(
+        query: str,
+        mode: Literal["standard", "supplementary", "cross_check"] = "standard",
+        max_results: int = 5,
+        include_domains: list[str] | None = None,
+        exclude_domains: list[str] | None = None,
+        time_range: Literal["day", "week", "month", "year"] | None = None,
+        force_refresh: bool = False,
+    ) -> dict[str, Any]:
+        workspace.tool_call_names.append("search_web")
+        outcome = await router.asearch_web(
+            query=query,
+            mode=SearchMode(mode),
+            max_results=max_results,
+            include_domains=include_domains or (),
+            exclude_domains=exclude_domains or (),
+            time_range=time_range,
+            force_refresh=force_refresh,
+        )
+        return _search_web_format(outcome, max_results)
+
+    search_web = StructuredTool.from_function(
+        func=_search_web_sync,
+        coroutine=_search_web_async,
+        name="search_web",
+        description="Search the public web for travel facts, niche experiences, ticket prices, or policies using Adaptive Hybrid Search.",
+        args_schema=SearchWebArgs,
+    )
+
+    def _read_web_page_format(outcome: Any, url: str) -> dict[str, Any]:
+        if outcome.page is None:
+            return cap_tool_output(
+                frame_untrusted_payload(
+                    source_provider=outcome.provider_used or "router",
+                    original_url=url,
+                    payload={
+                        "status": outcome.status,
+                        "errors": list(outcome.errors),
+                        "message": outcome.message,
+                    },
+                ),
+                budget.max_tool_output_chars,
+            )
+        return cap_tool_output(
+            frame_untrusted_payload(
+                source_provider=outcome.page.source_provider,
+                original_url=outcome.page.url,
+                payload={
+                    "status": outcome.status,
+                    "evidence_id": outcome.page.evidence_id,
+                    "title": outcome.page.title,
+                    "canonical_url": outcome.page.canonical_url,
+                    "content_excerpt": outcome.page.content_excerpt,
+                    "truncated": outcome.page.truncated,
+                    "retrieval_timestamp": outcome.page.retrieval_timestamp,
+                    "deduplicated_from_cache": outcome.deduplicated_from_cache,
+                    "errors": list(outcome.errors),
+                    "message": outcome.message,
+                },
+            ),
+            budget.max_tool_output_chars,
+        )
+
+    def _read_web_page_sync(
         url: str,
         query: str | None = None,
         force_refresh: bool = False,
     ) -> dict[str, Any]:
-        """Fetch and extract bounded main text from a public http/https webpage on demand for verifying prices, hours, or policies."""
         workspace.tool_call_names.append("read_web_page")
-        outcome = router.read_web_page(
-            url=url, query=query, force_refresh=force_refresh
-        )
-        if outcome.page is None:
-            return frame_untrusted_payload(
-                source_provider=outcome.provider_used or "router",
-                original_url=url,
-                payload={
-                    "status": outcome.status,
-                    "errors": list(outcome.errors),
-                    "message": outcome.message,
-                },
-            )
-        return frame_untrusted_payload(
-            source_provider=outcome.page.source_provider,
-            original_url=outcome.page.url,
-            payload={
-                "status": outcome.status,
-                "evidence_id": outcome.page.evidence_id,
-                "title": outcome.page.title,
-                "canonical_url": outcome.page.canonical_url,
-                "content_excerpt": outcome.page.content_excerpt,
-                "truncated": outcome.page.truncated,
-                "retrieval_timestamp": outcome.page.retrieval_timestamp,
-                "deduplicated_from_cache": outcome.deduplicated_from_cache,
-                "errors": list(outcome.errors),
-                "message": outcome.message,
-            },
-        )
+        outcome = router.read_web_page(url=url, query=query, force_refresh=force_refresh)
+        return _read_web_page_format(outcome, url)
+
+    async def _read_web_page_async(
+        url: str,
+        query: str | None = None,
+        force_refresh: bool = False,
+    ) -> dict[str, Any]:
+        workspace.tool_call_names.append("read_web_page")
+        outcome = await router.aread_web_page(url=url, query=query, force_refresh=force_refresh)
+        return _read_web_page_format(outcome, url)
+
+    read_web_page = StructuredTool.from_function(
+        func=_read_web_page_sync,
+        coroutine=_read_web_page_async,
+        name="read_web_page",
+        description="Fetch and extract bounded main text from a public http/https webpage on demand for verifying prices, hours, or policies.",
+        args_schema=ReadWebPageArgs,
+    )
 
     @tool("record_research_fact", args_schema=RecordResearchFactArgs)
     def record_research_fact(
@@ -654,15 +728,39 @@ def build_planner_tools(
             "verification_note": note,
         }
 
-    @tool("get_route", args_schema=GetRouteArgs)
-    def get_route(
+    def _get_route_format(outcome: Any) -> dict[str, Any]:
+        if outcome.route is None:
+            return {
+                "status": outcome.status,
+                "errors": list(outcome.errors),
+                "message": outcome.message,
+            }
+        r = outcome.route
+        if _can_commit():
+            workspace.route_evidence_by_id[r.route_evidence_id] = r
+        return {
+            "status": outcome.status,
+            "route_evidence_id": r.route_evidence_id,
+            "direction_key": r.direction_key,
+            "mode": r.mode.value,
+            "route_distance_m": r.route_distance_m,
+            "walking_distance_m": r.walking_distance_m,
+            "estimated_duration_sec": r.estimated_duration_sec,
+            "estimated_duration_min": round(r.estimated_duration_sec / 60.0, 1),
+            "provider": r.provider,
+            "retrieval_timestamp": r.retrieval_timestamp,
+            "deduplicated_from_cache": outcome.deduplicated_from_cache,
+            "limitations": list(r.limitations),
+            "message": outcome.message,
+        }
+
+    def _get_route_sync(
         origin_place_id: str,
         destination_place_id: str,
         mode: Literal["walk", "drive", "approximated_transit", "bicycle"] = "walk",
         departure_time_iso: str | None = None,
         force_refresh: bool = False,
     ) -> dict[str, Any]:
-        """Query directional route distance and estimated travel time between two verified places on demand."""
         workspace.tool_call_names.append("get_route")
         origin = workspace.evidence_by_place_id.get(origin_place_id)
         dest = workspace.evidence_by_place_id.get(destination_place_id)
@@ -692,29 +790,53 @@ def build_planner_tools(
             departure_time_iso=departure_time_iso,
             force_refresh=force_refresh,
         )
-        if outcome.route is None:
+        return _get_route_format(outcome)
+
+    async def _get_route_async(
+        origin_place_id: str,
+        destination_place_id: str,
+        mode: Literal["walk", "drive", "approximated_transit", "bicycle"] = "walk",
+        departure_time_iso: str | None = None,
+        force_refresh: bool = False,
+    ) -> dict[str, Any]:
+        workspace.tool_call_names.append("get_route")
+        origin = workspace.evidence_by_place_id.get(origin_place_id)
+        dest = workspace.evidence_by_place_id.get(destination_place_id)
+        if origin is None or dest is None:
             return {
-                "status": outcome.status,
-                "errors": list(outcome.errors),
-                "message": outcome.message,
+                "status": "invalid_request",
+                "message": "Both origin_place_id and destination_place_id must be verified places in this workspace.",
             }
-        r = outcome.route
-        workspace.route_evidence_by_id[r.route_evidence_id] = r
-        return {
-            "status": outcome.status,
-            "route_evidence_id": r.route_evidence_id,
-            "direction_key": r.direction_key,
-            "mode": r.mode.value,
-            "route_distance_m": r.route_distance_m,
-            "walking_distance_m": r.walking_distance_m,
-            "estimated_duration_sec": r.estimated_duration_sec,
-            "estimated_duration_min": round(r.estimated_duration_sec / 60.0, 1),
-            "provider": r.provider,
-            "retrieval_timestamp": r.retrieval_timestamp,
-            "deduplicated_from_cache": outcome.deduplicated_from_cache,
-            "limitations": list(r.limitations),
-            "message": outcome.message,
-        }
+        if (
+            origin.latitude is None
+            or origin.longitude is None
+            or dest.latitude is None
+            or dest.longitude is None
+        ):
+            return {
+                "status": "invalid_request",
+                "message": "Origin or destination is missing verified coordinates.",
+            }
+        outcome = await router.aget_route(
+            origin_place_id=origin_place_id,
+            destination_place_id=destination_place_id,
+            origin_lat=origin.latitude,
+            origin_lon=origin.longitude,
+            destination_lat=dest.latitude,
+            destination_lon=dest.longitude,
+            mode=TransportMode(mode),
+            departure_time_iso=departure_time_iso,
+            force_refresh=force_refresh,
+        )
+        return _get_route_format(outcome)
+
+    get_route = StructuredTool.from_function(
+        func=_get_route_sync,
+        coroutine=_get_route_async,
+        name="get_route",
+        description="Query directional route distance and estimated travel time between two verified places on demand.",
+        args_schema=GetRouteArgs,
+    )
 
     @tool("read_research_evidence", args_schema=ReadResearchEvidenceArgs)
     def read_research_evidence(
@@ -722,17 +844,24 @@ def build_planner_tools(
         fact_type: str | None = None,
         evidence_id: str | None = None,
         source_provider: str | None = None,
+        applicable_date: str | None = None,
         unresolved_only: bool = False,
+        limit: int = 10,
+        cursor: int = 0,
     ) -> dict[str, Any]:
-        """Selectively retrieve stored facts, conflicts, and evidence artifacts from this run's Research Workspace."""
+        """Selectively retrieve stored facts, conflicts, and evidence artifacts from this run's Research Workspace with pagination."""
         workspace.tool_call_names.append("read_research_evidence")
-        return workspace.evidence_store.query(
+        result = workspace.evidence_store.query(
             subject_place_id=subject_place_id,
             fact_type=fact_type,
             evidence_id=evidence_id,
             source_provider=source_provider,
+            applicable_date=applicable_date,
             unresolved_only=unresolved_only,
+            limit=limit,
+            cursor=cursor,
         )
+        return cap_tool_output(result, budget.max_tool_output_chars)
 
     @tool("update_draft_itinerary", args_schema=UpdateDraftArgs)
     def update_draft_itinerary(
@@ -846,7 +975,12 @@ def build_planner_tools(
             assumptions=tuple(assumptions or ()),
             tradeoffs=tuple(tradeoffs or ()),
         )
-        # FIX-03: Always project draft through the shared Effective Fact Resolver
+        # FIX-03 + C10 fence: do not commit draft updates to a closed/cancelled workspace
+        if not _can_commit():
+            return {
+                "status": "rejected",
+                "error": "Run is closed or cancelled; draft update ignored.",
+            }
         projected = reproject_draft_with_effective_facts(
             draft=raw_draft,
             brief=brief,
