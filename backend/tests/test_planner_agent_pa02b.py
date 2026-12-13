@@ -145,6 +145,13 @@ def test_b01_web_research_price_flows_consistently_to_effective_facts_and_valida
                         duration_min=90,
                     ),
                 ),
+                planned_legs=(
+                    PlannedLeg(
+                        origin_place_id="geoapify:museum-1",
+                        destination_place_id="geoapify:garden-2",
+                        mode=TransportMode.WALK,
+                    ),
+                ),
             ),
         ),
         estimated_known_cost_per_person=None,
@@ -1067,3 +1074,596 @@ def test_b08_end_to_end_agent_research_routing_feedback_and_repair_trajectory() 
     assert result.draft_itinerary.cost_upper_bound == 35.0
     assert result.validation.known_cost_per_person == 35.0
     assert result.validation.constraint_evaluations[0].status is ConstraintEvaluationStatus.SATISFIED
+
+
+# ---------------------------------------------------------------------------
+# FIX-01: Semantic Verification Integrity Regression Tests
+# ---------------------------------------------------------------------------
+
+
+def test_fix01_semantic_verification_clause_hours_free_date_and_entity_binding() -> None:
+    store = EvidenceStore()
+    page = store.register_extracted_page(
+        url="https://craft-kyoto.example.jp/info",
+        title="Kyoto Craft Museum Visitor Info",
+        content_excerpt=(
+            "Kyoto Craft Museum: Adults $30; Children $10. "
+            "Children under 6 are free; Free wifi and free parking available. "
+            "Open 09:00-17:00 daily. Special holiday closure on 2026-12-25."
+        ),
+        source_provider="deepseek_fetch",
+    )
+
+    # 1. "Adults $30; Children $10" CANNOT support adult ticket $10!
+    f_child_price, _ = store.record_candidate_fact(
+        subject_place_id="geoapify:museum-1",
+        fact_type="price",
+        value=10.0,
+        source_evidence_id=page.evidence_id,
+        supporting_excerpt="Adults $30; Children $10",
+        currency="USD",
+        unit="per_person",
+        audience="adult",
+        verified_entity_names=("Kyoto Craft Museum",),
+    )
+    assert f_child_price.verification_level is VerificationLevel.SOURCE_CITED
+
+    # 2. Source "Open 09:00-17:00" CANNOT support extracted "Mo-Su 08:00-23:00"!
+    f_bad_hours, _ = store.record_candidate_fact(
+        subject_place_id="geoapify:museum-1",
+        fact_type="opening_hours",
+        value="Mo-Su 08:00-23:00",
+        source_evidence_id=page.evidence_id,
+        supporting_excerpt="Open 09:00-17:00 daily",
+        verified_entity_names=("Kyoto Craft Museum",),
+    )
+    assert f_bad_hours.verification_level is VerificationLevel.SOURCE_CITED
+
+    # 3. "Children under 6 are free" and "Free wifi" CANNOT prove adult free admission!
+    f_child_free, _ = store.record_candidate_fact(
+        subject_place_id="geoapify:museum-1",
+        fact_type="price",
+        value=0.0,
+        is_free=True,
+        source_evidence_id=page.evidence_id,
+        supporting_excerpt="Children under 6 are free; Free wifi and free parking available",
+        currency="USD",
+        audience="adult",
+        verified_entity_names=("Kyoto Craft Museum",),
+    )
+    assert f_child_free.verification_level is VerificationLevel.SOURCE_CITED
+
+    # 4. Unapplicable explicit date ("2026-10-12" not in source) -> SOURCE_CITED!
+    f_bad_date, _ = store.record_candidate_fact(
+        subject_place_id="geoapify:museum-1",
+        fact_type="price",
+        value=30.0,
+        source_evidence_id=page.evidence_id,
+        supporting_excerpt="Adults $30; Children $10",
+        currency="USD",
+        unit="per_person",
+        audience="adult",
+        applicable_date="2026-10-12",
+        verified_entity_names=("Kyoto Craft Museum",),
+    )
+    assert f_bad_date.verification_level is VerificationLevel.SOURCE_CITED
+
+    # 5. Omitted or forged subject_entity_name when workspace entity is a DIFFERENT place -> SOURCE_CITED!
+    f_wrong_entity, _ = store.record_candidate_fact(
+        subject_place_id="geoapify:garden-2",
+        fact_type="price",
+        value=30.0,
+        source_evidence_id=page.evidence_id,
+        supporting_excerpt="Adults $30; Children $10",
+        currency="USD",
+        unit="per_person",
+        audience="adult",
+        subject_entity_name="Kyoto Craft Museum",  # Forged by model
+        verified_entity_names=("Nanzenji Garden",),  # Authoritative from workspace
+    )
+    assert f_wrong_entity.verification_level is VerificationLevel.SOURCE_CITED
+
+    # 6. Unverified subject_place_id (not in workspace) -> SOURCE_CITED!
+    f_unverified_id, _ = store.record_candidate_fact(
+        subject_place_id="geoapify:unknown-999",
+        fact_type="price",
+        value=30.0,
+        source_evidence_id=page.evidence_id,
+        supporting_excerpt="Adults $30; Children $10",
+        currency="USD",
+        unit="per_person",
+        audience="adult",
+        entity_identity_verified=False,
+    )
+    assert f_unverified_id.verification_level is VerificationLevel.SOURCE_CITED
+
+
+# ---------------------------------------------------------------------------
+# FIX-02: Budget Coverage Completeness Regression Test
+# ---------------------------------------------------------------------------
+
+
+def test_fix02_unknown_ground_transport_cost_prevents_budget_satisfied() -> None:
+    prov = FactProvenance(
+        source=FactSourceKind.GEOAPIFY_PLACES,
+        source_ref="geoapify:kyoto",
+        verified=True,
+    )
+    p1 = PlaceEvidence(
+        place_id="p-act",
+        name="Art Gallery",
+        destination="Kyoto",
+        category="museum",
+        address="Kyoto",
+        latitude=35.01,
+        longitude=135.78,
+        price_per_person=50.0,
+        duration_min=90,
+        opens_hour=9.0,
+        closes_hour=18.0,
+        opening_hours_text="Mo-Su 09:00-18:00",
+        is_meal_venue=False,
+        tags=("museum",),
+        provenance=prov,
+    )
+    p2 = PlaceEvidence(
+        place_id="p-meal",
+        name="Kaiseki Dining",
+        destination="Kyoto",
+        category="restaurant",
+        address="Kyoto",
+        latitude=35.02,
+        longitude=135.79,
+        price_per_person=40.0,
+        duration_min=60,
+        opens_hour=11.0,
+        closes_hour=21.0,
+        opening_hours_text="Mo-Su 11:00-21:00",
+        is_meal_venue=True,
+        tags=("restaurant",),
+        provenance=prov,
+    )
+    places = {"p-act": p1, "p-meal": p2}
+    brief = _brief_with_budget(ceiling=100.0)
+
+    # Activities + meals = $90 <= $100, but ground transport (drive) has unknown cost -> INSUFFICIENT_DATA!
+    draft_unknown_drive = DraftItinerary(
+        destination="Kyoto",
+        currency="USD",
+        days=(
+            DraftDay(
+                day_index=1,
+                day_date=date(2026, 10, 12),
+                theme="Gallery & Dinner",
+                activities=(
+                    DraftActivity(place_id="p-act", place_name="Art Gallery", start_hour=10.0, duration_min=90),
+                    DraftActivity(place_id="p-meal", place_name="Kaiseki Dining", start_hour=13.0, duration_min=60, is_meal=True),
+                ),
+                planned_legs=(
+                    PlannedLeg(
+                        origin_place_id="p-act",
+                        destination_place_id="p-meal",
+                        mode=TransportMode.DRIVE,
+                        estimated_cost=None,  # Unknown ground transport cost!
+                    ),
+                ),
+            ),
+        ),
+        estimated_known_cost_per_person=90.0,
+        has_unknown_prices=False,
+    )
+    rep_drive = validate_draft_itinerary(brief=brief, draft=draft_unknown_drive, verified_places=places)
+    assert rep_drive.is_valid is False
+    assert rep_drive.known_cost_per_person == 90.0
+    assert rep_drive.constraint_evaluations[0].status is ConstraintEvaluationStatus.INSUFFICIENT_DATA
+
+    # Same when transport mode is unplanned (planned_legs=()) -> also INSUFFICIENT_DATA!
+    draft_unplanned = DraftItinerary(
+        destination="Kyoto",
+        currency="USD",
+        days=(
+            DraftDay(
+                day_index=1,
+                day_date=date(2026, 10, 12),
+                theme="Gallery & Dinner",
+                activities=(
+                    DraftActivity(place_id="p-act", place_name="Art Gallery", start_hour=10.0, duration_min=90),
+                    DraftActivity(place_id="p-meal", place_name="Kaiseki Dining", start_hour=13.0, duration_min=60, is_meal=True),
+                ),
+                planned_legs=(),
+            ),
+        ),
+        estimated_known_cost_per_person=90.0,
+        has_unknown_prices=False,
+    )
+    rep_unplanned = validate_draft_itinerary(brief=brief, draft=draft_unplanned, verified_places=places)
+    assert rep_unplanned.is_valid is False
+    assert rep_unplanned.constraint_evaluations[0].status is ConstraintEvaluationStatus.INSUFFICIENT_DATA
+
+
+# ---------------------------------------------------------------------------
+# FIX-03: Effective Facts & Final Draft Consistency Regression Test
+# ---------------------------------------------------------------------------
+
+
+def test_fix03_final_draft_reprojects_effective_facts_without_resubmitting_draft() -> None:
+    def ds_search_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "title": "Kyoto Craft Museum Updated Prices",
+                        "url": "https://craft-kyoto.example.jp/prices",
+                        "snippet": "Kyoto Craft Museum Adult admission is 30 USD per person.",
+                        "authority": 4,
+                    }
+                ]
+            },
+        )
+
+    prov = FactProvenance(
+        source=FactSourceKind.GEOAPIFY_PLACES,
+        source_ref="geoapify:museum-1",
+        verified=True,
+    )
+    museum_initial_20 = PlaceEvidence(
+        place_id="geoapify:museum-1",
+        name="Kyoto Craft Museum",
+        destination="Kyoto",
+        category="museum",
+        address="Kyoto",
+        latitude=35.0120,
+        longitude=135.7810,
+        price_per_person=20.0,  # Initial price $20
+        duration_min=90,
+        opens_hour=9.0,
+        closes_hour=17.0,
+        opening_hours_text="Mo-Su 09:00-17:00",
+        is_meal_venue=False,
+        tags=("museum",),
+        provenance=prov,
+    )
+    brief = _brief_with_budget(ceiling=50.0)
+    trip_reader = InMemoryTripFactsReader({brief.trip_id: brief}, {brief.trip_id: {"mem-org"}})
+    place_reader = InMemoryPlaceEvidenceReader({"Kyoto": (museum_initial_20,)})
+
+    class LateEvidenceModel(BaseChatModel):
+        step: int = 0
+        web_ev_id: str | None = None
+
+        @property
+        def _llm_type(self) -> str:
+            return "fix03_late_evidence"
+
+        def bind_tools(self, tools: Any, **kwargs: Any) -> LateEvidenceModel:
+            return self
+
+        def _generate(
+            self,
+            messages: list[BaseMessage],
+            stop: list[str] | None = None,
+            run_manager: Any = None,
+            **kwargs: Any,
+        ) -> ChatResult:
+            self.step += 1
+            for m in messages:
+                if isinstance(m, ToolMessage) and m.name == "search_web":
+                    hits = json.loads(str(m.content)).get("results") or []
+                    if hits:
+                        self.web_ev_id = hits[0]["evidence_id"]
+
+            if self.step == 1:
+                return ChatResult(
+                    generations=[
+                        ChatGeneration(
+                            message=AIMessage(
+                                content="",
+                                tool_calls=[{"id": "f1", "name": "search_places", "args": {"limit": 5}}],
+                            )
+                        )
+                    ]
+                )
+            if self.step == 2:
+                # Agent drafts with initial $20 price
+                return ChatResult(
+                    generations=[
+                        ChatGeneration(
+                            message=AIMessage(
+                                content="",
+                                tool_calls=[
+                                    {
+                                        "id": "f2",
+                                        "name": "update_draft_itinerary",
+                                        "args": {
+                                            "days": [
+                                                {
+                                                    "day_index": 1,
+                                                    "day_date": "2026-10-12",
+                                                    "theme": "Museum",
+                                                    "activities": [
+                                                        {
+                                                            "place_id": "geoapify:museum-1",
+                                                            "start_hour": 10.0,
+                                                            "duration_min": 90,
+                                                        }
+                                                    ],
+                                                }
+                                            ]
+                                        },
+                                    }
+                                ],
+                            )
+                        )
+                    ]
+                )
+            if self.step == 3:
+                return ChatResult(
+                    generations=[
+                        ChatGeneration(
+                            message=AIMessage(
+                                content="",
+                                tool_calls=[
+                                    {"id": "f3", "name": "search_web", "args": {"query": "Kyoto Craft Museum price"}}
+                                ],
+                            )
+                        )
+                    ]
+                )
+            if self.step == 4:
+                # Agent records new $30 price and submits WITHOUT calling update_draft_itinerary again!
+                return ChatResult(
+                    generations=[
+                        ChatGeneration(
+                            message=AIMessage(
+                                content="",
+                                tool_calls=[
+                                    {
+                                        "id": "f4",
+                                        "name": "record_research_fact",
+                                        "args": {
+                                            "subject_place_id": "geoapify:museum-1",
+                                            "fact_type": "price",
+                                            "value": 30.0,
+                                            "source_evidence_id": self.web_ev_id,
+                                            "supporting_excerpt": "Adult admission is 30 USD per person",
+                                            "currency": "USD",
+                                            "unit": "per_person",
+                                            "audience": "adult",
+                                        },
+                                    },
+                                    {
+                                        "id": "f5",
+                                        "name": "submit_planner_outcome",
+                                        "args": {"status": "completed", "summary": "Done."},
+                                    },
+                                ],
+                            )
+                        )
+                    ]
+                )
+            return ChatResult(generations=[ChatGeneration(message=AIMessage(content="Finished."))])
+
+    res = run_planner_agent(
+        PlannerRequest(trip_id=brief.trip_id, actor_membership_id="mem-org", goal="Plan museum day."),
+        model=LateEvidenceModel(),
+        trip_reader=trip_reader,
+        place_reader=place_reader,
+        web_search_providers=(
+            DeepSeekSearchAdapter(api_key="ds-k", transport=httpx.MockTransport(ds_search_handler)),
+        ),
+    )
+
+    assert res.status is PlannerOutcomeStatus.COMPLETED
+    assert res.draft_itinerary is not None
+    # Both Draft projection AND Validation Report reflect updated $30 (NOT stale $20!)
+    assert res.draft_itinerary.cost_lower_bound == 30.0
+    assert res.draft_itinerary.cost_upper_bound == 30.0
+    assert res.draft_itinerary.days[0].activities[0].price_per_person == 30.0
+    assert res.validation.known_cost_per_person == 30.0
+
+
+# ---------------------------------------------------------------------------
+# FIX-04: Walking Constraint Semantics Regression Tests
+# ---------------------------------------------------------------------------
+
+
+def test_fix04_walking_semantics_unspecified_mode_drive_and_preserved_lower_bound() -> None:
+    prov = FactProvenance(
+        source=FactSourceKind.GEOAPIFY_PLACES,
+        source_ref="geoapify:kyoto",
+        verified=True,
+    )
+    p_a = PlaceEvidence(
+        place_id="p-a",
+        name="East Temple",
+        destination="Kyoto",
+        category="landmark",
+        address="East Kyoto",
+        latitude=34.9899,
+        longitude=135.7731,
+        price_per_person=5.0,
+        duration_min=60,
+        opens_hour=9.0,
+        closes_hour=18.0,
+        opening_hours_text="Mo-Su 09:00-18:00",
+        is_meal_venue=False,
+        tags=("landmark",),
+        provenance=prov,
+    )
+    p_b = PlaceEvidence(
+        place_id="p-b",
+        name="West Grove",
+        destination="Kyoto",
+        category="park",
+        address="West Kyoto",
+        latitude=35.0170,
+        longitude=135.6713,  # ~9.75 km from p_a
+        price_per_person=0.0,
+        duration_min=60,
+        opens_hour=9.0,
+        closes_hour=18.0,
+        opening_hours_text="Mo-Su 09:00-18:00",
+        is_meal_venue=False,
+        tags=("park",),
+        provenance=prov,
+    )
+    p_c = PlaceEvidence(
+        place_id="p-c",
+        name="North Shrine",
+        destination="Kyoto",
+        category="landmark",
+        address="North Kyoto",
+        latitude=35.0394,
+        longitude=135.7292,
+        price_per_person=0.0,
+        duration_min=60,
+        opens_hour=9.0,
+        closes_hour=18.0,
+        opening_hours_text="Mo-Su 09:00-18:00",
+        is_meal_venue=False,
+        tags=("landmark",),
+        provenance=prov,
+    )
+    places = {"p-a": p_a, "p-b": p_b, "p-c": p_c}
+    walk_brief = TripPlanningBrief(
+        trip_id="trip-fix04",
+        trip_name="Walk Semantics",
+        destination="Kyoto",
+        start_date=date(2026, 10, 12),
+        end_date=date(2026, 10, 12),
+        currency="USD",
+        participant_count=1,
+        hard_constraints=(
+            HardConstraintSpec(
+                constraint_id="hc-walk",
+                kind="walk_limit",
+                params={"max_km_per_day": 5.0},
+                safe_summary="Walk limit",
+            ),
+        ),
+    )
+
+    # 1. Unspecified transport mode between far stops (9.75 km) -> INSUFFICIENT_DATA (NOT VIOLATED!)
+    draft_unspec = DraftItinerary(
+        destination="Kyoto",
+        currency="USD",
+        days=(
+            DraftDay(
+                day_index=1,
+                day_date=date(2026, 10, 12),
+                theme="Unspecified Mode",
+                activities=(
+                    DraftActivity(place_id="p-a", place_name="East Temple", start_hour=9.0, duration_min=60),
+                    DraftActivity(place_id="p-b", place_name="West Grove", start_hour=12.0, duration_min=60),
+                ),
+                planned_legs=(),
+            ),
+        ),
+        estimated_known_cost_per_person=5.0,
+        has_unknown_prices=False,
+    )
+    rep_unspec = validate_draft_itinerary(brief=walk_brief, draft=draft_unspec, verified_places=places)
+    assert rep_unspec.constraint_evaluations[0].status is ConstraintEvaluationStatus.INSUFFICIENT_DATA
+
+    # 2. Explicit DRIVE leg (12 km) -> driving distance NOT counted as walking -> INSUFFICIENT_DATA (NOT VIOLATED!)
+    drive_route = RouteEvidence(
+        route_evidence_id="ev-drive-1",
+        origin_place_id="p-a",
+        destination_place_id="p-b",
+        origin_lat=p_a.latitude,
+        origin_lon=p_a.longitude,
+        destination_lat=p_b.latitude,
+        destination_lon=p_b.longitude,
+        direction_key="p-a->p-b",
+        mode=TransportMode.DRIVE,
+        route_distance_m=12000.0,
+        walking_distance_m=None,
+        estimated_duration_sec=1500.0,
+        provider="geoapify_routing",
+        retrieval_timestamp="2026-10-01T00:00:00+00:00",
+    )
+    draft_drive = DraftItinerary(
+        destination="Kyoto",
+        currency="USD",
+        days=(
+            DraftDay(
+                day_index=1,
+                day_date=date(2026, 10, 12),
+                theme="Drive Mode",
+                activities=(
+                    DraftActivity(place_id="p-a", place_name="East Temple", start_hour=9.0, duration_min=60),
+                    DraftActivity(place_id="p-b", place_name="West Grove", start_hour=12.0, duration_min=60),
+                ),
+                planned_legs=(
+                    PlannedLeg(
+                        origin_place_id="p-a",
+                        destination_place_id="p-b",
+                        mode=TransportMode.DRIVE,
+                        route_evidence_id="ev-drive-1",
+                    ),
+                ),
+            ),
+        ),
+        estimated_known_cost_per_person=5.0,
+        has_unknown_prices=False,
+    )
+    rep_drive = validate_draft_itinerary(
+        brief=walk_brief,
+        draft=draft_drive,
+        verified_places=places,
+        route_evidence_by_id={"ev-drive-1": drive_route},
+    )
+    assert rep_drive.constraint_evaluations[0].status is ConstraintEvaluationStatus.INSUFFICIENT_DATA
+
+    # 3. Leg 1 verified WALK (6.0 km > 5.0 km) + Leg 2 unknown/unplanned -> unknown leg MUST NOT erase known lower bound -> VIOLATED!
+    long_walk_route = RouteEvidence(
+        route_evidence_id="ev-walk-6km",
+        origin_place_id="p-a",
+        destination_place_id="p-b",
+        origin_lat=p_a.latitude,
+        origin_lon=p_a.longitude,
+        destination_lat=p_b.latitude,
+        destination_lon=p_b.longitude,
+        direction_key="p-a->p-b",
+        mode=TransportMode.WALK,
+        route_distance_m=6000.0,
+        walking_distance_m=6000.0,
+        estimated_duration_sec=4500.0,
+        provider="geoapify_routing",
+        retrieval_timestamp="2026-10-01T00:00:00+00:00",
+    )
+    draft_mixed_unknown = DraftItinerary(
+        destination="Kyoto",
+        currency="USD",
+        days=(
+            DraftDay(
+                day_index=1,
+                day_date=date(2026, 10, 12),
+                theme="Walk + Unknown Leg",
+                activities=(
+                    DraftActivity(place_id="p-a", place_name="East Temple", start_hour=9.0, duration_min=60),
+                    DraftActivity(place_id="p-b", place_name="West Grove", start_hour=12.0, duration_min=60),
+                    DraftActivity(place_id="p-c", place_name="North Shrine", start_hour=15.0, duration_min=60),
+                ),
+                planned_legs=(
+                    PlannedLeg(
+                        origin_place_id="p-a",
+                        destination_place_id="p-b",
+                        mode=TransportMode.WALK,
+                        route_evidence_id="ev-walk-6km",
+                    ),
+                    # p-b -> p-c intentionally unplanned/unknown!
+                ),
+            ),
+        ),
+        estimated_known_cost_per_person=5.0,
+        has_unknown_prices=False,
+    )
+    rep_mixed = validate_draft_itinerary(
+        brief=walk_brief,
+        draft=draft_mixed_unknown,
+        verified_places=places,
+        route_evidence_by_id={"ev-walk-6km": long_walk_route},
+    )
+    assert rep_mixed.constraint_evaluations[0].status is ConstraintEvaluationStatus.VIOLATED

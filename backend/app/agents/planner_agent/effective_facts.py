@@ -16,6 +16,7 @@ Design invariants:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
@@ -23,14 +24,156 @@ from .contracts import (
     CostEstimate,
     CostKind,
     CostScope,
+    DraftActivity,
+    DraftDay,
+    DraftItinerary,
     EffectiveActivityFacts,
     EvidenceStatus,
     FactEvidence,
     PlaceEvidence,
     PricingUnit,
+    TransportMode,
+    TripPlanningBrief,
     VerificationLevel,
 )
+from .cost_model import aggregate_cost_intervals
 from .evidence import EvidenceStore
+
+
+def reproject_draft_with_effective_facts(
+    *,
+    draft: DraftItinerary,
+    brief: TripPlanningBrief,
+    verified_places: Mapping[str, PlaceEvidence],
+    evidence_store: EvidenceStore | None = None,
+) -> DraftItinerary:
+    """Deterministically re-project a DraftItinerary using current Effective Facts (FIX-03).
+
+    Guarantees that returned Draft cost intervals, per-activity prices, and
+    active evidence IDs always match the final Independent Validator view even
+    if new research evidence was recorded after the last ``update_draft_itinerary``
+    call.
+    """
+    collected_costs: list[CostEstimate] = []
+    effective_ev_ids: list[str] = []
+    unverified_present = False
+    projected_days: list[DraftDay] = []
+
+    for day in draft.days:
+        projected_acts: list[DraftActivity] = []
+        sorted_acts = sorted(day.activities, key=lambda a: a.start_hour)
+        for act in sorted_acts:
+            evidence = verified_places.get(act.place_id)
+            if evidence is None:
+                unverified_present = True
+                projected_acts.append(act)
+                continue
+            eff = resolve_effective_activity_facts(
+                place=evidence,
+                day_date=day.day_date,
+                trip_currency=brief.currency,
+                participant_count=max(1, brief.participant_count),
+                evidence_store=evidence_store,
+            )
+            collected_costs.append(eff.cost)
+            effective_ev_ids.extend(eff.active_evidence_ids)
+            resolved_price = (
+                eff.cost.min_amount
+                if eff.cost.kind is not CostKind.UNKNOWN
+                else None
+            )
+            projected_acts.append(
+                DraftActivity(
+                    place_id=act.place_id,
+                    place_name=act.place_name,
+                    start_hour=act.start_hour,
+                    duration_min=act.duration_min,
+                    is_meal=evidence.is_meal_venue,
+                    rationale=act.rationale,
+                    price_per_person=resolved_price,
+                    source=evidence.provenance.source.value,
+                    unknown_fields=eff.missing_fields,
+                )
+            )
+
+        # FIX-02: Include applicable ground transport costs between consecutive activities
+        leg_by_pair = {
+            (leg.origin_place_id, leg.destination_place_id): leg
+            for leg in day.planned_legs
+        }
+        for idx in range(len(sorted_acts) - 1):
+            pair = (sorted_acts[idx].place_id, sorted_acts[idx + 1].place_id)
+            leg = leg_by_pair.get(pair)
+            collected_costs.append(
+                ground_transport_cost_for_leg(leg, trip_currency=brief.currency)
+            )
+
+        projected_days.append(
+            DraftDay(
+                day_index=day.day_index,
+                day_date=day.day_date,
+                theme=day.theme,
+                activities=tuple(projected_acts),
+                planned_legs=day.planned_legs,
+            )
+        )
+
+    cost_agg = aggregate_cost_intervals(collected_costs, trip_currency=brief.currency)
+    has_unknown_prices = (
+        unverified_present
+        or cost_agg.unknown_count > 0
+        or not cost_agg.all_upper_reliable
+    )
+    return DraftItinerary(
+        destination=draft.destination,
+        currency=brief.currency,
+        days=tuple(projected_days),
+        estimated_known_cost_per_person=cost_agg.upper_bound
+        if not has_unknown_prices and cost_agg.upper_bound == cost_agg.lower_bound
+        else None,
+        has_unknown_prices=has_unknown_prices,
+        assumptions=draft.assumptions,
+        tradeoffs=draft.tradeoffs,
+        cost_lower_bound=cost_agg.lower_bound,
+        cost_upper_bound=cost_agg.upper_bound,
+        cost_scope_note=draft.cost_scope_note,
+        effective_fact_evidence_ids=tuple(dict.fromkeys(effective_ev_ids)),
+    )
+
+
+def ground_transport_cost_for_leg(
+    leg: Any | None, *, trip_currency: str
+) -> CostEstimate:
+    """Explicitly represent ground transport cost (FIX-02: never silently omit unknown legs)."""
+    if leg is None:
+        return CostEstimate(
+            kind=CostKind.UNKNOWN,
+            scope=CostScope.GROUND_TRANSPORT,
+            currency=trip_currency,
+            unit=PricingUnit.UNKNOWN,
+            note="Ground transport mode and cost between consecutive activities are unplanned/unknown.",
+        )
+    if leg.estimated_cost is not None:
+        return leg.estimated_cost
+    if leg.mode in {TransportMode.WALK, TransportMode.BICYCLE}:
+        return CostEstimate(
+            kind=CostKind.EXACT,
+            scope=CostScope.GROUND_TRANSPORT,
+            currency=trip_currency,
+            unit=PricingUnit.PER_PERSON,
+            min_amount=0.0,
+            max_amount=0.0,
+            reliable_lower_bound=True,
+            reliable_upper_bound=True,
+            note=f"Zero fare for {leg.mode.value} leg.",
+        )
+    return CostEstimate(
+        kind=CostKind.UNKNOWN,
+        scope=CostScope.GROUND_TRANSPORT,
+        currency=trip_currency,
+        unit=PricingUnit.UNKNOWN,
+        note=f"Ground transport cost for {leg.mode.value} leg is unknown.",
+    )
 
 
 def resolve_effective_activity_facts(

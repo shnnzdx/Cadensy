@@ -46,6 +46,7 @@ from .contracts import (
     TaskPlanItem,
     TripPlanningBrief,
 )
+from .effective_facts import reproject_draft_with_effective_facts
 from .providers import GeoPlacesProvider, WebExtractProvider, WebSearchProvider
 from .router import AdaptiveResearchRouter
 from .routing import RoutingProvider
@@ -275,6 +276,17 @@ def run_planner_agent(
 
     # Extract ephemeral Task Plan from LangGraph state (TodoListMiddleware)
     task_plan = _extract_task_plan(raw_state)
+
+    # FIX-03: Re-project Draft Itinerary using the latest Effective Facts at the
+    # final independent validation boundary so Draft and Validation never diverge
+    # even when research evidence updated after the last update_draft_itinerary call.
+    if workspace.draft_itinerary is not None:
+        workspace.draft_itinerary = reproject_draft_with_effective_facts(
+            draft=workspace.draft_itinerary,
+            brief=brief,
+            verified_places=workspace.evidence_by_place_id,
+            evidence_store=workspace.evidence_store,
+        )
 
     # INDEPENDENT FINAL VALIDATION (outside model discretion)
     final_validation = validate_draft_itinerary(

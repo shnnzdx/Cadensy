@@ -184,6 +184,8 @@ class EvidenceStore:
         applicable_days: str | None = None,
         is_free: bool | None = None,
         subject_entity_name: str | None = None,
+        verified_entity_names: tuple[str, ...] = (),
+        entity_identity_verified: bool = True,
     ) -> tuple[FactEvidence, str]:
         """Programmatically verify a model-submitted fact through 3 layers (PA-02B B02).
 
@@ -281,7 +283,7 @@ class EvidenceStore:
                 "Rejected as supported: supporting_excerpt was not found in the retrieved source text; downgraded to unknown.",
             )
 
-        # Layer 3: Deterministic semantic & applicability verification (B02)
+        # Layer 3: Deterministic semantic & applicability verification (B02 + FIX-01)
         ver_level, ver_notes = verify_candidate_fact_semantics(
             fact_type=norm_type,
             value=value,
@@ -290,9 +292,12 @@ class EvidenceStore:
             currency=currency,
             unit=unit,
             audience=audience,
+            applicable_date=applicable_date,
             applicable_days=applicable_days,
             is_free=is_free,
             subject_entity_name=subject_entity_name,
+            verified_entity_names=verified_entity_names,
+            entity_identity_verified=entity_identity_verified,
         )
 
         candidate = FactEvidence(

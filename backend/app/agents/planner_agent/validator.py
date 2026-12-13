@@ -38,7 +38,7 @@ from .contracts import (
     VerificationLevel,
 )
 from .cost_model import aggregate_cost_intervals, evaluate_interval_budget_ceiling
-from .effective_facts import resolve_effective_activity_facts
+from .effective_facts import ground_transport_cost_for_leg, resolve_effective_activity_facts
 from .opening_hours import evaluate_opening_hours
 
 if TYPE_CHECKING:
@@ -410,20 +410,27 @@ def validate_draft_itinerary(
                     constraint_insufficient=constraint_insufficient,
                 )
 
-        # B05-B06: Planned transportation legs, travel time feasibility & walking distance
+        # B05-B06 + FIX-02 + FIX-04: Planned transportation legs, ground transport cost,
+        # travel time feasibility, and walking lower-bound accumulation
         leg_by_pair: dict[tuple[str, str], PlannedLeg] = {
             (leg.origin_place_id, leg.destination_place_id): leg
             for leg in day.planned_legs
         }
-        has_non_walk_leg = any(
-            leg.mode is not TransportMode.WALK for leg in day.planned_legs
-        )
-        inter_activity_walk_m: float | None = 0.0
+        known_walk_lower_bound_m = 0.0
+        has_any_walk_lower_bound = False
+        all_legs_walk_known = True
 
         for idx in range(len(activity_windows) - 1):
             orig_id, _, orig_end = activity_windows[idx]
             dest_id, dest_start, _ = activity_windows[idx + 1]
             leg = leg_by_pair.get((orig_id, dest_id))
+
+            # FIX-02: Every consecutive activity pair contributes its ground transport cost
+            # (free for explicit walk/bicycle, explicit estimated_cost if provided, or UNKNOWN!)
+            collected_costs.append(
+                ground_transport_cost_for_leg(leg, trip_currency=brief.currency)
+            )
+
             if leg is None:
                 if day.planned_legs:
                     findings.append(
@@ -437,11 +444,10 @@ def validate_draft_itinerary(
                             day_index=day.day_index,
                         )
                     )
-                inter_activity_walk_m = None
+                # FIX-04: Unspecified transport mode != walking; do NOT erase known lower bounds
+                # from other legs, just mark that not all legs have known walking distance!
+                all_legs_walk_known = False
                 continue
-
-            if leg.estimated_cost is not None:
-                collected_costs.append(leg.estimated_cost)
 
             route = routes.get(leg.route_evidence_id or "")
             if (
@@ -461,7 +467,34 @@ def validate_draft_itinerary(
                         day_index=day.day_index,
                     )
                 )
-                inter_activity_walk_m = None
+                # FIX-04: Haversine lower bound applies ONLY to explicitly chosen WALK legs!
+                if leg.mode is TransportMode.WALK:
+                    orig_ev = verified_places.get(orig_id)
+                    dest_ev = verified_places.get(dest_id)
+                    if (
+                        orig_ev is not None
+                        and dest_ev is not None
+                        and orig_ev.latitude is not None
+                        and orig_ev.longitude is not None
+                        and dest_ev.latitude is not None
+                        and dest_ev.longitude is not None
+                    ):
+                        known_walk_lower_bound_m += (
+                            _haversine_km(
+                                orig_ev.latitude,
+                                orig_ev.longitude,
+                                dest_ev.latitude,
+                                dest_ev.longitude,
+                            )
+                            * 1000.0
+                        )
+                        has_any_walk_lower_bound = True
+                    all_legs_walk_known = False
+                elif leg.mode is TransportMode.DRIVE:
+                    # Driving leg contributes 0 inter-activity road walking distance
+                    pass
+                else:
+                    all_legs_walk_known = False
                 continue
 
             if route.mode is TransportMode.APPROXIMATED_TRANSIT:
@@ -501,31 +534,30 @@ def validate_draft_itinerary(
                     )
                 )
 
-            # Accumulate ONLY genuine walking distance (never count driving distance as walking!)
+            # FIX-04: Accumulate ONLY genuine walking distance lower bounds (never driving distance!)
             if route.walking_distance_m is not None:
-                if inter_activity_walk_m is not None:
-                    inter_activity_walk_m += route.walking_distance_m
+                known_walk_lower_bound_m += route.walking_distance_m
+                has_any_walk_lower_bound = True
             elif route.mode is TransportMode.DRIVE:
                 # Driving leg contributes 0 inter-activity road walking distance
                 pass
             else:
-                inter_activity_walk_m = None
+                all_legs_walk_known = False
 
         haversine_km = _estimate_day_walk_km(day_coords)
-        inter_walk_km = (
-            round(inter_activity_walk_m / 1000.0, 2)
-            if inter_activity_walk_m is not None and day.planned_legs
+        known_walk_lb_km = (
+            round(known_walk_lower_bound_m / 1000.0, 2)
+            if has_any_walk_lower_bound
             else None
         )
         walk_km_by_day[day.day_index] = (
-            inter_walk_km if inter_walk_km is not None else haversine_km
+            known_walk_lb_km if known_walk_lb_km is not None else haversine_km
         )
         _check_day_walk_constraints(
             constraints=brief.hard_constraints,
             day_index=day.day_index,
-            haversine_km=haversine_km,
-            inter_activity_walk_km=inter_walk_km,
-            has_non_walk_leg=has_non_walk_leg,
+            known_walk_lower_bound_km=known_walk_lb_km,
+            all_legs_walk_known=all_legs_walk_known and bool(day.planned_legs),
             findings=findings,
             constraint_violated=constraint_violated,
             constraint_insufficient=constraint_insufficient,
@@ -760,24 +792,21 @@ def _check_day_walk_constraints(
     *,
     constraints: tuple[HardConstraintSpec, ...],
     day_index: int,
-    haversine_km: float | None,
-    inter_activity_walk_km: float | None,
-    has_non_walk_leg: bool,
+    known_walk_lower_bound_km: float | None,
+    all_legs_walk_known: bool,
     findings: list[ValidationFinding],
     constraint_violated: dict[str, list[str]],
     constraint_insufficient: dict[str, list[str]],
 ) -> None:
-    """Evaluate strict daily walking limits (distinguishing inter-activity vs whole-day).
+    """Evaluate strict daily walking limits (FIX-04 conservative semantics).
 
-    - If verified inter-activity walking distance ALREADY exceeds the limit -> VIOLATED.
-    - If there are NO non-walking legs (pure walking / unspecified) and Haversine
-      straight-line distance ALREADY exceeds the limit -> VIOLATED.
-    - If mixed transport (e.g. drive/transit) is used, Haversine does NOT prove
-      walking violation!
-    - Even when inter-activity walking is <= limit, a whole-day walking limit
-      also includes in-venue walking (museums, parks, etc.), so without whole-day
-      walking evidence it returns INSUFFICIENT_DATA (never silently narrowing the
-      whole-day constraint to inter-activity walking alone!).
+    - Unspecified transport mode is NOT assumed to be walking.
+    - ``known_walk_lower_bound_km`` sums ONLY verified walking legs (and
+      Haversine lower bounds for explicitly chosen ``TransportMode.WALK`` legs
+      lacking route evidence); unknown legs never erase known lower bounds.
+    - If ``known_walk_lower_bound_km > limit`` -> ``VIOLATED``.
+    - Otherwise -> ``INSUFFICIENT_DATA`` (whole-day walking includes in-venue
+      walking and/or unplanned legs).
     """
     for constraint in constraints:
         if constraint.kind != "walk_limit":
@@ -788,10 +817,10 @@ def _check_day_walk_constraints(
         cid = constraint.constraint_id
         limit_f = float(limit)
 
-        if inter_activity_walk_km is not None and inter_activity_walk_km > limit_f + 1e-6:
+        if known_walk_lower_bound_km is not None and known_walk_lower_bound_km > limit_f + 1e-6:
             msg = (
-                f"Day {day_index} verified inter-activity walking distance "
-                f"({inter_activity_walk_km:.2f} km) exceeds required walking limit "
+                f"Day {day_index} known walking lower bound "
+                f"({known_walk_lower_bound_km:.2f} km) exceeds required walking limit "
                 f"({constraint.safe_summary})."
             )
             findings.append(
@@ -805,43 +834,17 @@ def _check_day_walk_constraints(
             constraint_violated[cid].append(msg)
             continue
 
-        if (
-            not has_non_walk_leg
-            and inter_activity_walk_km is None
-            and haversine_km is not None
-            and haversine_km > limit_f + 1e-6
-        ):
+        if known_walk_lower_bound_km is not None and all_legs_walk_known:
             msg = (
-                f"Day {day_index} straight-line geographic distance ({haversine_km:.2f} km) "
-                f"already exceeds a required walking limit ({constraint.safe_summary})."
-            )
-            findings.append(
-                ValidationFinding(
-                    code="HARD_CONSTRAINT_WALK_LIMIT",
-                    severity=ValidationSeverity.ERROR,
-                    message=msg,
-                    day_index=day_index,
-                )
-            )
-            constraint_violated[cid].append(msg)
-            continue
-
-        if inter_activity_walk_km is not None:
-            msg = (
-                f"Day {day_index} inter-activity walking distance ({inter_activity_walk_km:.2f} km) "
+                f"Day {day_index} inter-activity walking distance ({known_walk_lower_bound_km:.2f} km) "
                 "is within limit, but whole-day walking limit also includes in-venue walking "
                 "which is unverified."
             )
-        elif haversine_km is None:
-            msg = (
-                f"Day {day_index} walking distance cannot be verified against the "
-                "required walking limit because place coordinates or route evidence are missing."
-            )
         else:
             msg = (
-                f"Day {day_index} straight-line geographic estimate ({haversine_km:.2f} km) "
-                "cannot prove real pedestrian whole-day walking distance satisfies the required "
-                "walking limit without complete walking route and in-venue walking evidence."
+                f"Day {day_index} whole-day walking distance cannot be verified against the "
+                "required walking limit (unplanned transport modes, missing walking route "
+                "evidence, or unverified in-venue walking)."
             )
         findings.append(
             ValidationFinding(

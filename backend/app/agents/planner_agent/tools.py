@@ -56,7 +56,7 @@ from .contracts import (
     ValidationReport,
 )
 from .cost_model import aggregate_cost_intervals
-from .effective_facts import resolve_effective_activity_facts
+from .effective_facts import reproject_draft_with_effective_facts, resolve_effective_activity_facts
 from .entity_resolution import resolve_web_candidate_to_places
 from .evidence import EvidenceStore
 from .router import AdaptiveResearchRouter
@@ -609,6 +609,18 @@ def build_planner_tools(
     ) -> dict[str, Any]:
         """Record a structured candidate fact grounded in a server-minted source_evidence_id and verbatim excerpt."""
         workspace.tool_call_names.append("record_research_fact")
+        # FIX-01: Bind entity identity to authoritative workspace PlaceEvidence
+        # rather than relying solely on optional model-supplied subject_entity_name!
+        verified_place = workspace.evidence_by_place_id.get(subject_place_id)
+        if verified_place is not None and verified_place.provenance.verified:
+            verified_names = tuple(
+                n for n in (verified_place.name, verified_place.local_name) if n
+            )
+            entity_ok = True
+        else:
+            verified_names = ()
+            entity_ok = False
+
         fact, note = workspace.evidence_store.record_candidate_fact(
             subject_place_id=subject_place_id,
             fact_type=fact_type,
@@ -623,6 +635,8 @@ def build_planner_tools(
             unit=unit,
             is_free=is_free,
             subject_entity_name=subject_entity_name,
+            verified_entity_names=verified_names,
+            entity_identity_verified=entity_ok,
         )
         # Invalidate stale validation when evidence changes
         workspace.last_validation = None
@@ -823,31 +837,32 @@ def build_planner_tools(
                 )
             )
 
-        cost_agg = aggregate_cost_intervals(collected_costs, trip_currency=brief.currency)
-        has_unknown_prices = bool(unverified_ids) or cost_agg.unknown_count > 0 or not cost_agg.all_upper_reliable
-        workspace.draft_itinerary = DraftItinerary(
+        raw_draft = DraftItinerary(
             destination=brief.destination,
             currency=brief.currency,
             days=tuple(parsed_days),
-            estimated_known_cost_per_person=cost_agg.upper_bound
-            if not has_unknown_prices and cost_agg.upper_bound == cost_agg.lower_bound
-            else None,
-            has_unknown_prices=has_unknown_prices,
+            estimated_known_cost_per_person=None,
+            has_unknown_prices=True,
             assumptions=tuple(assumptions or ()),
             tradeoffs=tuple(tradeoffs or ()),
-            cost_lower_bound=cost_agg.lower_bound,
-            cost_upper_bound=cost_agg.upper_bound,
-            effective_fact_evidence_ids=tuple(dict.fromkeys(effective_ev_ids)),
         )
+        # FIX-03: Always project draft through the shared Effective Fact Resolver
+        projected = reproject_draft_with_effective_facts(
+            draft=raw_draft,
+            brief=brief,
+            verified_places=workspace.evidence_by_place_id,
+            evidence_store=workspace.evidence_store,
+        )
+        workspace.draft_itinerary = projected
         workspace.last_validation = None
 
         return {
             "status": "draft_updated",
-            "day_count": len(parsed_days),
-            "activity_count": sum(len(d.activities) for d in parsed_days),
-            "cost_lower_bound": cost_agg.lower_bound,
-            "cost_upper_bound": cost_agg.upper_bound,
-            "has_unknown_prices": has_unknown_prices,
+            "day_count": len(projected.days),
+            "activity_count": sum(len(d.activities) for d in projected.days),
+            "cost_lower_bound": projected.cost_lower_bound,
+            "cost_upper_bound": projected.cost_upper_bound,
+            "has_unknown_prices": projected.has_unknown_prices,
             "unverified_place_ids": unverified_ids,
             "validation_status": "pending",
         }
