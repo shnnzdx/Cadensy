@@ -27,9 +27,11 @@ from .contracts import (
     FactEvidence,
     PlaceEvidence,
     SourceConflict,
+    VerificationLevel,
     WebSearchHit,
 )
 from .security import canonicalize_url
+from .semantic_verification import verify_candidate_fact_semantics
 
 _OFFICIAL_FACT_TYPES = frozenset(
     {"price", "opening_hours", "reservation", "accessibility", "policy"}
@@ -178,17 +180,20 @@ class EvidenceStore:
         applicable_date: str | None = None,
         currency: str | None = None,
         unit: str | None = None,
+        audience: str | None = None,
+        applicable_days: str | None = None,
+        is_free: bool | None = None,
+        subject_entity_name: str | None = None,
+        verified_entity_names: tuple[str, ...] = (),
+        entity_identity_verified: bool = True,
     ) -> tuple[FactEvidence, str]:
-        """Programmatically verify a model-submitted fact against stored raw evidence.
+        """Programmatically verify a model-submitted fact through 3 layers (PA-02B B02).
 
-        Returns ``(fact_evidence, verification_note)``.
-        - Estimates (``is_estimate=True``) are stored with ``EvidenceStatus.ESTIMATED``.
-        - Claims citing a non-existent ``source_evidence_id`` or an excerpt not
-          present in the stored source are downgraded to ``EvidenceStatus.UNKNOWN``.
-        - Supported claims that disagree with an existing independent supported
-          fact on the same ``(subject_place_id, fact_type, applicable_date)``
-          trigger principled conflict resolution (authority + recency) or remain
-          ``EvidenceStatus.CONFLICTING``.
+        Layer 1 (Provenance): ``source_evidence_id`` must exist in this run's store.
+        Layer 2 (Citation): ``supporting_excerpt`` must exist in the stored raw text.
+        Layer 3 (Semantic & Applicability): numeric, currency, audience, unit,
+            free-vs-unknown, polarity, and entity checks determine
+            ``VerificationLevel``.
         """
         now_iso = datetime.now(timezone.utc).isoformat()
         fact_id = f"ev-fact-{uuid.uuid4().hex[:10]}"
@@ -209,6 +214,12 @@ class EvidenceStore:
                 currency=currency,
                 unit=unit,
                 source_evidence_id=source_evidence_id,
+                verification_level=VerificationLevel.UNVERIFIED,
+                verification_notes=("Explicit planning estimate; not eligible for strict constraint pass.",),
+                audience=audience,
+                applicable_days=applicable_days,
+                subject_entity_name=subject_entity_name,
+                is_free=is_free,
             )
             self.facts_by_id[fact_id] = fact
             return fact, "Recorded as estimated assumption (not verified evidence)."
@@ -229,6 +240,12 @@ class EvidenceStore:
                 currency=currency,
                 unit=unit,
                 source_evidence_id=source_evidence_id,
+                verification_level=VerificationLevel.UNVERIFIED,
+                verification_notes=("Cited source_evidence_id does not exist in workspace.",),
+                audience=audience,
+                applicable_days=applicable_days,
+                subject_entity_name=subject_entity_name,
+                is_free=is_free,
             )
             self.facts_by_id[fact_id] = fact
             return (
@@ -253,12 +270,35 @@ class EvidenceStore:
                 currency=currency,
                 unit=unit,
                 source_evidence_id=raw.evidence_id,
+                verification_level=VerificationLevel.UNVERIFIED,
+                verification_notes=("Supporting excerpt not found in retrieved raw text.",),
+                audience=audience,
+                applicable_days=applicable_days,
+                subject_entity_name=subject_entity_name,
+                is_free=is_free,
             )
             self.facts_by_id[fact_id] = fact
             return (
                 fact,
                 "Rejected as supported: supporting_excerpt was not found in the retrieved source text; downgraded to unknown.",
             )
+
+        # Layer 3: Deterministic semantic & applicability verification (B02 + FIX-01)
+        ver_level, ver_notes = verify_candidate_fact_semantics(
+            fact_type=norm_type,
+            value=value,
+            supporting_excerpt=excerpt_clean,
+            full_source_text=raw.searchable_text,
+            currency=currency,
+            unit=unit,
+            audience=audience,
+            applicable_date=applicable_date,
+            applicable_days=applicable_days,
+            is_free=is_free,
+            subject_entity_name=subject_entity_name,
+            verified_entity_names=verified_entity_names,
+            entity_identity_verified=entity_identity_verified,
+        )
 
         candidate = FactEvidence(
             evidence_id=fact_id,
@@ -275,6 +315,12 @@ class EvidenceStore:
             currency=currency,
             unit=unit,
             source_evidence_id=raw.evidence_id,
+            verification_level=ver_level,
+            verification_notes=ver_notes,
+            audience=audience,
+            applicable_days=applicable_days,
+            subject_entity_name=subject_entity_name,
+            is_free=is_free,
         )
         return self._store_with_conflict_check(candidate, raw)
 
@@ -286,7 +332,7 @@ class EvidenceStore:
             for f in self.facts_by_id.values()
             if f.subject_place_id == candidate.subject_place_id
             and f.fact_type == candidate.fact_type
-            and f.applicable_date == candidate.applicable_date
+            and _applicability_overlaps(f, candidate)
             and f.status in {EvidenceStatus.SUPPORTED, EvidenceStatus.CONFLICTING}
         ]
         disagreeing = [
@@ -294,25 +340,32 @@ class EvidenceStore:
         ]
         if not disagreeing:
             self.facts_by_id[candidate.evidence_id] = candidate
-            return candidate, "Recorded as supported fact."
+            return candidate, (
+                f"Recorded as supported fact (verification_level={candidate.verification_level.value})."
+            )
 
-        # Evaluate authority + recency against disagreeing peers (never blind last-write-wins)
+        # Context-aware resolution:
+        # 1. Higher verification level (e.g. CONSTRAINT_ELIGIBLE vs SOURCE_CITED)
+        # 2. Higher source authority for this fact type (never blindly trusting .org/.edu)
+        # 3. Same authority with strictly newer publication timestamp
         cand_rank = _source_authority_rank(
             fact_type=candidate.fact_type,
             url=candidate.original_source_url,
             authority=candidate_raw.authority,
+            verification_level=candidate.verification_level,
         )
         unresolved: list[FactEvidence] = []
+        superseded: list[FactEvidence] = []
         for peer in disagreeing:
             peer_raw = self._raw_sources.get(peer.source_evidence_id or "")
             peer_rank = _source_authority_rank(
                 fact_type=peer.fact_type,
                 url=peer.original_source_url,
                 authority=peer_raw.authority if peer_raw else None,
+                verification_level=peer.verification_level,
             )
-            # Only supersede if strictly higher source authority for this fact type
-            # OR same authority with strictly newer publication timestamp.
             if cand_rank > peer_rank:
+                superseded.append(peer)
                 continue
             if (
                 cand_rank == peer_rank
@@ -320,14 +373,39 @@ class EvidenceStore:
                 and peer.source_published_at
                 and candidate.source_published_at > peer.source_published_at
             ):
+                superseded.append(peer)
                 continue
             unresolved.append(peer)
 
         if not unresolved:
             self.facts_by_id[candidate.evidence_id] = candidate
+            # Resolve any prior active conflicts that involved only superseded peers!
+            superseded_ids = {p.evidence_id for p in superseded}
+            for peer in superseded:
+                if peer.status is EvidenceStatus.CONFLICTING:
+                    self.facts_by_id[peer.evidence_id] = FactEvidence(
+                        **{**peer.__dict__, "status": EvidenceStatus.UNKNOWN}
+                    )
+            for cid, conflict in list(self.conflicts_by_id.items()):
+                if (
+                    not conflict.resolved
+                    and conflict.subject_place_id == candidate.subject_place_id
+                    and conflict.fact_type == candidate.fact_type
+                    and set(conflict.evidence_ids) <= superseded_ids
+                ):
+                    self.conflicts_by_id[cid] = SourceConflict(
+                        **{
+                            **conflict.__dict__,
+                            "resolved": True,
+                            "resolved_by_evidence_id": candidate.evidence_id,
+                            "resolution_reason": (
+                                "Resolved by higher-authority or newer verified evidence."
+                            ),
+                        }
+                    )
             return (
                 candidate,
-                "Recorded as supported fact (higher source authority or newer publication date than prior source).",
+                "Recorded as supported fact; superseded lower-authority/older conflicting evidence.",
             )
 
         # Preserve unresolved conflict honestly!
@@ -354,6 +432,7 @@ class EvidenceStore:
                 f"Unresolved conflict on {candidate.subject_place_id}.{candidate.fact_type}: "
                 f"conflicting values across {len(involved_ids)} sources."
             ),
+            resolved=False,
         )
         return (
             conflicting_candidate,
@@ -451,19 +530,49 @@ def _normalize_value(value: Any) -> Any:
     return value
 
 
+def _applicability_overlaps(a: FactEvidence, b: FactEvidence) -> bool:
+    """Return True only when two facts apply to overlapping conditions."""
+    if a.applicable_date and b.applicable_date and a.applicable_date != b.applicable_date:
+        return False
+    if a.applicable_days and b.applicable_days:
+        ad, bd = a.applicable_days.strip().casefold(), b.applicable_days.strip().casefold()
+        if ad != bd and "daily" not in {ad, bd}:
+            return False
+    if a.audience and b.audience:
+        aa, ba = a.audience.strip().casefold(), b.audience.strip().casefold()
+        if aa != ba and "general" not in {aa, ba}:
+            return False
+    if a.unit and b.unit and a.unit.strip().casefold() != b.unit.strip().casefold():
+        return False
+    return True
+
+
 def _source_authority_rank(
-    *, fact_type: str, url: str, authority: int | None
-) -> int:
+    *,
+    fact_type: str,
+    url: str,
+    authority: int | None,
+    verification_level: VerificationLevel = VerificationLevel.SOURCE_CITED,
+) -> tuple[int, int]:
+    """Rank (verification_tier, source_tier) without blindly trusting .org/.edu suffixes."""
+    ver_tier = {
+        VerificationLevel.UNVERIFIED: 0,
+        VerificationLevel.SOURCE_CITED: 1,
+        VerificationLevel.SEMANTICALLY_VERIFIED: 2,
+        VerificationLevel.CONSTRAINT_ELIGIBLE: 3,
+    }[verification_level]
     host = (urlparse(url).hostname or "").lower()
     if fact_type in _OFFICIAL_FACT_TYPES:
         if any(marker in host for marker in _REVIEW_HOST_MARKERS):
-            return 1
-        if host.endswith((".gov", ".org", ".edu", ".museum")) or (
-            authority is not None and authority >= 3
-        ):
-            return 3
-        return 2
-    return 2 if (authority is not None and authority >= 3) else 1
+            source_tier = 1
+        elif authority is not None and authority >= 4:
+            # Auxiliary search-provider signal only, never .org/.edu suffix alone
+            source_tier = 3
+        else:
+            source_tier = 2
+    else:
+        source_tier = 2 if (authority is not None and authority >= 4) else 1
+    return (ver_tier, source_tier)
 
 
 def _serialize_fact(f: FactEvidence) -> dict[str, Any]:
@@ -473,12 +582,16 @@ def _serialize_fact(f: FactEvidence) -> dict[str, Any]:
         "fact_type": f.fact_type,
         "value": f.value,
         "status": f.status.value,
+        "verification_level": f.verification_level.value,
+        "verification_notes": list(f.verification_notes),
         "source_provider": f.source_provider,
         "original_source_url": f.original_source_url,
         "retrieval_timestamp": f.retrieval_timestamp,
         "source_published_at": f.source_published_at,
         "supporting_excerpt": f.supporting_excerpt,
         "applicable_date": f.applicable_date,
+        "applicable_days": f.applicable_days,
+        "audience": f.audience,
         "currency": f.currency,
         "unit": f.unit,
         "source_evidence_id": f.source_evidence_id,

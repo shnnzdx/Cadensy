@@ -40,17 +40,23 @@ from pydantic import BaseModel, Field
 
 from .capabilities import PlaceEvidenceReader, TripFactsReader
 from .contracts import (
+    CostKind,
     DraftActivity,
     DraftDay,
     DraftItinerary,
     PlaceEntityMatch,
     PlaceEvidence,
+    PlannedLeg,
     PlannerOutcomeStatus,
     ResearchBudget,
+    RouteEvidence,
     SearchMode,
+    TransportMode,
     TripPlanningBrief,
     ValidationReport,
 )
+from .cost_model import aggregate_cost_intervals
+from .effective_facts import reproject_draft_with_effective_facts, resolve_effective_activity_facts
 from .entity_resolution import resolve_web_candidate_to_places
 from .evidence import EvidenceStore
 from .router import AdaptiveResearchRouter
@@ -88,6 +94,7 @@ class PlanningWorkspace:
     actor_membership_id: str
     brief: TripPlanningBrief | None = None
     evidence_by_place_id: dict[str, PlaceEvidence] = field(default_factory=dict)
+    route_evidence_by_id: dict[str, RouteEvidence] = field(default_factory=dict)
     evidence_store: EvidenceStore = field(default_factory=EvidenceStore)
     protected_registry: ProtectedDataRegistry = field(
         default_factory=ProtectedDataRegistry
@@ -213,10 +220,37 @@ class RecordResearchFactArgs(BaseModel):
     )
     applicable_date: str | None = Field(
         default=None,
-        description="Optional ISO date (YYYY-MM-DD) or season when this fact applies.",
+        description="Optional ISO date (YYYY-MM-DD) when this fact applies.",
+    )
+    applicable_days: str | None = Field(
+        default=None,
+        description="Optional day scope ('weekday', 'weekend', 'daily').",
+    )
+    audience: str | None = Field(
+        default=None,
+        description="Optional ticket audience ('adult', 'child', 'student', 'senior', 'general').",
     )
     currency: str | None = Field(default=None)
-    unit: str | None = Field(default=None)
+    unit: str | None = Field(
+        default=None,
+        description="Optional pricing unit ('per_person', 'per_group', 'per_visit', 'per_hour').",
+    )
+    is_free: bool | None = Field(default=None)
+    subject_entity_name: str | None = Field(default=None)
+
+
+class GetRouteArgs(BaseModel):
+    origin_place_id: str = Field(description="Verified place_id of the origin activity.")
+    destination_place_id: str = Field(description="Verified place_id of the destination activity.")
+    mode: Literal["walk", "drive", "approximated_transit", "bicycle"] = Field(
+        default="walk",
+        description="Ground transport mode. Note: 'approximated_transit' is not live schedule-verified.",
+    )
+    departure_time_iso: str | None = Field(
+        default=None,
+        description="Optional ISO departure timestamp if relevant.",
+    )
+    force_refresh: bool = Field(default=False)
 
 
 class ReadResearchEvidenceArgs(BaseModel):
@@ -249,6 +283,25 @@ class DraftActivityInput(BaseModel):
     )
 
 
+class PlannedLegInput(BaseModel):
+    origin_place_id: str = Field(description="Verified origin place_id.")
+    destination_place_id: str = Field(description="Verified destination place_id.")
+    mode: Literal["walk", "drive", "approximated_transit", "bicycle"] = Field(
+        default="walk",
+        description="Planned transport mode between consecutive activities.",
+    )
+    route_evidence_id: str | None = Field(
+        default=None,
+        description="Server-minted route_evidence_id returned by get_route.",
+    )
+    buffer_min: int | None = Field(
+        default=None,
+        ge=0,
+        le=120,
+        description="Optional transition buffer in minutes.",
+    )
+
+
 class DraftDayInput(BaseModel):
     day_index: int = Field(ge=1, description="1-based day index.")
     day_date: str = Field(description="ISO date string (YYYY-MM-DD).")
@@ -256,6 +309,10 @@ class DraftDayInput(BaseModel):
     activities: list[DraftActivityInput] = Field(
         default_factory=list,
         description="Ordered activities scheduled for this day.",
+    )
+    planned_legs: list[PlannedLegInput] = Field(
+        default_factory=list,
+        description="Optional planned transportation legs between consecutive activities.",
     )
 
 
@@ -543,11 +600,27 @@ def build_planner_tools(
         supporting_excerpt: str = "",
         is_estimate: bool = False,
         applicable_date: str | None = None,
+        applicable_days: str | None = None,
+        audience: str | None = None,
         currency: str | None = None,
         unit: str | None = None,
+        is_free: bool | None = None,
+        subject_entity_name: str | None = None,
     ) -> dict[str, Any]:
         """Record a structured candidate fact grounded in a server-minted source_evidence_id and verbatim excerpt."""
         workspace.tool_call_names.append("record_research_fact")
+        # FIX-01: Bind entity identity to authoritative workspace PlaceEvidence
+        # rather than relying solely on optional model-supplied subject_entity_name!
+        verified_place = workspace.evidence_by_place_id.get(subject_place_id)
+        if verified_place is not None and verified_place.provenance.verified:
+            verified_names = tuple(
+                n for n in (verified_place.name, verified_place.local_name) if n
+            )
+            entity_ok = True
+        else:
+            verified_names = ()
+            entity_ok = False
+
         fact, note = workspace.evidence_store.record_candidate_fact(
             subject_place_id=subject_place_id,
             fact_type=fact_type,
@@ -556,19 +629,91 @@ def build_planner_tools(
             supporting_excerpt=supporting_excerpt,
             is_estimate=is_estimate,
             applicable_date=applicable_date,
+            applicable_days=applicable_days,
+            audience=audience,
             currency=currency,
             unit=unit,
+            is_free=is_free,
+            subject_entity_name=subject_entity_name,
+            verified_entity_names=verified_names,
+            entity_identity_verified=entity_ok,
         )
+        # Invalidate stale validation when evidence changes
+        workspace.last_validation = None
         return {
             "evidence_id": fact.evidence_id,
             "subject_place_id": fact.subject_place_id,
             "fact_type": fact.fact_type,
             "value": fact.value,
             "status": fact.status.value,
+            "verification_level": fact.verification_level.value,
+            "verification_notes": list(fact.verification_notes),
             "source_provider": fact.source_provider,
             "original_source_url": fact.original_source_url,
             "retrieval_timestamp": fact.retrieval_timestamp,
             "verification_note": note,
+        }
+
+    @tool("get_route", args_schema=GetRouteArgs)
+    def get_route(
+        origin_place_id: str,
+        destination_place_id: str,
+        mode: Literal["walk", "drive", "approximated_transit", "bicycle"] = "walk",
+        departure_time_iso: str | None = None,
+        force_refresh: bool = False,
+    ) -> dict[str, Any]:
+        """Query directional route distance and estimated travel time between two verified places on demand."""
+        workspace.tool_call_names.append("get_route")
+        origin = workspace.evidence_by_place_id.get(origin_place_id)
+        dest = workspace.evidence_by_place_id.get(destination_place_id)
+        if origin is None or dest is None:
+            return {
+                "status": "invalid_request",
+                "message": "Both origin_place_id and destination_place_id must be verified places in this workspace.",
+            }
+        if (
+            origin.latitude is None
+            or origin.longitude is None
+            or dest.latitude is None
+            or dest.longitude is None
+        ):
+            return {
+                "status": "invalid_request",
+                "message": "Origin or destination is missing verified coordinates.",
+            }
+        outcome = router.get_route(
+            origin_place_id=origin_place_id,
+            destination_place_id=destination_place_id,
+            origin_lat=origin.latitude,
+            origin_lon=origin.longitude,
+            destination_lat=dest.latitude,
+            destination_lon=dest.longitude,
+            mode=TransportMode(mode),
+            departure_time_iso=departure_time_iso,
+            force_refresh=force_refresh,
+        )
+        if outcome.route is None:
+            return {
+                "status": outcome.status,
+                "errors": list(outcome.errors),
+                "message": outcome.message,
+            }
+        r = outcome.route
+        workspace.route_evidence_by_id[r.route_evidence_id] = r
+        return {
+            "status": outcome.status,
+            "route_evidence_id": r.route_evidence_id,
+            "direction_key": r.direction_key,
+            "mode": r.mode.value,
+            "route_distance_m": r.route_distance_m,
+            "walking_distance_m": r.walking_distance_m,
+            "estimated_duration_sec": r.estimated_duration_sec,
+            "estimated_duration_min": round(r.estimated_duration_sec / 60.0, 1),
+            "provider": r.provider,
+            "retrieval_timestamp": r.retrieval_timestamp,
+            "deduplicated_from_cache": outcome.deduplicated_from_cache,
+            "limitations": list(r.limitations),
+            "message": outcome.message,
         }
 
     @tool("read_research_evidence", args_schema=ReadResearchEvidenceArgs)
@@ -601,8 +746,8 @@ def build_planner_tools(
 
         parsed_days: list[DraftDay] = []
         unverified_ids: list[str] = []
-        known_cost = 0.0
-        has_unknown_prices = False
+        collected_costs = []
+        effective_ev_ids: list[str] = []
 
         for raw_day in days:
             day_obj = (
@@ -623,7 +768,6 @@ def build_planner_tools(
                 evidence = workspace.evidence_by_place_id.get(act.place_id)
                 if evidence is None:
                     unverified_ids.append(act.place_id)
-                    has_unknown_prices = True
                     draft_activities.append(
                         DraftActivity(
                             place_id=act.place_id,
@@ -638,10 +782,22 @@ def build_planner_tools(
                         )
                     )
                 else:
-                    if evidence.price_per_person is None:
-                        has_unknown_prices = True
-                    else:
-                        known_cost += float(evidence.price_per_person)
+                    # B01: Use Effective Fact Resolver so Draft cost matches Validator!
+                    eff = resolve_effective_activity_facts(
+                        place=evidence,
+                        day_date=parsed_date,
+                        trip_currency=brief.currency,
+                        participant_count=max(1, brief.participant_count),
+                        evidence_store=workspace.evidence_store,
+                    )
+                    collected_costs.append(eff.cost)
+                    effective_ev_ids.extend(eff.active_evidence_ids)
+                    resolved_price = (
+                        eff.cost.min_amount
+                        if eff.cost.kind is not CostKind.UNKNOWN
+                        and eff.cost.min_amount == eff.cost.max_amount
+                        else eff.cost.min_amount
+                    )
                     draft_activities.append(
                         DraftActivity(
                             place_id=evidence.place_id,
@@ -654,11 +810,22 @@ def build_planner_tools(
                             ),
                             is_meal=evidence.is_meal_venue,
                             rationale=act.rationale,
-                            price_per_person=evidence.price_per_person,
+                            price_per_person=resolved_price,
                             source=evidence.provenance.source.value,
-                            unknown_fields=evidence.unknown_fields,
+                            unknown_fields=eff.missing_fields,
                         )
                     )
+
+            planned_legs = tuple(
+                PlannedLeg(
+                    origin_place_id=leg.origin_place_id,
+                    destination_place_id=leg.destination_place_id,
+                    mode=TransportMode(leg.mode),
+                    route_evidence_id=leg.route_evidence_id,
+                    buffer_min=leg.buffer_min,
+                )
+                for leg in day_obj.planned_legs
+            )
 
             parsed_days.append(
                 DraftDay(
@@ -666,28 +833,36 @@ def build_planner_tools(
                     day_date=parsed_date,
                     theme=day_obj.theme,
                     activities=tuple(draft_activities),
+                    planned_legs=planned_legs,
                 )
             )
 
-        workspace.draft_itinerary = DraftItinerary(
+        raw_draft = DraftItinerary(
             destination=brief.destination,
             currency=brief.currency,
             days=tuple(parsed_days),
-            estimated_known_cost_per_person=round(known_cost, 2)
-            if not has_unknown_prices
-            else None,
-            has_unknown_prices=has_unknown_prices,
+            estimated_known_cost_per_person=None,
+            has_unknown_prices=True,
             assumptions=tuple(assumptions or ()),
             tradeoffs=tuple(tradeoffs or ()),
         )
+        # FIX-03: Always project draft through the shared Effective Fact Resolver
+        projected = reproject_draft_with_effective_facts(
+            draft=raw_draft,
+            brief=brief,
+            verified_places=workspace.evidence_by_place_id,
+            evidence_store=workspace.evidence_store,
+        )
+        workspace.draft_itinerary = projected
         workspace.last_validation = None
 
         return {
             "status": "draft_updated",
-            "day_count": len(parsed_days),
-            "activity_count": sum(len(d.activities) for d in parsed_days),
-            "known_cost_per_person": round(known_cost, 2),
-            "has_unknown_prices": has_unknown_prices,
+            "day_count": len(projected.days),
+            "activity_count": sum(len(d.activities) for d in projected.days),
+            "cost_lower_bound": projected.cost_lower_bound,
+            "cost_upper_bound": projected.cost_upper_bound,
+            "has_unknown_prices": projected.has_unknown_prices,
             "unverified_place_ids": unverified_ids,
             "validation_status": "pending",
         }
@@ -702,6 +877,7 @@ def build_planner_tools(
             draft=workspace.draft_itinerary,
             verified_places=workspace.evidence_by_place_id,
             evidence_store=workspace.evidence_store,
+            route_evidence_by_id=workspace.route_evidence_by_id,
         )
         workspace.last_validation = report
         return _serialize_validation(report)
@@ -740,6 +916,7 @@ def build_planner_tools(
         get_trip_planning_brief,
         search_places,
         get_place_details,
+        get_route,
         search_web,
         read_web_page,
         record_research_fact,

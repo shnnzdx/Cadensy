@@ -376,6 +376,13 @@ def test_agent_autonomously_uses_tools_and_produces_validated_multiday_draft() -
                                             "rationale": "Verified vegetarian lunch",
                                         },
                                     ],
+                                    "planned_legs": [
+                                        {
+                                            "origin_place_id": "kyoto-kiyomizu",
+                                            "destination_place_id": "kyoto-nishiki-veg",
+                                            "mode": "walk",
+                                        }
+                                    ],
                                 },
                                 {
                                     "day_index": 2,
@@ -394,6 +401,13 @@ def test_agent_autonomously_uses_tools_and_produces_validated_multiday_draft() -
                                             "duration_min": 90,
                                             "rationale": "Afternoon nature walk",
                                         },
+                                    ],
+                                    "planned_legs": [
+                                        {
+                                            "origin_place_id": "kyoto-museum",
+                                            "destination_place_id": "kyoto-arashiyama",
+                                            "mode": "walk",
+                                        }
                                     ],
                                 },
                             ],
@@ -660,6 +674,13 @@ def test_independent_validator_catches_violations_and_supports_bounded_repair() 
                                             "start_hour": 12.0,
                                             "duration_min": 60,
                                         },
+                                    ],
+                                    "planned_legs": [
+                                        {
+                                            "origin_place_id": "kyoto-kiyomizu",
+                                            "destination_place_id": "kyoto-nishiki-veg",
+                                            "mode": "walk",
+                                        }
                                     ],
                                 }
                             ]
@@ -1068,7 +1089,9 @@ def test_haversine_distance_never_proves_walk_limit_satisfied() -> None:
     assert nearby_report.unverified_constraints[0].kind == "walk_limit"
     assert nearby_report.unverified_constraints[0].status is ConstraintEvaluationStatus.INSUFFICIENT_DATA
 
-    # Case 2: Straight-line distance is ~9.75 km (> 5.0 km) -> lower bound proves VIOLATED
+    # Case 2: Explicit WALK leg with straight-line distance ~9.75 km (> 5.0 km) -> lower bound proves VIOLATED
+    from app.agents.planner_agent import PlannedLeg, TransportMode
+
     far_draft = DraftItinerary(
         destination="Kyoto",
         currency="USD",
@@ -1089,6 +1112,13 @@ def test_haversine_distance_never_proves_walk_limit_satisfied() -> None:
                         place_name="Arashiyama Bamboo Grove",
                         start_hour=14.0,
                         duration_min=90,
+                    ),
+                ),
+                planned_legs=(
+                    PlannedLeg(
+                        origin_place_id="kyoto-museum",
+                        destination_place_id="kyoto-arashiyama",
+                        mode=TransportMode.WALK,
                     ),
                 ),
             ),

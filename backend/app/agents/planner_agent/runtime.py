@@ -46,8 +46,10 @@ from .contracts import (
     TaskPlanItem,
     TripPlanningBrief,
 )
+from .effective_facts import reproject_draft_with_effective_facts
 from .providers import GeoPlacesProvider, WebExtractProvider, WebSearchProvider
 from .router import AdaptiveResearchRouter
+from .routing import RoutingProvider
 from .security import DnsResolver
 from .tools import PlanningWorkspace, build_planner_tools
 from .validator import validate_draft_itinerary
@@ -92,6 +94,7 @@ EXPECTED_EXPOSED_TOOL_NAMES: frozenset[str] = frozenset(
         "get_trip_planning_brief",
         "search_places",
         "get_place_details",
+        "get_route",
         "search_web",
         "read_web_page",
         "record_research_fact",
@@ -190,6 +193,7 @@ def run_planner_agent(
     web_search_providers: Sequence[WebSearchProvider] = (),
     web_extract_providers: Sequence[WebExtractProvider] = (),
     geo_provider: GeoPlacesProvider | None = None,
+    routing_provider: RoutingProvider | None = None,
     protected_secrets: Iterable[str] = (),
     resolve_dns_on_extract: bool = False,
     dns_resolver: DnsResolver | None = None,
@@ -222,6 +226,7 @@ def run_planner_agent(
         web_extract_providers=web_extract_providers,
         place_reader=place_reader,
         geo_provider=geo_provider,
+        routing_provider=routing_provider,
         resolve_dns_on_extract=resolve_dns_on_extract,
         dns_resolver=dns_resolver,
     )
@@ -272,12 +277,24 @@ def run_planner_agent(
     # Extract ephemeral Task Plan from LangGraph state (TodoListMiddleware)
     task_plan = _extract_task_plan(raw_state)
 
+    # FIX-03: Re-project Draft Itinerary using the latest Effective Facts at the
+    # final independent validation boundary so Draft and Validation never diverge
+    # even when research evidence updated after the last update_draft_itinerary call.
+    if workspace.draft_itinerary is not None:
+        workspace.draft_itinerary = reproject_draft_with_effective_facts(
+            draft=workspace.draft_itinerary,
+            brief=brief,
+            verified_places=workspace.evidence_by_place_id,
+            evidence_store=workspace.evidence_store,
+        )
+
     # INDEPENDENT FINAL VALIDATION (outside model discretion)
     final_validation = validate_draft_itinerary(
         brief=brief,
         draft=workspace.draft_itinerary,
         verified_places=workspace.evidence_by_place_id,
         evidence_store=workspace.evidence_store,
+        route_evidence_by_id=workspace.route_evidence_by_id,
     )
 
     elapsed_ms = int((time.perf_counter() - started) * 1000)
