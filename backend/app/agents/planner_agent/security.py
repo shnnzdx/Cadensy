@@ -284,3 +284,81 @@ def frame_untrusted_payload(
     if original_url:
         framed["original_url"] = original_url
     return framed
+
+
+def _truncate_nested(obj: Any, *, max_str: int, max_list: int, depth: int = 0) -> Any:
+    """Recursively bound nested strings and lists inside tool payloads (FIX-04)."""
+    if depth > 6:
+        return "[nested content truncated]"
+    if isinstance(obj, str):
+        if len(obj) <= max_str:
+            return obj
+        bounded, _ = truncate_text(obj, max_str)
+        return bounded
+    if isinstance(obj, list):
+        return [
+            _truncate_nested(item, max_str=max_str, max_list=max_list, depth=depth + 1)
+            for item in obj[:max_list]
+        ]
+    if isinstance(obj, dict):
+        return {
+            k: _truncate_nested(v, max_str=max_str, max_list=max_list, depth=depth + 1)
+            for k, v in obj.items()
+        }
+    return obj
+
+
+def cap_tool_output(payload: dict[str, Any], max_chars: int) -> dict[str, Any]:
+    """Ensure the ENTIRE serialized JSON tool output fits within ``max_chars`` (PA-02C C02 / FIX-04)."""
+    import json
+
+    raw = json.dumps(payload, ensure_ascii=False, default=str)
+    if len(raw) <= max_chars:
+        return payload
+
+    # Trim list fields proportionally while preserving metadata and evidence references
+    trimmed = dict(payload)
+    trimmed["output_truncated"] = True
+    trimmed["truncation_note"] = (
+        f"Tool output exceeded {max_chars} chars and was bounded; use "
+        "read_research_evidence with pagination/evidence_id to inspect full details."
+    )
+    for list_key in (
+        "results",
+        "hits",
+        "places",
+        "facts",
+        "conflicts",
+        "stored_routes",
+        "errors",
+        "warnings",
+    ):
+        val = trimmed.get(list_key)
+        if isinstance(val, list) and len(val) > 0:
+            while len(val) > 0 and len(json.dumps(trimmed, ensure_ascii=False, default=str)) > max_chars:
+                val = val[:-1]
+                trimmed[list_key] = val
+
+    # Handle nested JSON dicts/lists and long strings if still over budget
+    if len(json.dumps(trimmed, ensure_ascii=False, default=str)) > max_chars:
+        for str_cap in (max(80, max_chars // 4), 80, 40):
+            trimmed = _truncate_nested(trimmed, max_str=str_cap, max_list=5)
+            trimmed["output_truncated"] = True
+            if len(json.dumps(trimmed, ensure_ascii=False, default=str)) <= max_chars:
+                break
+
+    # Final post-truncation re-check: guarantee strict ceiling with bounded continuation note
+    if len(json.dumps(trimmed, ensure_ascii=False, default=str)) > max_chars:
+        minimal: dict[str, Any] = {
+            "status": str(payload.get("status", "truncated")),
+            "output_truncated": True,
+            "truncation_note": "Payload exceeded budget; query read_research_evidence with narrower filters or smaller limit.",
+        }
+        if "total_fact_count" in payload:
+            minimal["total_fact_count"] = payload["total_fact_count"]
+            minimal["facts"] = []
+        if len(json.dumps(minimal, ensure_ascii=False, default=str)) <= max_chars:
+            return minimal
+        return {"output_truncated": True}
+
+    return trimmed

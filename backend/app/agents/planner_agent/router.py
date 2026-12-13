@@ -11,6 +11,7 @@ Responsibility separation:
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 import threading
@@ -99,6 +100,7 @@ class AdaptiveResearchRouter:
         place_reader: PlaceEvidenceReader | None = None,
         geo_provider: GeoPlacesProvider | None = None,
         routing_provider: RoutingProvider | None = None,
+        lifecycle: Any = None,
         resolve_dns_on_extract: bool = False,
         dns_resolver: DnsResolver | None = None,
     ) -> None:
@@ -110,6 +112,7 @@ class AdaptiveResearchRouter:
         self._place_reader = place_reader
         self._geo_provider = geo_provider
         self._routing_provider = routing_provider
+        self._lifecycle = lifecycle
         self._resolve_dns = resolve_dns_on_extract
         self._dns_resolver = dns_resolver
 
@@ -121,6 +124,684 @@ class AdaptiveResearchRouter:
         self._route_cache: dict[tuple[Any, ...], RouteEvidence] = {}
         # Track which providers already ran for a normalized query (for supplementary mode)
         self._providers_tried_by_query: dict[str, list[str]] = {}
+
+    def _effective_http_timeout(self) -> float:
+        if self._lifecycle is not None:
+            self._lifecycle.check_active()
+            return self._lifecycle.clock.effective_timeout(
+                self._budget.http_timeout_seconds
+            )
+        return self._budget.http_timeout_seconds
+
+    def _can_commit(self) -> bool:
+        if self._lifecycle is not None:
+            return bool(self._lifecycle.can_commit_state())
+        return True
+
+    def remaining_budget_summary(self) -> dict[str, int]:
+        with self._lock:
+            return {
+                "web_searches_left": max(
+                    0, self._budget.max_web_searches - self.usage.web_search_requests
+                ),
+                "web_extractions_left": max(
+                    0, self._budget.max_web_extractions - self.usage.web_extract_requests
+                ),
+                "place_queries_left": max(
+                    0, self._budget.max_place_queries - self.usage.place_queries
+                ),
+                "route_queries_left": max(
+                    0, self._budget.max_route_queries - self.usage.route_queries
+                ),
+            }
+
+    async def asearch_web(
+        self,
+        *,
+        query: str,
+        mode: SearchMode = SearchMode.STANDARD,
+        max_results: int = 5,
+        include_domains: Sequence[str] = (),
+        exclude_domains: Sequence[str] = (),
+        time_range: str | None = None,
+        force_refresh: bool = False,
+    ) -> SearchOutcome:
+        """Native async web search bounded by lifecycle deadline and I/O semaphore."""
+        if self._lifecycle is not None:
+            self._lifecycle.check_active()
+        try:
+            clean_query = sanitize_and_guard_outbound_query(
+                query, protected_registry=self._protected
+            )
+        except SecurityBoundaryError as exc:
+            self.usage.blocked_security_requests += 1
+            return SearchOutcome(
+                status="blocked",
+                mode=mode,
+                errors=({"code": exc.code, "message": exc.message},),
+                message=exc.message,
+            )
+
+        active = [
+            p
+            for p in self._search_providers
+            if p.provider_name not in self.usage.disabled_providers
+        ]
+        if not active:
+            return SearchOutcome(
+                status="research_unavailable",
+                mode=mode,
+                message="No enabled web search providers are available.",
+            )
+
+        sem = (
+            self._lifecycle.get_io_semaphore()
+            if self._lifecycle is not None
+            else asyncio.Semaphore(4)
+        )
+        bounded_max = max(1, min(max_results, 15))
+        norm_domains = tuple(sorted(d.strip().lower() for d in include_domains if d.strip()))
+        norm_excl = tuple(sorted(d.strip().lower() for d in exclude_domains if d.strip()))
+
+        if mode is SearchMode.CROSS_CHECK:
+            return await self._arun_cross_check(
+                active=active,
+                query=clean_query,
+                max_results=bounded_max,
+                include_domains=norm_domains,
+                exclude_domains=norm_excl,
+                time_range=time_range,
+                force_refresh=force_refresh,
+                sem=sem,
+            )
+
+        ordered = self._order_providers_for_mode(active, clean_query, mode)
+        errors: list[dict[str, str]] = []
+
+        for idx, provider in enumerate(ordered):
+            if self._lifecycle is not None:
+                self._lifecycle.check_active()
+            cache_key = (
+                provider.provider_name,
+                clean_query.casefold(),
+                bounded_max,
+                norm_domains,
+                norm_excl,
+                time_range,
+            )
+            with self._lock:
+                if not force_refresh and cache_key in self._search_cache:
+                    self.usage.cache_hits += 1
+                    cached_hits = self._search_cache[cache_key]
+                    return SearchOutcome(
+                        status="ok" if cached_hits else "empty",
+                        mode=mode,
+                        hits=cached_hits,
+                        providers_used=(provider.provider_name,),
+                        deduplicated_from_cache=True,
+                        message="Returned deduplicated run-scoped search results.",
+                    )
+                if idx > 0:
+                    self.usage.failovers += 1
+
+            raw_hits, err = await self._acall_search_with_retry(
+                provider=provider,
+                query=clean_query,
+                max_results=bounded_max,
+                include_domains=norm_domains,
+                exclude_domains=norm_excl,
+                time_range=time_range,
+                sem=sem,
+            )
+            if err is not None:
+                errors.append(err)
+                if err.get("code") == "budget_exceeded":
+                    return SearchOutcome(
+                        status="budget_exceeded",
+                        mode=mode,
+                        errors=tuple(errors),
+                        message=err.get("message", "Web search budget exhausted."),
+                    )
+                continue
+
+            def _commit_hits() -> tuple[WebSearchHit, ...]:
+                with self._lock:
+                    reg = self._register_raw_hits(raw_hits)
+                    self._search_cache[cache_key] = reg
+                    self._providers_tried_by_query.setdefault(
+                        clean_query.casefold(), []
+                    ).append(provider.provider_name)
+                    return reg
+
+            if self._lifecycle is not None:
+                ok, registered = self._lifecycle.commit_if_active(_commit_hits)
+                if not ok or registered is None:
+                    return SearchOutcome(
+                        status="research_unavailable",
+                        mode=mode,
+                        message="Run closed or cancelled before search results could be committed.",
+                    )
+            else:
+                registered = _commit_hits()
+
+            return SearchOutcome(
+                status="ok" if registered else "empty",
+                mode=mode,
+                hits=registered,
+                providers_used=(provider.provider_name,),
+                errors=tuple(errors),
+                message=(
+                    f"Retrieved {len(registered)} results from {provider.provider_name}."
+                    if registered
+                    else f"{provider.provider_name} returned no results for this query."
+                ),
+            )
+
+        return SearchOutcome(
+            status="research_unavailable",
+            mode=mode,
+            errors=tuple(errors),
+            message="All enabled web search providers failed.",
+        )
+
+    async def _acall_search_with_retry(
+        self,
+        *,
+        provider: WebSearchProvider,
+        query: str,
+        max_results: int,
+        include_domains: tuple[str, ...],
+        exclude_domains: tuple[str, ...],
+        time_range: str | None,
+        sem: asyncio.Semaphore,
+    ) -> tuple[tuple[RawWebHit, ...], dict[str, str] | None]:
+        """Bounded async search with atomic budget reservation, retries, and deadline awareness."""
+        attempts = 0
+        max_attempts = 1 + max(0, self._budget.max_retries)
+        last_err: dict[str, str] | None = None
+
+        while attempts < max_attempts:
+            if self._lifecycle is not None:
+                self._lifecycle.check_active()
+            with self._lock:
+                if self.usage.web_search_requests >= self._budget.max_web_searches:
+                    return (), {
+                        "provider": provider.provider_name,
+                        "code": "budget_exceeded",
+                        "message": f"Web search budget exhausted ({self._budget.max_web_searches} requests).",
+                    }
+                self.usage.web_search_requests += 1
+                if attempts > 0:
+                    self.usage.retries += 1
+            attempts += 1
+
+            async with sem:
+                timeout_s = self._effective_http_timeout()
+                try:
+                    if hasattr(provider, "asearch"):
+                        raw_hits = await asyncio.wait_for(
+                            provider.asearch(
+                                query=query,
+                                max_results=max_results,
+                                timeout_seconds=timeout_s,
+                                include_domains=include_domains,
+                                exclude_domains=exclude_domains,
+                                time_range=time_range,
+                            ),
+                            timeout=timeout_s,
+                        )
+                    else:
+                        raw_hits = await asyncio.wait_for(
+                            asyncio.to_thread(
+                                provider.search,
+                                query=query,
+                                max_results=max_results,
+                                timeout_seconds=timeout_s,
+                                include_domains=include_domains,
+                                exclude_domains=exclude_domains,
+                                time_range=time_range,
+                            ),
+                            timeout=timeout_s,
+                        )
+                    return raw_hits, None
+                except ProviderAuthError as exc:
+                    with self._lock:
+                        self.usage.disabled_providers.add(provider.provider_name)
+                    return (), {
+                        "provider": exc.provider,
+                        "code": exc.code,
+                        "message": exc.message,
+                    }
+                except ProviderRateLimitError as exc:
+                    last_err = {
+                        "provider": exc.provider,
+                        "code": exc.code,
+                        "message": exc.message,
+                    }
+                    if attempts < max_attempts:
+                        wait_s = min(
+                            exc.retry_after_seconds
+                            or getattr(self._budget, "retry_backoff_seconds", 0.05),
+                            2.0,
+                        )
+                        if self._lifecycle is not None:
+                            rem = self._lifecycle.clock.remaining_for_work()
+                            if rem is not None and rem <= wait_s:
+                                self._lifecycle.check_active()
+                                break
+                        await asyncio.sleep(max(0.0, wait_s))
+                        continue
+                    return (), last_err
+                except (ProviderTimeoutError, asyncio.TimeoutError) as exc:
+                    last_err = {
+                        "provider": provider.provider_name,
+                        "code": "timeout",
+                        "message": (
+                            exc.message
+                            if isinstance(exc, ProviderTimeoutError)
+                            else f"{provider.provider_name} timed out."
+                        ),
+                    }
+                    if self._lifecycle is not None and self._lifecycle.clock.is_expired():
+                        self._lifecycle.check_active()
+                    if attempts < max_attempts:
+                        backoff = min(
+                            getattr(self._budget, "retry_backoff_seconds", 0.05), 1.0
+                        )
+                        if backoff > 0:
+                            if self._lifecycle is not None:
+                                rem = self._lifecycle.clock.remaining_for_work()
+                                if rem is not None and rem <= backoff:
+                                    break
+                            await asyncio.sleep(backoff)
+                        continue
+                    return (), last_err
+                except ProviderError as exc:
+                    return (), {
+                        "provider": exc.provider,
+                        "code": exc.code,
+                        "message": exc.message,
+                    }
+
+        return (), last_err
+
+    async def _arun_cross_check(
+        self,
+        *,
+        active: list[WebSearchProvider],
+        query: str,
+        max_results: int,
+        include_domains: tuple[str, ...],
+        exclude_domains: tuple[str, ...],
+        time_range: str | None,
+        force_refresh: bool,
+        sem: asyncio.Semaphore,
+    ) -> SearchOutcome:
+        """Async cross_check: query up to 2 providers and fuse by canonical URL (FIX-03)."""
+        targets = active[:2]
+        by_canonical_url: dict[str, dict[str, Any]] = {}
+        providers_used: list[str] = []
+        shared_urls: list[str] = []
+        errors: list[dict[str, str]] = []
+
+        for provider in targets:
+            if self._lifecycle is not None:
+                self._lifecycle.check_active()
+            cache_key = (
+                provider.provider_name,
+                query.casefold(),
+                max_results,
+                include_domains,
+                exclude_domains,
+                time_range,
+            )
+            cached: tuple[WebSearchHit, ...] | None = None
+            with self._lock:
+                if not force_refresh and cache_key in self._search_cache:
+                    self.usage.cache_hits += 1
+                    cached = self._search_cache[cache_key]
+            if cached is not None:
+                providers_used.append(provider.provider_name)
+                for hit in cached:
+                    self._merge_cross_check_hit(
+                        by_canonical_url, shared_urls, hit.canonical_url, hit
+                    )
+                continue
+
+            raw_hits, err = await self._acall_search_with_retry(
+                provider=provider,
+                query=query,
+                max_results=max_results,
+                include_domains=include_domains,
+                exclude_domains=exclude_domains,
+                time_range=time_range,
+                sem=sem,
+            )
+            if err is not None:
+                errors.append(err)
+                if err.get("code") == "budget_exceeded":
+                    break
+                continue
+
+            def _commit_provider_hits() -> tuple[WebSearchHit, ...]:
+                with self._lock:
+                    reg = self._register_raw_hits(raw_hits)
+                    self._search_cache[cache_key] = reg
+                    self._providers_tried_by_query.setdefault(
+                        query.casefold(), []
+                    ).append(provider.provider_name)
+                    return reg
+
+            if self._lifecycle is not None:
+                ok, registered = self._lifecycle.commit_if_active(_commit_provider_hits)
+                if not ok or registered is None:
+                    return SearchOutcome(
+                        status="research_unavailable",
+                        mode=SearchMode.CROSS_CHECK,
+                        message="Run closed or cancelled before cross-check results could be committed.",
+                    )
+            else:
+                registered = _commit_provider_hits()
+
+            providers_used.append(provider.provider_name)
+            for hit in registered:
+                self._merge_cross_check_hit(
+                    by_canonical_url, shared_urls, hit.canonical_url, hit
+                )
+
+        if not providers_used:
+            status = (
+                "budget_exceeded"
+                if any(e.get("code") == "budget_exceeded" for e in errors)
+                else "research_unavailable"
+            )
+            return SearchOutcome(
+                status=status,
+                mode=SearchMode.CROSS_CHECK,
+                errors=tuple(errors),
+                message="Cross-check search could not retrieve results from any provider.",
+            )
+
+        merged_hits = tuple(entry["hit"] for entry in by_canonical_url.values())
+        return SearchOutcome(
+            status="ok" if merged_hits else "empty",
+            mode=SearchMode.CROSS_CHECK,
+            hits=merged_hits,
+            providers_used=tuple(providers_used),
+            shared_original_urls=tuple(shared_urls),
+            errors=tuple(errors),
+            message=(
+                f"Cross-checked {len(providers_used)} provider(s): {len(merged_hits)} unique "
+                f"URLs ({len(shared_urls)} shared original URLs deduplicated)."
+            ),
+        )
+
+    async def aread_web_page(
+        self,
+        *,
+        url: str,
+        query: str | None = None,
+        force_refresh: bool = False,
+    ) -> ExtractOutcome:
+        """Native async web page extraction bounded by deadline and I/O semaphore."""
+        if self._lifecycle is not None:
+            self._lifecycle.check_active()
+        try:
+            clean_url = await asyncio.to_thread(
+                validate_public_http_url,
+                url,
+                resolve_dns=self._resolve_dns,
+                dns_resolver=self._dns_resolver,
+            )
+            clean_query = (
+                sanitize_and_guard_outbound_query(query, protected_registry=self._protected)
+                if query and query.strip()
+                else None
+            )
+        except SecurityBoundaryError as exc:
+            self.usage.blocked_security_requests += 1
+            return ExtractOutcome(
+                status="blocked",
+                errors=({"code": exc.code, "message": exc.message},),
+                message=exc.message,
+            )
+
+        active = [
+            p
+            for p in self._extract_providers
+            if p.provider_name not in self.usage.disabled_providers
+        ]
+        if not active:
+            return ExtractOutcome(
+                status="extract_unavailable",
+                message="No enabled web extraction providers are available.",
+            )
+
+        sem = (
+            self._lifecycle.get_io_semaphore()
+            if self._lifecycle is not None
+            else asyncio.Semaphore(4)
+        )
+        canon = canonicalize_url(clean_url)
+        errors: list[dict[str, str]] = []
+
+        for idx, provider in enumerate(active):
+            cache_key = (provider.provider_name, canon)
+            with self._lock:
+                if not force_refresh and cache_key in self._extract_cache:
+                    self.usage.cache_hits += 1
+                    return ExtractOutcome(
+                        status="ok",
+                        page=self._extract_cache[cache_key],
+                        provider_used=provider.provider_name,
+                        deduplicated_from_cache=True,
+                        message="Returned deduplicated run-scoped extracted page.",
+                    )
+                if self.usage.web_extract_requests >= self._budget.max_web_extractions:
+                    return ExtractOutcome(
+                        status="budget_exceeded",
+                        errors=tuple(errors),
+                        message=f"Web extraction budget exhausted ({self._budget.max_web_extractions} extractions).",
+                    )
+                self.usage.web_extract_requests += 1
+                if idx > 0:
+                    self.usage.failovers += 1
+
+            async with sem:
+                timeout_s = self._effective_http_timeout()
+                try:
+                    if hasattr(provider, "aextract"):
+                        raw_page = await asyncio.wait_for(
+                            provider.aextract(
+                                url=clean_url,
+                                query=clean_query,
+                                timeout_seconds=timeout_s,
+                                max_chars=self._budget.max_page_excerpt_chars,
+                            ),
+                            timeout=timeout_s,
+                        )
+                    else:
+                        raw_page = await asyncio.wait_for(
+                            asyncio.to_thread(
+                                provider.extract,
+                                url=clean_url,
+                                query=clean_query,
+                                timeout_seconds=timeout_s,
+                                max_chars=self._budget.max_page_excerpt_chars,
+                            ),
+                            timeout=timeout_s,
+                        )
+                except asyncio.TimeoutError:
+                    errors.append(
+                        {"provider": provider.provider_name, "code": "timeout", "message": "Extraction timed out."}
+                    )
+                    if self._lifecycle is not None and self._lifecycle.clock.is_expired():
+                        self._lifecycle.check_active()
+                    continue
+                except ProviderAuthError as exc:
+                    self.usage.disabled_providers.add(provider.provider_name)
+                    errors.append({"provider": exc.provider, "code": exc.code, "message": exc.message})
+                    continue
+                except ProviderError as exc:
+                    errors.append({"provider": exc.provider, "code": exc.code, "message": exc.message})
+                    continue
+
+            if raw_page is None or not raw_page.content.strip():
+                continue
+            if not self._can_commit():
+                return ExtractOutcome(
+                    status="extract_unavailable",
+                    message="Run closed or cancelled before page could be committed.",
+                )
+            with self._lock:
+                stored = self._evidence.register_extracted_page(
+                    url=raw_page.url,
+                    title=raw_page.title,
+                    content_excerpt=raw_page.content,
+                    source_provider=raw_page.source_provider,
+                    truncated=raw_page.truncated,
+                )
+                self._extract_cache[cache_key] = stored
+            return ExtractOutcome(
+                status="ok",
+                page=stored,
+                provider_used=provider.provider_name,
+                errors=tuple(errors),
+                message=f"Extracted page content via {provider.provider_name}.",
+            )
+
+        return ExtractOutcome(
+            status="extract_unavailable",
+            errors=tuple(errors),
+            message="Failed to extract readable content from the requested URL.",
+        )
+
+    async def aget_route(
+        self,
+        *,
+        origin_place_id: str,
+        destination_place_id: str,
+        origin_lat: float,
+        origin_lon: float,
+        destination_lat: float,
+        destination_lon: float,
+        mode: TransportMode,
+        departure_time_iso: str | None = None,
+        force_refresh: bool = False,
+    ) -> RouteOutcome:
+        """Native async directional route lookup bounded by deadline & semaphore."""
+        if self._lifecycle is not None:
+            self._lifecycle.check_active()
+        if self._routing_provider is None:
+            return RouteOutcome(
+                status="route_unavailable",
+                message="No routing provider is configured for this run.",
+            )
+        if self._routing_provider.provider_name in self.usage.disabled_providers:
+            return RouteOutcome(
+                status="route_unavailable",
+                message=f"Routing provider '{self._routing_provider.provider_name}' is disabled.",
+            )
+        cache_key = (
+            self._routing_provider.provider_name,
+            origin_place_id,
+            destination_place_id,
+            round(origin_lat, 5),
+            round(origin_lon, 5),
+            round(destination_lat, 5),
+            round(destination_lon, 5),
+            mode.value,
+            departure_time_iso or "",
+        )
+        with self._lock:
+            if not force_refresh and cache_key in self._route_cache:
+                self.usage.cache_hits += 1
+                return RouteOutcome(
+                    status="ok",
+                    route=self._route_cache[cache_key],
+                    deduplicated_from_cache=True,
+                    message="Returned cached directional route evidence.",
+                )
+            if self.usage.route_queries >= self._budget.max_route_queries:
+                return RouteOutcome(
+                    status="budget_exceeded",
+                    message=f"Routing request budget exhausted ({self._budget.max_route_queries} requests).",
+                )
+            self.usage.route_queries += 1
+
+        sem = (
+            self._lifecycle.get_io_semaphore()
+            if self._lifecycle is not None
+            else asyncio.Semaphore(4)
+        )
+        async with sem:
+            timeout_s = self._effective_http_timeout()
+            try:
+                if hasattr(self._routing_provider, "aget_route"):
+                    route = await asyncio.wait_for(
+                        self._routing_provider.aget_route(
+                            origin_place_id=origin_place_id,
+                            destination_place_id=destination_place_id,
+                            origin_lat=origin_lat,
+                            origin_lon=origin_lon,
+                            destination_lat=destination_lat,
+                            destination_lon=destination_lon,
+                            mode=mode,
+                            departure_time_iso=departure_time_iso,
+                            timeout_seconds=timeout_s,
+                        ),
+                        timeout=timeout_s,
+                    )
+                else:
+                    route = await asyncio.wait_for(
+                        asyncio.to_thread(
+                            self._routing_provider.get_route,
+                            origin_place_id=origin_place_id,
+                            destination_place_id=destination_place_id,
+                            origin_lat=origin_lat,
+                            origin_lon=origin_lon,
+                            destination_lat=destination_lat,
+                            destination_lon=destination_lon,
+                            mode=mode,
+                            departure_time_iso=departure_time_iso,
+                            timeout_seconds=timeout_s,
+                        ),
+                        timeout=timeout_s,
+                    )
+            except asyncio.TimeoutError:
+                if self._lifecycle is not None and self._lifecycle.clock.is_expired():
+                    self._lifecycle.check_active()
+                return RouteOutcome(
+                    status="route_unavailable",
+                    errors=({"code": "timeout", "message": "Routing request timed out."},),
+                    message="Routing request timed out.",
+                )
+            except ProviderAuthError as exc:
+                self.usage.disabled_providers.add(self._routing_provider.provider_name)
+                return RouteOutcome(
+                    status="route_unavailable",
+                    errors=({"provider": exc.provider, "code": exc.code, "message": exc.message},),
+                    message=exc.message,
+                )
+            except ProviderError as exc:
+                return RouteOutcome(
+                    status="route_unavailable",
+                    errors=({"provider": exc.provider, "code": exc.code, "message": exc.message},),
+                    message=exc.message,
+                )
+
+        if not self._can_commit():
+            return RouteOutcome(
+                status="route_unavailable",
+                message="Run closed or cancelled before route could be committed.",
+            )
+        with self._lock:
+            self._route_cache[cache_key] = route
+        return RouteOutcome(
+            status="ok",
+            route=route,
+            message=f"Retrieved {mode.value} route via {self._routing_provider.provider_name}.",
+        )
 
     # ------------------------------------------------------------------
     # Web Search (standard / supplementary / cross_check)
@@ -742,8 +1423,222 @@ class AdaptiveResearchRouter:
                     )
         return None, errors
 
-    # ------------------------------------------------------------------
-    # On-demand Directional Routing (Geoapify Routing v1, PA-02B B04-B06)
+    async def asearch_places(
+        self,
+        *,
+        destination: str,
+        query: str | None = None,
+        category: str | None = None,
+        meal_only: bool | None = None,
+        tags: Sequence[str] = (),
+        latitude: float | None = None,
+        longitude: float | None = None,
+        radius_m: int | None = None,
+        limit: int = 12,
+    ) -> tuple[tuple[PlaceEvidence, ...], list[dict[str, str]], str]:
+        """Native async place discovery: bounded sync cache reader + async Geoapify (FIX-01)."""
+        if self._lifecycle is not None:
+            self._lifecycle.check_active()
+        if query and query.strip():
+            try:
+                query = sanitize_and_guard_outbound_query(
+                    query, protected_registry=self._protected
+                )
+            except SecurityBoundaryError as exc:
+                self.usage.blocked_security_requests += 1
+                return (), [{"code": exc.code, "message": exc.message}], "blocked"
+
+        with self._lock:
+            if self.usage.place_queries >= self._budget.max_place_queries:
+                return (
+                    (),
+                    [
+                        {
+                            "code": "budget_exceeded",
+                            "message": f"Place research budget exhausted ({self._budget.max_place_queries}).",
+                        }
+                    ],
+                    "budget_exceeded",
+                )
+            self.usage.place_queries += 1
+
+        errors: list[dict[str, str]] = []
+        found: list[PlaceEvidence] = []
+        seen_ids: set[str] = set()
+
+        # 1. Local / detached Place Cache via bounded sync worker pool
+        if self._place_reader is not None:
+            def _read_local() -> Sequence[PlaceEvidence]:
+                return self._place_reader.search_places(  # type: ignore[union-attr]
+                    destination=destination,
+                    query=query,
+                    category=category,
+                    meal_only=meal_only,
+                    tags=tags,
+                    limit=limit,
+                )
+
+            if self._lifecycle is not None:
+                local_places = await self._lifecycle.run_sync_db(_read_local)
+            else:
+                local_places = await asyncio.to_thread(_read_local)
+            for p in local_places:
+                if p.place_id not in seen_ids:
+                    seen_ids.add(p.place_id)
+                    found.append(p)
+
+        # 2. Optional async Geoapify Places v2 adapter
+        if self._geo_provider is not None and (
+            not found or (latitude is not None and longitude is not None)
+        ):
+            if self._geo_provider.provider_name not in self.usage.disabled_providers:
+                if self._lifecycle is not None:
+                    self._lifecycle.check_active()
+                sem = (
+                    self._lifecycle.get_io_semaphore()
+                    if self._lifecycle is not None
+                    else asyncio.Semaphore(4)
+                )
+                geo_cats = (category,) if category else ()
+                async with sem:
+                    timeout_s = self._effective_http_timeout()
+                    try:
+                        if hasattr(self._geo_provider, "asearch_places"):
+                            geo_places = await asyncio.wait_for(
+                                self._geo_provider.asearch_places(
+                                    destination=destination,
+                                    categories=geo_cats,
+                                    query=query,
+                                    latitude=latitude,
+                                    longitude=longitude,
+                                    radius_m=radius_m,
+                                    limit=limit,
+                                    timeout_seconds=timeout_s,
+                                ),
+                                timeout=timeout_s,
+                            )
+                        else:
+                            geo_places = await asyncio.wait_for(
+                                asyncio.to_thread(
+                                    self._geo_provider.search_places,
+                                    destination=destination,
+                                    categories=geo_cats,
+                                    query=query,
+                                    latitude=latitude,
+                                    longitude=longitude,
+                                    radius_m=radius_m,
+                                    limit=limit,
+                                    timeout_seconds=timeout_s,
+                                ),
+                                timeout=timeout_s,
+                            )
+                        for p in geo_places:
+                            if p.place_id not in seen_ids:
+                                seen_ids.add(p.place_id)
+                                found.append(p)
+                    except asyncio.TimeoutError:
+                        errors.append(
+                            {
+                                "provider": self._geo_provider.provider_name,
+                                "code": "timeout",
+                                "message": "Geoapify Places request timed out.",
+                            }
+                        )
+                        if self._lifecycle is not None and self._lifecycle.clock.is_expired():
+                            self._lifecycle.check_active()
+                    except ProviderAuthError as exc:
+                        with self._lock:
+                            self.usage.disabled_providers.add(self._geo_provider.provider_name)
+                        errors.append(
+                            {"provider": exc.provider, "code": exc.code, "message": exc.message}
+                        )
+                    except ProviderError as exc:
+                        errors.append(
+                            {"provider": exc.provider, "code": exc.code, "message": exc.message}
+                        )
+
+        return tuple(found[:limit]), errors, ("ok" if found else "empty")
+
+    async def aget_place_details(
+        self, *, destination: str, place_id: str
+    ) -> tuple[PlaceEvidence | None, list[dict[str, str]]]:
+        """Native async place detail lookup via bounded sync cache + async Geoapify (FIX-01)."""
+        if self._lifecycle is not None:
+            self._lifecycle.check_active()
+        errors: list[dict[str, str]] = []
+        if self._place_reader is not None:
+            def _read_one() -> PlaceEvidence | None:
+                return self._place_reader.get_place(  # type: ignore[union-attr]
+                    destination=destination, place_id=place_id
+                )
+
+            if self._lifecycle is not None:
+                local = await self._lifecycle.run_sync_db(_read_one)
+            else:
+                local = await asyncio.to_thread(_read_one)
+            if local is not None:
+                return local, errors
+
+        if (
+            self._geo_provider is not None
+            and self._geo_provider.provider_name not in self.usage.disabled_providers
+            and place_id.startswith("geoapify:")
+        ):
+            with self._lock:
+                can_query = self.usage.place_queries < self._budget.max_place_queries
+                if can_query:
+                    self.usage.place_queries += 1
+            if can_query:
+                sem = (
+                    self._lifecycle.get_io_semaphore()
+                    if self._lifecycle is not None
+                    else asyncio.Semaphore(4)
+                )
+                async with sem:
+                    timeout_s = self._effective_http_timeout()
+                    try:
+                        if hasattr(self._geo_provider, "aget_place_details"):
+                            detail = await asyncio.wait_for(
+                                self._geo_provider.aget_place_details(
+                                    destination=destination,
+                                    provider_place_id=place_id,
+                                    timeout_seconds=timeout_s,
+                                ),
+                                timeout=timeout_s,
+                            )
+                        else:
+                            detail = await asyncio.wait_for(
+                                asyncio.to_thread(
+                                    self._geo_provider.get_place_details,
+                                    destination=destination,
+                                    provider_place_id=place_id,
+                                    timeout_seconds=timeout_s,
+                                ),
+                                timeout=timeout_s,
+                            )
+                        if detail is not None:
+                            return detail, errors
+                    except asyncio.TimeoutError:
+                        errors.append(
+                            {
+                                "provider": "geoapify_place_details",
+                                "code": "timeout",
+                                "message": "Geoapify Place Details timed out.",
+                            }
+                        )
+                        if self._lifecycle is not None and self._lifecycle.clock.is_expired():
+                            self._lifecycle.check_active()
+                    except ProviderAuthError as exc:
+                        with self._lock:
+                            self.usage.disabled_providers.add(self._geo_provider.provider_name)
+                        errors.append(
+                            {"provider": exc.provider, "code": exc.code, "message": exc.message}
+                        )
+                    except ProviderError as exc:
+                        errors.append(
+                            {"provider": exc.provider, "code": exc.code, "message": exc.message}
+                        )
+        return None, errors
     # ------------------------------------------------------------------
 
     def get_route(

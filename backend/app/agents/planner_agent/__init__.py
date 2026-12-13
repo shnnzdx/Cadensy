@@ -1,4 +1,4 @@
-"""Cadensy next-generation Planner Agent (PA-01 + PA-02A foundation)."""
+"""Cadensy next-generation Planner Agent (PA-01 + PA-02A + PA-02B + PA-02C)."""
 
 from .capabilities import (
     CadensyPlaceCacheReader,
@@ -10,11 +10,22 @@ from .capabilities import (
     SqlAlchemyTripFactsReader,
     TripFactsReader,
 )
+from .context_management import (
+    ContextAccounting,
+    ContextBudgetExhaustedError,
+    ProgressiveContextMiddleware,
+    build_domain_state_anchor,
+    count_messages_tokens,
+    estimate_text_tokens,
+)
 from .contracts import (
     AnonymousMemberPreference,
     AuthoritativePlanSummary,
+    CancellationState,
+    ConcurrencyConfig,
     ConstraintEvaluation,
     ConstraintEvaluationStatus,
+    ContextBudgetConfig,
     CostEstimate,
     CostKind,
     CostScope,
@@ -25,11 +36,13 @@ from .contracts import (
     EntityResolutionStatus,
     EvidenceStatus,
     ExecutionMetrics,
+    ExecutionTerminationReason,
     ExtractedPage,
     FactEvidence,
     FactProvenance,
     FactSourceKind,
     HardConstraintSpec,
+    LifecycleConfig,
     OpeningHoursEvaluation,
     OpeningHoursStatus,
     PlaceEntityMatch,
@@ -42,6 +55,7 @@ from .contracts import (
     PricingUnit,
     ResearchBudget,
     RouteEvidence,
+    RunSnapshot,
     SearchMode,
     SoftPreferenceSummary,
     SourceConflict,
@@ -58,6 +72,15 @@ from .cost_model import CostAggregation, aggregate_cost_intervals, evaluate_inte
 from .effective_facts import resolve_effective_activity_facts
 from .entity_resolution import resolve_web_candidate_to_places
 from .evidence import EvidenceStore
+from .lifecycle import (
+    BudgetedChatModel,
+    ModelCallBudgetExceededError,
+    ModelUsageAccounting,
+    RunCancelledError,
+    RunDeadlineClock,
+    RunDeadlineExceededError,
+    RunLifecycleController,
+)
 from .opening_hours import evaluate_opening_hours
 from .providers import (
     DeepSeekFetchAdapter,
@@ -83,25 +106,40 @@ from .runtime import (
     create_planner_agent,
     inspect_exposed_tool_names,
     run_planner_agent,
+    run_planner_agent_async,
 )
 from .security import (
     ProtectedDataRegistry,
     SecurityBoundaryError,
     canonicalize_url,
+    cap_tool_output,
     frame_untrusted_payload,
     sanitize_and_guard_outbound_query,
     validate_public_http_url,
 )
 from .semantic_verification import verify_candidate_fact_semantics
+from .snapshot import (
+    SNAPSHOT_SCHEMA_VERSION,
+    deserialize_run_snapshot,
+    export_run_snapshot,
+    restore_workspace_from_snapshot,
+    serialize_run_snapshot,
+)
 from .validator import validate_draft_itinerary
 
 __all__ = [
     "AdaptiveResearchRouter",
     "AnonymousMemberPreference",
     "AuthoritativePlanSummary",
+    "BudgetedChatModel",
     "CadensyPlaceCacheReader",
+    "CancellationState",
+    "ConcurrencyConfig",
     "ConstraintEvaluation",
     "ConstraintEvaluationStatus",
+    "ContextAccounting",
+    "ContextBudgetConfig",
+    "ContextBudgetExhaustedError",
     "DeepSeekFetchAdapter",
     "DeepSeekSearchAdapter",
     "DraftActivity",
@@ -112,6 +150,7 @@ __all__ = [
     "EvidenceStatus",
     "EvidenceStore",
     "ExecutionMetrics",
+    "ExecutionTerminationReason",
     "ExtractOutcome",
     "ExtractedPage",
     "FactEvidence",
@@ -122,6 +161,9 @@ __all__ = [
     "HardConstraintSpec",
     "InMemoryPlaceEvidenceReader",
     "InMemoryTripFactsReader",
+    "LifecycleConfig",
+    "ModelCallBudgetExceededError",
+    "ModelUsageAccounting",
     "PLANNER_SYSTEM_PROMPT",
     "PlaceEntityMatch",
     "PlaceEvidence",
@@ -131,6 +173,7 @@ __all__ = [
     "PlannerOutcomeStatus",
     "PlannerRequest",
     "PlannerRunResult",
+    "ProgressiveContextMiddleware",
     "ProtectedDataRegistry",
     "ProviderAuthError",
     "ProviderError",
@@ -139,6 +182,12 @@ __all__ = [
     "ProviderUnavailableError",
     "ResearchBudget",
     "ResearchUsageCounters",
+    "RunCancelledError",
+    "RunDeadlineClock",
+    "RunDeadlineExceededError",
+    "RunLifecycleController",
+    "RunSnapshot",
+    "SNAPSHOT_SCHEMA_VERSION",
     "SearchMode",
     "SearchOutcome",
     "SecurityBoundaryError",
@@ -157,13 +206,22 @@ __all__ = [
     "WebSearchHit",
     "WebSearchProvider",
     "build_deepseek_chat_model",
+    "build_domain_state_anchor",
     "canonicalize_url",
+    "cap_tool_output",
+    "count_messages_tokens",
     "create_planner_agent",
+    "deserialize_run_snapshot",
+    "estimate_text_tokens",
+    "export_run_snapshot",
     "frame_untrusted_payload",
     "inspect_exposed_tool_names",
     "resolve_web_candidate_to_places",
+    "restore_workspace_from_snapshot",
     "run_planner_agent",
+    "run_planner_agent_async",
     "sanitize_and_guard_outbound_query",
+    "serialize_run_snapshot",
     "validate_draft_itinerary",
     "validate_public_http_url",
 ]

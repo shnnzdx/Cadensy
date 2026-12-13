@@ -19,7 +19,8 @@ Architecture decisions (PA-01):
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+import asyncio
+from collections.abc import Callable, Iterable, Sequence
 from datetime import date
 import time
 import uuid
@@ -37,16 +38,31 @@ from langchain_core.messages import AIMessage
 from langgraph.errors import GraphRecursionError
 
 from .capabilities import PlaceEvidenceReader, TripFactsReader
+from .context_management import (
+    ContextAccounting,
+    ContextBudgetExhaustedError,
+    ProgressiveContextMiddleware,
+)
 from .contracts import (
+    CancellationState,
     ExecutionMetrics,
+    ExecutionTerminationReason,
     PlannerBudget,
     PlannerOutcomeStatus,
     PlannerRequest,
     PlannerRunResult,
     TaskPlanItem,
     TripPlanningBrief,
+    ValidationReport,
 )
 from .effective_facts import reproject_draft_with_effective_facts
+from .lifecycle import (
+    BudgetedChatModel,
+    ModelCallBudgetExceededError,
+    RunCancelledError,
+    RunDeadlineExceededError,
+    RunLifecycleController,
+)
 from .providers import GeoPlacesProvider, WebExtractProvider, WebSearchProvider
 from .router import AdaptiveResearchRouter
 from .routing import RoutingProvider
@@ -127,7 +143,9 @@ def build_deepseek_chat_model(
         base_url=base_url,
         temperature=temperature,
         timeout=timeout,
-        max_retries=1,
+        # FIX-05: Disable hidden SDK retries so every attempt is explicitly
+        # accounted and bounded by BudgetedChatModel / RunDeadlineClock.
+        max_retries=0,
     )
 
 
@@ -139,6 +157,10 @@ def create_planner_agent(
     place_reader: PlaceEvidenceReader,
     budget: PlannerBudget,
     research_router: AdaptiveResearchRouter | None = None,
+    summary_model: BaseChatModel | None = None,
+    lifecycle: RunLifecycleController | None = None,
+    context_accounting: ContextAccounting | None = None,
+    goal: str = "",
 ) -> tuple[Any, tuple[str, ...]]:
     """Assemble the travel-scoped LangChain/LangGraph Planner Agent."""
     domain_tools = build_planner_tools(
@@ -147,8 +169,30 @@ def create_planner_agent(
         place_reader=place_reader,
         research_router=research_router,
         research_budget=budget.research,
+        lifecycle=lifecycle,
     )
-    middleware = [
+
+    effective_main_model: BaseChatModel = model
+    effective_summary_model: BaseChatModel = summary_model or model
+    if lifecycle is not None:
+        # FIX-05: Explicit configurable summary call budget (no hidden +4).
+        combined_call_limit = budget.max_model_calls + max(0, budget.max_summary_model_calls)
+        effective_main_model = BudgetedChatModel(
+            inner=model,
+            lifecycle=lifecycle,
+            role="main",
+            max_role_calls=budget.max_model_calls,
+            max_total_calls=combined_call_limit,
+        )
+        effective_summary_model = BudgetedChatModel(
+            inner=summary_model or model,
+            lifecycle=lifecycle,
+            role="summary",
+            max_role_calls=max(0, budget.max_summary_model_calls),
+            max_total_calls=combined_call_limit,
+        )
+
+    middleware: list[Any] = [
         TodoListMiddleware(),
         ModelCallLimitMiddleware(
             run_limit=budget.max_model_calls,
@@ -160,8 +204,25 @@ def create_planner_agent(
         ),
         ModelRefusalMiddleware(),
     ]
+    if context_accounting is not None:
+        remaining_fn = (
+            research_router.remaining_budget_summary
+            if research_router is not None
+            else (lambda: {})
+        )
+        middleware.append(
+            ProgressiveContextMiddleware(
+                summary_model=effective_summary_model,
+                workspace=workspace,
+                goal=goal,
+                config=budget.context,
+                accounting=context_accounting,
+                remaining_budget_fn=remaining_fn,
+            )
+        )
+
     agent = create_agent(
-        model=model,
+        model=effective_main_model,
         tools=domain_tools,
         system_prompt=PLANNER_SYSTEM_PROMPT,
         middleware=middleware,
@@ -184,12 +245,105 @@ def inspect_exposed_tool_names(agent: Any) -> tuple[str, ...]:
     return tuple(sorted(names))
 
 
-def run_planner_agent(
+def _build_execution_metrics(
+    *,
+    run_id: str,
+    workspace: PlanningWorkspace,
+    research_router: AdaptiveResearchRouter,
+    lifecycle: RunLifecycleController,
+    context_accounting: ContextAccounting,
+    exposed_tool_names: tuple[str, ...],
+    budget_exhausted: bool,
+    fallback_model_calls: int,
+    wall_clock_enforced: bool,
+) -> ExecutionMetrics:
+    usage = lifecycle.model_usage
+    r_usage = research_router.usage
+    main_calls = usage.main_model_calls
+    summary_calls = usage.summary_model_calls
+    total_model_calls = max(main_calls + summary_calls, fallback_model_calls)
+    return ExecutionMetrics(
+        run_id=run_id,
+        model_calls=total_model_calls,
+        tool_calls=len(workspace.tool_call_names),
+        tool_names_called=tuple(workspace.tool_call_names),
+        exposed_tool_names=exposed_tool_names,
+        budget_exhausted=budget_exhausted,
+        elapsed_ms=lifecycle.clock.elapsed_ms(),
+        termination_reason=lifecycle.termination_reason,
+        cancellation_state=lifecycle.cancellation_state,
+        main_model_calls=main_calls,
+        summary_model_calls=summary_calls,
+        main_model_attempts=usage.main_model_attempts,
+        summary_model_attempts=usage.summary_model_attempts,
+        failed_model_attempts=usage.failed_model_attempts,
+        successful_model_calls=usage.successful_model_calls,
+        input_tokens_reported=usage.input_tokens_reported,
+        output_tokens_reported=usage.output_tokens_reported,
+        token_usage_complete=usage.token_usage_complete,
+        input_tokens_estimated=usage.input_tokens_estimated,
+        output_tokens_estimated=usage.output_tokens_estimated,
+        context_editing_count=context_accounting.context_editing_count,
+        summarization_count=context_accounting.summarization_count,
+        cleared_tool_messages_count=context_accounting.cleared_tool_messages_count,
+        max_input_context_tokens=context_accounting.max_input_context_tokens,
+        last_state_anchor_chars=context_accounting.last_state_anchor_chars,
+        context_budget_exhausted=context_accounting.context_budget_exhausted,
+        web_search_requests=r_usage.web_search_requests,
+        web_extract_requests=r_usage.web_extract_requests,
+        place_queries=r_usage.place_queries,
+        route_queries=r_usage.route_queries,
+        retries=r_usage.retries,
+        failovers=r_usage.failovers,
+        cache_hits=r_usage.cache_hits,
+        security_blocks=r_usage.blocked_security_requests,
+        deadline_seconds=lifecycle.clock.deadline_seconds,
+        wall_clock_timeout_enforced=wall_clock_enforced,
+        cleanup_completed=lifecycle.cleanup_completed,
+        unfinished_sync_operations=lifecycle.unfinished_sync_operations,
+        finalization_exceeded_reserve=lifecycle.finalization_exceeded_reserve,
+    )
+
+
+def _sanitize_error_message(exc: BaseException, workspace: PlanningWorkspace) -> str:
+    """Return a sanitized error note without leaking credentials or protected data."""
+    raw = f"{type(exc).__name__}: {str(exc)[:180]}"
+    if workspace.protected_registry.contains_protected_value(raw):
+        return f"{type(exc).__name__}: internal execution failure (details redacted)."
+    return raw
+
+
+def _detect_middleware_budget_exhaustion(
+    *,
+    messages: list[Any],
+    workspace: PlanningWorkspace,
+    budget: PlannerBudget,
+    main_model_calls: int,
+) -> bool:
+    if main_model_calls >= budget.max_model_calls and workspace.proposed_outcome is None:
+        return True
+    if any(
+        isinstance(msg, AIMessage)
+        and isinstance(msg.content, str)
+        and "Model call limits exceeded" in msg.content
+        for msg in messages
+    ):
+        return True
+    if (
+        len(workspace.tool_call_names) >= budget.max_tool_calls
+        and workspace.proposed_outcome is None
+    ):
+        return True
+    return False
+
+
+async def run_planner_agent_async(
     request: PlannerRequest,
     *,
     model: BaseChatModel,
     trip_reader: TripFactsReader,
     place_reader: PlaceEvidenceReader,
+    summary_model: BaseChatModel | None = None,
     web_search_providers: Sequence[WebSearchProvider] = (),
     web_extract_providers: Sequence[WebExtractProvider] = (),
     geo_provider: GeoPlacesProvider | None = None,
@@ -197,10 +351,285 @@ def run_planner_agent(
     protected_secrets: Iterable[str] = (),
     resolve_dns_on_extract: bool = False,
     dns_resolver: DnsResolver | None = None,
+    cancel_event: asyncio.Event | None = None,
+    clock_fn: Callable[[], float] = time.monotonic,
 ) -> PlannerRunResult:
-    """Execute one isolated, bounded Planner Agent run with independent final validation."""
-    started = time.perf_counter()
+    """Execute one isolated, native-async, deadline-propagated Planner Agent run."""
     run_id = uuid.uuid4().hex
+    lifecycle = RunLifecycleController(
+        lifecycle=request.budget.lifecycle,
+        concurrency=request.budget.concurrency,
+        cancel_event=cancel_event,
+        clock_fn=clock_fn,
+    )
+    context_accounting = ContextAccounting()
+
+    # Fail-closed authorization and detached brief load BEFORE model inference.
+    # Runs on the globally bounded sync worker pool so synchronous SQLAlchemy
+    # sessions never block the event loop and never span model/network I/O.
+    # FIX-02: Ensure lifecycle.cleanup() executes on ALL init/construction error paths.
+    try:
+        brief: TripPlanningBrief = await lifecycle.run_sync_db(
+            lambda: trip_reader.read_trip_brief(
+                trip_id=request.trip_id,
+                actor_membership_id=request.actor_membership_id,
+            )
+        )
+    except (RunDeadlineExceededError, RunCancelledError, asyncio.CancelledError) as exc:
+        reason = (
+            ExecutionTerminationReason.DEADLINE_EXCEEDED
+            if isinstance(exc, RunDeadlineExceededError)
+            else ExecutionTerminationReason.CALLER_CANCELLED
+        )
+        lifecycle.close_and_record_termination(reason)
+        lifecycle.cleanup()
+        return PlannerRunResult(
+            status=PlannerOutcomeStatus.INCOMPLETE,
+            summary=(
+                "Planner run stopped before loading trip facts due to "
+                f"{reason.value}."
+            ),
+            draft_itinerary=None,
+            validation=ValidationReport(is_valid=False),
+            task_plan=(),
+            blockers=(f"Execution terminated during initialization: {reason.value}.",),
+            metrics=ExecutionMetrics(
+                run_id=run_id,
+                model_calls=0,
+                tool_calls=0,
+                tool_names_called=(),
+                exposed_tool_names=(),
+                budget_exhausted=False,
+                elapsed_ms=lifecycle.clock.elapsed_ms(),
+                termination_reason=lifecycle.termination_reason,
+                cancellation_state=lifecycle.cancellation_state,
+                deadline_seconds=lifecycle.clock.deadline_seconds,
+                wall_clock_timeout_enforced=lifecycle.clock.deadline_seconds is not None,
+                cleanup_completed=lifecycle.cleanup_completed,
+                unfinished_sync_operations=lifecycle.unfinished_sync_operations,
+                finalization_exceeded_reserve=lifecycle.finalization_exceeded_reserve,
+            ),
+        )
+    except Exception:
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.INTERNAL_ERROR)
+        lifecycle.cleanup()
+        raise
+
+    workspace = PlanningWorkspace(
+        run_id=run_id,
+        trip_id=request.trip_id,
+        actor_membership_id=request.actor_membership_id,
+        brief=brief,
+    )
+    workspace.protected_registry.register(
+        [request.trip_id, request.actor_membership_id, *protected_secrets]
+    )
+
+    research_router = AdaptiveResearchRouter(
+        budget=request.budget.research,
+        evidence_store=workspace.evidence_store,
+        protected_registry=workspace.protected_registry,
+        web_search_providers=web_search_providers,
+        web_extract_providers=web_extract_providers,
+        place_reader=place_reader,
+        geo_provider=geo_provider,
+        routing_provider=routing_provider,
+        resolve_dns_on_extract=resolve_dns_on_extract,
+        dns_resolver=dns_resolver,
+        lifecycle=lifecycle,
+    )
+
+    try:
+        agent, exposed_tool_names = create_planner_agent(
+            model=model,
+            workspace=workspace,
+            trip_reader=trip_reader,
+            place_reader=place_reader,
+            budget=request.budget,
+            research_router=research_router,
+            summary_model=summary_model,
+            lifecycle=lifecycle,
+            context_accounting=context_accounting,
+            goal=request.goal,
+        )
+    except Exception:
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.INTERNAL_ERROR)
+        lifecycle.cleanup()
+        raise
+
+    budget_exhausted = False
+    abnormal_note: str | None = None
+    raw_state: dict[str, Any] = {}
+    user_message = (
+        f"Plan a candidate multi-day itinerary for trip '{brief.trip_name}' "
+        f"in {brief.destination}.\nGoal: {request.goal}"
+    )
+
+    async def _invoke_with_cancellation() -> dict[str, Any]:
+        """Structured task ownership: cancel & await BOTH invoke_task and cancel_task on ALL exit paths (FIX-02)."""
+        lifecycle.check_active()
+        invoke_task: asyncio.Task[Any] = asyncio.create_task(
+            agent.ainvoke(
+                {"messages": [("user", user_message)]},
+                config={
+                    "recursion_limit": request.budget.recursion_limit,
+                    "run_name": f"cadensy-planner-{run_id[:8]}",
+                },
+            )
+        )
+        cancel_task: asyncio.Task[Any] | None = (
+            asyncio.create_task(cancel_event.wait()) if cancel_event is not None else None
+        )
+        try:
+            if cancel_task is None:
+                return await invoke_task
+            done, _ = await asyncio.wait(
+                {invoke_task, cancel_task},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if cancel_task in done and invoke_task not in done:
+                lifecycle.request_cancel()
+                raise RunCancelledError("Planner run was cancelled by caller.")
+            return await invoke_task
+        finally:
+            # Always cancel and reclaim BOTH tasks on deadline, external Task.cancel(),
+            # cancel_event, or exception so no orphaned async task survives.
+            for task in (invoke_task, cancel_task):
+                if task is not None and not task.done():
+                    task.cancel()
+            for task in (invoke_task, cancel_task):
+                if task is not None:
+                    try:
+                        await task
+                    except BaseException:
+                        pass
+
+    try:
+        rem = lifecycle.clock.remaining_for_work()
+        if rem is not None:
+            if rem <= 0.0:
+                raise RunDeadlineExceededError("Overall run deadline exceeded.")
+            try:
+                raw_state = await asyncio.wait_for(
+                    _invoke_with_cancellation(),
+                    timeout=max(0.01, rem),
+                )
+            except asyncio.TimeoutError as exc:
+                raise RunDeadlineExceededError(
+                    "Overall run deadline exceeded during async execution."
+                ) from exc
+        else:
+            raw_state = await _invoke_with_cancellation()
+    except RunDeadlineExceededError:
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.DEADLINE_EXCEEDED)
+        abnormal_note = "Overall run deadline exceeded before a validated itinerary was completed."
+    except (RunCancelledError, asyncio.CancelledError):
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.CALLER_CANCELLED)
+        abnormal_note = "Planner run was cancelled before a validated itinerary was completed."
+    except ContextBudgetExhaustedError as exc:
+        lifecycle.close_and_record_termination(
+            ExecutionTerminationReason.CONTEXT_BUDGET_EXHAUSTED
+        )
+        abnormal_note = str(exc)
+    except (GraphRecursionError, ModelCallBudgetExceededError):
+        budget_exhausted = True
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.BUDGET_EXHAUSTED)
+    except Exception as exc:
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.INTERNAL_ERROR)
+        abnormal_note = _sanitize_error_message(exc, workspace)
+    finally:
+        # Activate fence at start of termination handling before finalization
+        if not lifecycle.can_commit_state():
+            pass
+        lifecycle.cleanup()
+
+    messages = raw_state.get("messages", []) if isinstance(raw_state, dict) else []
+    fallback_model_calls = sum(1 for msg in messages if isinstance(msg, AIMessage))
+    main_calls = max(lifecycle.model_usage.main_model_calls, fallback_model_calls)
+
+    if _detect_middleware_budget_exhaustion(
+        messages=messages,
+        workspace=workspace,
+        budget=request.budget,
+        main_model_calls=main_calls,
+    ):
+        budget_exhausted = True
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.BUDGET_EXHAUSTED)
+    else:
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.NORMAL_COMPLETION)
+
+    finalization_started = time.perf_counter()
+    task_plan = _extract_task_plan(raw_state)
+
+    if workspace.draft_itinerary is not None:
+        workspace.draft_itinerary = reproject_draft_with_effective_facts(
+            draft=workspace.draft_itinerary,
+            brief=brief,
+            verified_places=workspace.evidence_by_place_id,
+            evidence_store=workspace.evidence_store,
+        )
+
+    final_validation = validate_draft_itinerary(
+        brief=brief,
+        draft=workspace.draft_itinerary,
+        verified_places=workspace.evidence_by_place_id,
+        evidence_store=workspace.evidence_store,
+        route_evidence_by_id=workspace.route_evidence_by_id,
+    )
+    if (
+        request.budget.lifecycle.overall_deadline_seconds is not None
+        and (time.perf_counter() - finalization_started)
+        > request.budget.lifecycle.finalization_reserve_seconds
+    ):
+        lifecycle.record_finalization_reserve_exceeded()
+
+    metrics = _build_execution_metrics(
+        run_id=run_id,
+        workspace=workspace,
+        research_router=research_router,
+        lifecycle=lifecycle,
+        context_accounting=context_accounting,
+        exposed_tool_names=exposed_tool_names,
+        budget_exhausted=budget_exhausted,
+        fallback_model_calls=fallback_model_calls,
+        wall_clock_enforced=lifecycle.clock.deadline_seconds is not None,
+    )
+
+    return _finalize_outcome(
+        workspace=workspace,
+        final_validation=final_validation,
+        task_plan=task_plan,
+        messages=messages,
+        budget_exhausted=budget_exhausted,
+        metrics=metrics,
+        abnormal_termination_note=abnormal_note,
+    )
+
+
+def run_planner_agent(
+    request: PlannerRequest,
+    *,
+    model: BaseChatModel,
+    trip_reader: TripFactsReader,
+    place_reader: PlaceEvidenceReader,
+    summary_model: BaseChatModel | None = None,
+    web_search_providers: Sequence[WebSearchProvider] = (),
+    web_extract_providers: Sequence[WebExtractProvider] = (),
+    geo_provider: GeoPlacesProvider | None = None,
+    routing_provider: RoutingProvider | None = None,
+    protected_secrets: Iterable[str] = (),
+    resolve_dns_on_extract: bool = False,
+    dns_resolver: DnsResolver | None = None,
+    clock_fn: Callable[[], float] = time.monotonic,
+) -> PlannerRunResult:
+    """Execute one isolated, bounded Planner Agent run synchronously (backward-compatible)."""
+    run_id = uuid.uuid4().hex
+    lifecycle = RunLifecycleController(
+        lifecycle=request.budget.lifecycle,
+        concurrency=request.budget.concurrency,
+        clock_fn=clock_fn,
+    )
+    context_accounting = ContextAccounting()
 
     # Fail-closed authorization and detached brief load BEFORE model inference.
     brief: TripPlanningBrief = trip_reader.read_trip_brief(
@@ -229,6 +658,7 @@ def run_planner_agent(
         routing_provider=routing_provider,
         resolve_dns_on_extract=resolve_dns_on_extract,
         dns_resolver=dns_resolver,
+        lifecycle=lifecycle,
     )
 
     agent, exposed_tool_names = create_planner_agent(
@@ -238,9 +668,14 @@ def run_planner_agent(
         place_reader=place_reader,
         budget=request.budget,
         research_router=research_router,
+        summary_model=summary_model,
+        lifecycle=lifecycle,
+        context_accounting=context_accounting,
+        goal=request.goal,
     )
 
     budget_exhausted = False
+    abnormal_note: str | None = None
     raw_state: dict[str, Any] = {}
     user_message = (
         f"Plan a candidate multi-day itinerary for trip '{brief.trip_name}' "
@@ -255,24 +690,34 @@ def run_planner_agent(
                 "run_name": f"cadensy-planner-{run_id[:8]}",
             },
         )
-    except GraphRecursionError:
+    except RunDeadlineExceededError:
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.DEADLINE_EXCEEDED)
+        abnormal_note = "Overall run deadline exceeded before a validated itinerary was completed."
+    except ContextBudgetExhaustedError as exc:
+        lifecycle.close_and_record_termination(
+            ExecutionTerminationReason.CONTEXT_BUDGET_EXHAUSTED
+        )
+        abnormal_note = str(exc)
+    except (GraphRecursionError, ModelCallBudgetExceededError):
         budget_exhausted = True
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.BUDGET_EXHAUSTED)
+    finally:
+        lifecycle.cleanup()
 
     messages = raw_state.get("messages", []) if isinstance(raw_state, dict) else []
-    model_calls = sum(1 for msg in messages if isinstance(msg, AIMessage))
+    fallback_model_calls = sum(1 for msg in messages if isinstance(msg, AIMessage))
+    main_calls = max(lifecycle.model_usage.main_model_calls, fallback_model_calls)
 
-    # Detect middleware-triggered model or tool budget exhaustion
-    if model_calls >= request.budget.max_model_calls and workspace.proposed_outcome is None:
-        budget_exhausted = True
-    if any(
-        isinstance(msg, AIMessage)
-        and isinstance(msg.content, str)
-        and "Model call limits exceeded" in msg.content
-        for msg in messages
+    if _detect_middleware_budget_exhaustion(
+        messages=messages,
+        workspace=workspace,
+        budget=request.budget,
+        main_model_calls=main_calls,
     ):
         budget_exhausted = True
-    if len(workspace.tool_call_names) >= request.budget.max_tool_calls and workspace.proposed_outcome is None:
-        budget_exhausted = True
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.BUDGET_EXHAUSTED)
+    else:
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.NORMAL_COMPLETION)
 
     # Extract ephemeral Task Plan from LangGraph state (TodoListMiddleware)
     task_plan = _extract_task_plan(raw_state)
@@ -297,15 +742,16 @@ def run_planner_agent(
         route_evidence_by_id=workspace.route_evidence_by_id,
     )
 
-    elapsed_ms = int((time.perf_counter() - started) * 1000)
-    metrics = ExecutionMetrics(
+    metrics = _build_execution_metrics(
         run_id=run_id,
-        model_calls=model_calls,
-        tool_calls=len(workspace.tool_call_names),
-        tool_names_called=tuple(workspace.tool_call_names),
+        workspace=workspace,
+        research_router=research_router,
+        lifecycle=lifecycle,
+        context_accounting=context_accounting,
         exposed_tool_names=exposed_tool_names,
         budget_exhausted=budget_exhausted,
-        elapsed_ms=elapsed_ms,
+        fallback_model_calls=fallback_model_calls,
+        wall_clock_enforced=False,  # sync invoke only enforces cooperative boundary checks
     )
 
     return _finalize_outcome(
@@ -315,6 +761,7 @@ def run_planner_agent(
         messages=messages,
         budget_exhausted=budget_exhausted,
         metrics=metrics,
+        abnormal_termination_note=abnormal_note,
     )
 
 
@@ -349,9 +796,34 @@ def _finalize_outcome(
     messages: list[Any],
     budget_exhausted: bool,
     metrics: ExecutionMetrics,
+    abnormal_termination_note: str | None = None,
 ) -> PlannerRunResult:
     proposed = workspace.proposed_outcome
     fallback_text = _last_ai_text(messages)
+
+    # Case 0: Abnormal execution termination (deadline, caller cancel, context
+    # budget exhausted, or internal error) — NEVER claim COMPLETED on a partial
+    # or interrupted run; return INCOMPLETE with transparent partial draft &
+    # validation report.
+    if metrics.termination_reason in {
+        ExecutionTerminationReason.DEADLINE_EXCEEDED,
+        ExecutionTerminationReason.CALLER_CANCELLED,
+        ExecutionTerminationReason.CONTEXT_BUDGET_EXHAUSTED,
+        ExecutionTerminationReason.INTERNAL_ERROR,
+    }:
+        note = abnormal_termination_note or (
+            f"Planner run terminated abnormally ({metrics.termination_reason.value})."
+        )
+        extra_errors = tuple(f.message for f in final_validation.errors)
+        return PlannerRunResult(
+            status=PlannerOutcomeStatus.INCOMPLETE,
+            summary=note,
+            draft_itinerary=workspace.draft_itinerary,
+            validation=final_validation,
+            task_plan=task_plan,
+            blockers=(note, *extra_errors),
+            metrics=metrics,
+        )
 
     # Case 1: Agent explicitly reported needs_clarification
     if proposed is not None and proposed.status is PlannerOutcomeStatus.NEEDS_CLARIFICATION:
