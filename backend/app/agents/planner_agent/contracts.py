@@ -708,6 +708,7 @@ class PlannerBudget:
     """Explicit execution resource limits actively enforced by the Planner Harness."""
 
     max_model_calls: int = 12
+    max_summary_model_calls: int = 3
     max_tool_calls: int = 24
     recursion_limit: int = 80
     research: ResearchBudget = field(default_factory=ResearchBudget)
@@ -749,8 +750,13 @@ class ExecutionMetrics:
     cancellation_state: CancellationState = CancellationState.NONE
     main_model_calls: int = 0
     summary_model_calls: int = 0
+    main_model_attempts: int = 0
+    summary_model_attempts: int = 0
+    failed_model_attempts: int = 0
+    successful_model_calls: int = 0
     input_tokens_reported: int | None = None
     output_tokens_reported: int | None = None
+    token_usage_complete: bool = False
     input_tokens_estimated: int = 0
     output_tokens_estimated: int = 0
     token_counting_method: str = "tiktoken_cl100k_base_estimate"
@@ -771,6 +777,7 @@ class ExecutionMetrics:
     deadline_seconds: float | None = None
     cleanup_completed: bool = True
     unfinished_sync_operations: int = 0
+    finalization_exceeded_reserve: bool = False
 
 
 @dataclass(frozen=True)
@@ -800,6 +807,8 @@ class RunSnapshot:
     conflicts: tuple[dict[str, Any], ...]
     consumed_usage: dict[str, int]
     created_at_iso: str
+    raw_sources: tuple[dict[str, Any], ...] = ()
+    snapshot_trust_origin: str = "application_run_snapshot"
 
 
 @dataclass(frozen=True)

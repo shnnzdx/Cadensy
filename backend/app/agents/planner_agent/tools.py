@@ -33,7 +33,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Literal
+import threading
+from typing import Any, Callable, Literal, TypeVar
+
+T = TypeVar("T")
 
 from langchain_core.tools import BaseTool, StructuredTool, tool
 from pydantic import BaseModel, Field
@@ -105,6 +108,22 @@ class PlanningWorkspace:
     last_validation: ValidationReport | None = None
     proposed_outcome: ProposedOutcome | None = None
     tool_call_names: list[str] = field(default_factory=list)
+    snapshot_stale: bool = False
+    snapshot_stale_reason: str | None = None
+    _commit_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def commit_if_active(
+        self, lifecycle: Any | None, fn: Callable[[], T]
+    ) -> tuple[bool, T | None]:
+        """Unified atomic state-commit boundary (FIX-01).
+
+        Checks the lifecycle active fence and mutates workspace state atomically
+        under a short in-memory lock (never held across network or model I/O).
+        """
+        if lifecycle is not None:
+            return lifecycle.commit_if_active(fn)
+        with self._commit_lock:
+            return True, fn()
 
 
 # ---------------------------------------------------------------------------
@@ -408,8 +427,36 @@ def build_planner_tools(
         brief = _ensure_brief()
         return _serialize_brief(brief)
 
-    @tool("search_places", args_schema=SearchPlacesArgs)
-    def search_places(
+    def _commit_places_and_format(
+        *,
+        brief: TripPlanningBrief,
+        places: tuple[PlaceEvidence, ...],
+        errors: list[dict[str, str]],
+        status: str,
+    ) -> dict[str, Any]:
+        def _write() -> None:
+            for place in places:
+                workspace.evidence_by_place_id[place.place_id] = place
+                workspace.evidence_store.register_place_source(place)
+
+        committed, _ = workspace.commit_if_active(lifecycle, _write)
+        if not committed:
+            return {
+                "status": "rejected",
+                "error": "Run is closed or cancelled; place search results not committed.",
+            }
+        return cap_tool_output(
+            {
+                "status": status,
+                "destination": brief.destination,
+                "count": len(places),
+                "places": [_serialize_place(p) for p in places],
+                "errors": errors,
+            },
+            budget.max_tool_output_chars,
+        )
+
+    def _search_places_sync(
         query: str | None = None,
         category: str | None = None,
         meal_only: bool | None = None,
@@ -419,7 +466,6 @@ def build_planner_tools(
         radius_m: int | None = None,
         limit: int = 12,
     ) -> dict[str, Any]:
-        """Search verified geographic place candidates (Cadensy Place Cache / Geoapify Places). Returns grounded place_ids, known facts, and explicit unknown_fields."""
         workspace.tool_call_names.append("search_places")
         brief = _ensure_brief()
         places, errors, status = router.search_places(
@@ -433,70 +479,97 @@ def build_planner_tools(
             radius_m=radius_m,
             limit=limit,
         )
-        for place in places:
-            workspace.evidence_by_place_id[place.place_id] = place
-            workspace.evidence_store.register_place_source(place)
-        return {
-            "status": status,
-            "destination": brief.destination,
-            "count": len(places),
-            "places": [_serialize_place(p) for p in places],
-            "errors": errors,
-        }
+        return _commit_places_and_format(
+            brief=brief, places=places, errors=errors, status=status
+        )
 
-    @tool("get_place_details", args_schema=GetPlaceDetailsArgs)
-    def get_place_details(
-        place_id: str | None = None,
-        candidate_name: str | None = None,
-        address_hint: str | None = None,
-        source_url: str | None = None,
+    async def _search_places_async(
+        query: str | None = None,
+        category: str | None = None,
+        meal_only: bool | None = None,
+        tags: list[str] | None = None,
+        latitude: float | None = None,
+        longitude: float | None = None,
+        radius_m: int | None = None,
+        limit: int = 12,
     ) -> dict[str, Any]:
-        """Inspect verified details for a place_id OR resolve a web-discovered candidate_name against verified geographic places."""
-        workspace.tool_call_names.append("get_place_details")
+        workspace.tool_call_names.append("search_places")
         brief = _ensure_brief()
+        places, errors, status = await router.asearch_places(
+            destination=brief.destination,
+            query=query,
+            category=category,
+            meal_only=meal_only,
+            tags=tags or (),
+            latitude=latitude,
+            longitude=longitude,
+            radius_m=radius_m,
+            limit=limit,
+        )
+        return _commit_places_and_format(
+            brief=brief, places=places, errors=errors, status=status
+        )
 
-        if place_id:
-            place = workspace.evidence_by_place_id.get(place_id)
-            errors: list[dict[str, str]] = []
-            if place is None:
-                place, errors = router.get_place_details(
-                    destination=brief.destination, place_id=place_id
-                )
-                if place is not None:
-                    workspace.evidence_by_place_id[place.place_id] = place
-                    workspace.evidence_store.register_place_source(place)
-            if place is None:
+    search_places = StructuredTool.from_function(
+        func=_search_places_sync,
+        coroutine=_search_places_async,
+        name="search_places",
+        description="Search verified geographic place candidates (Cadensy Place Cache / Geoapify Places). Returns grounded place_ids, known facts, and explicit unknown_fields.",
+        args_schema=SearchPlacesArgs,
+    )
+
+    def _format_place_details(
+        *,
+        place_id: str,
+        place: PlaceEvidence | None,
+        errors: list[dict[str, str]],
+        from_external: bool,
+    ) -> dict[str, Any]:
+        if place is not None and from_external:
+            def _write() -> None:
+                workspace.evidence_by_place_id[place.place_id] = place
+                workspace.evidence_store.register_place_source(place)
+
+            committed, _ = workspace.commit_if_active(lifecycle, _write)
+            if not committed:
                 return {
-                    "status": "not_found",
-                    "verified": False,
-                    "place_id": place_id,
-                    "errors": errors,
-                    "message": (
-                        "Place not found in verified destination evidence. "
-                        "Do not invent facts or schedule unverified places."
-                    ),
+                    "status": "rejected",
+                    "error": "Run is closed or cancelled; place details not committed.",
                 }
+        if place is None:
             return {
+                "status": "not_found",
+                "verified": False,
+                "place_id": place_id,
+                "errors": errors,
+                "message": (
+                    "Place not found in verified destination evidence. "
+                    "Do not invent facts or schedule unverified places."
+                ),
+            }
+        return cap_tool_output(
+            {
                 "status": "found",
                 "verified": place.provenance.verified,
                 "place": _serialize_place(place),
                 "errors": errors,
-            }
+            },
+            budget.max_tool_output_chars,
+        )
 
-        if candidate_name and candidate_name.strip():
-            # Ensure we have geographic candidates to match against
+    def _resolve_and_commit_candidate(
+        *,
+        brief: TripPlanningBrief,
+        candidate_name: str,
+        fetched: tuple[PlaceEvidence, ...],
+        address_hint: str | None,
+        source_url: str | None,
+    ) -> dict[str, Any]:
+        def _write() -> PlaceEntityMatch:
+            for p in fetched:
+                workspace.evidence_by_place_id[p.place_id] = p
+                workspace.evidence_store.register_place_source(p)
             known = list(workspace.evidence_by_place_id.values())
-            if not known:
-                fetched, _, _ = router.search_places(
-                    destination=brief.destination,
-                    query=candidate_name.strip(),
-                    limit=10,
-                )
-                for p in fetched:
-                    workspace.evidence_by_place_id[p.place_id] = p
-                    workspace.evidence_store.register_place_source(p)
-                known = list(workspace.evidence_by_place_id.values())
-
             match = resolve_web_candidate_to_places(
                 candidate_name=candidate_name.strip(),
                 destination=brief.destination,
@@ -505,21 +578,118 @@ def build_planner_tools(
                 source_url=source_url,
             )
             workspace.entity_matches[candidate_name.strip().casefold()] = match
+            return match
+
+        committed, match = workspace.commit_if_active(lifecycle, _write)
+        if not committed or match is None:
             return {
-                "status": match.status.value,
-                "candidate_name": match.candidate_name,
-                "matched_place_id": match.matched_place_id,
-                "candidate_place_ids": list(match.candidate_place_ids),
-                "navigable": match.navigable,
-                "coordinates_verified": match.coordinates_verified,
-                "source_url": match.source_url,
-                "reason": match.reason,
+                "status": "rejected",
+                "error": "Run is closed or cancelled; entity resolution not committed.",
             }
+        return {
+            "status": match.status.value,
+            "candidate_name": match.candidate_name,
+            "matched_place_id": match.matched_place_id,
+            "candidate_place_ids": list(match.candidate_place_ids),
+            "navigable": match.navigable,
+            "coordinates_verified": match.coordinates_verified,
+            "source_url": match.source_url,
+            "reason": match.reason,
+        }
+
+    def _get_place_details_sync(
+        place_id: str | None = None,
+        candidate_name: str | None = None,
+        address_hint: str | None = None,
+        source_url: str | None = None,
+    ) -> dict[str, Any]:
+        workspace.tool_call_names.append("get_place_details")
+        brief = _ensure_brief()
+
+        if place_id:
+            place = workspace.evidence_by_place_id.get(place_id)
+            errors: list[dict[str, str]] = []
+            from_external = False
+            if place is None:
+                place, errors = router.get_place_details(
+                    destination=brief.destination, place_id=place_id
+                )
+                from_external = True
+            return _format_place_details(
+                place_id=place_id, place=place, errors=errors, from_external=from_external
+            )
+
+        if candidate_name and candidate_name.strip():
+            fetched: tuple[PlaceEvidence, ...] = ()
+            if not workspace.evidence_by_place_id:
+                fetched, _, _ = router.search_places(
+                    destination=brief.destination,
+                    query=candidate_name.strip(),
+                    limit=10,
+                )
+            return _resolve_and_commit_candidate(
+                brief=brief,
+                candidate_name=candidate_name,
+                fetched=fetched,
+                address_hint=address_hint,
+                source_url=source_url,
+            )
 
         return {
             "status": "invalid_request",
             "message": "Provide either place_id or candidate_name.",
         }
+
+    async def _get_place_details_async(
+        place_id: str | None = None,
+        candidate_name: str | None = None,
+        address_hint: str | None = None,
+        source_url: str | None = None,
+    ) -> dict[str, Any]:
+        workspace.tool_call_names.append("get_place_details")
+        brief = _ensure_brief()
+
+        if place_id:
+            place = workspace.evidence_by_place_id.get(place_id)
+            errors: list[dict[str, str]] = []
+            from_external = False
+            if place is None:
+                place, errors = await router.aget_place_details(
+                    destination=brief.destination, place_id=place_id
+                )
+                from_external = True
+            return _format_place_details(
+                place_id=place_id, place=place, errors=errors, from_external=from_external
+            )
+
+        if candidate_name and candidate_name.strip():
+            fetched: tuple[PlaceEvidence, ...] = ()
+            if not workspace.evidence_by_place_id:
+                fetched, _, _ = await router.asearch_places(
+                    destination=brief.destination,
+                    query=candidate_name.strip(),
+                    limit=10,
+                )
+            return _resolve_and_commit_candidate(
+                brief=brief,
+                candidate_name=candidate_name,
+                fetched=fetched,
+                address_hint=address_hint,
+                source_url=source_url,
+            )
+
+        return {
+            "status": "invalid_request",
+            "message": "Provide either place_id or candidate_name.",
+        }
+
+    get_place_details = StructuredTool.from_function(
+        func=_get_place_details_sync,
+        coroutine=_get_place_details_async,
+        name="get_place_details",
+        description="Inspect verified details for a place_id OR resolve a web-discovered candidate_name against verified geographic places.",
+        args_schema=GetPlaceDetailsArgs,
+    )
 
     def _search_web_format(outcome: Any, max_results: int) -> dict[str, Any]:
         max_snippet = max(120, budget.max_tool_output_chars // max(1, max_results))
@@ -683,37 +853,44 @@ def build_planner_tools(
     ) -> dict[str, Any]:
         """Record a structured candidate fact grounded in a server-minted source_evidence_id and verbatim excerpt."""
         workspace.tool_call_names.append("record_research_fact")
-        # FIX-01: Bind entity identity to authoritative workspace PlaceEvidence
-        # rather than relying solely on optional model-supplied subject_entity_name!
-        verified_place = workspace.evidence_by_place_id.get(subject_place_id)
-        if verified_place is not None and verified_place.provenance.verified:
-            verified_names = tuple(
-                n for n in (verified_place.name, verified_place.local_name) if n
-            )
-            entity_ok = True
-        else:
-            verified_names = ()
-            entity_ok = False
+        def _write_fact() -> tuple[Any, str]:
+            verified_place = workspace.evidence_by_place_id.get(subject_place_id)
+            if verified_place is not None and verified_place.provenance.verified:
+                verified_names = tuple(
+                    n for n in (verified_place.name, verified_place.local_name) if n
+                )
+                entity_ok = True
+            else:
+                verified_names = ()
+                entity_ok = False
 
-        fact, note = workspace.evidence_store.record_candidate_fact(
-            subject_place_id=subject_place_id,
-            fact_type=fact_type,
-            value=value,
-            source_evidence_id=source_evidence_id,
-            supporting_excerpt=supporting_excerpt,
-            is_estimate=is_estimate,
-            applicable_date=applicable_date,
-            applicable_days=applicable_days,
-            audience=audience,
-            currency=currency,
-            unit=unit,
-            is_free=is_free,
-            subject_entity_name=subject_entity_name,
-            verified_entity_names=verified_names,
-            entity_identity_verified=entity_ok,
-        )
-        # Invalidate stale validation when evidence changes
-        workspace.last_validation = None
+            fact_obj, note_str = workspace.evidence_store.record_candidate_fact(
+                subject_place_id=subject_place_id,
+                fact_type=fact_type,
+                value=value,
+                source_evidence_id=source_evidence_id,
+                supporting_excerpt=supporting_excerpt,
+                is_estimate=is_estimate,
+                applicable_date=applicable_date,
+                applicable_days=applicable_days,
+                audience=audience,
+                currency=currency,
+                unit=unit,
+                is_free=is_free,
+                subject_entity_name=subject_entity_name,
+                verified_entity_names=verified_names,
+                entity_identity_verified=entity_ok,
+            )
+            workspace.last_validation = None
+            return fact_obj, note_str
+
+        committed, res = workspace.commit_if_active(lifecycle, _write_fact)
+        if not committed or res is None:
+            return {
+                "status": "rejected",
+                "error": "Run is closed or cancelled; research fact not committed.",
+            }
+        fact, note = res
         return {
             "evidence_id": fact.evidence_id,
             "subject_place_id": fact.subject_place_id,
@@ -736,8 +913,15 @@ def build_planner_tools(
                 "message": outcome.message,
             }
         r = outcome.route
-        if _can_commit():
-            workspace.route_evidence_by_id[r.route_evidence_id] = r
+        committed, _ = workspace.commit_if_active(
+            lifecycle,
+            lambda: workspace.route_evidence_by_id.__setitem__(r.route_evidence_id, r),
+        )
+        if not committed:
+            return {
+                "status": "rejected",
+                "error": "Run is closed or cancelled; route evidence not committed.",
+            }
         return {
             "status": outcome.status,
             "route_evidence_id": r.route_evidence_id,
@@ -849,7 +1033,7 @@ def build_planner_tools(
         limit: int = 10,
         cursor: int = 0,
     ) -> dict[str, Any]:
-        """Selectively retrieve stored facts, conflicts, and evidence artifacts from this run's Research Workspace with pagination."""
+        """Selectively retrieve stored facts, places, routes, conflicts, and evidence artifacts from this run's Research Workspace with pagination (zero extra provider cost)."""
         workspace.tool_call_names.append("read_research_evidence")
         result = workspace.evidence_store.query(
             subject_place_id=subject_place_id,
@@ -861,7 +1045,50 @@ def build_planner_tools(
             limit=limit,
             cursor=cursor,
         )
-        return cap_tool_output(result, budget.max_tool_output_chars)
+        # FIX-04: Zero-cost recovery of stored Workspace places and routes by ID
+        if subject_place_id and subject_place_id in workspace.evidence_by_place_id:
+            result["stored_place"] = _serialize_place(
+                workspace.evidence_by_place_id[subject_place_id]
+            )
+        if evidence_id and evidence_id in workspace.route_evidence_by_id:
+            r = workspace.route_evidence_by_id[evidence_id]
+            result["stored_route"] = {
+                "route_evidence_id": r.route_evidence_id,
+                "direction_key": r.direction_key,
+                "mode": r.mode.value,
+                "route_distance_m": r.route_distance_m,
+                "walking_distance_m": r.walking_distance_m,
+                "estimated_duration_sec": r.estimated_duration_sec,
+                "provider": r.provider,
+                "limitations": list(r.limitations),
+            }
+        elif subject_place_id:
+            matching_routes = [
+                {
+                    "route_evidence_id": r.route_evidence_id,
+                    "direction_key": r.direction_key,
+                    "mode": r.mode.value,
+                    "route_distance_m": r.route_distance_m,
+                    "estimated_duration_sec": r.estimated_duration_sec,
+                }
+                for r in workspace.route_evidence_by_id.values()
+                if r.origin_place_id == subject_place_id or r.destination_place_id == subject_place_id
+            ]
+            if matching_routes:
+                result["stored_routes"] = matching_routes[:5]
+
+        capped = cap_tool_output(result, budget.max_tool_output_chars)
+        # FIX-04: Reconcile pagination cursor/has_more/next_cursor with actual
+        # returned fact count so secondary payload capping NEVER skips items!
+        if isinstance(capped.get("facts"), list) and "total_fact_count" in capped:
+            returned_count = len(capped["facts"])
+            total_facts = int(capped["total_fact_count"])
+            capped["returned_fact_count"] = returned_count
+            capped["has_more"] = (cursor + returned_count) < total_facts
+            capped["next_cursor"] = (
+                cursor + returned_count if capped["has_more"] else None
+            )
+        return capped
 
     @tool("update_draft_itinerary", args_schema=UpdateDraftArgs)
     def update_draft_itinerary(
@@ -975,20 +1202,24 @@ def build_planner_tools(
             assumptions=tuple(assumptions or ()),
             tradeoffs=tuple(tradeoffs or ()),
         )
-        # FIX-03 + C10 fence: do not commit draft updates to a closed/cancelled workspace
-        if not _can_commit():
+        # FIX-01 + FIX-03: Atomic state-commit fence for draft update
+        def _commit_draft() -> DraftItinerary:
+            proj = reproject_draft_with_effective_facts(
+                draft=raw_draft,
+                brief=brief,
+                verified_places=workspace.evidence_by_place_id,
+                evidence_store=workspace.evidence_store,
+            )
+            workspace.draft_itinerary = proj
+            workspace.last_validation = None
+            return proj
+
+        committed, projected = workspace.commit_if_active(lifecycle, _commit_draft)
+        if not committed or projected is None:
             return {
                 "status": "rejected",
                 "error": "Run is closed or cancelled; draft update ignored.",
             }
-        projected = reproject_draft_with_effective_facts(
-            draft=raw_draft,
-            brief=brief,
-            verified_places=workspace.evidence_by_place_id,
-            evidence_store=workspace.evidence_store,
-        )
-        workspace.draft_itinerary = projected
-        workspace.last_validation = None
 
         return {
             "status": "draft_updated",
@@ -1006,15 +1237,25 @@ def build_planner_tools(
         """Run the independent deterministic validator on the current Draft Itinerary and return errors and warnings."""
         workspace.tool_call_names.append("validate_draft_itinerary")
         brief = _ensure_brief()
-        report = validate_draft_itinerary(
-            brief=brief,
-            draft=workspace.draft_itinerary,
-            verified_places=workspace.evidence_by_place_id,
-            evidence_store=workspace.evidence_store,
-            route_evidence_by_id=workspace.route_evidence_by_id,
-        )
-        workspace.last_validation = report
-        return _serialize_validation(report)
+
+        def _validate_and_store() -> ValidationReport:
+            rep = validate_draft_itinerary(
+                brief=brief,
+                draft=workspace.draft_itinerary,
+                verified_places=workspace.evidence_by_place_id,
+                evidence_store=workspace.evidence_store,
+                route_evidence_by_id=workspace.route_evidence_by_id,
+            )
+            workspace.last_validation = rep
+            return rep
+
+        committed, report = workspace.commit_if_active(lifecycle, _validate_and_store)
+        if not committed or report is None:
+            return {
+                "status": "rejected",
+                "error": "Run is closed or cancelled; validation not committed.",
+            }
+        return cap_tool_output(_serialize_validation(report), budget.max_tool_output_chars)
 
     @tool("submit_planner_outcome", args_schema=SubmitOutcomeArgs)
     def submit_planner_outcome(
@@ -1028,7 +1269,7 @@ def build_planner_tools(
         """Record the agent's proposed final outcome. Final 'completed' and 'infeasible' are gated by independent harness verification."""
         workspace.tool_call_names.append("submit_planner_outcome")
         outcome_status = PlannerOutcomeStatus(status)
-        workspace.proposed_outcome = ProposedOutcome(
+        proposed = ProposedOutcome(
             status=outcome_status,
             summary=summary.strip(),
             clarifying_questions=tuple(clarifying_questions or ()),
@@ -1036,6 +1277,14 @@ def build_planner_tools(
             assumptions=tuple(assumptions or ()),
             tradeoffs=tuple(tradeoffs or ()),
         )
+        committed, _ = workspace.commit_if_active(
+            lifecycle, lambda: setattr(workspace, "proposed_outcome", proposed)
+        )
+        if not committed:
+            return {
+                "recorded": False,
+                "error": "Run is closed or cancelled; outcome submission ignored.",
+            }
         return {
             "recorded": True,
             "proposed_status": outcome_status.value,

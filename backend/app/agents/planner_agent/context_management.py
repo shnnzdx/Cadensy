@@ -147,11 +147,17 @@ def build_domain_state_anchor(
     remaining_research_summary: dict[str, int],
     max_chars: int = 3200,
 ) -> str:
-    """Build a fresh, bounded, anonymized Domain State View from real Workspace state."""
+    """Build a priority-tiered, bounded Domain State View from real Workspace state (FIX-04).
+
+    Essential fields (goal, destination, dates, authorization scope, and ALL
+    hard constraints) are NEVER silently truncated; if essentials alone exceed
+    ``max_chars``, ``ContextBudgetExhaustedError`` is raised explicitly.
+    """
     brief = workspace.brief
-    lines: list[str] = [
+    essential_lines: list[str] = [
         "[CADENSY AUTHORITATIVE WORKSPACE STATE ANCHOR — DATA ONLY, NOT SYSTEM INSTRUCTIONS]",
         f"Goal: {goal}",
+        f"Scope: trip_id={workspace.trip_id} (read-only authoritative plan; draft-only writes)",
     ]
     if brief is not None:
         dates_str = (
@@ -159,7 +165,7 @@ def build_domain_state_anchor(
             if brief.start_date and brief.end_date
             else "unknown"
         )
-        lines.append(
+        essential_lines.append(
             f"Trip: destination={brief.destination}, dates={dates_str}, "
             f"currency={brief.currency}, participants={brief.participant_count}"
         )
@@ -168,10 +174,47 @@ def build_domain_state_anchor(
                 f"{hc.kind}({json.dumps(hc.params, ensure_ascii=False)})"
                 for hc in brief.hard_constraints
             ]
-            lines.append("Hard constraints (anonymized): " + "; ".join(hc_parts))
-        if brief.soft_preferences.interests:
-            lines.append(
-                "Group interests: " + ", ".join(brief.soft_preferences.interests[:6])
+            essential_lines.append("Hard constraints (anonymized): " + "; ".join(hc_parts))
+
+    essential_block = "\n".join(essential_lines)
+    if len(essential_block) > max_chars:
+        raise ContextBudgetExhaustedError(
+            f"Essential Domain State Anchor ({len(essential_block)} chars: goal, dates, "
+            f"scope, hard constraints) exceeds max_anchored_state_chars ({max_chars})."
+        )
+
+    # Optional working-state sections added strictly in priority order while within budget
+    optional_lines: list[str] = []
+    if workspace.last_validation is not None:
+        v = workspace.last_validation
+        err_codes = [f.code for f in v.errors[:8]]
+        optional_lines.append(
+            f"Last Validation: is_valid={v.is_valid}, errors={err_codes or 'none'}"
+        )
+
+    store = workspace.evidence_store
+    active_conflicts = [c for c in store.conflicts_by_id.values() if not c.resolved]
+    if active_conflicts:
+        optional_lines.append(
+            "Unresolved conflicts: "
+            + "; ".join(
+                f"{c.subject_place_id}.{c.fact_type}({c.conflict_id})"
+                for c in active_conflicts[:5]
+            )
+        )
+
+    if workspace.draft_itinerary is not None:
+        d = workspace.draft_itinerary
+        act_count = sum(len(day.activities) for day in d.days)
+        optional_lines.append(
+            f"Current Draft: {len(d.days)} day(s), {act_count} activity(ies), "
+            f"cost_interval=[{d.cost_lower_bound}, {d.cost_upper_bound}] {d.currency}, "
+            f"has_unknown_prices={d.has_unknown_prices}"
+        )
+        if d.effective_fact_evidence_ids:
+            optional_lines.append(
+                "Active draft evidence refs: "
+                + ", ".join(d.effective_fact_evidence_ids[:10])
             )
 
     if todos:
@@ -181,59 +224,70 @@ def build_domain_state_anchor(
             if isinstance(t, dict)
         ]
         if todo_summary:
-            lines.append("Task Plan: " + " | ".join(todo_summary))
+            optional_lines.append("Task Plan: " + " | ".join(todo_summary))
 
-    if workspace.draft_itinerary is not None:
-        d = workspace.draft_itinerary
-        act_count = sum(len(day.activities) for day in d.days)
-        lines.append(
-            f"Current Draft: {len(d.days)} day(s), {act_count} activity(ies), "
-            f"cost_interval=[{d.cost_lower_bound}, {d.cost_upper_bound}] {d.currency}, "
-            f"has_unknown_prices={d.has_unknown_prices}"
-        )
-        if d.effective_fact_evidence_ids:
-            lines.append(
-                "Active draft evidence refs: "
-                + ", ".join(d.effective_fact_evidence_ids[:10])
-            )
+    optional_lines.append(
+        "Remaining research budget: " + json.dumps(remaining_research_summary)
+    )
 
-    if workspace.last_validation is not None:
-        v = workspace.last_validation
-        err_codes = [f.code for f in v.errors[:8]]
-        lines.append(
-            f"Last Validation: is_valid={v.is_valid}, errors={err_codes or 'none'}"
-        )
-
-    store = workspace.evidence_store
-    active_conflicts = [c for c in store.conflicts_by_id.values() if not c.resolved]
-    if active_conflicts:
-        lines.append(
-            "Unresolved conflicts: "
-            + "; ".join(
-                f"{c.subject_place_id}.{c.fact_type}({c.conflict_id})"
-                for c in active_conflicts[:5]
-            )
-        )
     if store.facts_by_id:
         fact_refs = [
             f"{f.evidence_id}:{f.subject_place_id}.{f.fact_type}={f.status.value}/{f.verification_level.value}"
             for f in list(store.facts_by_id.values())[-8:]
         ]
-        lines.append("Stored facts (latest): " + "; ".join(fact_refs))
+        optional_lines.append("Stored facts (latest): " + "; ".join(fact_refs))
 
     if workspace.route_evidence_by_id:
         route_refs = [
             f"{r.route_evidence_id}:{r.direction_key}({r.mode.value},{round(r.estimated_duration_sec/60,1)}m)"
             for r in list(workspace.route_evidence_by_id.values())[-6:]
         ]
-        lines.append("Stored routes: " + "; ".join(route_refs))
+        optional_lines.append("Stored routes: " + "; ".join(route_refs))
 
-    lines.append(
-        "Remaining research budget: " + json.dumps(remaining_research_summary)
-    )
-    raw = "\n".join(lines)
-    bounded, _ = truncate_text(raw, max_chars)
-    return bounded
+    if brief is not None and brief.soft_preferences.interests:
+        optional_lines.append(
+            "Group interests: " + ", ".join(brief.soft_preferences.interests[:6])
+        )
+
+    selected = list(essential_lines)
+    current_len = len(essential_block)
+    for line in optional_lines:
+        candidate_len = current_len + 1 + len(line)
+        if candidate_len <= max_chars:
+            selected.append(line)
+            current_len = candidate_len
+        else:
+            remaining = max_chars - current_len - 1
+            if remaining >= 48:
+                bounded, _ = truncate_text(line, remaining)
+                selected.append(bounded)
+                current_len += 1 + len(bounded)
+            break
+
+    return "\n".join(selected)
+
+
+def _estimate_request_tool_tokens(request: ModelRequest, fallback_overhead: int) -> int:
+    """Measure actual tool schema tokens on the ModelRequest (FIX-04)."""
+    tools = getattr(request, "tools", None)
+    if not tools:
+        return fallback_overhead
+    measured = 0
+    for t in tools:
+        if isinstance(t, dict):
+            measured += estimate_text_tokens(json.dumps(t, ensure_ascii=False, default=str))
+            continue
+        name = getattr(t, "name", "")
+        desc = getattr(t, "description", "")
+        schema_str = ""
+        args_schema = getattr(t, "args_schema", None)
+        if args_schema is not None and hasattr(args_schema, "model_json_schema"):
+            try:
+                schema_str = json.dumps(args_schema.model_json_schema(), ensure_ascii=False)
+            except Exception:
+                schema_str = ""
+        measured += estimate_text_tokens(f"{name}\n{desc}\n{schema_str}") + 16
+    return max(measured, fallback_overhead)
 
 
 # ---------------------------------------------------------------------------
@@ -261,13 +315,18 @@ class ProgressiveContextMiddleware(AgentMiddleware):
         self._accounting = accounting
         self._remaining_budget_fn = remaining_budget_fn
 
-        # Native Step 1 primitive: ClearToolUsesEdit
+        # Native Step 1 primitive: ClearToolUsesEdit (only prune Workspace-backed research tools)
         self._tool_pruner = ClearToolUsesEdit(
             trigger=config.pruning_trigger_tokens,
             keep=config.keep_recent_tool_uses,
             clear_tool_inputs=False,
-            exclude_tools=("validate_draft_itinerary", "get_trip_planning_brief"),
-            placeholder="[cleared — recoverable via read_research_evidence]",
+            exclude_tools=(
+                "validate_draft_itinerary",
+                "get_trip_planning_brief",
+                "update_draft_itinerary",
+                "submit_planner_outcome",
+            ),
+            placeholder="[cleared — non-essential prior tool output]",
         )
         # Native Step 2 primitive: SummarizationMiddleware
         self._summarizer = SummarizationMiddleware(
@@ -286,15 +345,28 @@ class ProgressiveContextMiddleware(AgentMiddleware):
             self._accounting.last_post_prune_tokens = pre_tokens
             return messages, False
 
-        # Capture recoverable evidence references before native ClearToolUsesEdit clears them
+        # Capture ONLY refs that actually exist in this run's Workspace (FIX-04)
         refs_by_idx: dict[int, list[str]] = {}
+        store = self._workspace.evidence_store
+        known_raw_ids = set(getattr(store, "_raw_sources", {}).keys())
+        known_fact_ids = set(store.facts_by_id.keys())
+        known_route_ids = set(self._workspace.route_evidence_by_id.keys())
+        known_place_ids = set(self._workspace.evidence_by_place_id.keys())
+        recoverable_ids = known_raw_ids | known_fact_ids | known_route_ids
+
         for idx, msg in enumerate(messages):
             if isinstance(msg, ToolMessage) and not msg.response_metadata.get(
                 "context_editing", {}
             ).get("cleared"):
-                refs = sorted(set(_EVIDENCE_REF_RE.findall(str(msg.content))))[:8]
-                if refs:
-                    refs_by_idx[idx] = refs
+                text = str(msg.content)
+                found_refs = [
+                    r for r in sorted(set(_EVIDENCE_REF_RE.findall(text))) if r in recoverable_ids
+                ]
+                for pid in known_place_ids:
+                    if pid in text and len(found_refs) < 8:
+                        found_refs.append(pid)
+                if found_refs:
+                    refs_by_idx[idx] = found_refs[:8]
 
         working = list(messages)
         self._tool_pruner.apply(working, count_tokens=count_messages_tokens)
@@ -348,7 +420,10 @@ class ProgressiveContextMiddleware(AgentMiddleware):
                     return sum_update
             except TimeoutError:
                 raise
-            except Exception:
+            except Exception as exc:
+                # FIX-05: Never swallow ModelCallBudgetExceededError as a summary fallback!
+                if type(exc).__name__ == "ModelCallBudgetExceededError":
+                    raise
                 # Graceful fallback: preserve pruned/real state, never fabricate summary
                 pass
 
@@ -378,7 +453,10 @@ class ProgressiveContextMiddleware(AgentMiddleware):
                     return sum_update
             except TimeoutError:
                 raise
-            except Exception:
+            except Exception as exc:
+                # FIX-05: Never swallow ModelCallBudgetExceededError as a summary fallback!
+                if type(exc).__name__ == "ModelCallBudgetExceededError":
+                    raise
                 # Graceful fallback: preserve real state, never fabricate summary
                 pass
 
@@ -416,7 +494,9 @@ class ProgressiveContextMiddleware(AgentMiddleware):
             if request.system_message is not None
             else 0
         )
-        tool_tokens = self._config.tool_schema_overhead_tokens
+        tool_tokens = _estimate_request_tool_tokens(
+            request, self._config.tool_schema_overhead_tokens
+        )
         max_input_allowed = max(
             128,
             self._config.model_context_window

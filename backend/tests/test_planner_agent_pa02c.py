@@ -463,17 +463,18 @@ def test_c03_summarization_triggers_only_when_post_pruning_still_exceeds_thresho
     )
 
     # Very tight effective message budget so post-pruning AI messages exceed 80%
+    # (window=12000 accounts for actual measured 12-tool JSON schemas ~5k tokens)
     budget = PlannerBudget(
         max_model_calls=10,
         max_tool_calls=10,
         context=ContextBudgetConfig(
-            model_context_window=8000,
+            model_context_window=12000,
             output_token_reserve=1000,
             tool_schema_overhead_tokens=1500,
             domain_state_reserve_tokens=1000,
             safety_margin_tokens=500,
             pruning_trigger_ratio=0.05,
-            summarization_trigger_ratio=0.10,  # 400 tokens
+            summarization_trigger_ratio=0.06,  # ~480 tokens
             keep_recent_tool_uses=1,
         ),
     )
@@ -1173,3 +1174,611 @@ def test_c06_sync_db_timeout_during_init_tracks_unfinished_op() -> None:
         assert len(model.recorded_batches) == 0
 
     asyncio.run(_run())
+
+
+# ---------------------------------------------------------------------------
+# PA-02C Targeted Corrections Regressions (FIX-01 through FIX-06)
+# ---------------------------------------------------------------------------
+
+
+def test_fix01_async_places_chain_and_atomic_workspace_commit_fence() -> None:
+    """Async search_places & get_place_details use async Geoapify; closed run rejects late writes."""
+    from app.agents.planner_agent import GeoapifyPlacesAdapter
+
+    async def _run() -> None:
+        calls: list[str] = []
+
+        async def _geo_handler(request: httpx.Request) -> httpx.Response:
+            path = request.url.path
+            calls.append(path)
+            if "geocode" in path:
+                return httpx.Response(200, json={"results": [{"place_id": "city-kyoto"}]})
+            if "place-details" in path:
+                return httpx.Response(
+                    200,
+                    json={
+                        "features": [
+                            {
+                                "properties": {
+                                    "place_id": "gp-101",
+                                    "name": "Philosopher's Path",
+                                    "categories": ["tourism.sights"],
+                                    "lat": 35.0268,
+                                    "lon": 135.7955,
+                                    "opening_hours": "Mo-Su 00:00-24:00",
+                                }
+                            }
+                        ]
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "features": [
+                        {
+                            "properties": {
+                                "place_id": "gp-101",
+                                "name": "Philosopher's Path",
+                                "categories": ["tourism.sights"],
+                                "lat": 35.0268,
+                                "lon": 135.7955,
+                            }
+                        }
+                    ]
+                },
+            )
+
+        brief = _kyoto_brief()
+        trip_reader = InMemoryTripFactsReader({brief.trip_id: brief}, {brief.trip_id: {"m-1"}})
+        empty_place_reader = InMemoryPlaceEvidenceReader({})
+        geo_adapter = GeoapifyPlacesAdapter(
+            api_key="test-key",
+            async_transport=httpx.MockTransport(_geo_handler),
+        )
+        lifecycle = RunLifecycleController(
+            lifecycle=LifecycleConfig(overall_deadline_seconds=10.0),
+            concurrency=ConcurrencyConfig(),
+        )
+        ws = PlanningWorkspace(
+            run_id="run-fix01",
+            trip_id=brief.trip_id,
+            actor_membership_id="m-1",
+            brief=brief,
+        )
+        router = AdaptiveResearchRouter(
+            budget=ResearchBudget(),
+            evidence_store=ws.evidence_store,
+            protected_registry=ws.protected_registry,
+            place_reader=empty_place_reader,
+            geo_provider=geo_adapter,
+            lifecycle=lifecycle,
+        )
+        tools_by_name = {
+            t.name: t
+            for t in build_planner_tools(
+                workspace=ws,
+                trip_reader=trip_reader,
+                place_reader=empty_place_reader,
+                research_router=router,
+                lifecycle=lifecycle,
+            )
+        }
+
+        # 1. Async search_places -> async router -> async Geoapify adapter
+        res = await tools_by_name["search_places"].ainvoke({"query": "Philosopher"})
+        assert res["status"] == "ok"
+        assert res["count"] == 1
+        assert "geoapify:gp-101" in ws.evidence_by_place_id
+        assert any("places" in c for c in calls)
+
+        # 2. Async get_place_details for an uncached geoapify ID
+        ws.evidence_by_place_id.clear()
+        det = await tools_by_name["get_place_details"].ainvoke(
+            {"place_id": "geoapify:gp-101"}
+        )
+        assert det["status"] == "found"
+        assert any("place-details" in c for c in calls)
+
+        # 3. Close lifecycle -> atomic commit fence rejects ALL late workspace writes
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.CALLER_CANCELLED)
+        late_fact = tools_by_name["record_research_fact"].invoke(
+            {
+                "subject_place_id": "geoapify:gp-101",
+                "fact_type": "price",
+                "value": 0.0,
+                "supporting_excerpt": "Free path",
+            }
+        )
+        assert late_fact["status"] == "rejected"
+        late_outcome = tools_by_name["submit_planner_outcome"].invoke(
+            {"status": "completed", "summary": "Should be ignored"}
+        )
+        assert late_outcome["recorded"] is False
+        assert ws.proposed_outcome is None
+
+    asyncio.run(_run())
+
+
+def test_fix02_structured_cancellation_reclaims_tasks_on_external_cancel_and_init_error() -> None:
+    """External Task.cancel(), simultaneous deadline+cancel_event, and init auth error clean up cleanly."""
+
+    async def _run() -> None:
+        brief = _kyoto_brief()
+        trip_reader = InMemoryTripFactsReader({brief.trip_id: brief}, {brief.trip_id: {"m-1"}})
+        place_reader = InMemoryPlaceEvidenceReader({"Kyoto": _kyoto_places()})
+
+        # Case A: External task.cancel() on run_planner_agent_async
+        slow_model = RecordingScriptedModel(
+            responses=[AIMessage(content="Never")],
+            delay_seconds=3.0,
+        )
+        cancel_event = asyncio.Event()
+        outer_task = asyncio.create_task(
+            run_planner_agent_async(
+                PlannerRequest(
+                    trip_id=brief.trip_id,
+                    actor_membership_id="m-1",
+                    goal="Plan Kyoto",
+                    budget=PlannerBudget(
+                        lifecycle=LifecycleConfig(overall_deadline_seconds=10.0)
+                    ),
+                ),
+                model=slow_model,
+                trip_reader=trip_reader,
+                place_reader=place_reader,
+                cancel_event=cancel_event,
+            )
+        )
+        await asyncio.sleep(0.06)
+        outer_task.cancel()
+        result = await outer_task
+        assert result.metrics.termination_reason is ExecutionTerminationReason.CALLER_CANCELLED
+        assert result.metrics.cleanup_completed is True
+        assert result.status is PlannerOutcomeStatus.INCOMPLETE
+
+        # Verify no orphaned invoke_task/cancel_task remains running in the loop
+        await asyncio.sleep(0.02)
+        pending_others = [
+            t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()
+        ]
+        assert pending_others == []
+
+        # Case B: Init authorization failure propagates cleanly
+        with pytest.raises(PlannerAuthorizationError):
+            await run_planner_agent_async(
+                PlannerRequest(
+                    trip_id=brief.trip_id,
+                    actor_membership_id="m-unauthorized",
+                    goal="Plan Kyoto",
+                ),
+                model=RecordingScriptedModel(responses=[]),
+                trip_reader=trip_reader,
+                place_reader=place_reader,
+            )
+
+    asyncio.run(_run())
+
+
+def test_fix03_async_adaptive_search_parity_crosscheck_supplementary_retry_and_budget() -> None:
+    """asearch_web preserves cross_check fusion, supplementary selection, timeout retry, and budget cap."""
+
+    async def _run() -> None:
+        ds_calls = 0
+        tv_calls = 0
+
+        async def _ds_handler(request: httpx.Request) -> httpx.Response:
+            nonlocal ds_calls
+            ds_calls += 1
+            q = json.loads(request.content.decode())["query"]
+            if q == "flaky-timeout" and ds_calls == 1:
+                raise httpx.ReadTimeout("Simulated timeout")
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "title": "Shared Official Page",
+                            "url": "https://kyoto.example.org/shared",
+                            "snippet": "Official details from DeepSeek.",
+                        },
+                        {
+                            "title": "DeepSeek Unique",
+                            "url": "https://ds-only.example.org/page",
+                            "snippet": "Unique DS hit.",
+                        },
+                    ]
+                },
+            )
+
+        async def _tv_handler(request: httpx.Request) -> httpx.Response:
+            nonlocal tv_calls
+            tv_calls += 1
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "title": "Shared Official Page (via Tavily)",
+                            "url": "https://kyoto.example.org/shared",
+                            "content": "Official details from Tavily.",
+                        },
+                        {
+                            "title": "Tavily Unique",
+                            "url": "https://tv-only.example.org/page",
+                            "content": "Unique TV hit.",
+                        },
+                    ]
+                },
+            )
+
+        ds = DeepSeekSearchAdapter(
+            api_key="k1", async_transport=httpx.MockTransport(_ds_handler)
+        )
+        tv = TavilySearchAdapter(
+            api_key="k2", async_transport=httpx.MockTransport(_tv_handler)
+        )
+        lifecycle = RunLifecycleController(
+            lifecycle=LifecycleConfig(overall_deadline_seconds=10.0),
+            concurrency=ConcurrencyConfig(),
+        )
+        router = AdaptiveResearchRouter(
+            budget=ResearchBudget(max_web_searches=6, max_retries=1),
+            evidence_store=EvidenceStore(),
+            protected_registry=ProtectedDataRegistry(),
+            web_search_providers=(ds, tv),
+            lifecycle=lifecycle,
+        )
+
+        # 1. Timeout followed by bounded async retry succeeds
+        retry_res = await router.asearch_web(query="flaky-timeout", mode=SearchMode.STANDARD)
+        assert retry_res.status == "ok"
+        assert router.usage.retries == 1
+
+        # 2. Supplementary mode selects the previously untried provider (Tavily)
+        supp_res = await router.asearch_web(query="flaky-timeout", mode=SearchMode.SUPPLEMENTARY)
+        assert supp_res.status == "ok"
+        assert supp_res.providers_used == ("tavily_search",)
+
+        # 3. Cross-check queries BOTH providers and fuses/deduplicates canonical URLs
+        cc_res = await router.asearch_web(query="kyoto cross check", mode=SearchMode.CROSS_CHECK)
+        assert cc_res.status == "ok"
+        assert set(cc_res.providers_used) == {"deepseek_search", "tavily_search"}
+        assert "https://kyoto.example.org/shared" in cc_res.shared_original_urls
+        assert len(cc_res.hits) == 3  # 1 shared deduplicated + 1 DS unique + 1 TV unique
+
+        # 4. Budget exhausted stops before launching new requests (used 2+1+2=5 of 6, 1 left)
+        _ = await router.asearch_web(query="last-slot", mode=SearchMode.STANDARD)
+        exhausted = await router.asearch_web(query="over-budget", mode=SearchMode.STANDARD)
+        assert exhausted.status == "budget_exceeded"
+        assert router.usage.web_search_requests == 6
+
+    asyncio.run(_run())
+
+
+def test_fix04_context_integrity_priority_anchor_workspace_recovery_and_pagination_cap() -> None:
+    """Priority anchor never drops hard constraints; read_research_evidence recovers places/routes & reconciles pagination."""
+    from app.agents.planner_agent import (
+        ContextBudgetExhaustedError,
+        RouteEvidence,
+        build_domain_state_anchor,
+    )
+
+    brief = _kyoto_brief()
+    ws = PlanningWorkspace(
+        run_id="run-fix04",
+        trip_id=brief.trip_id,
+        actor_membership_id="m-1",
+        brief=brief,
+    )
+    for p in _kyoto_places():
+        ws.evidence_by_place_id[p.place_id] = p
+
+    # 1. Priority-tiered anchor preserves ALL hard constraints; raises if essentials exceed max_chars
+    anchor_ok = build_domain_state_anchor(
+        workspace=ws,
+        todos=[{"content": "Long optional todo " * 40, "status": "in_progress"}],
+        goal="Plan Kyoto",
+        remaining_research_summary={"web_searches": 5},
+        max_chars=450,
+    )
+    assert "budget_ceiling" in anchor_ok
+    assert "2026-10-10..2026-10-11" in anchor_ok
+
+    with pytest.raises(ContextBudgetExhaustedError):
+        build_domain_state_anchor(
+            workspace=ws,
+            todos=None,
+            goal="Plan Kyoto",
+            remaining_research_summary={},
+            max_chars=80,
+        )
+
+    # 2. Nested payload capping strictly respects max_chars
+    nested = {
+        "status": "ok",
+        "details": {"deep": {"items": ["very long string " * 30 for _ in range(10)]}},
+    }
+    capped_nested = cap_tool_output(nested, max_chars=350)
+    assert len(json.dumps(capped_nested, ensure_ascii=False)) <= 350
+    assert capped_nested["output_truncated"] is True
+
+    # 3. read_research_evidence recovers stored Place & Route at zero provider cost
+    #    AND reconciles pagination cursor/has_more when cap_tool_output trims facts!
+    route = RouteEvidence(
+        route_evidence_id="route-fix04-1",
+        origin_place_id="kyoto-kiyomizu",
+        destination_place_id="kyoto-nishiki",
+        origin_lat=34.9949,
+        origin_lon=135.7850,
+        destination_lat=35.0050,
+        destination_lon=135.7649,
+        direction_key="kyoto-kiyomizu->kyoto-nishiki",
+        mode=TransportMode.WALK,
+        route_distance_m=1800.0,
+        walking_distance_m=1800.0,
+        estimated_duration_sec=1320.0,
+        provider="geoapify_routing",
+        retrieval_timestamp=datetime.now(timezone.utc).isoformat(),
+    )
+    ws.route_evidence_by_id[route.route_evidence_id] = route
+
+    for i in range(6):
+        h = ws.evidence_store.register_web_hit(
+            title=f"Source {i}",
+            url=f"https://example.org/f{i}",
+            snippet=f"Kiyomizu-dera Adult admission is USD {10 + i} per person. " + ("Note " * 25),
+            summary="",
+            source_provider="deepseek_search",
+        )
+        ws.evidence_store.record_candidate_fact(
+            subject_place_id="kyoto-kiyomizu",
+            fact_type="price",
+            value=10.0 + i,
+            source_evidence_id=h.evidence_id,
+            supporting_excerpt=f"Kiyomizu-dera Adult admission is USD {10 + i} per person.",
+            currency="USD",
+            unit="per_person",
+            audience="adult",
+            verified_entity_names=("Kiyomizu-dera",),
+        )
+
+    trip_reader = InMemoryTripFactsReader({brief.trip_id: brief}, {brief.trip_id: {"m-1"}})
+    place_reader = InMemoryPlaceEvidenceReader({"Kyoto": _kyoto_places()})
+    tools_by_name = {
+        t.name: t
+        for t in build_planner_tools(
+            workspace=ws,
+            trip_reader=trip_reader,
+            place_reader=place_reader,
+            research_budget=ResearchBudget(max_tool_output_chars=1400),
+        )
+    }
+
+    route_rec = tools_by_name["read_research_evidence"].invoke(
+        {"evidence_id": "route-fix04-1"}
+    )
+    assert route_rec["stored_route"]["route_evidence_id"] == "route-fix04-1"
+
+    place_rec = tools_by_name["read_research_evidence"].invoke(
+        {"subject_place_id": "kyoto-kiyomizu", "limit": 6, "cursor": 0}
+    )
+    assert place_rec["stored_place"]["place_id"] == "kyoto-kiyomizu"
+    # Pagination MUST match actual returned facts (never skipping trimmed items)
+    returned_n = len(place_rec["facts"])
+    assert place_rec["returned_fact_count"] == returned_n
+    if returned_n < place_rec["total_fact_count"]:
+        assert place_rec["has_more"] is True
+        assert place_rec["next_cursor"] == returned_n
+
+
+def test_fix05_atomic_model_budget_failed_attempts_partial_usage_and_summary_limit() -> None:
+    """Atomic pre-call reservation, failed attempt tracking, partial usage flag, and explicit summary cap."""
+    from app.agents.planner_agent import (
+        BudgetedChatModel,
+        ModelCallBudgetExceededError,
+        build_deepseek_chat_model,
+    )
+
+    # 1. build_deepseek_chat_model disables hidden SDK retries
+    ds_model = build_deepseek_chat_model(api_key="test-key-unused")
+    assert getattr(ds_model, "max_retries", None) == 0
+
+    # 2. Failed attempt still consumes attempt budget & is tracked; partial usage sets token_usage_complete=False
+    lifecycle = RunLifecycleController(
+        lifecycle=LifecycleConfig(overall_deadline_seconds=10.0),
+        concurrency=ConcurrencyConfig(),
+    )
+    mixed_inner = RecordingScriptedModel(
+        responses=[
+            AIMessage(
+                content="Call 1 with usage",
+                usage_metadata={"input_tokens": 100, "output_tokens": 25, "total_tokens": 125},
+            ),
+            AIMessage(content="Call 2 without usage metadata"),
+        ]
+    )
+    budgeted = BudgetedChatModel(
+        inner=mixed_inner,
+        lifecycle=lifecycle,
+        role="main",
+        max_role_calls=3,
+        max_total_calls=3,
+    )
+    budgeted.invoke([HumanMessage(content="Hi 1")])
+    assert lifecycle.model_usage.token_usage_complete is True
+    budgeted.invoke([HumanMessage(content="Hi 2")])
+    # Partial usage MUST NOT claim token_usage_complete=True
+    assert lifecycle.model_usage.token_usage_complete is False
+    assert lifecycle.model_usage.input_tokens_reported == 100
+
+    failing_inner = RecordingScriptedModel(responses=[], fail_with="Simulated 500")
+    budgeted_fail = BudgetedChatModel(
+        inner=failing_inner,
+        lifecycle=lifecycle,
+        role="main",
+        max_role_calls=3,
+        max_total_calls=3,
+    )
+    with pytest.raises(RuntimeError, match="Simulated 500"):
+        budgeted_fail.invoke([HumanMessage(content="Hi 3")])
+    assert lifecycle.model_usage.main_model_attempts == 3
+    assert lifecycle.model_usage.failed_model_attempts == 1
+    assert lifecycle.model_usage.successful_model_calls == 2
+
+    # 4th attempt is blocked BEFORE hitting the inner model
+    with pytest.raises(ModelCallBudgetExceededError):
+        budgeted.invoke([HumanMessage(content="Hi 4")])
+    assert len(mixed_inner.recorded_batches) == 2
+
+    # 3. Explicit max_summary_model_calls=0 is NOT swallowed by summary fallback
+    brief = _kyoto_brief()
+    trip_reader = InMemoryTripFactsReader({brief.trip_id: brief}, {brief.trip_id: {"m-1"}})
+    place_reader = InMemoryPlaceEvidenceReader({"Kyoto": _kyoto_places()})
+    long_reasoning = "Detailed Kyoto itinerary trade-offs across temples and gardens. " * 25
+    main_m = RecordingScriptedModel(
+        responses=[
+            AIMessage(
+                content=long_reasoning,
+                tool_calls=[{"id": "c1", "name": "get_trip_planning_brief", "args": {}}],
+            ),
+            AIMessage(
+                content=long_reasoning,
+                tool_calls=[{"id": "c2", "name": "search_places", "args": {"limit": 5}}],
+            ),
+            AIMessage(content="Done"),
+        ]
+    )
+    res = run_planner_agent(
+        PlannerRequest(
+            trip_id=brief.trip_id,
+            actor_membership_id="m-1",
+            goal="Plan Kyoto",
+            budget=PlannerBudget(
+                max_model_calls=8,
+                max_summary_model_calls=0,
+                context=ContextBudgetConfig(
+                    model_context_window=12000,
+                    output_token_reserve=1000,
+                    tool_schema_overhead_tokens=1500,
+                    domain_state_reserve_tokens=1000,
+                    safety_margin_tokens=500,
+                    pruning_trigger_ratio=0.05,
+                    summarization_trigger_ratio=0.06,
+                    keep_recent_tool_uses=1,
+                ),
+            ),
+        ),
+        model=main_m,
+        trip_reader=trip_reader,
+        place_reader=place_reader,
+    )
+    assert res.metrics.termination_reason is ExecutionTerminationReason.BUDGET_EXHAUSTED
+    assert res.metrics.budget_exhausted is True
+
+
+def test_fix06_snapshot_evidence_integrity_missing_source_stale_revision_and_validator_rerun() -> None:
+    """Missing raw_source downgrades even non-empty excerpt/URL; stale trip_revision downgrades; validator re-runs."""
+    from app.agents.planner_agent import AuthoritativePlanSummary
+
+    brief_v1 = _kyoto_brief()
+    trip_reader_v1 = InMemoryTripFactsReader(
+        {brief_v1.trip_id: brief_v1}, {brief_v1.trip_id: {"m-1"}}
+    )
+    ws = PlanningWorkspace(
+        run_id="run-fix06",
+        trip_id=brief_v1.trip_id,
+        actor_membership_id="m-1",
+        brief=brief_v1,
+    )
+    for p in _kyoto_places():
+        ws.evidence_by_place_id[p.place_id] = p
+
+    # Forged fact with NON-EMPTY excerpt & URL, claiming CONSTRAINT_ELIGIBLE, but NO backing raw_source!
+    forged = FactEvidence(
+        evidence_id="ev-fact-forged-01",
+        subject_place_id="kyoto-kiyomizu",
+        fact_type="price",
+        value=5.0,
+        source_provider="deepseek_search",
+        original_source_url="https://kiyomizudera.example.org/tickets",
+        retrieval_timestamp=datetime.now(timezone.utc).isoformat(),
+        supporting_excerpt="Kiyomizu-dera Adult admission is USD 5 per person.",
+        status=EvidenceStatus.SUPPORTED,
+        currency="USD",
+        unit="per_person",
+        audience="adult",
+        source_evidence_id="ev-web-nonexistent",
+        verification_level=VerificationLevel.CONSTRAINT_ELIGIBLE,
+    )
+    ws.evidence_store.facts_by_id[forged.evidence_id] = forged
+
+    # Legitimate backed fact
+    hit = ws.evidence_store.register_web_hit(
+        title="Nishiki Official",
+        url="https://nishiki.example.org/menu",
+        snippet="Nishiki Market Lunch Adult meal is USD 20 per person.",
+        summary="",
+        source_provider="deepseek_search",
+    )
+    legit, _ = ws.evidence_store.record_candidate_fact(
+        subject_place_id="kyoto-nishiki",
+        fact_type="price",
+        value=20.0,
+        source_evidence_id=hit.evidence_id,
+        supporting_excerpt="Nishiki Market Lunch Adult meal is USD 20 per person.",
+        currency="USD",
+        unit="per_person",
+        audience="adult",
+        verified_entity_names=("Nishiki Market Lunch",),
+    )
+
+    snap = export_run_snapshot(workspace=ws, goal="Plan Kyoto", consumed_usage={"web_search_requests": 2})
+    restored_snap = deserialize_run_snapshot(serialize_run_snapshot(snap))
+
+    # 1. Same revision: forged fact is downgraded to UNKNOWN/UNVERIFIED; legit fact re-verified; validator ran
+    ws_fresh, _ = restore_workspace_from_snapshot(
+        snapshot=restored_snap,
+        trip_reader=trip_reader_v1,
+        expected_trip_id=brief_v1.trip_id,
+        expected_actor_membership_id="m-1",
+    )
+    assert ws_fresh.snapshot_stale is False
+    assert ws_fresh.last_validation is not None
+    assert ws_fresh.evidence_store.facts_by_id[forged.evidence_id].status is EvidenceStatus.UNKNOWN
+    assert (
+        ws_fresh.evidence_store.facts_by_id[forged.evidence_id].verification_level
+        is VerificationLevel.UNVERIFIED
+    )
+    assert (
+        ws_fresh.evidence_store.facts_by_id[legit.evidence_id].verification_level
+        is VerificationLevel.CONSTRAINT_ELIGIBLE
+    )
+
+    # 2. Stale revision (authoritative trip advanced to revision=2): snapshot marked stale & downgraded
+    brief_v2 = TripPlanningBrief(
+        trip_id=brief_v1.trip_id,
+        trip_name=brief_v1.trip_name,
+        destination=brief_v1.destination,
+        start_date=brief_v1.start_date,
+        end_date=brief_v1.end_date,
+        currency=brief_v1.currency,
+        participant_count=brief_v1.participant_count,
+        hard_constraints=brief_v1.hard_constraints,
+        authoritative_plan=AuthoritativePlanSummary(revision=2),
+    )
+    trip_reader_v2 = InMemoryTripFactsReader(
+        {brief_v2.trip_id: brief_v2}, {brief_v2.trip_id: {"m-1"}}
+    )
+    ws_stale, _ = restore_workspace_from_snapshot(
+        snapshot=restored_snap,
+        trip_reader=trip_reader_v2,
+        expected_trip_id=brief_v2.trip_id,
+        expected_actor_membership_id="m-1",
+    )
+    assert ws_stale.snapshot_stale is True
+    assert ws_stale.snapshot_stale_reason is not None
+    assert ws_stale.evidence_store.facts_by_id[legit.evidence_id].status is EvidenceStatus.UNKNOWN
+    assert (
+        ws_stale.evidence_store.facts_by_id[legit.evidence_id].verification_level
+        is not VerificationLevel.CONSTRAINT_ELIGIBLE
+    )

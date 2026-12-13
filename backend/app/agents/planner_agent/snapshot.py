@@ -48,7 +48,11 @@ from .contracts import (
     VerificationLevel,
 )
 from .effective_facts import reproject_draft_with_effective_facts
+from .evidence import _StoredRawSource
+from .security import truncate_text
+from .semantic_verification import verify_candidate_fact_semantics
 from .tools import PlanningWorkspace
+from .validator import validate_draft_itinerary
 
 SNAPSHOT_SCHEMA_VERSION = "1.0"
 
@@ -164,6 +168,22 @@ def export_run_snapshot(
     todos_tuple = tuple(
         {"content": t.content, "status": t.status} for t in task_plan
     )
+    # FIX-06: Export bounded raw source provenance records (capped excerpts, never
+    # unlicensed full webpage bodies) so recovery can re-verify source_evidence_id + citation.
+    raw_sources_map = getattr(workspace.evidence_store, "_raw_sources", {})
+    raw_sources = tuple(
+        {
+            "evidence_id": src.evidence_id,
+            "source_provider": src.source_provider,
+            "original_url": src.original_url,
+            "canonical_url": src.canonical_url,
+            "retrieval_timestamp": src.retrieval_timestamp,
+            "searchable_text": truncate_text(src.searchable_text, 600)[0],
+            "published_at": src.published_at,
+            "authority": src.authority,
+        }
+        for src in raw_sources_map.values()
+    )
 
     return RunSnapshot(
         schema_version=SNAPSHOT_SCHEMA_VERSION,
@@ -185,6 +205,8 @@ def export_run_snapshot(
         conflicts=conflicts,
         consumed_usage=dict(consumed_usage or {}),
         created_at_iso=datetime.now(timezone.utc).isoformat(),
+        raw_sources=raw_sources,
+        snapshot_trust_origin="application_run_snapshot",
     )
 
 
@@ -218,6 +240,10 @@ def deserialize_run_snapshot(raw_json: str) -> RunSnapshot:
         conflicts=tuple(data.get("conflicts") or ()),
         consumed_usage=dict(data.get("consumed_usage") or {}),
         created_at_iso=str(data.get("created_at_iso", "")),
+        raw_sources=tuple(data.get("raw_sources") or ()),
+        snapshot_trust_origin=str(
+            data.get("snapshot_trust_origin", "application_run_snapshot")
+        ),
     )
 
 
@@ -259,6 +285,32 @@ def restore_workspace_from_snapshot(
         brief=brief,
     )
 
+    # FIX-06: Check trip_revision staleness against authoritative trip state
+    current_rev = brief.authoritative_plan.revision
+    is_stale = snapshot.trip_revision != current_rev
+    ws.snapshot_stale = is_stale
+    if is_stale:
+        ws.snapshot_stale_reason = (
+            f"Snapshot trip_revision ({snapshot.trip_revision}) does not match "
+            f"current authoritative revision ({current_rev}); strict verification downgraded."
+        )
+
+    # Restore bounded raw source records before facts so citation & source_evidence_id can be re-verified
+    for raw in snapshot.raw_sources:
+        ev_id = str(raw.get("evidence_id") or "").strip()
+        if not ev_id:
+            continue
+        ws.evidence_store._raw_sources[ev_id] = _StoredRawSource(
+            evidence_id=ev_id,
+            source_provider=str(raw.get("source_provider", "unknown")),
+            original_url=str(raw.get("original_url", "")),
+            canonical_url=str(raw.get("canonical_url", "")),
+            retrieval_timestamp=str(raw.get("retrieval_timestamp", "")),
+            searchable_text=str(raw.get("searchable_text", "")),
+            published_at=raw.get("published_at"),
+            authority=int(raw.get("authority") or 1),
+        )
+
     for p in snapshot.places:
         prov_d = p.get("provenance") or {}
         place = PlaceEvidence(
@@ -288,20 +340,69 @@ def restore_workspace_from_snapshot(
         ws.evidence_by_place_id[place.place_id] = place
         ws.evidence_store.register_place_source(place)
 
+    def _norm_ws(text: str) -> str:
+        return " ".join(text.casefold().split())
+
     for f in snapshot.facts:
         excerpt = str(f.get("supporting_excerpt") or "").strip()
         src_url = str(f.get("original_source_url") or "").strip()
-        has_backing = bool(excerpt and src_url and not src_url.startswith("unverified://"))
-        status = (
-            EvidenceStatus(f["status"])
-            if has_backing
-            else EvidenceStatus.UNKNOWN
+        src_ev_id = f.get("source_evidence_id")
+        raw_src = (
+            ws.evidence_store._raw_sources.get(str(src_ev_id))
+            if src_ev_id
+            else None
         )
-        ver_level = (
-            VerificationLevel(f.get("verification_level", "source_cited"))
-            if has_backing
-            else VerificationLevel.UNVERIFIED
+        # FIX-06: Require BOTH a recoverable raw source record matching source_evidence_id
+        # AND verbatim excerpt match inside that raw source — non-empty strings alone
+        # cannot prove evidence integrity or self-declare CONSTRAINT_ELIGIBLE!
+        has_verified_source = (
+            raw_src is not None
+            and bool(excerpt)
+            and bool(src_url)
+            and not src_url.startswith("unverified://")
+            and _norm_ws(excerpt) in _norm_ws(raw_src.searchable_text)
         )
+
+        notes = list(f.get("verification_notes") or ())
+        if not has_verified_source:
+            status = EvidenceStatus.UNKNOWN
+            ver_level = VerificationLevel.UNVERIFIED
+            notes.append(
+                "Downgraded on snapshot restore: backing raw source record missing or excerpt mismatch."
+            )
+        else:
+            # Re-verify semantics deterministically instead of trusting snapshot's declared level
+            place_obj = ws.evidence_by_place_id.get(str(f["subject_place_id"]))
+            entity_ok = place_obj is not None and place_obj.provenance.verified
+            entity_names = (
+                tuple(n for n in (place_obj.name, place_obj.local_name) if n)
+                if place_obj is not None
+                else ()
+            )
+            re_level, re_notes = verify_candidate_fact_semantics(
+                fact_type=str(f["fact_type"]),
+                value=f.get("value"),
+                supporting_excerpt=excerpt,
+                full_source_text=raw_src.searchable_text,
+                currency=f.get("currency"),
+                unit=f.get("unit"),
+                audience=f.get("audience"),
+                applicable_date=f.get("applicable_date"),
+                applicable_days=f.get("applicable_days"),
+                is_free=f.get("is_free"),
+                verified_entity_names=entity_names,
+                entity_identity_verified=entity_ok,
+            )
+            notes.extend(re_notes)
+            if is_stale:
+                # Stale snapshot cannot silently pass strict hard constraints
+                status = EvidenceStatus.UNKNOWN
+                ver_level = VerificationLevel.SOURCE_CITED
+                notes.append("Downgraded from constraint_eligible because snapshot is stale.")
+            else:
+                status = EvidenceStatus(f["status"])
+                ver_level = re_level
+
         fact = FactEvidence(
             evidence_id=str(f["evidence_id"]),
             subject_place_id=str(f["subject_place_id"]),
@@ -318,9 +419,9 @@ def restore_workspace_from_snapshot(
             audience=f.get("audience"),
             currency=f.get("currency"),
             unit=f.get("unit"),
-            source_evidence_id=f.get("source_evidence_id"),
+            source_evidence_id=src_ev_id,
             verification_level=ver_level,
-            verification_notes=tuple(f.get("verification_notes") or ()),
+            verification_notes=tuple(notes),
         )
         ws.evidence_store.facts_by_id[fact.evidence_id] = fact
 
@@ -339,10 +440,22 @@ def restore_workspace_from_snapshot(
         ws.evidence_store.conflicts_by_id[conflict.conflict_id] = conflict
 
     for r in snapshot.routes:
+        origin_id = str(r["origin_place_id"])
+        dest_id = str(r["destination_place_id"])
+        # FIX-06: Re-check route applicability against restored places
+        endpoints_valid = (
+            origin_id in ws.evidence_by_place_id
+            and dest_id in ws.evidence_by_place_id
+        )
+        route_status = (
+            EvidenceStatus(r.get("status", "supported"))
+            if (endpoints_valid and not is_stale)
+            else EvidenceStatus.UNKNOWN
+        )
         route = RouteEvidence(
             route_evidence_id=str(r["route_evidence_id"]),
-            origin_place_id=str(r["origin_place_id"]),
-            destination_place_id=str(r["destination_place_id"]),
+            origin_place_id=origin_id,
+            destination_place_id=dest_id,
             origin_lat=float(r["origin_lat"]),
             origin_lon=float(r["origin_lon"]),
             destination_lat=float(r["destination_lat"]),
@@ -355,7 +468,7 @@ def restore_workspace_from_snapshot(
             provider=str(r["provider"]),
             retrieval_timestamp=str(r["retrieval_timestamp"]),
             departure_time_iso=r.get("departure_time_iso"),
-            status=EvidenceStatus(r.get("status", "supported")),
+            status=route_status,
             limitations=tuple(r.get("limitations") or ()),
         )
         ws.route_evidence_by_id[route.route_evidence_id] = route
@@ -368,6 +481,15 @@ def restore_workspace_from_snapshot(
             verified_places=ws.evidence_by_place_id,
             evidence_store=ws.evidence_store,
         )
+
+    # FIX-06: Always re-run independent Validator upon snapshot recovery
+    ws.last_validation = validate_draft_itinerary(
+        brief=brief,
+        draft=ws.draft_itinerary,
+        verified_places=ws.evidence_by_place_id,
+        evidence_store=ws.evidence_store,
+        route_evidence_by_id=ws.route_evidence_by_id,
+    )
 
     return ws, dict(snapshot.consumed_usage)
 

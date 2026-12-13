@@ -39,6 +39,23 @@ from .contracts import (
 
 T = TypeVar("T")
 
+# Globally bounded shared ThreadPoolExecutor for short-lived synchronous DB /
+# place-cache reads so concurrent runs never spawn unbounded OS threads (FIX-02).
+_GLOBAL_SYNC_DB_MAX_WORKERS = 8
+_GLOBAL_SYNC_DB_LOCK = threading.Lock()
+_GLOBAL_SYNC_DB_EXECUTOR: ThreadPoolExecutor | None = None
+
+
+def _get_global_sync_db_executor() -> ThreadPoolExecutor:
+    global _GLOBAL_SYNC_DB_EXECUTOR
+    with _GLOBAL_SYNC_DB_LOCK:
+        if _GLOBAL_SYNC_DB_EXECUTOR is None:
+            _GLOBAL_SYNC_DB_EXECUTOR = ThreadPoolExecutor(
+                max_workers=_GLOBAL_SYNC_DB_MAX_WORKERS,
+                thread_name_prefix="cadensy-planner-db",
+            )
+        return _GLOBAL_SYNC_DB_EXECUTOR
+
 
 class RunDeadlineExceededError(TimeoutError):
     """Raised when the monotonic overall run deadline expires."""
@@ -54,21 +71,57 @@ class ModelCallBudgetExceededError(RuntimeError):
 
 @dataclass
 class ModelUsageAccounting:
-    """Actual call-boundary model usage counters (survives Context Compaction)."""
+    """Actual call-boundary model usage counters with atomic pre-call reservation (FIX-05).
+
+    Distinguishes attempts (main/summary), successful responses, failed/cancelled
+    attempts, provider-reported tokens (with completeness flag so partial usage
+    is never misrepresented as complete), and local estimated tokens.
+    """
 
     main_model_calls: int = 0
     summary_model_calls: int = 0
+    main_model_attempts: int = 0
+    summary_model_attempts: int = 0
+    failed_model_attempts: int = 0
+    successful_model_calls: int = 0
     input_tokens_reported: int | None = None
     output_tokens_reported: int | None = None
+    _calls_missing_reported_usage: int = 0
     input_tokens_estimated: int = 0
     output_tokens_estimated: int = 0
     total_model_latency_ms: int = 0
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
-    def record_call(
+    def reserve_attempt(
         self,
         *,
-        role: str,  # "main" | "summary"
+        role: str,
+        max_role_calls: int | None,
+        max_total_calls: int | None,
+    ) -> None:
+        """Atomically reserve one model attempt BEFORE sending the request."""
+        with self._lock:
+            total_attempts = self.main_model_attempts + self.summary_model_attempts
+            if max_total_calls is not None and total_attempts >= max_total_calls:
+                raise ModelCallBudgetExceededError(
+                    f"Total model call budget exhausted ({max_total_calls} attempts across main+summary)."
+                )
+            role_attempts = (
+                self.summary_model_attempts if role == "summary" else self.main_model_attempts
+            )
+            if max_role_calls is not None and role_attempts >= max_role_calls:
+                raise ModelCallBudgetExceededError(
+                    f"{role.capitalize()} model call budget exhausted ({max_role_calls} attempts)."
+                )
+            if role == "summary":
+                self.summary_model_attempts += 1
+            else:
+                self.main_model_attempts += 1
+
+    def record_success(
+        self,
+        *,
+        role: str,
         est_input_tokens: int,
         est_output_tokens: int,
         reported_input_tokens: int | None,
@@ -76,6 +129,7 @@ class ModelUsageAccounting:
         latency_ms: int,
     ) -> None:
         with self._lock:
+            self.successful_model_calls += 1
             if role == "summary":
                 self.summary_model_calls += 1
             else:
@@ -83,19 +137,42 @@ class ModelUsageAccounting:
             self.input_tokens_estimated += max(0, est_input_tokens)
             self.output_tokens_estimated += max(0, est_output_tokens)
             self.total_model_latency_ms += max(0, latency_ms)
-            if reported_input_tokens is not None:
+            if reported_input_tokens is not None and reported_output_tokens is not None:
                 self.input_tokens_reported = (
                     self.input_tokens_reported or 0
                 ) + max(0, reported_input_tokens)
-            if reported_output_tokens is not None:
                 self.output_tokens_reported = (
                     self.output_tokens_reported or 0
                 ) + max(0, reported_output_tokens)
+            else:
+                self._calls_missing_reported_usage += 1
+
+    def record_failure(self, *, est_input_tokens: int, latency_ms: int) -> None:
+        with self._lock:
+            self.failed_model_attempts += 1
+            self.input_tokens_estimated += max(0, est_input_tokens)
+            self.total_model_latency_ms += max(0, latency_ms)
+
+    @property
+    def token_usage_complete(self) -> bool:
+        """True ONLY when at least one call succeeded and EVERY call reported usage."""
+        with self._lock:
+            return (
+                self.successful_model_calls > 0
+                and self._calls_missing_reported_usage == 0
+                and self.input_tokens_reported is not None
+                and self.output_tokens_reported is not None
+            )
 
     @property
     def total_calls(self) -> int:
         with self._lock:
             return self.main_model_calls + self.summary_model_calls
+
+    @property
+    def total_attempts(self) -> int:
+        with self._lock:
+            return self.main_model_attempts + self.summary_model_attempts
 
 
 class RunDeadlineClock:
@@ -176,8 +253,11 @@ class RunLifecycleController:
         self._closed = False
         self._finalized = False
         self._cleanup_completed = False
+        self._finalization_exceeded_reserve = False
         self._unfinished_sync_ops = 0
-        self._sync_executor: ThreadPoolExecutor | None = None
+        self._sync_db_semaphore = threading.Semaphore(
+            max(1, concurrency.max_sync_db_workers)
+        )
         self._io_semaphore: asyncio.Semaphore | None = None
 
     def get_io_semaphore(self) -> asyncio.Semaphore:
@@ -216,11 +296,25 @@ class RunLifecycleController:
     def can_commit_state(self) -> bool:
         """Fence: returns False once run is closed/cancelled/expired."""
         with self._lock:
-            if self._closed or self._cancellation_state is not CancellationState.NONE:
-                return False
+            return self._is_active_unlocked()
+
+    def _is_active_unlocked(self) -> bool:
+        if self._closed or self._cancellation_state is not CancellationState.NONE:
+            return False
         if self._cancel_event is not None and self._cancel_event.is_set():
             return False
         return not self.clock.is_expired()
+
+    def commit_if_active(self, fn: Callable[[], T]) -> tuple[bool, T | None]:
+        """Atomically check active fence and execute an in-memory state commit (FIX-01).
+
+        Eliminates TOCTOU between checking ``can_commit_state()`` and mutating
+        ``PlanningWorkspace``. Never hold this lock across network or model I/O.
+        """
+        with self._lock:
+            if not self._is_active_unlocked():
+                return False, None
+            return True, fn()
 
     def close_and_record_termination(self, reason: ExecutionTerminationReason) -> None:
         """Idempotent single-finalization state transition (prevents cancel/finish races)."""
@@ -237,25 +331,29 @@ class RunLifecycleController:
                 self._cancellation_state = CancellationState.TERMINATED
 
     async def run_sync_db(self, fn: Callable[[], T]) -> T:
-        """Execute a short-lived sync DB function in a bounded worker pool."""
+        """Execute a short-lived sync DB function on the globally bounded worker pool.
+
+        Per-run concurrency is additionally bounded by ``self._sync_db_semaphore``.
+        The semaphore slot is released ONLY when the worker actually finishes,
+        and ``unfinished_sync_operations`` tracks any still-running worker if
+        outer cancellation/deadline fires while the sync call is in flight.
+        """
         self.check_active()
-        if self._sync_executor is None:
-            self._sync_executor = ThreadPoolExecutor(
-                max_workers=max(1, self.concurrency.max_sync_db_workers),
-                thread_name_prefix="cadensy-planner-db",
-            )
+        executor = _get_global_sync_db_executor()
         loop = asyncio.get_running_loop()
-        with self._lock:
-            self._unfinished_sync_ops += 1
 
         def _tracked() -> T:
+            self._sync_db_semaphore.acquire()
+            with self._lock:
+                self._unfinished_sync_ops += 1
             try:
                 return fn()
             finally:
                 with self._lock:
                     self._unfinished_sync_ops = max(0, self._unfinished_sync_ops - 1)
+                self._sync_db_semaphore.release()
 
-        fut = loop.run_in_executor(self._sync_executor, _tracked)
+        fut = loop.run_in_executor(executor, _tracked)
         rem = self.clock.remaining_for_work()
         if rem is not None:
             try:
@@ -266,13 +364,25 @@ class RunLifecycleController:
                 ) from exc
         return await fut
 
-    def cleanup(self) -> None:
-        if self._sync_executor is not None:
-            # Never block indefinitely waiting for a non-cooperative sync worker
-            self._sync_executor.shutdown(wait=False, cancel_futures=True)
-            self._sync_executor = None
+    def record_finalization_reserve_exceeded(self) -> None:
         with self._lock:
+            self._finalization_exceeded_reserve = True
+
+    def cleanup(self) -> None:
+        """Release run-owned resources non-blockingly.
+
+        Note: ``cleanup_completed=True`` confirms run-owned cleanup finished,
+        while ``unfinished_sync_operations`` separately reports any still-running
+        non-cancellable sync DB threads so the two states are never conflated.
+        """
+        with self._lock:
+            self._closed = True
             self._cleanup_completed = True
+
+    @property
+    def finalization_exceeded_reserve(self) -> bool:
+        with self._lock:
+            return self._finalization_exceeded_reserve
 
     @property
     def termination_reason(self) -> ExecutionTerminationReason:
@@ -305,6 +415,7 @@ class BudgetedChatModel(BaseChatModel):
     inner: Any  # BaseChatModel or RunnableBinding returned by bind_tools
     lifecycle: Any  # RunLifecycleController
     role: str = "main"  # "main" | "summary"
+    max_role_calls: int | None = None
     max_total_calls: int | None = None
 
     @property
@@ -320,18 +431,17 @@ class BudgetedChatModel(BaseChatModel):
             inner=bound_inner,
             lifecycle=self.lifecycle,
             role=self.role,
+            max_role_calls=self.max_role_calls,
             max_total_calls=self.max_total_calls,
         )
 
-    def _check_before_call(self) -> None:
+    def _reserve_before_call(self) -> None:
         self.lifecycle.check_active()
-        if (
-            self.max_total_calls is not None
-            and self.lifecycle.model_usage.total_calls >= self.max_total_calls
-        ):
-            raise ModelCallBudgetExceededError(
-                f"Total model call budget exceeded ({self.max_total_calls} calls across main+summary)."
-            )
+        self.lifecycle.model_usage.reserve_attempt(
+            role=self.role,
+            max_role_calls=self.max_role_calls,
+            max_total_calls=self.max_total_calls,
+        )
 
     def _record_result(
         self, messages: list[BaseMessage], result: ChatResult, started: float
@@ -351,7 +461,7 @@ class BudgetedChatModel(BaseChatModel):
                     rep_in = (rep_in or 0) + usage["input_tokens"]
                 if isinstance(usage.get("output_tokens"), int):
                     rep_out = (rep_out or 0) + usage["output_tokens"]
-        self.lifecycle.model_usage.record_call(
+        self.lifecycle.model_usage.record_success(
             role=self.role,
             est_input_tokens=est_in,
             est_output_tokens=est_out,
@@ -367,17 +477,24 @@ class BudgetedChatModel(BaseChatModel):
         run_manager: Any = None,
         **kwargs: Any,
     ) -> ChatResult:
-        self._check_before_call()
+        self._reserve_before_call()
         started = time.perf_counter()
-        if hasattr(self.inner, "_generate"):
-            result = self.inner._generate(
-                messages, stop=stop, run_manager=run_manager, **kwargs
-            )
-        else:
-            from langchain_core.outputs import ChatGeneration
+        try:
+            if hasattr(self.inner, "_generate"):
+                result = self.inner._generate(
+                    messages, stop=stop, run_manager=run_manager, **kwargs
+                )
+            else:
+                from langchain_core.outputs import ChatGeneration
 
-            msg = self.inner.invoke(messages, **kwargs)
-            result = ChatResult(generations=[ChatGeneration(message=msg)])
+                msg = self.inner.invoke(messages, **kwargs)
+                result = ChatResult(generations=[ChatGeneration(message=msg)])
+        except BaseException:
+            self.lifecycle.model_usage.record_failure(
+                est_input_tokens=count_messages_tokens(messages),
+                latency_ms=int((time.perf_counter() - started) * 1000),
+            )
+            raise
         self._record_result(messages, result, started)
         return result
 
@@ -388,13 +505,14 @@ class BudgetedChatModel(BaseChatModel):
         run_manager: Any = None,
         **kwargs: Any,
     ) -> ChatResult:
-        self._check_before_call()
+        self._reserve_before_call()
         started = time.perf_counter()
         rem = self.lifecycle.clock.remaining_for_work()
         if hasattr(self.inner, "_agenerate"):
             coro = self.inner._agenerate(
                 messages, stop=stop, run_manager=run_manager, **kwargs
             )
+
             async def _run_inner() -> ChatResult:
                 return await coro
         else:
@@ -404,14 +522,21 @@ class BudgetedChatModel(BaseChatModel):
                 msg = await self.inner.ainvoke(messages, **kwargs)
                 return ChatResult(generations=[ChatGeneration(message=msg)])
 
-        if rem is not None:
-            try:
-                result = await asyncio.wait_for(_run_inner(), timeout=max(0.01, rem))
-            except asyncio.TimeoutError as exc:
-                raise RunDeadlineExceededError(
-                    f"Overall run deadline expired during {self.role} model call."
-                ) from exc
-        else:
-            result = await _run_inner()
+        try:
+            if rem is not None:
+                try:
+                    result = await asyncio.wait_for(_run_inner(), timeout=max(0.01, rem))
+                except asyncio.TimeoutError as exc:
+                    raise RunDeadlineExceededError(
+                        f"Overall run deadline expired during {self.role} model call."
+                    ) from exc
+            else:
+                result = await _run_inner()
+        except BaseException:
+            self.lifecycle.model_usage.record_failure(
+                est_input_tokens=count_messages_tokens(messages),
+                latency_ms=int((time.perf_counter() - started) * 1000),
+            )
+            raise
         self._record_result(messages, result, started)
         return result

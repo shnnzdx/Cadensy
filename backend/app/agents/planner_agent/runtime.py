@@ -143,7 +143,9 @@ def build_deepseek_chat_model(
         base_url=base_url,
         temperature=temperature,
         timeout=timeout,
-        max_retries=1,
+        # FIX-05: Disable hidden SDK retries so every attempt is explicitly
+        # accounted and bounded by BudgetedChatModel / RunDeadlineClock.
+        max_retries=0,
     )
 
 
@@ -173,19 +175,20 @@ def create_planner_agent(
     effective_main_model: BaseChatModel = model
     effective_summary_model: BaseChatModel = summary_model or model
     if lifecycle is not None:
-        # Allow summary calls within a combined call ceiling so summarization
-        # cannot silently spin unbounded calls outside accounting.
-        combined_call_limit = budget.max_model_calls + 4
+        # FIX-05: Explicit configurable summary call budget (no hidden +4).
+        combined_call_limit = budget.max_model_calls + max(0, budget.max_summary_model_calls)
         effective_main_model = BudgetedChatModel(
             inner=model,
             lifecycle=lifecycle,
             role="main",
+            max_role_calls=budget.max_model_calls,
             max_total_calls=combined_call_limit,
         )
         effective_summary_model = BudgetedChatModel(
             inner=summary_model or model,
             lifecycle=lifecycle,
             role="summary",
+            max_role_calls=max(0, budget.max_summary_model_calls),
             max_total_calls=combined_call_limit,
         )
 
@@ -271,8 +274,13 @@ def _build_execution_metrics(
         cancellation_state=lifecycle.cancellation_state,
         main_model_calls=main_calls,
         summary_model_calls=summary_calls,
+        main_model_attempts=usage.main_model_attempts,
+        summary_model_attempts=usage.summary_model_attempts,
+        failed_model_attempts=usage.failed_model_attempts,
+        successful_model_calls=usage.successful_model_calls,
         input_tokens_reported=usage.input_tokens_reported,
         output_tokens_reported=usage.output_tokens_reported,
+        token_usage_complete=usage.token_usage_complete,
         input_tokens_estimated=usage.input_tokens_estimated,
         output_tokens_estimated=usage.output_tokens_estimated,
         context_editing_count=context_accounting.context_editing_count,
@@ -293,6 +301,7 @@ def _build_execution_metrics(
         wall_clock_timeout_enforced=wall_clock_enforced,
         cleanup_completed=lifecycle.cleanup_completed,
         unfinished_sync_operations=lifecycle.unfinished_sync_operations,
+        finalization_exceeded_reserve=lifecycle.finalization_exceeded_reserve,
     )
 
 
@@ -356,8 +365,9 @@ async def run_planner_agent_async(
     context_accounting = ContextAccounting()
 
     # Fail-closed authorization and detached brief load BEFORE model inference.
-    # Runs on a bounded sync worker pool so synchronous SQLAlchemy sessions
-    # never block the event loop and never span model/network I/O.
+    # Runs on the globally bounded sync worker pool so synchronous SQLAlchemy
+    # sessions never block the event loop and never span model/network I/O.
+    # FIX-02: Ensure lifecycle.cleanup() executes on ALL init/construction error paths.
     try:
         brief: TripPlanningBrief = await lifecycle.run_sync_db(
             lambda: trip_reader.read_trip_brief(
@@ -397,8 +407,13 @@ async def run_planner_agent_async(
                 wall_clock_timeout_enforced=lifecycle.clock.deadline_seconds is not None,
                 cleanup_completed=lifecycle.cleanup_completed,
                 unfinished_sync_operations=lifecycle.unfinished_sync_operations,
+                finalization_exceeded_reserve=lifecycle.finalization_exceeded_reserve,
             ),
         )
+    except Exception:
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.INTERNAL_ERROR)
+        lifecycle.cleanup()
+        raise
 
     workspace = PlanningWorkspace(
         run_id=run_id,
@@ -424,18 +439,23 @@ async def run_planner_agent_async(
         lifecycle=lifecycle,
     )
 
-    agent, exposed_tool_names = create_planner_agent(
-        model=model,
-        workspace=workspace,
-        trip_reader=trip_reader,
-        place_reader=place_reader,
-        budget=request.budget,
-        research_router=research_router,
-        summary_model=summary_model,
-        lifecycle=lifecycle,
-        context_accounting=context_accounting,
-        goal=request.goal,
-    )
+    try:
+        agent, exposed_tool_names = create_planner_agent(
+            model=model,
+            workspace=workspace,
+            trip_reader=trip_reader,
+            place_reader=place_reader,
+            budget=request.budget,
+            research_router=research_router,
+            summary_model=summary_model,
+            lifecycle=lifecycle,
+            context_accounting=context_accounting,
+            goal=request.goal,
+        )
+    except Exception:
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.INTERNAL_ERROR)
+        lifecycle.cleanup()
+        raise
 
     budget_exhausted = False
     abnormal_note: str | None = None
@@ -446,8 +466,9 @@ async def run_planner_agent_async(
     )
 
     async def _invoke_with_cancellation() -> dict[str, Any]:
+        """Structured task ownership: cancel & await BOTH invoke_task and cancel_task on ALL exit paths (FIX-02)."""
         lifecycle.check_active()
-        invoke_task = asyncio.create_task(
+        invoke_task: asyncio.Task[Any] = asyncio.create_task(
             agent.ainvoke(
                 {"messages": [("user", user_message)]},
                 config={
@@ -456,30 +477,32 @@ async def run_planner_agent_async(
                 },
             )
         )
-        if cancel_event is None:
-            return await invoke_task
-        cancel_task = asyncio.create_task(cancel_event.wait())
+        cancel_task: asyncio.Task[Any] | None = (
+            asyncio.create_task(cancel_event.wait()) if cancel_event is not None else None
+        )
         try:
-            done, pending = await asyncio.wait(
+            if cancel_task is None:
+                return await invoke_task
+            done, _ = await asyncio.wait(
                 {invoke_task, cancel_task},
                 return_when=asyncio.FIRST_COMPLETED,
             )
             if cancel_task in done and invoke_task not in done:
                 lifecycle.request_cancel()
-                invoke_task.cancel()
-                try:
-                    await invoke_task
-                except (asyncio.CancelledError, RunCancelledError):
-                    pass
                 raise RunCancelledError("Planner run was cancelled by caller.")
             return await invoke_task
         finally:
-            if not cancel_task.done():
-                cancel_task.cancel()
-                try:
-                    await cancel_task
-                except asyncio.CancelledError:
-                    pass
+            # Always cancel and reclaim BOTH tasks on deadline, external Task.cancel(),
+            # cancel_event, or exception so no orphaned async task survives.
+            for task in (invoke_task, cancel_task):
+                if task is not None and not task.done():
+                    task.cancel()
+            for task in (invoke_task, cancel_task):
+                if task is not None:
+                    try:
+                        await task
+                    except BaseException:
+                        pass
 
     try:
         rem = lifecycle.clock.remaining_for_work()
@@ -515,6 +538,9 @@ async def run_planner_agent_async(
         lifecycle.close_and_record_termination(ExecutionTerminationReason.INTERNAL_ERROR)
         abnormal_note = _sanitize_error_message(exc, workspace)
     finally:
+        # Activate fence at start of termination handling before finalization
+        if not lifecycle.can_commit_state():
+            pass
         lifecycle.cleanup()
 
     messages = raw_state.get("messages", []) if isinstance(raw_state, dict) else []
@@ -532,6 +558,7 @@ async def run_planner_agent_async(
     else:
         lifecycle.close_and_record_termination(ExecutionTerminationReason.NORMAL_COMPLETION)
 
+    finalization_started = time.perf_counter()
     task_plan = _extract_task_plan(raw_state)
 
     if workspace.draft_itinerary is not None:
@@ -549,6 +576,12 @@ async def run_planner_agent_async(
         evidence_store=workspace.evidence_store,
         route_evidence_by_id=workspace.route_evidence_by_id,
     )
+    if (
+        request.budget.lifecycle.overall_deadline_seconds is not None
+        and (time.perf_counter() - finalization_started)
+        > request.budget.lifecycle.finalization_reserve_seconds
+    ):
+        lifecycle.record_finalization_reserve_exceeded()
 
     metrics = _build_execution_metrics(
         run_id=run_id,
