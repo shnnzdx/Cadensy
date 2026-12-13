@@ -378,9 +378,9 @@ class ProgressiveContextMiddleware(AgentMiddleware):
                 and msg.response_metadata.get("context_editing", {}).get("cleared")
                 and not messages[idx].response_metadata.get("context_editing", {}).get("cleared")
             ):
-                newly_cleared += 1
                 refs = refs_by_idx.get(idx)
                 if refs:
+                    newly_cleared += 1
                     working[idx] = msg.model_copy(
                         update={
                             "content": (
@@ -390,6 +390,11 @@ class ProgressiveContextMiddleware(AgentMiddleware):
                             )
                         }
                     )
+                else:
+                    # Non-recoverable tool outputs (e.g. errors/ambiguity/unstored data)
+                    # are NEVER hard-pruned or mislabeled as recoverable; retain them for
+                    # Step 2 SummarizationMiddleware or active reasoning.
+                    working[idx] = messages[idx]
 
         post_tokens = count_messages_tokens(working)
         self._accounting.last_post_prune_tokens = post_tokens

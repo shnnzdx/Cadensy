@@ -1782,3 +1782,184 @@ def test_fix06_snapshot_evidence_integrity_missing_source_stale_revision_and_val
         ws_stale.evidence_store.facts_by_id[legit.evidence_id].verification_level
         is not VerificationLevel.CONSTRAINT_ELIGIBLE
     )
+
+
+# ---------------------------------------------------------------------------
+# PA-02C Final Closeout Regressions (Queued DB, Usage Completeness, Offloading)
+# ---------------------------------------------------------------------------
+
+
+def test_closeout_queued_sync_db_work_aborts_before_execution_and_distinguishes_running_vs_queued() -> None:
+    """Queued sync DB work aborts before fn() on cancellation and stays distinct from running threads."""
+    import threading
+    import time as _time
+
+    async def _run() -> None:
+        started_first = threading.Event()
+        release_first = threading.Event()
+        executed_second = False
+
+        def _first_op() -> str:
+            started_first.set()
+            release_first.wait(timeout=2.0)
+            return "first-done"
+
+        def _second_op() -> str:
+            nonlocal executed_second
+            executed_second = True
+            return "should-never-run"
+
+        ctrl = RunLifecycleController(
+            lifecycle=LifecycleConfig(overall_deadline_seconds=10.0),
+            concurrency=ConcurrencyConfig(max_sync_db_workers=1),
+        )
+        t1 = asyncio.create_task(ctrl.run_sync_db(_first_op))
+        await asyncio.to_thread(started_first.wait, 2.0)
+
+        t2 = asyncio.create_task(ctrl.run_sync_db(_second_op))
+        await asyncio.sleep(0.05)
+
+        # Running vs queued ops are clearly distinguished
+        assert ctrl.unfinished_sync_operations == 1
+        assert ctrl.queued_sync_operations == 1
+
+        # Cancel run while t2 is still queued -> t2 must abort BEFORE entering _second_op
+        ctrl.request_cancel()
+        ctrl.cleanup()
+        with pytest.raises((asyncio.CancelledError, Exception)):
+            await t2
+        assert executed_second is False
+
+        # Release the already-running thread cleanly
+        release_first.set()
+        res1 = await t1
+        assert res1 == "first-done"
+        assert ctrl.unfinished_sync_operations == 0
+
+    asyncio.run(_run())
+
+
+def test_closeout_usage_completeness_false_when_failed_attempt_lacks_usage_but_preserves_partial() -> None:
+    """Failed/cancelled attempt without usage sets token_usage_complete=False while keeping partial totals."""
+    from app.agents.planner_agent import BudgetedChatModel
+
+    lifecycle = RunLifecycleController(
+        lifecycle=LifecycleConfig(overall_deadline_seconds=10.0),
+        concurrency=ConcurrencyConfig(),
+    )
+    ok_model = BudgetedChatModel(
+        inner=RecordingScriptedModel(
+            responses=[
+                AIMessage(
+                    content="Confirmed response",
+                    usage_metadata={"input_tokens": 120, "output_tokens": 30, "total_tokens": 150},
+                )
+            ]
+        ),
+        lifecycle=lifecycle,
+        role="main",
+        max_role_calls=5,
+        max_total_calls=5,
+    )
+    fail_model = BudgetedChatModel(
+        inner=RecordingScriptedModel(responses=[], fail_with="Simulated timeout/error"),
+        lifecycle=lifecycle,
+        role="main",
+        max_role_calls=5,
+        max_total_calls=5,
+    )
+
+    ok_model.invoke([HumanMessage(content="Call 1")])
+    assert lifecycle.model_usage.token_usage_complete is True
+    assert lifecycle.model_usage.input_tokens_reported == 120
+    assert lifecycle.model_usage.output_tokens_reported == 30
+
+    with pytest.raises(RuntimeError, match="Simulated timeout/error"):
+        fail_model.invoke([HumanMessage(content="Call 2")])
+
+    # Must NOT claim usage is complete once a failed attempt lacked provider usage
+    assert lifecycle.model_usage.token_usage_complete is False
+    # Confirmed partial usage from successful calls is preserved
+    assert lifecycle.model_usage.input_tokens_reported == 120
+    assert lifecycle.model_usage.output_tokens_reported == 30
+
+
+def test_closeout_non_recoverable_tool_output_is_retained_not_mislabeled_recoverable() -> None:
+    """Only ToolMessages with real Workspace recovery IDs are pruned; unstored outputs stay intact."""
+    from langchain_core.messages import ToolMessage
+    from app.agents.planner_agent import ProgressiveContextMiddleware
+
+    brief = _kyoto_brief()
+    ws = PlanningWorkspace(
+        run_id="run-closeout-offload",
+        trip_id=brief.trip_id,
+        actor_membership_id="m-1",
+        brief=brief,
+    )
+    hit = ws.evidence_store.register_web_hit(
+        title="Stored Kyoto Guide",
+        url="https://kyoto.example.org/stored",
+        snippet="Kiyomizu-dera opens at 06:00.",
+        summary="",
+        source_provider="deepseek_search",
+    )
+
+    accounting = ContextAccounting()
+    mw = ProgressiveContextMiddleware(
+        summary_model=RecordingScriptedModel(responses=[]),
+        workspace=ws,
+        goal="Plan Kyoto",
+        config=ContextBudgetConfig(
+            model_context_window=8000,
+            output_token_reserve=1000,
+            tool_schema_overhead_tokens=1500,
+            domain_state_reserve_tokens=1000,
+            safety_margin_tokens=500,
+            pruning_trigger_ratio=0.02,  # low trigger to exercise Step 1 pruning
+            summarization_trigger_ratio=0.80,
+            keep_recent_tool_uses=1,
+        ),
+        accounting=accounting,
+        remaining_budget_fn=lambda: {},
+    )
+
+    recoverable_msg = ToolMessage(
+        content=f"Stored result {hit.evidence_id}: " + ("Kyoto temple details. " * 25),
+        name="search_web",
+        tool_call_id="tc-rec",
+    )
+    non_recoverable_msg = ToolMessage(
+        content="Important unstored warning: provider returned ambiguous partial response. " * 15,
+        name="search_web",
+        tool_call_id="tc-nonrec",
+    )
+    recent_msg = ToolMessage(
+        content="Most recent tool output kept by keep=1.",
+        name="search_web",
+        tool_call_id="tc-recent",
+    )
+
+    msgs = [
+        HumanMessage(content="Plan Kyoto"),
+        AIMessage(
+            content="",
+            tool_calls=[
+                {"id": "tc-rec", "name": "search_web", "args": {"query": "q1"}},
+                {"id": "tc-nonrec", "name": "search_web", "args": {"query": "q2"}},
+                {"id": "tc-recent", "name": "search_web", "args": {"query": "q3"}},
+            ],
+        ),
+        recoverable_msg,
+        non_recoverable_msg,
+        recent_msg,
+    ]
+
+    pruned_msgs, did_prune = mw._run_step1_pruning(msgs)
+    assert did_prune is True
+    # Recoverable output IS pruned with exact ref
+    assert f"recoverable via read_research_evidence; refs: {hit.evidence_id}" in str(
+        pruned_msgs[2].content
+    )
+    # Non-recoverable output is RETAINED intact (never pruned or mislabeled recoverable)
+    assert pruned_msgs[3].content == non_recoverable_msg.content
+    assert accounting.cleared_tool_messages_count == 1

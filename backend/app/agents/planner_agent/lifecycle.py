@@ -155,10 +155,16 @@ class ModelUsageAccounting:
 
     @property
     def token_usage_complete(self) -> bool:
-        """True ONLY when at least one call succeeded and EVERY call reported usage."""
+        """True ONLY when every attempted call succeeded AND reported provider usage.
+
+        Failed or cancelled attempts without provider usage keep this ``False``
+        while preserving any confirmed partial ``input_tokens_reported`` /
+        ``output_tokens_reported`` from successful calls.
+        """
         with self._lock:
             return (
                 self.successful_model_calls > 0
+                and self.failed_model_attempts == 0
                 and self._calls_missing_reported_usage == 0
                 and self.input_tokens_reported is not None
                 and self.output_tokens_reported is not None
@@ -254,7 +260,9 @@ class RunLifecycleController:
         self._finalized = False
         self._cleanup_completed = False
         self._finalization_exceeded_reserve = False
+        self._queued_sync_ops = 0
         self._unfinished_sync_ops = 0
+        self._pending_sync_futures: set[Any] = set()
         self._sync_db_semaphore = threading.Semaphore(
             max(1, concurrency.max_sync_db_workers)
         )
@@ -333,51 +341,108 @@ class RunLifecycleController:
     async def run_sync_db(self, fn: Callable[[], T]) -> T:
         """Execute a short-lived sync DB function on the globally bounded worker pool.
 
-        Per-run concurrency is additionally bounded by ``self._sync_db_semaphore``.
-        The semaphore slot is released ONLY when the worker actually finishes,
-        and ``unfinished_sync_operations`` tracks any still-running worker if
-        outer cancellation/deadline fires while the sync call is in flight.
+        Distinguishes queued (not-yet-started, cancellable) work from already-running
+        (non-cancellable) worker threads:
+        - Pending futures are cancelled on ``cleanup()`` if not yet started.
+        - Before entering ``fn()``, the worker re-checks Deadline & Cancellation and
+          aborts immediately without executing DB work if the run is no longer active.
+        - ``unfinished_sync_operations`` counts ONLY workers actively executing ``fn()``;
+          ``queued_sync_operations`` counts tasks waiting to start.
         """
         self.check_active()
         executor = _get_global_sync_db_executor()
         loop = asyncio.get_running_loop()
+        with self._lock:
+            self._queued_sync_ops += 1
 
         def _tracked() -> T:
-            self._sync_db_semaphore.acquire()
-            with self._lock:
-                self._unfinished_sync_ops += 1
+            acquired = False
+            entered_fn = False
             try:
-                return fn()
-            finally:
-                with self._lock:
-                    self._unfinished_sync_ops = max(0, self._unfinished_sync_ops - 1)
-                self._sync_db_semaphore.release()
+                while not acquired:
+                    if not self.can_commit_state():
+                        if self.is_cancel_requested():
+                            raise RunCancelledError(
+                                "Queued sync DB work aborted before start due to cancellation."
+                            )
+                        raise RunDeadlineExceededError(
+                            "Queued sync DB work aborted before start due to deadline."
+                        )
+                    acquired = self._sync_db_semaphore.acquire(timeout=0.02)
 
-        fut = loop.run_in_executor(executor, _tracked)
+                # Re-check Deadline & Cancellation right before executing DB work
+                if not self.can_commit_state():
+                    if self.is_cancel_requested():
+                        raise RunCancelledError(
+                            "Sync DB work aborted before execution due to cancellation."
+                        )
+                    raise RunDeadlineExceededError(
+                        "Sync DB work aborted before execution due to deadline."
+                    )
+
+                with self._lock:
+                    self._queued_sync_ops = max(0, self._queued_sync_ops - 1)
+                    self._unfinished_sync_ops += 1
+                entered_fn = True
+                try:
+                    return fn()
+                finally:
+                    with self._lock:
+                        self._unfinished_sync_ops = max(0, self._unfinished_sync_ops - 1)
+            except BaseException:
+                if not entered_fn:
+                    with self._lock:
+                        self._queued_sync_ops = max(0, self._queued_sync_ops - 1)
+                raise
+            finally:
+                if acquired:
+                    self._sync_db_semaphore.release()
+
+        raw_future = executor.submit(_tracked)
+        with self._lock:
+            self._pending_sync_futures.add(raw_future)
+
+        def _on_done(f: Any) -> None:
+            with self._lock:
+                self._pending_sync_futures.discard(f)
+                if f.cancelled():
+                    self._queued_sync_ops = max(0, self._queued_sync_ops - 1)
+
+        raw_future.add_done_callback(_on_done)
+        async_fut = asyncio.wrap_future(raw_future, loop=loop)
         rem = self.clock.remaining_for_work()
         if rem is not None:
             try:
-                return await asyncio.wait_for(asyncio.shield(fut), timeout=max(0.01, rem))
+                return await asyncio.wait_for(asyncio.shield(async_fut), timeout=max(0.01, rem))
             except asyncio.TimeoutError as exc:
+                raw_future.cancel()
                 raise RunDeadlineExceededError(
                     "Overall run deadline expired while waiting for sync DB read."
                 ) from exc
-        return await fut
+        return await async_fut
 
     def record_finalization_reserve_exceeded(self) -> None:
         with self._lock:
             self._finalization_exceeded_reserve = True
 
     def cleanup(self) -> None:
-        """Release run-owned resources non-blockingly.
+        """Release run-owned resources non-blockingly and cancel any queued sync DB futures.
 
         Note: ``cleanup_completed=True`` confirms run-owned cleanup finished,
-        while ``unfinished_sync_operations`` separately reports any still-running
+        while ``unfinished_sync_operations`` separately reports any already-running
         non-cancellable sync DB threads so the two states are never conflated.
         """
         with self._lock:
             self._closed = True
+            pending = list(self._pending_sync_futures)
             self._cleanup_completed = True
+        for fut in pending:
+            fut.cancel()
+
+    @property
+    def queued_sync_operations(self) -> int:
+        with self._lock:
+            return self._queued_sync_ops
 
     @property
     def finalization_exceeded_reserve(self) -> bool:
