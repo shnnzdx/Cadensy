@@ -1,17 +1,14 @@
-"""Independent deterministic validator for Planner Agent candidate drafts.
+"""Independent deterministic validator for Planner Agent candidate drafts (PA-02B B08).
 
 Design invariants:
 - Pure deterministic logic: zero LLM calls, zero DB writes, zero network I/O.
 - Runs OUTSIDE model discretion: the Planner Harness always runs this validator
   independently before accepting a ``completed`` outcome.
+- Uses ``resolve_effective_activity_facts`` (B01), ``evaluate_opening_hours`` (B03),
+  ``RouteEvidence`` (B04-B06), and ``aggregate_cost_intervals`` (B07) so Draft
+  projections and strict validation always agree on the same effective facts.
 - Tri-state hard constraint semantics: every applicable hard constraint is
   explicitly evaluated as ``satisfied``, ``violated``, or ``insufficient_data``.
-  Unknown facts (unknown prices, missing coordinates, missing duration when a
-  latest-hour window applies, missing dietary tags on meal venues) NEVER cause
-  an applicable hard constraint to be reported as ``satisfied``.
-- Non-critical missing fields (e.g. unknown price when no budget ceiling
-  constraint applies, or unknown opening hours) emit warnings without
-  unnecessarily blocking completion.
 - All findings are anonymized and never expose member identity or private text.
 """
 
@@ -25,14 +22,24 @@ from typing import TYPE_CHECKING
 from .contracts import (
     ConstraintEvaluation,
     ConstraintEvaluationStatus,
+    CostEstimate,
+    CostKind,
     DraftItinerary,
     HardConstraintSpec,
+    OpeningHoursStatus,
     PlaceEvidence,
+    PlannedLeg,
+    RouteEvidence,
+    TransportMode,
     TripPlanningBrief,
     ValidationFinding,
     ValidationReport,
     ValidationSeverity,
+    VerificationLevel,
 )
+from .cost_model import aggregate_cost_intervals, evaluate_interval_budget_ceiling
+from .effective_facts import resolve_effective_activity_facts
+from .opening_hours import evaluate_opening_hours
 
 if TYPE_CHECKING:
     from .evidence import EvidenceStore
@@ -46,9 +53,13 @@ def validate_draft_itinerary(
     draft: DraftItinerary | None,
     verified_places: Mapping[str, PlaceEvidence],
     evidence_store: EvidenceStore | None = None,
+    route_evidence_by_id: Mapping[str, RouteEvidence] | None = None,
+    planning_buffer_min_by_mode: Mapping[str, int] | None = None,
 ) -> ValidationReport:
-    """Validate a candidate DraftItinerary against trip facts and verified places."""
+    """Validate a candidate DraftItinerary against effective facts, routes, and hard constraints."""
     findings: list[ValidationFinding] = []
+    routes = route_evidence_by_id or {}
+    buffers = planning_buffer_min_by_mode or {}
 
     if draft is None:
         findings.append(
@@ -111,13 +122,10 @@ def validate_draft_itinerary(
     seen_day_dates: set[date] = set()
     seen_non_meal_places: set[str] = set()
 
-    total_known_cost = 0.0
-    unknown_price_count = 0
+    collected_costs: list[CostEstimate] = []
     checked_activities = 0
     walk_km_by_day: dict[int, float | None] = {}
 
-    # Per-constraint tri-state trackers:
-    # violated takes precedence over insufficient_data, which takes precedence over satisfied.
     constraint_violated: dict[str, list[str]] = {
         hc.constraint_id: [] for hc in brief.hard_constraints
     }
@@ -174,6 +182,7 @@ def validate_draft_itinerary(
             continue
 
         sorted_activities = sorted(day.activities, key=lambda a: a.start_hour)
+        activity_windows: list[tuple[str, float, float]] = []
         prev_end: float | None = None
         day_coords: list[tuple[float, float] | None] = []
 
@@ -194,7 +203,6 @@ def validate_draft_itinerary(
                     )
                 )
                 day_coords.append(None)
-                # Unverified places leave all hard constraints unverified on this activity
                 for hc in brief.hard_constraints:
                     constraint_insufficient[hc.constraint_id].append(
                         f"Day {day.day_index} place '{act.place_id}' is unverified."
@@ -289,49 +297,52 @@ def validate_draft_itinerary(
                     )
                 )
             prev_end = max(prev_end or 0.0, end_hour)
+            activity_windows.append((act.place_id, act.start_hour, end_hour))
 
-            # Opening hours check (unknown hours produce a warning, never silent pass)
-            if evidence.opens_hour is None or evidence.closes_hour is None:
+            # B01: Resolve Effective Activity Facts deterministically
+            eff = resolve_effective_activity_facts(
+                place=evidence,
+                day_date=day.day_date,
+                trip_currency=brief.currency,
+                participant_count=max(1, brief.participant_count),
+                evidence_store=evidence_store,
+            )
+
+            # B03: Date-aware Opening Hours Evaluation
+            oh_eval = evaluate_opening_hours(
+                schedule_expr=eff.opening_hours_schedule,
+                day_date=day.day_date,
+                start_hour=act.start_hour,
+                end_hour=end_hour,
+                source_evidence_id=eff.opening_hours_source_id,
+                reservation_required=eff.reservation_required,
+                opens_hour_fallback=eff.opens_hour,
+                closes_hour_fallback=eff.closes_hour,
+            )
+            if oh_eval.status is OpeningHoursStatus.CLOSED:
                 findings.append(
                     ValidationFinding(
-                        code="UNKNOWN_OPENING_HOURS",
-                        severity=ValidationSeverity.WARNING,
-                        message=f"Opening hours for '{evidence.name}' are unknown.",
+                        code="PLACE_CLOSED",
+                        severity=ValidationSeverity.ERROR,
+                        message=f"Day {day.day_index} '{evidence.name}': {oh_eval.reason}",
                         day_index=day.day_index,
                         place_id=act.place_id,
                     )
                 )
-            else:
-                if act.start_hour < evidence.opens_hour - 1e-6:
-                    findings.append(
-                        ValidationFinding(
-                            code="BEFORE_OPENING_HOURS",
-                            severity=ValidationSeverity.ERROR,
-                            message=(
-                                f"'{evidence.name}' starts at {act.start_hour:.2f}, "
-                                f"before it opens at {evidence.opens_hour:.2f}."
-                            ),
-                            day_index=day.day_index,
-                            place_id=act.place_id,
-                        )
+            elif oh_eval.status is OpeningHoursStatus.UNKNOWN:
+                findings.append(
+                    ValidationFinding(
+                        code="UNKNOWN_OPENING_HOURS",
+                        severity=ValidationSeverity.WARNING,
+                        message=f"Day {day.day_index} '{evidence.name}': {oh_eval.reason}",
+                        day_index=day.day_index,
+                        place_id=act.place_id,
                     )
-                if end_hour > evidence.closes_hour + 1e-6:
-                    findings.append(
-                        ValidationFinding(
-                            code="AFTER_CLOSING_HOURS",
-                            severity=ValidationSeverity.ERROR,
-                            message=(
-                                f"'{evidence.name}' ends at {end_hour:.2f}, "
-                                f"after it closes at {evidence.closes_hour:.2f}."
-                            ),
-                            day_index=day.day_index,
-                            place_id=act.place_id,
-                        )
-                    )
+                )
 
-            # Cost accumulation (never treat None as $0)
-            if evidence.price_per_person is None:
-                unknown_price_count += 1
+            # B07: Collect effective CostEstimate (never treat None/unknown as $0)
+            collected_costs.append(eff.cost)
+            if eff.cost.kind is CostKind.UNKNOWN:
                 findings.append(
                     ValidationFinding(
                         code="UNKNOWN_PRICE",
@@ -341,15 +352,40 @@ def validate_draft_itinerary(
                         place_id=act.place_id,
                     )
                 )
-            else:
-                total_known_cost += float(evidence.price_per_person)
+            elif eff.price_verification_level is VerificationLevel.SOURCE_CITED:
+                findings.append(
+                    ValidationFinding(
+                        code="FACT_NOT_SEMANTICALLY_VERIFIED",
+                        severity=ValidationSeverity.WARNING,
+                        message=(
+                            f"Price for '{evidence.name}' is cited but not semantically "
+                            "verified for strict budget enforcement."
+                        ),
+                        day_index=day.day_index,
+                        place_id=act.place_id,
+                    )
+                )
+
+            if "price" in eff.unresolved_conflict_types:
+                findings.append(
+                    ValidationFinding(
+                        code="CONFLICTING_FACT_EVIDENCE",
+                        severity=ValidationSeverity.WARNING,
+                        message=(
+                            f"Day {day.day_index} '{evidence.name}' has unresolved "
+                            "conflicting 'price' evidence across sources."
+                        ),
+                        day_index=day.day_index,
+                        place_id=act.place_id,
+                    )
+                )
 
             if evidence.latitude is not None and evidence.longitude is not None:
                 day_coords.append((evidence.latitude, evidence.longitude))
             else:
                 day_coords.append(None)
 
-            # Per-activity hard constraints
+            # Per-activity hard constraints (using EffectiveActivityFacts!)
             _check_activity_hard_constraints(
                 constraints=brief.hard_constraints,
                 day_index=day.day_index,
@@ -358,28 +394,138 @@ def validate_draft_itinerary(
                 end_hour=end_hour,
                 duration_is_known=duration_is_known,
                 evidence=evidence,
+                effective_dietary_tags=eff.dietary_tags,
                 findings=findings,
                 constraint_violated=constraint_violated,
                 constraint_insufficient=constraint_insufficient,
             )
 
-            # Fact-level unresolved conflicts affecting this activity (PA-02A)
             if evidence_store is not None:
                 _check_activity_fact_conflicts(
                     constraints=brief.hard_constraints,
                     day_index=day.day_index,
                     evidence=evidence,
-                    evidence_store=evidence_store,
+                    unresolved_conflict_types=eff.unresolved_conflict_types,
                     findings=findings,
                     constraint_insufficient=constraint_insufficient,
                 )
 
-        day_walk_km = _estimate_day_walk_km(day_coords)
-        walk_km_by_day[day.day_index] = day_walk_km
+        # B05-B06: Planned transportation legs, travel time feasibility & walking distance
+        leg_by_pair: dict[tuple[str, str], PlannedLeg] = {
+            (leg.origin_place_id, leg.destination_place_id): leg
+            for leg in day.planned_legs
+        }
+        has_non_walk_leg = any(
+            leg.mode is not TransportMode.WALK for leg in day.planned_legs
+        )
+        inter_activity_walk_m: float | None = 0.0
+
+        for idx in range(len(activity_windows) - 1):
+            orig_id, _, orig_end = activity_windows[idx]
+            dest_id, dest_start, _ = activity_windows[idx + 1]
+            leg = leg_by_pair.get((orig_id, dest_id))
+            if leg is None:
+                if day.planned_legs:
+                    findings.append(
+                        ValidationFinding(
+                            code="ROUTE_EVIDENCE_MISSING",
+                            severity=ValidationSeverity.WARNING,
+                            message=(
+                                f"Day {day.day_index} leg {orig_id}->{dest_id} has no "
+                                "planned transport or route evidence."
+                            ),
+                            day_index=day.day_index,
+                        )
+                    )
+                inter_activity_walk_m = None
+                continue
+
+            if leg.estimated_cost is not None:
+                collected_costs.append(leg.estimated_cost)
+
+            route = routes.get(leg.route_evidence_id or "")
+            if (
+                route is None
+                or route.origin_place_id != orig_id
+                or route.destination_place_id != dest_id
+                or route.mode is not leg.mode
+            ):
+                findings.append(
+                    ValidationFinding(
+                        code="ROUTE_EVIDENCE_MISSING",
+                        severity=ValidationSeverity.WARNING,
+                        message=(
+                            f"Day {day.day_index} leg {orig_id}->{dest_id} ({leg.mode.value}) "
+                            "is missing verified directional route evidence."
+                        ),
+                        day_index=day.day_index,
+                    )
+                )
+                inter_activity_walk_m = None
+                continue
+
+            if route.mode is TransportMode.APPROXIMATED_TRANSIT:
+                findings.append(
+                    ValidationFinding(
+                        code="APPROXIMATED_TRANSIT_LIMITATION",
+                        severity=ValidationSeverity.WARNING,
+                        message=(
+                            f"Day {day.day_index} leg {orig_id}->{dest_id} uses "
+                            "approximated OSM transit (not live schedule-verified)."
+                        ),
+                        day_index=day.day_index,
+                    )
+                )
+
+            buffer_min = (
+                leg.buffer_min
+                if leg.buffer_min is not None
+                else int(buffers.get(leg.mode.value, 0))
+            )
+            available_min = (dest_start - orig_end) * 60.0
+            required_min = (route.estimated_duration_sec / 60.0) + max(0, buffer_min)
+            if available_min < required_min - 1e-3:
+                deficit_min = round(required_min - available_min, 1)
+                findings.append(
+                    ValidationFinding(
+                        code="INSUFFICIENT_TRAVEL_TIME",
+                        severity=ValidationSeverity.ERROR,
+                        message=(
+                            f"Day {day.day_index} leg {orig_id}->{dest_id} ({leg.mode.value}) "
+                            f"needs ~{required_min:.1f} min (route {route.estimated_duration_sec / 60.0:.1f} min "
+                            f"+ {buffer_min} min buffer), but only {available_min:.1f} min available "
+                            f"(short by {deficit_min:.1f} min)."
+                        ),
+                        day_index=day.day_index,
+                        place_id=dest_id,
+                    )
+                )
+
+            # Accumulate ONLY genuine walking distance (never count driving distance as walking!)
+            if route.walking_distance_m is not None:
+                if inter_activity_walk_m is not None:
+                    inter_activity_walk_m += route.walking_distance_m
+            elif route.mode is TransportMode.DRIVE:
+                # Driving leg contributes 0 inter-activity road walking distance
+                pass
+            else:
+                inter_activity_walk_m = None
+
+        haversine_km = _estimate_day_walk_km(day_coords)
+        inter_walk_km = (
+            round(inter_activity_walk_m / 1000.0, 2)
+            if inter_activity_walk_m is not None and day.planned_legs
+            else None
+        )
+        walk_km_by_day[day.day_index] = (
+            inter_walk_km if inter_walk_km is not None else haversine_km
+        )
         _check_day_walk_constraints(
             constraints=brief.hard_constraints,
             day_index=day.day_index,
-            day_walk_km=day_walk_km,
+            haversine_km=haversine_km,
+            inter_activity_walk_km=inter_walk_km,
+            has_non_walk_leg=has_non_walk_leg,
             findings=findings,
             constraint_violated=constraint_violated,
             constraint_insufficient=constraint_insufficient,
@@ -400,11 +546,11 @@ def validate_draft_itinerary(
                 )
             )
 
-    # Whole-trip budget ceiling hard constraints
+    # B07: Interval-based hard budget evaluation
+    cost_agg = aggregate_cost_intervals(collected_costs, trip_currency=brief.currency)
     _check_trip_budget_constraints(
         constraints=brief.hard_constraints,
-        known_total=total_known_cost,
-        unknown_price_count=unknown_price_count,
+        cost_agg=cost_agg,
         findings=findings,
         constraint_violated=constraint_violated,
         constraint_insufficient=constraint_insufficient,
@@ -452,8 +598,8 @@ def validate_draft_itinerary(
         findings=tuple(findings),
         constraint_evaluations=tuple(evaluations),
         checked_activity_count=checked_activities,
-        known_cost_per_person=round(total_known_cost, 2),
-        unknown_price_count=unknown_price_count,
+        known_cost_per_person=cost_agg.lower_bound,
+        unknown_price_count=cost_agg.unknown_count,
         estimated_walk_km_by_day=walk_km_by_day,
     )
 
@@ -467,12 +613,13 @@ def _check_activity_hard_constraints(
     end_hour: float,
     duration_is_known: bool,
     evidence: PlaceEvidence,
+    effective_dietary_tags: tuple[str, ...],
     findings: list[ValidationFinding],
     constraint_violated: dict[str, list[str]],
     constraint_insufficient: dict[str, list[str]],
 ) -> None:
     evidence_tags = {t.casefold() for t in evidence.tags}
-    evidence_diet = {t.casefold() for t in evidence.dietary_tags}
+    evidence_diet = {t.casefold() for t in effective_dietary_tags}
 
     for constraint in constraints:
         params = constraint.params
@@ -578,7 +725,6 @@ def _check_activity_hard_constraints(
             if not required_diet:
                 continue
             if not evidence_diet:
-                # Unknown dietary metadata: cannot be declared satisfied!
                 msg = (
                     f"Day {day_index} meal venue '{evidence.name}' has unknown dietary "
                     f"attributes; required dietary constraint cannot be verified."
@@ -614,17 +760,24 @@ def _check_day_walk_constraints(
     *,
     constraints: tuple[HardConstraintSpec, ...],
     day_index: int,
-    day_walk_km: float | None,
+    haversine_km: float | None,
+    inter_activity_walk_km: float | None,
+    has_non_walk_leg: bool,
     findings: list[ValidationFinding],
     constraint_violated: dict[str, list[str]],
     constraint_insufficient: dict[str, list[str]],
 ) -> None:
-    """Evaluate strict walking limits using Haversine as a lower-bound estimate only.
+    """Evaluate strict daily walking limits (distinguishing inter-activity vs whole-day).
 
-    Straight-line Haversine distance can prove a violation when it already
-    exceeds the limit (real pedestrian distance >= straight-line distance), but
-    it CANNOT prove that real walking distance satisfies the limit without
-    actual pedestrian route evidence (deferred to PA-02).
+    - If verified inter-activity walking distance ALREADY exceeds the limit -> VIOLATED.
+    - If there are NO non-walking legs (pure walking / unspecified) and Haversine
+      straight-line distance ALREADY exceeds the limit -> VIOLATED.
+    - If mixed transport (e.g. drive/transit) is used, Haversine does NOT prove
+      walking violation!
+    - Even when inter-activity walking is <= limit, a whole-day walking limit
+      also includes in-venue walking (museums, parks, etc.), so without whole-day
+      walking evidence it returns INSUFFICIENT_DATA (never silently narrowing the
+      whole-day constraint to inter-activity walking alone!).
     """
     for constraint in constraints:
         if constraint.kind != "walk_limit":
@@ -633,23 +786,33 @@ def _check_day_walk_constraints(
         if limit is None:
             continue
         cid = constraint.constraint_id
-        if day_walk_km is None:
+        limit_f = float(limit)
+
+        if inter_activity_walk_km is not None and inter_activity_walk_km > limit_f + 1e-6:
             msg = (
-                f"Day {day_index} walking distance cannot be verified against the "
-                "required walking limit because place coordinates are missing."
+                f"Day {day_index} verified inter-activity walking distance "
+                f"({inter_activity_walk_km:.2f} km) exceeds required walking limit "
+                f"({constraint.safe_summary})."
             )
             findings.append(
                 ValidationFinding(
-                    code="HARD_CONSTRAINT_UNVERIFIED_WALK_LIMIT",
+                    code="HARD_CONSTRAINT_WALK_LIMIT",
                     severity=ValidationSeverity.ERROR,
                     message=msg,
                     day_index=day_index,
                 )
             )
-            constraint_insufficient[cid].append(msg)
-        elif day_walk_km > float(limit) + 1e-6:
+            constraint_violated[cid].append(msg)
+            continue
+
+        if (
+            not has_non_walk_leg
+            and inter_activity_walk_km is None
+            and haversine_km is not None
+            and haversine_km > limit_f + 1e-6
+        ):
             msg = (
-                f"Day {day_index} straight-line geographic distance ({day_walk_km:.2f} km) "
+                f"Day {day_index} straight-line geographic distance ({haversine_km:.2f} km) "
                 f"already exceeds a required walking limit ({constraint.safe_summary})."
             )
             findings.append(
@@ -661,28 +824,40 @@ def _check_day_walk_constraints(
                 )
             )
             constraint_violated[cid].append(msg)
+            continue
+
+        if inter_activity_walk_km is not None:
+            msg = (
+                f"Day {day_index} inter-activity walking distance ({inter_activity_walk_km:.2f} km) "
+                "is within limit, but whole-day walking limit also includes in-venue walking "
+                "which is unverified."
+            )
+        elif haversine_km is None:
+            msg = (
+                f"Day {day_index} walking distance cannot be verified against the "
+                "required walking limit because place coordinates or route evidence are missing."
+            )
         else:
             msg = (
-                f"Day {day_index} straight-line geographic estimate ({day_walk_km:.2f} km) "
-                "cannot prove real pedestrian walking distance satisfies the required "
-                "walking limit without route evidence."
+                f"Day {day_index} straight-line geographic estimate ({haversine_km:.2f} km) "
+                "cannot prove real pedestrian whole-day walking distance satisfies the required "
+                "walking limit without complete walking route and in-venue walking evidence."
             )
-            findings.append(
-                ValidationFinding(
-                    code="HARD_CONSTRAINT_UNVERIFIED_WALK_LIMIT",
-                    severity=ValidationSeverity.ERROR,
-                    message=msg,
-                    day_index=day_index,
-                )
+        findings.append(
+            ValidationFinding(
+                code="HARD_CONSTRAINT_UNVERIFIED_WALK_LIMIT",
+                severity=ValidationSeverity.ERROR,
+                message=msg,
+                day_index=day_index,
             )
-            constraint_insufficient[cid].append(msg)
+        )
+        constraint_insufficient[cid].append(msg)
 
 
 def _check_trip_budget_constraints(
     *,
     constraints: tuple[HardConstraintSpec, ...],
-    known_total: float,
-    unknown_price_count: int,
+    cost_agg: Any,
     findings: list[ValidationFinding],
     constraint_violated: dict[str, list[str]],
     constraint_insufficient: dict[str, list[str]],
@@ -694,11 +869,8 @@ def _check_trip_budget_constraints(
         if ceiling is None:
             continue
         cid = constraint.constraint_id
-        if known_total > float(ceiling) + 1e-6:
-            msg = (
-                f"Known itinerary cost ({known_total:.2f} per person) exceeds "
-                f"a required budget ceiling ({constraint.safe_summary})."
-            )
+        status, msg = evaluate_interval_budget_ceiling(cost_agg, ceiling=float(ceiling))
+        if status is ConstraintEvaluationStatus.VIOLATED:
             findings.append(
                 ValidationFinding(
                     code="HARD_CONSTRAINT_BUDGET_CEILING",
@@ -707,19 +879,48 @@ def _check_trip_budget_constraints(
                 )
             )
             constraint_violated[cid].append(msg)
-        elif unknown_price_count > 0:
-            msg = (
-                f"Required budget ceiling cannot be verified because "
-                f"{unknown_price_count} scheduled activities have unknown prices."
+        elif status is ConstraintEvaluationStatus.INSUFFICIENT_DATA:
+            code = (
+                "CURRENCY_CONVERSION_MISSING"
+                if cost_agg.unconvertible_currencies
+                else "HARD_CONSTRAINT_UNVERIFIED_BUDGET"
             )
             findings.append(
                 ValidationFinding(
-                    code="HARD_CONSTRAINT_UNVERIFIED_BUDGET",
+                    code=code,
                     severity=ValidationSeverity.ERROR,
                     message=msg,
                 )
             )
             constraint_insufficient[cid].append(msg)
+
+
+def _check_activity_fact_conflicts(
+    *,
+    constraints: tuple[HardConstraintSpec, ...],
+    day_index: int,
+    evidence: PlaceEvidence,
+    unresolved_conflict_types: tuple[str, ...],
+    findings: list[ValidationFinding],
+    constraint_insufficient: dict[str, list[str]],
+) -> None:
+    """Ensure unresolved fact-level conflicts prevent affected hard constraints from passing."""
+    fact_to_constraint_kinds: dict[str, tuple[str, ...]] = {
+        "price": ("budget_ceiling",),
+        "dietary": ("dietary",),
+        "opening_hours": ("time_window",),
+    }
+    for fact_type in unresolved_conflict_types:
+        affected_kinds = fact_to_constraint_kinds.get(fact_type, ())
+        if not affected_kinds:
+            continue
+        msg = (
+            f"Day {day_index} '{evidence.name}' has unresolved conflicting "
+            f"'{fact_type}' evidence across sources."
+        )
+        for hc in constraints:
+            if hc.kind in affected_kinds:
+                constraint_insufficient[hc.constraint_id].append(msg)
 
 
 def _estimate_day_walk_km(coords: list[tuple[float, float] | None]) -> float | None:
@@ -756,42 +957,3 @@ def _parse_date(raw: object) -> date | None:
         except ValueError:
             return None
     return None
-
-
-def _check_activity_fact_conflicts(
-    *,
-    constraints: tuple[HardConstraintSpec, ...],
-    day_index: int,
-    evidence: PlaceEvidence,
-    evidence_store: EvidenceStore,
-    findings: list[ValidationFinding],
-    constraint_insufficient: dict[str, list[str]],
-) -> None:
-    """Ensure unresolved fact-level conflicts prevent affected hard constraints from passing."""
-    fact_to_constraint_kinds: dict[str, tuple[str, ...]] = {
-        "price": ("budget_ceiling",),
-        "dietary": ("dietary",),
-        "opening_hours": ("time_window",),
-    }
-    for fact_type, affected_kinds in fact_to_constraint_kinds.items():
-        conflicts = evidence_store.conflicting_facts_for(
-            subject_place_id=evidence.place_id, fact_type=fact_type
-        )
-        if not conflicts:
-            continue
-        msg = (
-            f"Day {day_index} '{evidence.name}' has unresolved conflicting "
-            f"'{fact_type}' evidence across sources."
-        )
-        findings.append(
-            ValidationFinding(
-                code="CONFLICTING_FACT_EVIDENCE",
-                severity=ValidationSeverity.WARNING,
-                message=msg,
-                day_index=day_index,
-                place_id=evidence.place_id,
-            )
-        )
-        for hc in constraints:
-            if hc.kind in affected_kinds:
-                constraint_insufficient[hc.constraint_id].append(msg)

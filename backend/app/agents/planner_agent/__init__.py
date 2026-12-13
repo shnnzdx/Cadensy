@@ -15,9 +15,13 @@ from .contracts import (
     AuthoritativePlanSummary,
     ConstraintEvaluation,
     ConstraintEvaluationStatus,
+    CostEstimate,
+    CostKind,
+    CostScope,
     DraftActivity,
     DraftDay,
     DraftItinerary,
+    EffectiveActivityFacts,
     EntityResolutionStatus,
     EvidenceStatus,
     ExecutionMetrics,
@@ -26,25 +30,35 @@ from .contracts import (
     FactProvenance,
     FactSourceKind,
     HardConstraintSpec,
+    OpeningHoursEvaluation,
+    OpeningHoursStatus,
     PlaceEntityMatch,
     PlaceEvidence,
+    PlannedLeg,
     PlannerBudget,
     PlannerOutcomeStatus,
     PlannerRequest,
     PlannerRunResult,
+    PricingUnit,
     ResearchBudget,
+    RouteEvidence,
     SearchMode,
     SoftPreferenceSummary,
     SourceConflict,
     TaskPlanItem,
+    TransportMode,
     TripPlanningBrief,
     ValidationFinding,
     ValidationReport,
     ValidationSeverity,
+    VerificationLevel,
     WebSearchHit,
 )
+from .cost_model import CostAggregation, aggregate_cost_intervals, evaluate_interval_budget_ceiling
+from .effective_facts import resolve_effective_activity_facts
 from .entity_resolution import resolve_web_candidate_to_places
 from .evidence import EvidenceStore
+from .opening_hours import evaluate_opening_hours
 from .providers import (
     DeepSeekFetchAdapter,
     DeepSeekSearchAdapter,
@@ -61,6 +75,7 @@ from .providers import (
     WebSearchProvider,
 )
 from .router import AdaptiveResearchRouter, ExtractOutcome, ResearchUsageCounters, SearchOutcome
+from .routing import GeoapifyRoutingAdapter, RouteOutcome, RoutingProvider
 from .runtime import (
     EXPECTED_EXPOSED_TOOL_NAMES,
     PLANNER_SYSTEM_PROMPT,
@@ -77,6 +92,7 @@ from .security import (
     sanitize_and_guard_outbound_query,
     validate_public_http_url,
 )
+from .semantic_verification import verify_candidate_fact_semantics
 from .validator import validate_draft_itinerary
 
 __all__ = [

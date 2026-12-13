@@ -21,7 +21,9 @@ from .contracts import (
     ExtractedPage,
     PlaceEvidence,
     ResearchBudget,
+    RouteEvidence,
     SearchMode,
+    TransportMode,
     WebSearchHit,
 )
 from .evidence import EvidenceStore
@@ -35,6 +37,7 @@ from .providers import (
     WebExtractProvider,
     WebSearchProvider,
 )
+from .routing import RouteOutcome, RoutingProvider
 from .security import (
     DnsResolver,
     ProtectedDataRegistry,
@@ -52,6 +55,7 @@ class ResearchUsageCounters:
     web_search_requests: int = 0
     web_extract_requests: int = 0
     place_queries: int = 0
+    route_queries: int = 0
     cache_hits: int = 0
     failovers: int = 0
     retries: int = 0
@@ -94,6 +98,7 @@ class AdaptiveResearchRouter:
         web_extract_providers: Sequence[WebExtractProvider] = (),
         place_reader: PlaceEvidenceReader | None = None,
         geo_provider: GeoPlacesProvider | None = None,
+        routing_provider: RoutingProvider | None = None,
         resolve_dns_on_extract: bool = False,
         dns_resolver: DnsResolver | None = None,
     ) -> None:
@@ -104,6 +109,7 @@ class AdaptiveResearchRouter:
         self._extract_providers = tuple(web_extract_providers)
         self._place_reader = place_reader
         self._geo_provider = geo_provider
+        self._routing_provider = routing_provider
         self._resolve_dns = resolve_dns_on_extract
         self._dns_resolver = dns_resolver
 
@@ -112,6 +118,7 @@ class AdaptiveResearchRouter:
         # Run-scoped deduplication caches: key -> cached result
         self._search_cache: dict[tuple[Any, ...], tuple[WebSearchHit, ...]] = {}
         self._extract_cache: dict[tuple[str, str], ExtractedPage] = {}
+        self._route_cache: dict[tuple[Any, ...], RouteEvidence] = {}
         # Track which providers already ran for a normalized query (for supplementary mode)
         self._providers_tried_by_query: dict[str, list[str]] = {}
 
@@ -734,3 +741,115 @@ class AdaptiveResearchRouter:
                         {"provider": exc.provider, "code": exc.code, "message": exc.message}
                     )
         return None, errors
+
+    # ------------------------------------------------------------------
+    # On-demand Directional Routing (Geoapify Routing v1, PA-02B B04-B06)
+    # ------------------------------------------------------------------
+
+    def get_route(
+        self,
+        *,
+        origin_place_id: str,
+        destination_place_id: str,
+        origin_lat: float,
+        origin_lon: float,
+        destination_lat: float,
+        destination_lon: float,
+        mode: TransportMode,
+        departure_time_iso: str | None = None,
+        force_refresh: bool = False,
+    ) -> RouteOutcome:
+        if self._routing_provider is None:
+            return RouteOutcome(
+                status="route_unavailable",
+                message="No routing provider is configured for this run.",
+            )
+        if self._routing_provider.provider_name in self.usage.disabled_providers:
+            return RouteOutcome(
+                status="route_unavailable",
+                message=f"Routing provider '{self._routing_provider.provider_name}' is disabled due to prior auth failure.",
+            )
+
+        # Directional cache key: A->B is distinct from B->A!
+        cache_key = (
+            self._routing_provider.provider_name,
+            origin_place_id,
+            destination_place_id,
+            round(origin_lat, 5),
+            round(origin_lon, 5),
+            round(destination_lat, 5),
+            round(destination_lon, 5),
+            mode.value,
+            departure_time_iso or "",
+        )
+        with self._lock:
+            if not force_refresh and cache_key in self._route_cache:
+                self.usage.cache_hits += 1
+                return RouteOutcome(
+                    status="ok",
+                    route=self._route_cache[cache_key],
+                    deduplicated_from_cache=True,
+                    message="Returned cached directional route evidence.",
+                )
+
+        attempts = 0
+        max_attempts = 1 + max(0, self._budget.max_retries)
+        errors: list[dict[str, str]] = []
+
+        while attempts < max_attempts:
+            with self._lock:
+                if self.usage.route_queries >= self._budget.max_route_queries:
+                    return RouteOutcome(
+                        status="budget_exceeded",
+                        errors=tuple(errors),
+                        message=f"Routing request budget exhausted ({self._budget.max_route_queries} requests).",
+                    )
+                self.usage.route_queries += 1
+                if attempts > 0:
+                    self.usage.retries += 1
+            attempts += 1
+
+            try:
+                route = self._routing_provider.get_route(
+                    origin_place_id=origin_place_id,
+                    destination_place_id=destination_place_id,
+                    origin_lat=origin_lat,
+                    origin_lon=origin_lon,
+                    destination_lat=destination_lat,
+                    destination_lon=destination_lon,
+                    mode=mode,
+                    departure_time_iso=departure_time_iso,
+                    timeout_seconds=self._budget.http_timeout_seconds,
+                )
+                with self._lock:
+                    self._route_cache[cache_key] = route
+                return RouteOutcome(
+                    status="ok",
+                    route=route,
+                    message=f"Retrieved {mode.value} route via {self._routing_provider.provider_name}.",
+                )
+            except ProviderAuthError as exc:
+                with self._lock:
+                    self.usage.disabled_providers.add(self._routing_provider.provider_name)
+                errors.append({"provider": exc.provider, "code": exc.code, "message": exc.message})
+                return RouteOutcome(
+                    status="route_unavailable",
+                    errors=tuple(errors),
+                    message=exc.message,
+                )
+            except ProviderTimeoutError as exc:
+                errors.append({"provider": exc.provider, "code": exc.code, "message": exc.message})
+                continue
+            except ProviderError as exc:
+                errors.append({"provider": exc.provider, "code": exc.code, "message": exc.message})
+                return RouteOutcome(
+                    status="route_unavailable",
+                    errors=tuple(errors),
+                    message=exc.message,
+                )
+
+        return RouteOutcome(
+            status="route_unavailable",
+            errors=tuple(errors),
+            message="Routing request failed after bounded retries.",
+        )

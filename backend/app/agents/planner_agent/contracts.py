@@ -42,6 +42,7 @@ class FactSourceKind(str, Enum):
     TAVILY_EXTRACT = "tavily_extract"
     GEOAPIFY_PLACES = "geoapify_places"
     GEOAPIFY_PLACE_DETAILS = "geoapify_place_details"
+    GEOAPIFY_ROUTING = "geoapify_routing"
     UNKNOWN = "unknown"
 
 
@@ -52,6 +53,63 @@ class EvidenceStatus(str, Enum):
     ESTIMATED = "estimated"
     UNKNOWN = "unknown"
     CONFLICTING = "conflicting"
+
+
+class VerificationLevel(str, Enum):
+    """Independent verification ladder (PA-02B B02).
+
+    A citation existing in raw text (``SOURCE_CITED``) does NOT imply semantic
+    correctness or eligibility for strict hard-constraint evaluation.
+    """
+
+    UNVERIFIED = "unverified"
+    SOURCE_CITED = "source_cited"
+    SEMANTICALLY_VERIFIED = "semantically_verified"
+    CONSTRAINT_ELIGIBLE = "constraint_eligible"
+
+
+class CostKind(str, Enum):
+    """Explicit cost representation (PA-02B B07)."""
+
+    EXACT = "exact"
+    RANGE = "range"
+    ESTIMATED = "estimated"
+    UNKNOWN = "unknown"
+
+
+class CostScope(str, Enum):
+    """Which travel cost category an amount belongs to (excludes lodging/flights)."""
+
+    ACTIVITY = "activity"
+    MEAL = "meal"
+    GROUND_TRANSPORT = "ground_transport"
+
+
+class PricingUnit(str, Enum):
+    """Pricing unit for strict cost normalization."""
+
+    PER_PERSON = "per_person"
+    PER_GROUP = "per_group"
+    PER_VISIT = "per_visit"
+    PER_HOUR = "per_hour"
+    UNKNOWN = "unknown"
+
+
+class TransportMode(str, Enum):
+    """Supported ground transportation modes (PA-02B B04)."""
+
+    WALK = "walk"
+    DRIVE = "drive"
+    APPROXIMATED_TRANSIT = "approximated_transit"
+    BICYCLE = "bicycle"
+
+
+class OpeningHoursStatus(str, Enum):
+    """Date-aware opening-hours evaluation status (PA-02B B03)."""
+
+    OPEN = "open"
+    CLOSED = "closed"
+    UNKNOWN = "unknown"
 
 
 class SearchMode(str, Enum):
@@ -263,6 +321,7 @@ class DraftDay:
     day_date: date
     theme: str
     activities: tuple[DraftActivity, ...]
+    planned_legs: tuple[PlannedLeg, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -280,6 +339,12 @@ class DraftItinerary:
     has_unknown_prices: bool
     assumptions: tuple[str, ...] = ()
     tradeoffs: tuple[str, ...] = ()
+    cost_lower_bound: float | None = None
+    cost_upper_bound: float | None = None
+    cost_scope_note: str = (
+        "Covers activities, meals, and ground transport only; excludes lodging and flights."
+    )
+    effective_fact_evidence_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -354,7 +419,7 @@ class ValidationReport:
 
 @dataclass(frozen=True)
 class FactEvidence:
-    """Fact-level traceable evidence record (PA-02A).
+    """Fact-level traceable evidence record (PA-02A + PA-02B B02).
 
     Distinguishes search provider from original source URL and extracted fact.
     Evidence IDs and retrieval timestamps are minted only by trusted tool code.
@@ -374,6 +439,111 @@ class FactEvidence:
     currency: str | None = None
     unit: str | None = None
     source_evidence_id: str | None = None
+    verification_level: VerificationLevel = VerificationLevel.SOURCE_CITED
+    verification_notes: tuple[str, ...] = ()
+    audience: str | None = None  # adult | child | student | senior | general
+    applicable_days: str | None = None  # weekday | weekend | daily | specific date
+    subject_entity_name: str | None = None
+    is_free: bool | None = None
+
+
+@dataclass(frozen=True)
+class CostEstimate:
+    """Interval-capable cost representation (PA-02B B07)."""
+
+    kind: CostKind
+    scope: CostScope
+    currency: str | None
+    unit: PricingUnit
+    min_amount: float | None = None
+    max_amount: float | None = None
+    reliable_lower_bound: bool = False
+    reliable_upper_bound: bool = False
+    evidence_id: str | None = None
+    fx_rate_to_trip_currency: float | None = None
+    fx_rate_timestamp: str | None = None
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class RouteEvidence:
+    """Independent directional transportation route evidence (PA-02B B04-B05).
+
+    ``walking_distance_m`` stays ``None`` (unknown) whenever the provider does
+    not supply reliable pedestrian walking distance (e.g. driving or
+    approximated_transit without walking leg breakdown).
+    """
+
+    route_evidence_id: str
+    origin_place_id: str
+    destination_place_id: str
+    origin_lat: float
+    origin_lon: float
+    destination_lat: float
+    destination_lon: float
+    direction_key: str
+    mode: TransportMode
+    route_distance_m: float
+    estimated_duration_sec: float
+    provider: str
+    retrieval_timestamp: str
+    walking_distance_m: float | None = None
+    departure_time_iso: str | None = None
+    status: EvidenceStatus = EvidenceStatus.SUPPORTED
+    limitations: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PlannedLeg:
+    """Selected transportation between consecutive activities in a DraftDay."""
+
+    origin_place_id: str
+    destination_place_id: str
+    mode: TransportMode
+    route_evidence_id: str | None = None
+    buffer_min: int | None = None
+    estimated_cost: CostEstimate | None = None
+
+
+@dataclass(frozen=True)
+class OpeningHoursEvaluation:
+    """Result of evaluating a schedule against a local date and activity window."""
+
+    status: OpeningHoursStatus
+    day_date: date
+    start_hour: float
+    end_hour: float
+    timezone_name: str | None = None
+    matched_intervals: tuple[str, ...] = ()
+    raw_schedule: str | None = None
+    source_evidence_id: str | None = None
+    reason: str = ""
+    reservation_required: bool | None = None
+
+
+@dataclass(frozen=True)
+class EffectiveActivityFacts:
+    """Context-resolved effective view for one scheduled activity (PA-02B B01).
+
+    Computed deterministically from PlaceEvidence + EvidenceStore + Activity
+    context without mutating raw evidence records.
+    """
+
+    place_id: str
+    day_date: date
+    cost: CostEstimate
+    opening_hours_schedule: str | None = None
+    opening_hours_source_id: str | None = None
+    opening_hours_verified: bool = False
+    opens_hour: float | None = None
+    closes_hour: float | None = None
+    dietary_tags: tuple[str, ...] = ()
+    dietary_verified: bool = False
+    reservation_required: bool | None = None
+    price_verification_level: VerificationLevel = VerificationLevel.UNVERIFIED
+    active_evidence_ids: tuple[str, ...] = ()
+    unresolved_conflict_types: tuple[str, ...] = ()
+    missing_fields: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -409,7 +579,7 @@ class ExtractedPage:
 
 @dataclass(frozen=True)
 class SourceConflict:
-    """Recorded unresolved disagreement between independent evidence records."""
+    """Recorded disagreement between evidence records (tracks active vs resolved)."""
 
     conflict_id: str
     subject_place_id: str
@@ -417,6 +587,9 @@ class SourceConflict:
     applicable_date: str | None
     evidence_ids: tuple[str, ...]
     summary: str
+    resolved: bool = False
+    resolved_by_evidence_id: str | None = None
+    resolution_reason: str = ""
 
 
 @dataclass(frozen=True)
@@ -444,6 +617,7 @@ class ResearchBudget:
     max_web_searches: int = 6
     max_web_extractions: int = 4
     max_place_queries: int = 6
+    max_route_queries: int = 8
     http_timeout_seconds: float = 12.0
     max_retries: int = 1
     max_tool_output_chars: int = 4000
