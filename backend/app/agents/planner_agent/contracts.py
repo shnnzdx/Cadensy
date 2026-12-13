@@ -36,7 +36,38 @@ class FactSourceKind(str, Enum):
     CADENSY_TRIP_STORE = "cadensy_trip_store"
     DETERMINISTIC_FIXTURE = "deterministic_fixture"
     EXTERNAL_PROVIDER = "external_provider"
+    DEEPSEEK_SEARCH = "deepseek_search"
+    DEEPSEEK_FETCH = "deepseek_fetch"
+    TAVILY_SEARCH = "tavily_search"
+    TAVILY_EXTRACT = "tavily_extract"
+    GEOAPIFY_PLACES = "geoapify_places"
+    GEOAPIFY_PLACE_DETAILS = "geoapify_place_details"
     UNKNOWN = "unknown"
+
+
+class EvidenceStatus(str, Enum):
+    """Fact-level epistemic status (supported != guaranteed constraint pass)."""
+
+    SUPPORTED = "supported"
+    ESTIMATED = "estimated"
+    UNKNOWN = "unknown"
+    CONFLICTING = "conflicting"
+
+
+class SearchMode(str, Enum):
+    """Adaptive Hybrid Search modes selectable by the Planner Agent."""
+
+    STANDARD = "standard"
+    SUPPLEMENTARY = "supplementary"
+    CROSS_CHECK = "cross_check"
+
+
+class EntityResolutionStatus(str, Enum):
+    """Resolution state between web-discovered candidates and geographic places."""
+
+    RESOLVED = "resolved"
+    AMBIGUOUS = "ambiguous"
+    WEB_ONLY_UNLOCATED = "web_only_unlocated"
 
 
 class ValidationSeverity(str, Enum):
@@ -322,16 +353,115 @@ class ValidationReport:
 
 
 @dataclass(frozen=True)
+class FactEvidence:
+    """Fact-level traceable evidence record (PA-02A).
+
+    Distinguishes search provider from original source URL and extracted fact.
+    Evidence IDs and retrieval timestamps are minted only by trusted tool code.
+    """
+
+    evidence_id: str
+    subject_place_id: str
+    fact_type: str  # price | opening_hours | dietary | reservation | accessibility | general
+    value: Any
+    source_provider: str
+    original_source_url: str
+    retrieval_timestamp: str
+    supporting_excerpt: str
+    status: EvidenceStatus
+    source_published_at: str | None = None
+    applicable_date: str | None = None
+    currency: str | None = None
+    unit: str | None = None
+    source_evidence_id: str | None = None
+
+
+@dataclass(frozen=True)
+class WebSearchHit:
+    """One normalized, untrusted web search result with server-minted evidence_id."""
+
+    evidence_id: str
+    title: str
+    url: str
+    canonical_url: str
+    snippet: str
+    source_provider: str
+    retrieval_timestamp: str
+    summary: str = ""
+    published_at: str | None = None
+    authority: int | None = None
+    also_returned_by: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ExtractedPage:
+    """One normalized, size-bounded extracted web page with server-minted evidence_id."""
+
+    evidence_id: str
+    url: str
+    canonical_url: str
+    title: str
+    content_excerpt: str
+    source_provider: str
+    retrieval_timestamp: str
+    truncated: bool = False
+
+
+@dataclass(frozen=True)
+class SourceConflict:
+    """Recorded unresolved disagreement between independent evidence records."""
+
+    conflict_id: str
+    subject_place_id: str
+    fact_type: str
+    applicable_date: str | None
+    evidence_ids: tuple[str, ...]
+    summary: str
+
+
+@dataclass(frozen=True)
+class PlaceEntityMatch:
+    """Result of resolving a web-discovered candidate against geographic places."""
+
+    candidate_name: str
+    status: EntityResolutionStatus
+    matched_place_id: str | None = None
+    candidate_place_ids: tuple[str, ...] = ()
+    navigable: bool = False
+    coordinates_verified: bool = False
+    source_url: str | None = None
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class ResearchBudget:
+    """Layered, configurable research & HTTP budget enforced by Provider Router.
+
+    ``http_timeout_seconds`` bounds individual provider HTTP calls only; it is
+    NOT a whole-agent wall-clock cancellation timeout (deferred to PA-02C).
+    """
+
+    max_web_searches: int = 6
+    max_web_extractions: int = 4
+    max_place_queries: int = 6
+    http_timeout_seconds: float = 12.0
+    max_retries: int = 1
+    max_tool_output_chars: int = 4000
+    max_page_excerpt_chars: int = 3000
+
+
+@dataclass(frozen=True)
 class PlannerBudget:
     """Explicit execution resource limits actively enforced by the Planner Harness.
 
     Wall-clock timeout / async cancellation is intentionally NOT declared here
-    until PA-02/PA-04 async execution integration implements it.
+    until PA-02C async execution integration implements it.
     """
 
     max_model_calls: int = 12
     max_tool_calls: int = 24
     recursion_limit: int = 80
+    research: ResearchBudget = field(default_factory=ResearchBudget)
 
 
 @dataclass(frozen=True)

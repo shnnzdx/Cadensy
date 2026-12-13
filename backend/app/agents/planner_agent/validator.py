@@ -20,6 +20,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 from math import asin, cos, radians, sin, sqrt
+from typing import TYPE_CHECKING
 
 from .contracts import (
     ConstraintEvaluation,
@@ -33,6 +34,9 @@ from .contracts import (
     ValidationSeverity,
 )
 
+if TYPE_CHECKING:
+    from .evidence import EvidenceStore
+
 DEFAULT_ASSUMED_DURATION_MIN = 90
 
 
@@ -41,6 +45,7 @@ def validate_draft_itinerary(
     brief: TripPlanningBrief,
     draft: DraftItinerary | None,
     verified_places: Mapping[str, PlaceEvidence],
+    evidence_store: EvidenceStore | None = None,
 ) -> ValidationReport:
     """Validate a candidate DraftItinerary against trip facts and verified places."""
     findings: list[ValidationFinding] = []
@@ -357,6 +362,17 @@ def validate_draft_itinerary(
                 constraint_violated=constraint_violated,
                 constraint_insufficient=constraint_insufficient,
             )
+
+            # Fact-level unresolved conflicts affecting this activity (PA-02A)
+            if evidence_store is not None:
+                _check_activity_fact_conflicts(
+                    constraints=brief.hard_constraints,
+                    day_index=day.day_index,
+                    evidence=evidence,
+                    evidence_store=evidence_store,
+                    findings=findings,
+                    constraint_insufficient=constraint_insufficient,
+                )
 
         day_walk_km = _estimate_day_walk_km(day_coords)
         walk_km_by_day[day.day_index] = day_walk_km
@@ -740,3 +756,42 @@ def _parse_date(raw: object) -> date | None:
         except ValueError:
             return None
     return None
+
+
+def _check_activity_fact_conflicts(
+    *,
+    constraints: tuple[HardConstraintSpec, ...],
+    day_index: int,
+    evidence: PlaceEvidence,
+    evidence_store: EvidenceStore,
+    findings: list[ValidationFinding],
+    constraint_insufficient: dict[str, list[str]],
+) -> None:
+    """Ensure unresolved fact-level conflicts prevent affected hard constraints from passing."""
+    fact_to_constraint_kinds: dict[str, tuple[str, ...]] = {
+        "price": ("budget_ceiling",),
+        "dietary": ("dietary",),
+        "opening_hours": ("time_window",),
+    }
+    for fact_type, affected_kinds in fact_to_constraint_kinds.items():
+        conflicts = evidence_store.conflicting_facts_for(
+            subject_place_id=evidence.place_id, fact_type=fact_type
+        )
+        if not conflicts:
+            continue
+        msg = (
+            f"Day {day_index} '{evidence.name}' has unresolved conflicting "
+            f"'{fact_type}' evidence across sources."
+        )
+        findings.append(
+            ValidationFinding(
+                code="CONFLICTING_FACT_EVIDENCE",
+                severity=ValidationSeverity.WARNING,
+                message=msg,
+                day_index=day_index,
+                place_id=evidence.place_id,
+            )
+        )
+        for hc in constraints:
+            if hc.kind in affected_kinds:
+                constraint_insufficient[hc.constraint_id].append(msg)

@@ -1,0 +1,736 @@
+"""Adaptive Hybrid Research Router (Plan D — PA-02A).
+
+Responsibility separation:
+- Planner Agent decides WHAT to research, WHICH mode (standard / supplementary /
+  cross_check), whether to extract a webpage, and how to react to semantic
+  gaps or conflicts.
+- ResearchRouter owns provider selection, technical failover, bounded retries,
+  Retry-After handling, auth-failure circuit breaking, layered research budgets,
+  run-scoped deduplication, and untrusted-content normalization.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+import threading
+from typing import Any
+
+from .capabilities import PlaceEvidenceReader
+from .contracts import (
+    ExtractedPage,
+    PlaceEvidence,
+    ResearchBudget,
+    SearchMode,
+    WebSearchHit,
+)
+from .evidence import EvidenceStore
+from .providers import (
+    GeoPlacesProvider,
+    ProviderAuthError,
+    ProviderError,
+    ProviderRateLimitError,
+    ProviderTimeoutError,
+    RawWebHit,
+    WebExtractProvider,
+    WebSearchProvider,
+)
+from .security import (
+    DnsResolver,
+    ProtectedDataRegistry,
+    SecurityBoundaryError,
+    canonicalize_url,
+    sanitize_and_guard_outbound_query,
+    validate_public_http_url,
+)
+
+
+@dataclass
+class ResearchUsageCounters:
+    """Truthful per-run research request counters (including retries & fallbacks)."""
+
+    web_search_requests: int = 0
+    web_extract_requests: int = 0
+    place_queries: int = 0
+    cache_hits: int = 0
+    failovers: int = 0
+    retries: int = 0
+    blocked_security_requests: int = 0
+    disabled_providers: set[str] = field(default_factory=set)
+
+
+@dataclass
+class SearchOutcome:
+    status: str  # ok | empty | research_unavailable | budget_exceeded | blocked
+    mode: SearchMode
+    hits: tuple[WebSearchHit, ...] = ()
+    providers_used: tuple[str, ...] = ()
+    deduplicated_from_cache: bool = False
+    shared_original_urls: tuple[str, ...] = ()
+    errors: tuple[dict[str, str], ...] = ()
+    message: str = ""
+
+
+@dataclass
+class ExtractOutcome:
+    status: str  # ok | empty | extract_unavailable | budget_exceeded | blocked
+    page: ExtractedPage | None = None
+    provider_used: str | None = None
+    deduplicated_from_cache: bool = False
+    errors: tuple[dict[str, str], ...] = ()
+    message: str = ""
+
+
+class AdaptiveResearchRouter:
+    """Run-scoped router coordinating DeepSeek, Tavily, and Geoapify/Cache."""
+
+    def __init__(
+        self,
+        *,
+        budget: ResearchBudget,
+        evidence_store: EvidenceStore,
+        protected_registry: ProtectedDataRegistry,
+        web_search_providers: Sequence[WebSearchProvider] = (),
+        web_extract_providers: Sequence[WebExtractProvider] = (),
+        place_reader: PlaceEvidenceReader | None = None,
+        geo_provider: GeoPlacesProvider | None = None,
+        resolve_dns_on_extract: bool = False,
+        dns_resolver: DnsResolver | None = None,
+    ) -> None:
+        self._budget = budget
+        self._evidence = evidence_store
+        self._protected = protected_registry
+        self._search_providers = tuple(web_search_providers)
+        self._extract_providers = tuple(web_extract_providers)
+        self._place_reader = place_reader
+        self._geo_provider = geo_provider
+        self._resolve_dns = resolve_dns_on_extract
+        self._dns_resolver = dns_resolver
+
+        self.usage = ResearchUsageCounters()
+        self._lock = threading.Lock()
+        # Run-scoped deduplication caches: key -> cached result
+        self._search_cache: dict[tuple[Any, ...], tuple[WebSearchHit, ...]] = {}
+        self._extract_cache: dict[tuple[str, str], ExtractedPage] = {}
+        # Track which providers already ran for a normalized query (for supplementary mode)
+        self._providers_tried_by_query: dict[str, list[str]] = {}
+
+    # ------------------------------------------------------------------
+    # Web Search (standard / supplementary / cross_check)
+    # ------------------------------------------------------------------
+
+    def search_web(
+        self,
+        *,
+        query: str,
+        mode: SearchMode = SearchMode.STANDARD,
+        max_results: int = 5,
+        include_domains: Sequence[str] = (),
+        exclude_domains: Sequence[str] = (),
+        time_range: str | None = None,
+        force_refresh: bool = False,
+    ) -> SearchOutcome:
+        try:
+            clean_query = sanitize_and_guard_outbound_query(
+                query, protected_registry=self._protected
+            )
+        except SecurityBoundaryError as exc:
+            self.usage.blocked_security_requests += 1
+            return SearchOutcome(
+                status="blocked",
+                mode=mode,
+                errors=({"code": exc.code, "message": exc.message},),
+                message=exc.message,
+            )
+
+        active = [
+            p
+            for p in self._search_providers
+            if p.provider_name not in self.usage.disabled_providers
+        ]
+        if not active:
+            return SearchOutcome(
+                status="research_unavailable",
+                mode=mode,
+                message="No enabled web search providers are available.",
+            )
+
+        bounded_max = max(1, min(max_results, 15))
+        norm_domains = tuple(sorted(d.strip().lower() for d in include_domains if d.strip()))
+        norm_excl = tuple(sorted(d.strip().lower() for d in exclude_domains if d.strip()))
+
+        if mode is SearchMode.CROSS_CHECK:
+            return self._run_cross_check(
+                active=active,
+                query=clean_query,
+                max_results=bounded_max,
+                include_domains=norm_domains,
+                exclude_domains=norm_excl,
+                time_range=time_range,
+                force_refresh=force_refresh,
+            )
+
+        ordered = self._order_providers_for_mode(active, clean_query, mode)
+        errors: list[dict[str, str]] = []
+
+        for idx, provider in enumerate(ordered):
+            cache_key = (
+                provider.provider_name,
+                clean_query.casefold(),
+                bounded_max,
+                norm_domains,
+                norm_excl,
+                time_range,
+            )
+            if not force_refresh and cache_key in self._search_cache:
+                self.usage.cache_hits += 1
+                cached_hits = self._search_cache[cache_key]
+                return SearchOutcome(
+                    status="ok" if cached_hits else "empty",
+                    mode=mode,
+                    hits=cached_hits,
+                    providers_used=(provider.provider_name,),
+                    deduplicated_from_cache=True,
+                    message="Returned deduplicated run-scoped search results.",
+                )
+
+            if self.usage.web_search_requests >= self._budget.max_web_searches:
+                return SearchOutcome(
+                    status="budget_exceeded",
+                    mode=mode,
+                    errors=tuple(errors),
+                    message=(
+                        f"Web search budget exhausted ({self._budget.max_web_searches} requests)."
+                    ),
+                )
+
+            if idx > 0:
+                self.usage.failovers += 1
+
+            raw_hits, err = self._call_search_with_retry(
+                provider=provider,
+                query=clean_query,
+                max_results=bounded_max,
+                include_domains=norm_domains,
+                exclude_domains=norm_excl,
+                time_range=time_range,
+            )
+            if err is not None:
+                errors.append(err)
+                continue
+
+            registered = self._register_raw_hits(raw_hits)
+            self._search_cache[cache_key] = registered
+            self._providers_tried_by_query.setdefault(clean_query.casefold(), []).append(
+                provider.provider_name
+            )
+            return SearchOutcome(
+                status="ok" if registered else "empty",
+                mode=mode,
+                hits=registered,
+                providers_used=(provider.provider_name,),
+                errors=tuple(errors),
+                message=(
+                    f"Retrieved {len(registered)} results from {provider.provider_name}."
+                    if registered
+                    else f"{provider.provider_name} returned no results for this query."
+                ),
+            )
+
+        return SearchOutcome(
+            status="research_unavailable",
+            mode=mode,
+            errors=tuple(errors),
+            message="All enabled web search providers failed.",
+        )
+
+    def _run_cross_check(
+        self,
+        *,
+        active: list[WebSearchProvider],
+        query: str,
+        max_results: int,
+        include_domains: tuple[str, ...],
+        exclude_domains: tuple[str, ...],
+        time_range: str | None,
+        force_refresh: bool,
+    ) -> SearchOutcome:
+        targets = active[:2]
+        by_canonical_url: dict[str, dict[str, Any]] = {}
+        providers_used: list[str] = []
+        shared_urls: list[str] = []
+        errors: list[dict[str, str]] = []
+
+        for provider in targets:
+            cache_key = (
+                provider.provider_name,
+                query.casefold(),
+                max_results,
+                include_domains,
+                exclude_domains,
+                time_range,
+            )
+            if not force_refresh and cache_key in self._search_cache:
+                self.usage.cache_hits += 1
+                providers_used.append(provider.provider_name)
+                for hit in self._search_cache[cache_key]:
+                    self._merge_cross_check_hit(
+                        by_canonical_url, shared_urls, hit.canonical_url, hit
+                    )
+                continue
+
+            if self.usage.web_search_requests >= self._budget.max_web_searches:
+                errors.append(
+                    {
+                        "provider": provider.provider_name,
+                        "code": "budget_exceeded",
+                        "message": "Web search budget exhausted before querying second provider.",
+                    }
+                )
+                break
+
+            raw_hits, err = self._call_search_with_retry(
+                provider=provider,
+                query=query,
+                max_results=max_results,
+                include_domains=include_domains,
+                exclude_domains=exclude_domains,
+                time_range=time_range,
+            )
+            if err is not None:
+                errors.append(err)
+                continue
+
+            providers_used.append(provider.provider_name)
+            registered = self._register_raw_hits(raw_hits)
+            self._search_cache[cache_key] = registered
+            self._providers_tried_by_query.setdefault(query.casefold(), []).append(
+                provider.provider_name
+            )
+            for hit in registered:
+                self._merge_cross_check_hit(
+                    by_canonical_url, shared_urls, hit.canonical_url, hit
+                )
+
+        if not providers_used:
+            status = (
+                "budget_exceeded"
+                if any(e.get("code") == "budget_exceeded" for e in errors)
+                else "research_unavailable"
+            )
+            return SearchOutcome(
+                status=status,
+                mode=SearchMode.CROSS_CHECK,
+                errors=tuple(errors),
+                message="Cross-check could not query any web search provider.",
+            )
+
+        merged_hits: list[WebSearchHit] = []
+        for entry in by_canonical_url.values():
+            primary: WebSearchHit = entry["hit"]
+            extras: tuple[str, ...] = tuple(entry["extra_providers"])
+            if extras:
+                merged_hits.append(
+                    WebSearchHit(**{**primary.__dict__, "also_returned_by": extras})
+                )
+            else:
+                merged_hits.append(primary)
+
+        return SearchOutcome(
+            status="ok" if merged_hits else "empty",
+            mode=SearchMode.CROSS_CHECK,
+            hits=tuple(merged_hits),
+            providers_used=tuple(providers_used),
+            shared_original_urls=tuple(shared_urls),
+            errors=tuple(errors),
+            message=(
+                f"Cross-check queried {len(providers_used)} provider(s), yielding "
+                f"{len(merged_hits)} unique original URL(s) "
+                f"({len(shared_urls)} shared original URL(s) deduplicated)."
+            ),
+        )
+
+    def _merge_cross_check_hit(
+        self,
+        by_canonical_url: dict[str, dict[str, Any]],
+        shared_urls: list[str],
+        canon: str,
+        hit: WebSearchHit,
+    ) -> None:
+        if canon not in by_canonical_url:
+            by_canonical_url[canon] = {"hit": hit, "extra_providers": []}
+        else:
+            existing_provider = by_canonical_url[canon]["hit"].source_provider
+            if (
+                hit.source_provider != existing_provider
+                and hit.source_provider not in by_canonical_url[canon]["extra_providers"]
+            ):
+                by_canonical_url[canon]["extra_providers"].append(hit.source_provider)
+                if canon not in shared_urls:
+                    shared_urls.append(canon)
+
+    def _order_providers_for_mode(
+        self,
+        active: list[WebSearchProvider],
+        query: str,
+        mode: SearchMode,
+    ) -> list[WebSearchProvider]:
+        if mode is not SearchMode.SUPPLEMENTARY:
+            return list(active)
+        tried = set(self._providers_tried_by_query.get(query.casefold(), ()))
+        untried = [p for p in active if p.provider_name not in tried]
+        already = [p for p in active if p.provider_name in tried]
+        return untried + already
+
+    def _call_search_with_retry(
+        self,
+        *,
+        provider: WebSearchProvider,
+        query: str,
+        max_results: int,
+        include_domains: tuple[str, ...],
+        exclude_domains: tuple[str, ...],
+        time_range: str | None,
+    ) -> tuple[tuple[RawWebHit, ...], dict[str, str] | None]:
+        attempts = 0
+        max_attempts = 1 + max(0, self._budget.max_retries)
+        last_err: dict[str, str] | None = None
+
+        while attempts < max_attempts:
+            with self._lock:
+                if self.usage.web_search_requests >= self._budget.max_web_searches:
+                    return (), {
+                        "provider": provider.provider_name,
+                        "code": "budget_exceeded",
+                        "message": "Web search budget exhausted during retry.",
+                    }
+                self.usage.web_search_requests += 1
+                if attempts > 0:
+                    self.usage.retries += 1
+            attempts += 1
+
+            try:
+                hits = provider.search(
+                    query=query,
+                    max_results=max_results,
+                    timeout_seconds=self._budget.http_timeout_seconds,
+                    include_domains=include_domains,
+                    exclude_domains=exclude_domains,
+                    time_range=time_range,
+                )
+                return hits, None
+            except ProviderAuthError as exc:
+                self.usage.disabled_providers.add(provider.provider_name)
+                return (), {
+                    "provider": provider.provider_name,
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            except ProviderRateLimitError as exc:
+                # Do not blindly hammer rate-limited providers; respect Retry-After
+                last_err = {
+                    "provider": provider.provider_name,
+                    "code": exc.code,
+                    "message": exc.message,
+                    "retry_after_seconds": (
+                        str(exc.retry_after_seconds)
+                        if exc.retry_after_seconds is not None
+                        else "unspecified"
+                    ),
+                }
+                return (), last_err
+            except ProviderTimeoutError as exc:
+                last_err = {
+                    "provider": provider.provider_name,
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+                continue
+            except ProviderError as exc:
+                last_err = {
+                    "provider": provider.provider_name,
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+                return (), last_err
+
+        return (), last_err
+
+    def _register_raw_hits(self, raw_hits: Sequence[RawWebHit]) -> tuple[WebSearchHit, ...]:
+        seen_urls: set[str] = set()
+        registered: list[WebSearchHit] = []
+        for raw in raw_hits:
+            canon = canonicalize_url(raw.url)
+            if canon in seen_urls:
+                continue
+            seen_urls.add(canon)
+            registered.append(
+                self._evidence.register_web_hit(
+                    title=raw.title,
+                    url=raw.url,
+                    snippet=raw.snippet,
+                    summary=raw.summary,
+                    source_provider=raw.source_provider,
+                    published_at=raw.published_at,
+                    authority=raw.authority,
+                )
+            )
+        return tuple(registered)
+
+    # ------------------------------------------------------------------
+    # Web Page Fetch / Extract (Level 2 on-demand)
+    # ------------------------------------------------------------------
+
+    def read_web_page(
+        self,
+        *,
+        url: str,
+        query: str | None = None,
+        force_refresh: bool = False,
+    ) -> ExtractOutcome:
+        try:
+            clean_url = validate_public_http_url(
+                url,
+                resolve_dns=self._resolve_dns,
+                dns_resolver=self._dns_resolver,
+            )
+            clean_query = (
+                sanitize_and_guard_outbound_query(
+                    query, protected_registry=self._protected
+                )
+                if query and query.strip()
+                else None
+            )
+        except SecurityBoundaryError as exc:
+            self.usage.blocked_security_requests += 1
+            return ExtractOutcome(
+                status="blocked",
+                errors=({"code": exc.code, "message": exc.message},),
+                message=exc.message,
+            )
+
+        active = [
+            p
+            for p in self._extract_providers
+            if p.provider_name not in self.usage.disabled_providers
+        ]
+        if not active:
+            return ExtractOutcome(
+                status="extract_unavailable",
+                message="No enabled web extraction providers are available.",
+            )
+
+        canon = canonicalize_url(clean_url)
+        errors: list[dict[str, str]] = []
+
+        for idx, provider in enumerate(active):
+            cache_key = (provider.provider_name, canon)
+            if not force_refresh and cache_key in self._extract_cache:
+                self.usage.cache_hits += 1
+                return ExtractOutcome(
+                    status="ok",
+                    page=self._extract_cache[cache_key],
+                    provider_used=provider.provider_name,
+                    deduplicated_from_cache=True,
+                    message="Returned deduplicated run-scoped extracted page.",
+                )
+
+            if self.usage.web_extract_requests >= self._budget.max_web_extractions:
+                return ExtractOutcome(
+                    status="budget_exceeded",
+                    errors=tuple(errors),
+                    message=(
+                        f"Web extraction budget exhausted "
+                        f"({self._budget.max_web_extractions} extractions)."
+                    ),
+                )
+
+            if idx > 0:
+                self.usage.failovers += 1
+
+            self.usage.web_extract_requests += 1
+            try:
+                raw_page = provider.extract(
+                    url=clean_url,
+                    query=clean_query,
+                    timeout_seconds=self._budget.http_timeout_seconds,
+                    max_chars=self._budget.max_page_excerpt_chars,
+                )
+            except ProviderAuthError as exc:
+                self.usage.disabled_providers.add(provider.provider_name)
+                errors.append(
+                    {
+                        "provider": provider.provider_name,
+                        "code": exc.code,
+                        "message": exc.message,
+                    }
+                )
+                continue
+            except ProviderError as exc:
+                errors.append(
+                    {
+                        "provider": provider.provider_name,
+                        "code": exc.code,
+                        "message": exc.message,
+                    }
+                )
+                continue
+
+            if raw_page is None or not raw_page.content.strip():
+                errors.append(
+                    {
+                        "provider": provider.provider_name,
+                        "code": "empty_extraction",
+                        "message": f"{provider.provider_name} returned empty page content.",
+                    }
+                )
+                continue
+
+            stored = self._evidence.register_extracted_page(
+                url=raw_page.url,
+                title=raw_page.title,
+                content_excerpt=raw_page.content,
+                source_provider=raw_page.source_provider,
+                truncated=raw_page.truncated,
+            )
+            self._extract_cache[cache_key] = stored
+            return ExtractOutcome(
+                status="ok",
+                page=stored,
+                provider_used=provider.provider_name,
+                errors=tuple(errors),
+                message=f"Extracted page content via {provider.provider_name}.",
+            )
+
+        return ExtractOutcome(
+            status="extract_unavailable",
+            errors=tuple(errors),
+            message="Failed to extract readable content from the requested URL.",
+        )
+
+    # ------------------------------------------------------------------
+    # Structured Place Discovery (Cache / Fixture + optional Geoapify v2)
+    # ------------------------------------------------------------------
+
+    def search_places(
+        self,
+        *,
+        destination: str,
+        query: str | None = None,
+        category: str | None = None,
+        meal_only: bool | None = None,
+        tags: Sequence[str] = (),
+        latitude: float | None = None,
+        longitude: float | None = None,
+        radius_m: int | None = None,
+        limit: int = 12,
+    ) -> tuple[tuple[PlaceEvidence, ...], list[dict[str, str]], str]:
+        if query and query.strip():
+            try:
+                query = sanitize_and_guard_outbound_query(
+                    query, protected_registry=self._protected
+                )
+            except SecurityBoundaryError as exc:
+                self.usage.blocked_security_requests += 1
+                return (), [{"code": exc.code, "message": exc.message}], "blocked"
+
+        if self.usage.place_queries >= self._budget.max_place_queries:
+            return (
+                (),
+                [
+                    {
+                        "code": "budget_exceeded",
+                        "message": f"Place research budget exhausted ({self._budget.max_place_queries}).",
+                    }
+                ],
+                "budget_exceeded",
+            )
+        self.usage.place_queries += 1
+
+        errors: list[dict[str, str]] = []
+        found: list[PlaceEvidence] = []
+        seen_ids: set[str] = set()
+
+        # 1. Local / detached Place Cache or deterministic fixture reader first
+        if self._place_reader is not None:
+            for p in self._place_reader.search_places(
+                destination=destination,
+                query=query,
+                category=category,
+                meal_only=meal_only,
+                tags=tags,
+                limit=limit,
+            ):
+                if p.place_id not in seen_ids:
+                    seen_ids.add(p.place_id)
+                    found.append(p)
+
+        # 2. Optional live/mocked Geoapify Places v2 adapter when configured and needed
+        if self._geo_provider is not None and (
+            not found or (latitude is not None and longitude is not None)
+        ):
+            if self._geo_provider.provider_name not in self.usage.disabled_providers:
+                geo_cats = (category,) if category else ()
+                try:
+                    geo_places = self._geo_provider.search_places(
+                        destination=destination,
+                        categories=geo_cats,
+                        query=query,
+                        latitude=latitude,
+                        longitude=longitude,
+                        radius_m=radius_m,
+                        limit=limit,
+                        timeout_seconds=self._budget.http_timeout_seconds,
+                    )
+                    for p in geo_places:
+                        if p.place_id not in seen_ids:
+                            seen_ids.add(p.place_id)
+                            found.append(p)
+                except ProviderAuthError as exc:
+                    self.usage.disabled_providers.add(self._geo_provider.provider_name)
+                    errors.append(
+                        {"provider": exc.provider, "code": exc.code, "message": exc.message}
+                    )
+                except ProviderError as exc:
+                    errors.append(
+                        {"provider": exc.provider, "code": exc.code, "message": exc.message}
+                    )
+
+        return tuple(found[:limit]), errors, ("ok" if found else "empty")
+
+    def get_place_details(
+        self, *, destination: str, place_id: str
+    ) -> tuple[PlaceEvidence | None, list[dict[str, str]]]:
+        errors: list[dict[str, str]] = []
+        if self._place_reader is not None:
+            local = self._place_reader.get_place(
+                destination=destination, place_id=place_id
+            )
+            if local is not None:
+                return local, errors
+
+        if (
+            self._geo_provider is not None
+            and self._geo_provider.provider_name not in self.usage.disabled_providers
+            and place_id.startswith("geoapify:")
+        ):
+            if self.usage.place_queries < self._budget.max_place_queries:
+                self.usage.place_queries += 1
+                try:
+                    detail = self._geo_provider.get_place_details(
+                        destination=destination,
+                        provider_place_id=place_id,
+                        timeout_seconds=self._budget.http_timeout_seconds,
+                    )
+                    if detail is not None:
+                        return detail, errors
+                except ProviderAuthError as exc:
+                    self.usage.disabled_providers.add(self._geo_provider.provider_name)
+                    errors.append(
+                        {"provider": exc.provider, "code": exc.code, "message": exc.message}
+                    )
+                except ProviderError as exc:
+                    errors.append(
+                        {"provider": exc.provider, "code": exc.code, "message": exc.message}
+                    )
+        return None, errors

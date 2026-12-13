@@ -347,7 +347,7 @@ def test_agent_autonomously_uses_tools_and_produces_validated_multiday_draft() -
                 content="",
                 tool_calls=[
                     {"id": "t2", "name": "get_trip_planning_brief", "args": {}},
-                    {"id": "t3", "name": "search_destination_places", "args": {"limit": 10}},
+                    {"id": "t3", "name": "search_places", "args": {"limit": 10}},
                 ],
             ),
             AIMessage(
@@ -447,7 +447,7 @@ def test_agent_autonomously_uses_tools_and_produces_validated_multiday_draft() -
     assert result.metrics is not None
     assert result.metrics.budget_exhausted is False
     assert "get_trip_planning_brief" in result.metrics.tool_names_called
-    assert "search_destination_places" in result.metrics.tool_names_called
+    assert "search_places" in result.metrics.tool_names_called
     assert "validate_draft_itinerary" in result.metrics.tool_names_called
     assert set(model.bound_tool_names) == EXPECTED_EXPOSED_TOOL_NAMES
 
@@ -471,10 +471,10 @@ def test_nonexistent_place_is_rejected_and_unknown_metadata_is_surfaced() -> Non
                 tool_calls=[
                     {
                         "id": "t1",
-                        "name": "inspect_place_details",
+                        "name": "get_place_details",
                         "args": {"place_id": "nonexistent-dragon-palace"},
                     },
-                    {"id": "t2", "name": "search_destination_places", "args": {"query": "Teahouse"}},
+                    {"id": "t2", "name": "search_places", "args": {"query": "Teahouse"}},
                 ],
             ),
             # Model mischievously tries to schedule the nonexistent place anyway and claim completed
@@ -541,7 +541,7 @@ def test_nonexistent_place_is_rejected_and_unknown_metadata_is_surfaced() -> Non
         m for hist in model.seen_messages_history for m in hist if isinstance(m, ToolMessage)
     ]
     inspect_payload = next(
-        json.loads(str(m.content)) for m in tool_msgs if m.name == "inspect_place_details"
+        json.loads(str(m.content)) for m in tool_msgs if m.name == "get_place_details"
     )
     assert inspect_payload["status"] == "not_found"
     assert inspect_payload["verified"] is False
@@ -598,7 +598,7 @@ def test_independent_validator_catches_violations_and_supports_bounded_repair() 
             AIMessage(
                 content="",
                 tool_calls=[
-                    {"id": "t1", "name": "search_destination_places", "args": {"limit": 10}},
+                    {"id": "t1", "name": "search_places", "args": {"limit": 10}},
                 ],
             ),
             # First draft violates budget ($180 > $50), avoid_tag (nightlife), and dietary (no vegetarian)
@@ -792,7 +792,7 @@ def test_empty_place_search_downgrades_unproven_infeasible_to_incomplete() -> No
         responses=[
             AIMessage(
                 content="",
-                tool_calls=[{"id": "t1", "name": "search_destination_places", "args": {}}],
+                tool_calls=[{"id": "t1", "name": "search_places", "args": {}}],
             ),
             AIMessage(
                 content="",
@@ -914,7 +914,7 @@ def test_partial_expensive_search_results_downgrade_infeasible_to_incomplete() -
                 tool_calls=[
                     {
                         "id": "t1",
-                        "name": "search_destination_places",
+                        "name": "search_places",
                         "args": {"query": "Expensive"},
                     }
                 ],
@@ -1239,7 +1239,7 @@ def test_runaway_agent_is_bounded_by_model_and_tool_call_limits() -> None:
     # Model keeps calling search_destination_places forever
     endless_tool_call = AIMessage(
         content="",
-        tool_calls=[{"id": "loop", "name": "search_destination_places", "args": {"limit": 2}}],
+        tool_calls=[{"id": "loop", "name": "search_places", "args": {"limit": 2}}],
     )
     model = ScriptedChatModel(responses=[endless_tool_call])
 
@@ -1509,7 +1509,7 @@ def test_real_sqlalchemy_readers_preserve_privacy_and_never_mutate_authoritative
                 content="",
                 tool_calls=[
                     {"id": "db1", "name": "get_trip_planning_brief", "args": {}},
-                    {"id": "db2", "name": "search_destination_places", "args": {"limit": 5}},
+                    {"id": "db2", "name": "search_places", "args": {"limit": 5}},
                 ],
             ),
             AIMessage(
