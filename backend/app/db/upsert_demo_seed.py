@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 
 from ..domain.auth import hash_password, normalize_email
+from ..domain.plans.workspace_cards import initialize_workspace_cards
 from .models import (
     MemberConstraint,
     MemberConstraintPrivate,
@@ -227,7 +228,7 @@ def _existing_items_map(db, plan_id: str) -> dict[tuple, PlanItem]:
     }
 
 
-def _upsert_items(db, plan: Plan) -> tuple[int, int]:
+def _upsert_items(db, plan: Plan) -> tuple[int, int, tuple[PlanItem, ...]]:
     # S-1a: lock every existing item in id order before mutating several rows.
     db.scalars(
         select(PlanItem)
@@ -238,6 +239,7 @@ def _upsert_items(db, plan: Plan) -> tuple[int, int]:
     existing = _existing_items_map(db, plan.id)
     created = 0
     updated = 0
+    created_rows: list[PlanItem] = []
     for index, item_tuple in enumerate(ITEMS):
         day, when, hour, mins, title, place, price, is_meal, settledness, lat, lng = item_tuple
         key = _item_identity(item_tuple)
@@ -246,6 +248,7 @@ def _upsert_items(db, plan: Plan) -> tuple[int, int]:
             row = PlanItem(plan_id=plan.id)
             db.add(row)
             created += 1
+            created_rows.append(row)
         else:
             updated += 1
         row.day_index = day
@@ -261,7 +264,7 @@ def _upsert_items(db, plan: Plan) -> tuple[int, int]:
         row.lng = lng
         row.photo_url = PHOTOS[index % len(PHOTOS)]
         row.source = "mock"
-    return created, updated
+    return created, updated, tuple(created_rows)
 
 
 def _count(iterable: Iterable[object]) -> int:
@@ -328,8 +331,16 @@ def upsert_demo_seed() -> dict:
         )
 
         plan, created_plan = _ensure_plan(db, trip.id)
-        created_items, updated_items = _upsert_items(db, plan)
+        created_items, updated_items, created_rows = _upsert_items(db, plan)
         db.flush()
+        if not plan.workspace_cards_initialized:
+            # Legacy/demo rows are converted once as one deterministic batch.
+            initialize_workspace_cards(db, plan=plan)
+        elif created_rows:
+            # An established demo Plan only publishes the explicit new rows;
+            # existing user lane order and intentionally missing cards remain
+            # untouched.
+            initialize_workspace_cards(db, plan=plan, activities=created_rows)
         plan.status = "active"
         plan.blocked_reason = None
         plan.estimated_total_per_person = 310.0

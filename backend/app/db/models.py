@@ -38,10 +38,27 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from fractional_indexing import validate_order_key
 
 
 def new_id() -> str:
     return uuid.uuid4().hex
+
+
+def new_unplaced_position_key() -> str:
+    """Return a library-validated compatibility key for legacy ORM writers.
+
+    Workspace writers replace this with an order-aware key before publication.
+    This fallback exists only for old construction paths while they enter that
+    boundary; it must still be a syntactically valid fractional-indexing key.
+    """
+
+    # Fractional-indexing forbids a fractional component ending in its zero
+    # digit.  UUID text is only entropy here; validity is defined by the
+    # library, not by assuming every hexadecimal suffix is legal.
+    key = "a" + uuid.uuid4().hex.rstrip("0")
+    validate_order_key(key)
+    return key
 
 
 class Base(DeclarativeBase):
@@ -464,8 +481,16 @@ class Plan(Base, TimestampMixin):
     # Planning inputs can change after an itinerary exists. Keep the current
     # plan intact, but make that mismatch explicit to clients.
     needs_refresh: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Explicitly separates an empty independent lane from a legacy plan that
+    # still needs its one-time conversion.  An empty lane is valid state.
+    workspace_cards_initialized: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     items: Mapped[list["PlanItem"]] = relationship(back_populates="plan")
+    time_cards: Mapped[list["TimeCard"]] = relationship(
+        back_populates="plan", passive_deletes=True
+    )
 
 
 class MutationIdempotency(Base, TimestampMixin):
@@ -823,11 +848,25 @@ class PlanItem(Base, TimestampMixin):
     """行程里的一个条目。settledness 就是那四档结实程度。"""
 
     __tablename__ = "plan_item"
+    __table_args__ = (
+        Index("ux_plan_item_activity_position", "plan_id", "day_date", "position_key", unique=True),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     plan_id: Mapped[str] = mapped_column(ForeignKey("plan.id"))
     day_index: Mapped[int] = mapped_column(Integer)
     day_date: Mapped[date] = mapped_column(Date)
+    # ActivityCard ordering is independent from TimeCard ordering.  The
+    # legacy start_hour remains a compatibility/projection field during the
+    # CW-01 cutover; card ordering must never be inferred from it.
+    position_key: Mapped[str] = mapped_column(
+        String(255).with_variant(String(255, collation="C"), "postgresql"),
+        nullable=False,
+        default=new_unplaced_position_key,
+    )
+    card_version: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=1, server_default=text("1")
+    )
     start_hour: Mapped[float] = mapped_column(Float)  # 14.5 == 2:30 PM
     duration_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
     title: Mapped[str] = mapped_column(String(300))
@@ -859,6 +898,38 @@ class PlanItem(Base, TimestampMixin):
     consensus_protected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     plan: Mapped[Plan] = relationship(back_populates="items")
+
+
+class TimeCard(Base, TimestampMixin):
+    """One independently ordered time value in a collaborative workspace.
+
+    A TimeCard intentionally has no activity foreign key.  The itinerary
+    projection pairs same-day time and activity lanes by their display rank.
+    """
+
+    __tablename__ = "time_card"
+    __table_args__ = (
+        UniqueConstraint(
+            "plan_id", "day_date", "position_key", name="uq_time_card_plan_day_position"
+        ),
+        Index("ix_time_card_plan_day_position", "plan_id", "day_date", "position_key"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    plan_id: Mapped[str] = mapped_column(
+        ForeignKey("plan.id", ondelete="CASCADE"), nullable=False
+    )
+    day_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    day_date: Mapped[date] = mapped_column(Date, nullable=False)
+    time_value: Mapped[float] = mapped_column(Float, nullable=False)
+    position_key: Mapped[str] = mapped_column(
+        String(255).with_variant(String(255, collation="C"), "postgresql"), nullable=False
+    )
+    card_version: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=1, server_default=text("1")
+    )
+
+    plan: Mapped[Plan] = relationship(back_populates="time_cards")
 
 
 class ItemApproval(Base, TimestampMixin):
@@ -996,4 +1067,4 @@ class UpdateNotice(Base, TimestampMixin):
 
 from .itinerary_revision_trigger import register_itinerary_revision_ddl
 
-register_itinerary_revision_ddl(PlanItem.__table__, PlanChange.__table__)
+register_itinerary_revision_ddl(PlanItem.__table__, TimeCard.__table__, PlanChange.__table__)

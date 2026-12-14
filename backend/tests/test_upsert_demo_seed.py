@@ -1,6 +1,17 @@
 from contextlib import contextmanager
 
-from app.db.models import MemberConstraint, Plan, PlanItem, Preference, Trip, TripMembership, User
+from sqlalchemy import delete, select
+
+from app.db.models import (
+    MemberConstraint,
+    Plan,
+    PlanItem,
+    Preference,
+    TimeCard,
+    Trip,
+    TripMembership,
+    User,
+)
 from app.db import upsert_demo_seed as seed_module
 
 
@@ -76,3 +87,32 @@ def test_upsert_demo_seed_is_idempotent(db, monkeypatch):
     assert len(plans) == 1
     assert len(items) == 9
     assert len(memberships) == 6
+
+
+def test_upsert_demo_seed_does_not_recreate_deleted_cards_for_an_initialized_plan(db, monkeypatch):
+    monkeypatch.setattr(seed_module, "SessionLocal", lambda: _session_override(db))
+    monkeypatch.setattr(seed_module, "ensure_cloud_schema", lambda: None)
+
+    seeded = seed_module.upsert_demo_seed()
+    plan = db.get(Plan, seeded["plan_id"])
+    original_activity_keys = tuple(
+        db.scalars(
+            select(PlanItem.position_key)
+            .where(PlanItem.plan_id == plan.id)
+            .order_by(PlanItem.id)
+        ).all()
+    )
+    db.execute(delete(TimeCard).where(TimeCard.plan_id == plan.id))
+    db.flush()
+
+    repeated = seed_module.upsert_demo_seed()
+
+    assert repeated["created_items"] == 0
+    assert db.scalars(select(TimeCard).where(TimeCard.plan_id == plan.id)).all() == []
+    assert tuple(
+        db.scalars(
+            select(PlanItem.position_key)
+            .where(PlanItem.plan_id == plan.id)
+            .order_by(PlanItem.id)
+        ).all()
+    ) == original_activity_keys
