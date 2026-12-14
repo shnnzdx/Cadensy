@@ -133,6 +133,7 @@ class HiddenOracle:
     required_activity_tags: tuple[str, ...] = ()
     min_activities: int = 1
     allow_repeated_places: bool = False
+    require_multi_source_cross_check: bool = False
     required_facts: tuple[OracleRequiredFact, ...] = ()
     required_fact_keys: tuple[tuple[str, str], ...] = ()  # legacy convenience mirror
     feasible_solution_exists: bool = True
@@ -246,6 +247,8 @@ class IndependentGradeReport:
     hard_constraint_results: tuple[HardConstraintGradeResult, ...]
     commonsense_feasibility_passed: bool
     task_fulfillment_passed: bool
+    grounding_requirements_passed: bool
+    cross_check_verified: bool | None
     all_applicable_hard_constraints_passed: bool
     full_planning_success: bool
     reliability_behavior_passed: bool | None

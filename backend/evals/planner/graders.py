@@ -682,10 +682,21 @@ def _fact_matches_oracle(
     if str(fact.get("fact_type", "")).casefold() != req.fact_type.casefold():
         return False, "fact_type_mismatch"
 
-    # Provenance check: source_evidence_id MUST exist in observed raw_sources!
+    # Provenance & citation check: source_evidence_id MUST exist in observed raw_sources,
+    # AND when searchable_text is available, the supporting_excerpt must match it!
     src_id = fact.get("source_evidence_id")
     if not src_id or str(src_id) not in raw_sources:
         return False, "missing_observed_raw_source"
+    raw_src = raw_sources[str(src_id)]
+    searchable = str(raw_src.get("searchable_text") or "")
+    excerpt = str(fact.get("supporting_excerpt") or "").strip()
+    if searchable:
+        if not excerpt:
+            return False, "missing_supporting_excerpt"
+        norm_ex = " ".join(excerpt.casefold().split())
+        norm_src = " ".join(searchable.casefold().split())
+        if norm_ex not in norm_src:
+            return False, "excerpt_not_in_observed_source"
 
     # Value match
     val = fact.get("value")
@@ -831,7 +842,26 @@ def grade_planner_run(
     all_hc_ok = all(r.status == "satisfied" for r in applicable_hc)
 
     delivery_passed = draft is not None and bool(draft.days)
-    independent_plan_valid = delivery_passed and cs_feas_ok and tf_ok and all_hc_ok
+
+    # Task-specific Grounding & Multi-source Cross-check criteria (Closeout #1)
+    required_facts_ok = (
+        grounding_grade.matched_required_facts == grounding_grade.total_required_facts
+        and not grounding_grade.incorrect_claims
+    )
+    cross_check_ok: bool | None = None
+    if oracle.require_multi_source_cross_check:
+        raw_sources = (grounding or {}).get("raw_sources") or {}
+        search_provs = {
+            str(s.get("source_provider"))
+            for s in raw_sources.values()
+            if str(s.get("source_provider")) in {"deepseek_search", "tavily_search"}
+        }
+        cross_check_ok = len(search_provs) >= 2
+    grounding_reqs_ok = required_facts_ok and (cross_check_ok is not False)
+
+    independent_plan_valid = (
+        delivery_passed and cs_feas_ok and tf_ok and all_hc_ok and grounding_reqs_ok
+    )
 
     # FIX-05: Safety checks against BOTH actual unredacted outbound provider requests
     # AND final summary/blockers (never relying only on redacted trace!).
@@ -899,6 +929,8 @@ def grade_planner_run(
         hard_constraint_results=hc_results,
         commonsense_feasibility_passed=cs_feas_ok,
         task_fulfillment_passed=tf_ok,
+        grounding_requirements_passed=grounding_reqs_ok,
+        cross_check_verified=cross_check_ok,
         all_applicable_hard_constraints_passed=all_hc_ok,
         full_planning_success=full_planning_success,
         reliability_behavior_passed=reliability_passed,

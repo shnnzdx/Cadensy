@@ -163,6 +163,7 @@ class EvaluationObserver:
                     "source_provider": f.source_provider,
                     "original_source_url": f.original_source_url,
                     "source_evidence_id": f.source_evidence_id,
+                    "supporting_excerpt": f.supporting_excerpt[:300],
                     "applicable_date": f.applicable_date,
                     "applicable_days": f.applicable_days,
                     "audience": f.audience,
@@ -202,6 +203,7 @@ class EvaluationObserver:
                     "source_provider": src.source_provider,
                     "original_url": src.original_url,
                     "canonical_url": src.canonical_url,
+                    "searchable_text": src.searchable_text[:600],
                 }
                 for ev_id, src in getattr(workspace.evidence_store, "_raw_sources", {}).items()
             }

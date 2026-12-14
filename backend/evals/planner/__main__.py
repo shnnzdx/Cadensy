@@ -66,6 +66,8 @@ def main() -> int:
     g_budget = GlobalEvaluationBudget(per_run_deadline_seconds=args.deadline)
 
     if args.dry_run:
+        # Closeout #3: Pilot Dry Run and actual execution share the EXACT same config
+        # (including judge_model="none" -> 0 planned Judge calls for first Pilot).
         plan = build_dry_run_plan(
             mode=mode,
             splits=splits,
@@ -74,7 +76,7 @@ def main() -> int:
             configs=(cfg,),
             planner_model_name="deepseek-chat" if mode is not EvaluationMode.OFFLINE else "eval_scripted_offline",
             summary_model_name="deepseek-chat" if mode is not EvaluationMode.OFFLINE else "eval_scripted_offline",
-            judge_model_name="deepseek-chat" if mode is not EvaluationMode.OFFLINE else "none",
+            judge_model_name="none",
             global_budget=g_budget,
             allow_paid=args.allow_paid,
         )

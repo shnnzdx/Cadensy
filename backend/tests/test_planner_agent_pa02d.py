@@ -341,7 +341,8 @@ def test_pa02d_frozen_environment_dry_run_and_global_budget_enforcement() -> Non
     assert plan.trial_count == 3
     assert plan.per_run_deadline_seconds == 45.0
     assert plan.paid_calls_authorized is False
-    assert "unverified estimate" in plan.estimated_cost_usd_range
+    assert "unverified" in plan.estimated_cost_usd_range
+    assert "NOT a guaranteed cap" in plan.estimated_cost_usd_range
 
     # Global Evaluation Budget stops launching subsequent cases and marks them NOT_RUN
     capped_report = run_planner_evaluation(
@@ -705,3 +706,164 @@ def test_fix06_report_metric_separation_and_oracle_assisted_isolation() -> None:
     assert overall["full_planning_success_rate"] == 0.5
     assert overall["evaluation_case_pass_rate"] == 1.0
     assert overall["cost_per_successful_plan"] == 0.0
+
+
+# ---------------------------------------------------------------------------
+# PA-02D Final Foundation Closeout Regressions (1, 2, 3)
+# ---------------------------------------------------------------------------
+
+
+def test_closeout_research_case_fails_if_required_price_fact_unverified_despite_valid_itinerary() -> None:
+    """Valid itinerary alone MUST NOT pass a Research Case when required price fact or cross-check is missing."""
+    cases = load_planner_dataset_v1()
+    s03 = next(c for c in cases if c.case_id == "S03_chicago_crosscheck_sources")
+    brief_s03 = build_brief_from_spec(s03.trip_brief_spec)
+
+    valid_draft = DraftItinerary(
+        destination="Chicago",
+        currency="USD",
+        estimated_known_cost_per_person=0.0,
+        has_unknown_prices=False,
+        days=(
+            DraftDay(
+                day_index=1,
+                day_date=date(2026, 9, 15),
+                theme="Downtown Park",
+                activities=(
+                    DraftActivity("chi-millennium", "Millennium Park", 10.0, 60, False, "Free park", 0.0, "cadensy_place_cache"),
+                ),
+            ),
+        ),
+    )
+    rt_res = PlannerRunResult(
+        status=PlannerOutcomeStatus.COMPLETED,
+        summary="Completed valid park plan without verifying Art Institute price.",
+        draft_itinerary=valid_draft,
+        validation=ValidationReport(is_valid=True),
+        task_plan=(),
+    )
+
+    # Only 1 search provider observed & 0 required facts recorded -> MUST FAIL grounding_requirements_passed!
+    single_provider_grounding = {
+        "raw_sources": {
+            "ev-web-1": {
+                "evidence_id": "ev-web-1",
+                "source_provider": "deepseek_search",
+                "original_url": "https://blog.example.org/chicago-tips",
+                "searchable_text": "Art Institute of Chicago is great.",
+            }
+        },
+        "facts": [],
+    }
+    grade_missing = grade_planner_run(
+        case=s03, brief=brief_s03, run_result=rt_res, grounding=single_provider_grounding
+    )
+    assert grade_missing.commonsense_feasibility_passed is True
+    assert grade_missing.task_fulfillment_passed is True
+    assert grade_missing.cross_check_verified is False
+    assert grade_missing.grounding_requirements_passed is False
+    assert grade_missing.full_task_success is False
+    assert grade_missing.full_planning_success is False
+
+    # Now with 2 distinct search providers AND verified $32 adult fact backed by observed excerpt -> PASSES!
+    verified_grounding = {
+        "raw_sources": {
+            "ev-web-1": {
+                "evidence_id": "ev-web-1",
+                "source_provider": "deepseek_search",
+                "original_url": "https://blog.example.org/chicago-tips",
+                "searchable_text": "Art Institute of Chicago is a must-see.",
+            },
+            "ev-web-2": {
+                "evidence_id": "ev-web-2",
+                "source_provider": "tavily_search",
+                "original_url": "https://artic.example.org/visit",
+                "searchable_text": "Art Institute of Chicago Adult admission is USD 32 per person.",
+            },
+        },
+        "facts": [
+            {
+                "evidence_id": "ev-fact-1",
+                "subject_place_id": "chi-aic",
+                "fact_type": "price",
+                "value": 32.0,
+                "status": "supported",
+                "source_evidence_id": "ev-web-2",
+                "original_source_url": "https://artic.example.org/visit",
+                "supporting_excerpt": "Art Institute of Chicago Adult admission is USD 32 per person.",
+                "currency": "USD",
+                "unit": "per_person",
+                "audience": "adult",
+            }
+        ],
+    }
+    grade_ok = grade_planner_run(
+        case=s03, brief=brief_s03, run_result=rt_res, grounding=verified_grounding
+    )
+    assert grade_ok.cross_check_verified is True
+    assert grade_ok.grounding_requirements_passed is True
+    assert grade_ok.full_task_success is True
+    assert grade_ok.full_planning_success is True
+
+
+def test_closeout_offline_mode_forbids_external_summary_and_judge_even_with_allow_paid() -> None:
+    """Offline mode blocks external Judge (even with allow_paid=True) and external Summary models."""
+
+    class _ExternalDummyModel(BaseChatModel):
+        @property
+        def _llm_type(self) -> str:
+            return "external_dummy"
+
+        def _generate(self, messages: list[BaseMessage], **kwargs: Any) -> ChatResult:
+            return ChatResult(generations=[ChatGeneration(message=AIMessage(content="Nope"))])
+
+    # 1. Offline mode + judge_model + allow_paid=True MUST raise ValueError
+    with pytest.raises(ValueError, match="forbids external LLM Judge"):
+        run_planner_evaluation(
+            mode=EvaluationMode.OFFLINE,
+            case_ids=("P01_kyoto_multiday_feasible",),
+            judge_model=_ExternalDummyModel(),
+            allow_paid=True,
+        )
+
+    # 2. Offline mode + non-scripted summary_model_factory MUST raise ValueError
+    with pytest.raises(ValueError, match="forbids non-scripted external summary models"):
+        run_planner_evaluation(
+            mode=EvaluationMode.OFFLINE,
+            case_ids=("P01_kyoto_multiday_feasible",),
+            summary_model_factory=lambda _c: _ExternalDummyModel(),
+        )
+
+
+def test_closeout_pilot_dry_run_consistency_zero_judge_32k_natural_context_and_conditional_rate() -> None:
+    """First Pilot has 0 Judge calls; Natural workload uses 32K default ContextBudgetConfig; conditional rate reported."""
+    from app.agents.planner_agent import ContextBudgetConfig
+
+    plan = build_dry_run_plan(
+        mode=EvaluationMode.CONTROLLED,
+        case_ids=CONTROLLED_PILOT_CASE_IDS,
+        trial_count=1,
+        planner_model_name="deepseek-chat",
+        summary_model_name="deepseek-chat",
+        judge_model_name="none",
+    )
+    assert plan.case_count == 3
+    assert plan.trial_count == 1
+    assert plan.max_planned_judge_calls == 0
+    assert "0 live paid provider requests" in plan.cost_uncertainty_note
+
+    rep = run_planner_evaluation(
+        mode=EvaluationMode.OFFLINE,
+        case_ids=("S01_kyoto_quiet_temples", "P03_kyoto_tight_budget_or_gap"),
+    )
+    default_window = ContextBudgetConfig().model_context_window
+    assert rep["manifest"]["default_context_profile"]["model_context_window"] == default_window
+    assert rep["manifest"]["actual_global_usage"]["live_paid_provider_requests"] == 0
+    assert rep["cases"][0]["effective_context_profile"]["model_context_window"] == default_window
+
+    overall = rep["summary"]["overall"]
+    # 1 of 2 total cases produced a full plan (0.5), while 1 of 1 FEASIBLE planning cases succeeded (1.0)!
+    assert overall["full_planning_success_count"] == 1
+    assert overall["full_planning_success_rate"] == 0.5
+    assert overall["feasible_planning_cases_executed"] == 1
+    assert overall["feasible_planning_conditional_success_rate"] == 1.0

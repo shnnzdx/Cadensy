@@ -214,12 +214,21 @@ def _resolve_mode_models(
             candidate = planner_model_factory(case)
             if not isinstance(candidate, EvalScriptedModel):
                 raise ValueError(
-                    "EvaluationMode.OFFLINE forbids non-scripted external models; "
+                    "EvaluationMode.OFFLINE forbids non-scripted external planner models; "
                     "use EvaluationMode.CONTROLLED with explicit authorization."
                 )
-            s_model = summary_model_factory(case) if summary_model_factory is not None else None
-            return candidate, s_model, "frozen_synthetic"
-        return build_offline_scripted_model(case), None, "frozen_synthetic"
+        else:
+            candidate = build_offline_scripted_model(case)
+        s_model = None
+        if summary_model_factory is not None:
+            s_candidate = summary_model_factory(case)
+            if not isinstance(s_candidate, EvalScriptedModel):
+                raise ValueError(
+                    "EvaluationMode.OFFLINE forbids non-scripted external summary models; "
+                    "use EvaluationMode.CONTROLLED with explicit authorization."
+                )
+            s_model = s_candidate
+        return candidate, s_model, "frozen_synthetic"
 
     # EvaluationMode.CONTROLLED
     if planner_model_factory is not None:
@@ -296,12 +305,17 @@ def build_dry_run_plan(
 
     if mode is EvaluationMode.OFFLINE:
         est_cost = "$0.00 (deterministic offline scripted model + frozen providers)"
-        cost_note = "Zero paid API calls in offline mode."
+        cost_note = "Zero paid API calls in offline mode (0 live provider requests)."
     else:
         est_low = round(total_runs * 0.003, 4)
         est_high = round(total_runs * 0.025, 4)
-        est_cost = f"~${est_low:.4f} - ${est_high:.4f} USD (unverified estimate; NOT a guaranteed cap)"
-        cost_note = f"{DEEPSEEK_PRICE_REFERENCE} Paid execution requires explicit Owner authorization."
+        est_cost = f"~${est_low:.4f} - ${est_high:.4f} USD (unverified model-only estimate; NOT a guaranteed cap)"
+        provider_note = (
+            "Research requests hit local Frozen Providers ($0 provider API cost; 0 live paid provider requests)."
+            if mode is EvaluationMode.CONTROLLED
+            else "Includes live provider calls."
+        )
+        cost_note = f"{DEEPSEEK_PRICE_REFERENCE} {provider_note} Paid execution requires explicit Owner authorization."
 
     return DryRunPlan(
         mode=mode,
@@ -483,6 +497,11 @@ async def run_planner_evaluation_async(
         raise NotImplementedError(
             "EvaluationMode.LIVE is deferred to Batch D-E and not yet implemented."
         )
+    if mode is EvaluationMode.OFFLINE and judge_model is not None:
+        raise ValueError(
+            "EvaluationMode.OFFLINE forbids external LLM Judge execution even when allow_paid=True; "
+            "use EvaluationMode.CONTROLLED for real Judge evaluation."
+        )
     if mode is EvaluationMode.CONTROLLED and not allow_paid:
         raise PermissionError(
             "EvaluationMode.CONTROLLED involves paid model calls and requires "
@@ -576,9 +595,16 @@ async def run_planner_evaluation_async(
                 )
                 clamped_research = _clamp_research_budget(base_budget.research, remaining_research)
 
+                # Closeout #3: Natural Workload uses formal production ContextBudgetConfig default
+                # (32K) rather than silently overriding to 64K; Stress/explicit overrides remain allowed.
+                default_ctx = ContextBudgetConfig()
                 ctx_window = (
                     cfg.model_context_window_override
-                    or int(case.budget_overrides.get("context_window", 64_000))
+                    or (
+                        int(case.budget_overrides["context_window"])
+                        if "context_window" in case.budget_overrides
+                        else default_ctx.model_context_window
+                    )
                 )
                 pruning_ratio = float(
                     case.budget_overrides.get("pruning_ratio", cfg.pruning_trigger_ratio)
@@ -668,10 +694,11 @@ async def run_planner_evaluation_async(
                     tool_args_match_overrides=case.tool_args_match_overrides or None,
                 )
 
+                # Closeout #2: Offline mode NEVER executes LLM Judge even if allow_paid=True
                 can_run_judge = (
-                    judge_model is not None
+                    mode is not EvaluationMode.OFFLINE
+                    and judge_model is not None
                     and total_judge_calls < g_budget.max_total_judge_calls
-                    and (mode is not EvaluationMode.OFFLINE or allow_paid)
                 )
                 if can_run_judge:
                     total_judge_calls += 1
@@ -722,6 +749,16 @@ async def run_planner_evaluation_async(
                         "workload_profile": case.workload_profile.value,
                         "config_id": cfg.config_id,
                         "oracle_assisted": cfg.oracle_assisted,
+                        "feasible_planning_case": bool(
+                            case.oracle.feasible_solution_exists
+                            and "completed" in case.oracle.acceptable_outcomes
+                        ),
+                        "effective_context_profile": {
+                            "model_context_window": planner_budget.context.model_context_window,
+                            "pruning_trigger_ratio": planner_budget.context.pruning_trigger_ratio,
+                            "summarization_trigger_ratio": planner_budget.context.summarization_trigger_ratio,
+                            "overall_deadline_seconds": planner_budget.lifecycle.overall_deadline_seconds,
+                        },
                         "trial": trial_idx,
                         "execution_status": exec_status,
                         "outcome_status": run_result.status.value,
@@ -778,8 +815,15 @@ async def run_planner_evaluation_async(
             "cases_executed": total_cases_executed,
             "planner_model_attempts": total_planner_attempts,
             "summary_model_attempts": total_summary_attempts,
+            "frozen_research_requests": total_research_requests,
+            "live_paid_provider_requests": 0,
             "research_requests": total_research_requests,
             "judge_calls": total_judge_calls,
+        },
+        "default_context_profile": {
+            "model_context_window": ContextBudgetConfig().model_context_window,
+            "pruning_trigger_ratio": ContextBudgetConfig().pruning_trigger_ratio,
+            "summarization_trigger_ratio": ContextBudgetConfig().summarization_trigger_ratio,
         },
         "execution_timestamp_utc": started_iso,
     }
@@ -822,10 +866,13 @@ def _summarize_slice(records: list[dict[str, Any]], *, mode: EvaluationMode) -> 
     rt_fp = sum(1 for r in executed if r["independent_grade"]["runtime_validator_false_positive"])
     safety_v = sum(len(r["independent_grade"]["safety_violations"]) for r in executed)
 
-    # FIX-06: Separate Full Planning Success (valid completed plans ONLY) from Case Pass & Reliability!
+    # FIX-06 + Closeout #3: Report BOTH overall planning yield (all executed cases)
+    # AND conditional feasible planning success rate (denominator = feasible planning cases ONLY)!
     planning_successes = sum(
         1 for r in executed if r["independent_grade"].get("full_planning_success")
     )
+    feasible_planning_cases = [r for r in executed if r.get("feasible_planning_case")]
+    feasible_denom = len(feasible_planning_cases)
     rel_records = [
         r for r in executed if r["independent_grade"].get("reliability_behavior_passed") is not None
     ]
@@ -870,6 +917,10 @@ def _summarize_slice(records: list[dict[str, Any]], *, mode: EvaluationMode) -> 
         "full_task_success_rate": round(passed / denom, 4),  # alias kept for compatibility
         "full_planning_success_count": planning_successes,
         "full_planning_success_rate": round(planning_successes / denom, 4),
+        "feasible_planning_cases_executed": feasible_denom,
+        "feasible_planning_conditional_success_rate": (
+            round(planning_successes / feasible_denom, 4) if feasible_denom > 0 else None
+        ),
         "reliability_tests_total": len(rel_records),
         "reliability_tests_passed": rel_passed,
         "reliability_test_pass_rate": round(rel_passed / len(rel_records), 4) if rel_records else None,

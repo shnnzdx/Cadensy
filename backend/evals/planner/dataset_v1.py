@@ -303,6 +303,7 @@ def load_planner_dataset_v1() -> tuple[PlannerEvalCase, ...]:
                 routes=(OracleRouteFact("chi-millennium", "chi-aic", "walk", 450.0, 450.0, 360.0, 0.0, "USD"),),
                 acceptable_outcomes=("completed",),
                 required_dates=("2026-09-15",),
+                require_multi_source_cross_check=True,
                 required_facts=(
                     OracleRequiredFact(
                         subject_place_id="chi-aic",
