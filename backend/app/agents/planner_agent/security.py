@@ -200,6 +200,13 @@ class ProtectedDataRegistry:
             if len(cleaned) >= 4:
                 self.protected_literals.add(cleaned.casefold())
 
+    def contains_protected_value(self, text: str) -> bool:
+        """Return True if ``text`` contains any registered protected literal."""
+        if not text or not self.protected_literals:
+            return False
+        lowered = text.casefold()
+        return any(literal in lowered for literal in self.protected_literals)
+
     def check_outbound_text(self, text: str) -> None:
         lowered = text.casefold()
         for literal in self.protected_literals:

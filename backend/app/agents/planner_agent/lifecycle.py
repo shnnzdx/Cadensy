@@ -482,6 +482,7 @@ class BudgetedChatModel(BaseChatModel):
     role: str = "main"  # "main" | "summary"
     max_role_calls: int | None = None
     max_total_calls: int | None = None
+    observer: Any | None = None  # Optional EvaluationObserver (PA-02D D07)
 
     @property
     def _llm_type(self) -> str:
@@ -498,6 +499,7 @@ class BudgetedChatModel(BaseChatModel):
             role=self.role,
             max_role_calls=self.max_role_calls,
             max_total_calls=self.max_total_calls,
+            observer=self.observer,
         )
 
     def _reserve_before_call(self) -> None:
@@ -534,6 +536,35 @@ class BudgetedChatModel(BaseChatModel):
             reported_output_tokens=rep_out,
             latency_ms=int((time.perf_counter() - started) * 1000),
         )
+        if self.observer is not None:
+            first_msg = result.generations[0].message if result.generations else None
+            tc_list = (
+                [
+                    {"id": tc.get("id"), "name": tc.get("name"), "args": tc.get("args")}
+                    for tc in (first_msg.tool_calls or [])
+                    if isinstance(tc, dict)
+                ]
+                if isinstance(first_msg, AIMessage)
+                else []
+            )
+            ev_name = (
+                "summary_attempt_finished"
+                if self.role == "summary"
+                else "model_attempt_finished"
+            )
+            self.observer.record(
+                ev_name,
+                {
+                    "role": self.role,
+                    "est_input_tokens": est_in,
+                    "est_output_tokens": est_out,
+                    "reported_input_tokens": rep_in,
+                    "reported_output_tokens": rep_out,
+                    "latency_ms": int((time.perf_counter() - started) * 1000),
+                    "tool_calls": tc_list,
+                    "content_preview": str(first_msg.content)[:300] if first_msg is not None else "",
+                },
+            )
 
     def _generate(
         self,
@@ -544,6 +575,11 @@ class BudgetedChatModel(BaseChatModel):
     ) -> ChatResult:
         self._reserve_before_call()
         started = time.perf_counter()
+        if self.observer is not None:
+            self.observer.record(
+                "summary_attempt_started" if self.role == "summary" else "model_attempt_started",
+                {"role": self.role, "message_count": len(messages)},
+            )
         try:
             if hasattr(self.inner, "_generate"):
                 result = self.inner._generate(
@@ -554,11 +590,16 @@ class BudgetedChatModel(BaseChatModel):
 
                 msg = self.inner.invoke(messages, **kwargs)
                 result = ChatResult(generations=[ChatGeneration(message=msg)])
-        except BaseException:
+        except BaseException as exc:
             self.lifecycle.model_usage.record_failure(
                 est_input_tokens=count_messages_tokens(messages),
                 latency_ms=int((time.perf_counter() - started) * 1000),
             )
+            if self.observer is not None:
+                self.observer.record(
+                    "summary_attempt_failed" if self.role == "summary" else "model_attempt_failed",
+                    {"role": self.role, "error_type": type(exc).__name__},
+                )
             raise
         self._record_result(messages, result, started)
         return result
@@ -572,6 +613,11 @@ class BudgetedChatModel(BaseChatModel):
     ) -> ChatResult:
         self._reserve_before_call()
         started = time.perf_counter()
+        if self.observer is not None:
+            self.observer.record(
+                "summary_attempt_started" if self.role == "summary" else "model_attempt_started",
+                {"role": self.role, "message_count": len(messages)},
+            )
         rem = self.lifecycle.clock.remaining_for_work()
         if hasattr(self.inner, "_agenerate"):
             coro = self.inner._agenerate(
@@ -597,11 +643,16 @@ class BudgetedChatModel(BaseChatModel):
                     ) from exc
             else:
                 result = await _run_inner()
-        except BaseException:
+        except BaseException as exc:
             self.lifecycle.model_usage.record_failure(
                 est_input_tokens=count_messages_tokens(messages),
                 latency_ms=int((time.perf_counter() - started) * 1000),
             )
+            if self.observer is not None:
+                self.observer.record(
+                    "summary_attempt_failed" if self.role == "summary" else "model_attempt_failed",
+                    {"role": self.role, "error_type": type(exc).__name__},
+                )
             raise
         self._record_result(messages, result, started)
         return result

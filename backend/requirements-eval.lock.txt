@@ -1,0 +1,10 @@
+# Locked evaluation-only dependencies for Cadensy PA-02D (Python 3.13)
+# Kept separate from backend/requirements.lock.txt so production Docker images
+# do not pull evaluation-only packages.
+# Install alongside production lock:
+#   pip install -r requirements.lock.txt -r requirements-eval.lock.txt
+agentevals==0.0.9
+openevals==0.2.6
+rich==15.0.0
+markdown-it-py==4.3.0
+mdurl==0.1.2

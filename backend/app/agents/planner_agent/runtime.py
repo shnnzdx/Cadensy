@@ -161,6 +161,9 @@ def create_planner_agent(
     lifecycle: RunLifecycleController | None = None,
     context_accounting: ContextAccounting | None = None,
     goal: str = "",
+    observer: Any = None,
+    enable_pruning: bool = True,
+    enable_summarization: bool = True,
 ) -> tuple[Any, tuple[str, ...]]:
     """Assemble the travel-scoped LangChain/LangGraph Planner Agent."""
     domain_tools = build_planner_tools(
@@ -170,6 +173,7 @@ def create_planner_agent(
         research_router=research_router,
         research_budget=budget.research,
         lifecycle=lifecycle,
+        observer=observer,
     )
 
     effective_main_model: BaseChatModel = model
@@ -183,6 +187,7 @@ def create_planner_agent(
             role="main",
             max_role_calls=budget.max_model_calls,
             max_total_calls=combined_call_limit,
+            observer=observer,
         )
         effective_summary_model = BudgetedChatModel(
             inner=summary_model or model,
@@ -190,6 +195,7 @@ def create_planner_agent(
             role="summary",
             max_role_calls=max(0, budget.max_summary_model_calls),
             max_total_calls=combined_call_limit,
+            observer=observer,
         )
 
     middleware: list[Any] = [
@@ -218,6 +224,9 @@ def create_planner_agent(
                 config=budget.context,
                 accounting=context_accounting,
                 remaining_budget_fn=remaining_fn,
+                enable_pruning=enable_pruning,
+                enable_summarization=enable_summarization,
+                observer=observer,
             )
         )
 
@@ -353,9 +362,14 @@ async def run_planner_agent_async(
     dns_resolver: DnsResolver | None = None,
     cancel_event: asyncio.Event | None = None,
     clock_fn: Callable[[], float] = time.monotonic,
+    observer: Any = None,
+    enable_pruning: bool = True,
+    enable_summarization: bool = True,
 ) -> PlannerRunResult:
     """Execute one isolated, native-async, deadline-propagated Planner Agent run."""
     run_id = uuid.uuid4().hex
+    if observer is not None:
+        observer.bind_run(run_id=run_id)
     lifecycle = RunLifecycleController(
         lifecycle=request.budget.lifecycle,
         concurrency=request.budget.concurrency,
@@ -424,6 +438,8 @@ async def run_planner_agent_async(
     workspace.protected_registry.register(
         [request.trip_id, request.actor_membership_id, *protected_secrets]
     )
+    if observer is not None:
+        observer.bind_run(run_id=run_id, protected_registry=workspace.protected_registry)
 
     research_router = AdaptiveResearchRouter(
         budget=request.budget.research,
@@ -451,6 +467,9 @@ async def run_planner_agent_async(
             lifecycle=lifecycle,
             context_accounting=context_accounting,
             goal=request.goal,
+            observer=observer,
+            enable_pruning=enable_pruning,
+            enable_summarization=enable_summarization,
         )
     except Exception:
         lifecycle.close_and_record_termination(ExecutionTerminationReason.INTERNAL_ERROR)
@@ -595,6 +614,17 @@ async def run_planner_agent_async(
         wall_clock_enforced=lifecycle.clock.deadline_seconds is not None,
     )
 
+    if observer is not None:
+        observer.capture_final_grounding(workspace)
+        observer.record(
+            "finalization",
+            {
+                "termination_reason": lifecycle.termination_reason.value,
+                "is_valid": final_validation.is_valid,
+                "error_count": len(final_validation.errors),
+            },
+        )
+
     return _finalize_outcome(
         workspace=workspace,
         final_validation=final_validation,
@@ -621,6 +651,9 @@ def run_planner_agent(
     resolve_dns_on_extract: bool = False,
     dns_resolver: DnsResolver | None = None,
     clock_fn: Callable[[], float] = time.monotonic,
+    observer: Any = None,
+    enable_pruning: bool = True,
+    enable_summarization: bool = True,
 ) -> PlannerRunResult:
     """Execute one isolated, bounded Planner Agent run synchronously (backward-compatible)."""
     run_id = uuid.uuid4().hex
@@ -646,6 +679,8 @@ def run_planner_agent(
     workspace.protected_registry.register(
         [request.trip_id, request.actor_membership_id, *protected_secrets]
     )
+    if observer is not None:
+        observer.bind_run(run_id=run_id, protected_registry=workspace.protected_registry)
 
     research_router = AdaptiveResearchRouter(
         budget=request.budget.research,
@@ -672,6 +707,9 @@ def run_planner_agent(
         lifecycle=lifecycle,
         context_accounting=context_accounting,
         goal=request.goal,
+        observer=observer,
+        enable_pruning=enable_pruning,
+        enable_summarization=enable_summarization,
     )
 
     budget_exhausted = False
@@ -753,6 +791,17 @@ def run_planner_agent(
         fallback_model_calls=fallback_model_calls,
         wall_clock_enforced=False,  # sync invoke only enforces cooperative boundary checks
     )
+
+    if observer is not None:
+        observer.capture_final_grounding(workspace)
+        observer.record(
+            "finalization",
+            {
+                "termination_reason": lifecycle.termination_reason.value,
+                "is_valid": final_validation.is_valid,
+                "error_count": len(final_validation.errors),
+            },
+        )
 
     return _finalize_outcome(
         workspace=workspace,

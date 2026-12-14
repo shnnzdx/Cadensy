@@ -248,8 +248,9 @@ jobs:
         working-directory: backend
         run: |
           python -m pip install --requirement requirements.lock.txt
+          python -m pip install --requirement requirements-eval.lock.txt
           python -m pip check
-          python -c "import pydantic_ai; print('pydantic_ai_available')"
+          python -c "import pydantic_ai, agentevals; print('pydantic_ai_and_agentevals_available')"
 
       - name: Verify disposable database boundary
         working-directory: backend
