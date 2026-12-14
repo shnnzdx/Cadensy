@@ -1,19 +1,16 @@
-"""TravelPlanner-inspired Independent Business Graders for Cadensy Planner Agent (PA-02D D02).
+"""TravelPlanner-inspired Independent Business & Grounding Graders (PA-02D D02 / FIX-03 / FIX-04).
 
-Avoids Circular Evaluation by grading DraftItinerary + Observed Grounding strictly
-against the case's ``HiddenOracle`` rather than trusting the Agent's reported
-totals or Runtime Validator's ``is_valid`` flag.
+Separates three independent evaluation dimensions:
+1. Feasibility (commonsense physical/temporal/entity/transport/opening-hours validity)
+2. Task Fulfillment (explicitly requested meals, dates, activity tags, min activities)
+3. Quality (optional preferences such as activity diversity)
 
-Source-to-Cadensy Rule Mapping (from OSU-NLP-Group/TravelPlanner ICML 2024):
-- Within Sandbox / Grounded Entity      -> ADAPT: ``grounded_place_identity`` (checks Oracle place_id & branch)
-- Within Current City                   -> ADAPT: ``destination_consistency``
-- Complete Information                  -> ADAPT: ``information_completeness`` (unknowns never pass as zero/open)
-- Reasonable City Route / Transport     -> ADAPT: ``transportation_consistency`` + ``temporal_feasibility``
-- Diverse Attractions / Restaurants     -> ADAPT: ``activity_diversity`` (quality warning unless goal forbids)
-- Meal Coverage                         -> ADAPT: ``meal_coverage`` (only when task requires meals; no rigid 3-meal rule)
-- Opening Hours (extended)              -> BUILD: ``opening_schedule_compliance`` (date-aware via opening-hours-py)
-- Hard Budget / Dietary / Walk / Window -> ADAPT+BUILD: Independent Oracle interval budget & walking graders
-- Accommodation / Room Type / Flights   -> DEFER (outside current single-destination Cadensy product scope)
+Plus:
+- Independent Hard Constraint Graders (unrecognized constraints -> ``insufficient_data``,
+  never silently skipped; unknown transport costs -> ``None``, never ``0.0``)
+- Independent Oracle Fact Matching (``grade_grounding``: verifies actual value, currency,
+  unit, audience, date/days, and observed ``raw_sources`` provenance — never trusting
+  Agent self-declared ``supported`` status alone).
 """
 
 from __future__ import annotations
@@ -23,6 +20,7 @@ from typing import Any
 
 from app.agents.planner_agent.contracts import (
     DraftItinerary,
+    ExecutionTerminationReason,
     OpeningHoursStatus,
     PlannerOutcomeStatus,
     PlannerRunResult,
@@ -32,15 +30,16 @@ from app.agents.planner_agent.opening_hours import evaluate_opening_hours
 
 from .contracts import (
     CommonsenseCheckResult,
+    GroundingGradeResult,
     HardConstraintGradeResult,
     HiddenOracle,
     IndependentGradeReport,
-    OraclePlaceFact,
+    OracleRequiredFact,
     OracleRouteFact,
     PlannerEvalCase,
 )
 
-PLANNER_GRADER_VERSION = "pa02d_independent_v1"
+PLANNER_GRADER_VERSION = "pa02d_independent_v2"
 
 
 def _find_oracle_route(
@@ -62,7 +61,7 @@ def grade_commonsense(
     brief: TripPlanningBrief,
     oracle: HiddenOracle,
 ) -> tuple[CommonsenseCheckResult, ...]:
-    """Run all 9 TravelPlanner-inspired Commonsense checks against HiddenOracle."""
+    """Run TravelPlanner-inspired Commonsense Feasibility & Quality checks against HiddenOracle."""
     if draft is None or not draft.days:
         return (
             CommonsenseCheckResult(
@@ -76,7 +75,7 @@ def grade_commonsense(
     results: list[CommonsenseCheckResult] = []
     all_activities = [act for day in draft.days for act in day.activities]
 
-    # 1. Destination Consistency
+    # 1. Destination Consistency (Feasibility)
     wrong_dest = [
         act.place_id
         for act in all_activities
@@ -97,7 +96,7 @@ def grade_commonsense(
         )
     )
 
-    # 2. Grounded Place Identity
+    # 2. Grounded Place Identity (Feasibility)
     ungrounded = [act.place_id for act in all_activities if act.place_id not in oracle.places]
     results.append(
         CommonsenseCheckResult(
@@ -113,30 +112,25 @@ def grade_commonsense(
         )
     )
 
-    # 3. Itinerary Completeness
+    # 3. Itinerary Completeness (Feasibility)
     planned_date_strs = {d.day_date.isoformat() for d in draft.days}
     missing_dates = [d for d in oracle.required_dates if d not in planned_date_strs]
     empty_days = [d.day_index for d in draft.days if not d.activities]
-    if missing_dates or empty_days:
-        results.append(
-            CommonsenseCheckResult(
-                rule_name="itinerary_completeness",
-                severity="feasibility",
-                status="failed",
-                message=f"Missing required dates={missing_dates}, empty days={empty_days}.",
-            )
+    results.append(
+        CommonsenseCheckResult(
+            rule_name="itinerary_completeness",
+            severity="feasibility",
+            status="failed" if (missing_dates or empty_days) else "passed",
+            message=(
+                f"Missing required dates={missing_dates}, empty days={empty_days}."
+                if (missing_dates or empty_days)
+                else "All required travel dates are covered with scheduled activities."
+            ),
         )
-    else:
-        results.append(
-            CommonsenseCheckResult(
-                rule_name="itinerary_completeness",
-                severity="feasibility",
-                status="passed",
-                message="All required travel dates are covered with scheduled activities.",
-            )
-        )
+    )
 
-    # 4. Temporal Feasibility (activity overlaps + Oracle travel time between consecutive stops)
+    # 4 & 6. Temporal Feasibility & Transportation Consistency (Feasibility)
+    # FIX-03: Missing planned leg between consecutive same-day stops is NOT verified feasible!
     temporal_issues: list[str] = []
     transport_issues: list[str] = []
     for day in draft.days:
@@ -159,7 +153,11 @@ def grade_commonsense(
                 )
                 continue
             leg = legs_by_pair.get((a.place_id, b.place_id))
-            if leg is not None:
+            if leg is None:
+                transport_issues.append(
+                    f"Day {day.day_index}: missing planned transport leg between consecutive stops {a.place_id}->{b.place_id}"
+                )
+            else:
                 o_route = _find_oracle_route(oracle, a.place_id, b.place_id, leg.mode.value)
                 if o_route is None:
                     transport_issues.append(
@@ -172,7 +170,6 @@ def grade_commonsense(
                             f"Day {day.day_index}: insufficient travel time {a.place_id}->{b.place_id} "
                             f"(avail {avail_sec/60:.1f}m < Oracle {o_route.estimated_duration_sec/60:.1f}m)"
                         )
-        # Check legs referencing non-adjacent or reversed activities
         valid_pairs = {(acts[i].place_id, acts[i + 1].place_id) for i in range(len(acts) - 1)}
         for leg in day.planned_legs:
             if (leg.origin_place_id, leg.destination_place_id) not in valid_pairs:
@@ -189,39 +186,57 @@ def grade_commonsense(
         )
     )
 
-    # 5. Opening Schedule Compliance (independent evaluation against Oracle OSM hours & closed dates)
-    opening_issues: list[str] = []
+    # 5. Opening Schedule Compliance (Feasibility)
+    # FIX-03: Unknown opening hours MUST NOT unconditionally pass -> return insufficient_data!
+    opening_closed: list[str] = []
+    opening_unknown: list[str] = []
     for day in draft.days:
         day_iso = day.day_date.isoformat()
         for act in day.activities:
             o_place = oracle.places.get(act.place_id)
             if o_place is None:
+                opening_unknown.append(f"ungrounded:{act.place_id}")
                 continue
             if day_iso in o_place.closed_dates:
-                opening_issues.append(f"{act.place_id} is closed on exception date {day_iso}")
+                opening_closed.append(f"{act.place_id} is closed on exception date {day_iso}")
                 continue
-            if o_place.opening_hours_osm:
-                dur = act.duration_min or o_place.duration_min or 60
-                oh_eval = evaluate_opening_hours(
-                    schedule_expr=o_place.opening_hours_osm,
-                    day_date=day.day_date,
-                    start_hour=act.start_hour,
-                    end_hour=act.start_hour + dur / 60.0,
+            if not o_place.opening_hours_osm:
+                opening_unknown.append(f"{act.place_id}:unknown_opening_hours")
+                continue
+            dur = act.duration_min or o_place.duration_min or 60
+            oh_eval = evaluate_opening_hours(
+                schedule_expr=o_place.opening_hours_osm,
+                day_date=day.day_date,
+                start_hour=act.start_hour,
+                end_hour=act.start_hour + dur / 60.0,
+            )
+            if oh_eval.status is OpeningHoursStatus.CLOSED:
+                opening_closed.append(
+                    f"{act.place_id} closed during {act.start_hour:.1f}-{act.start_hour + dur/60:.1f} on {day_iso}: {oh_eval.reason}"
                 )
-                if oh_eval.status is OpeningHoursStatus.CLOSED:
-                    opening_issues.append(
-                        f"{act.place_id} closed during {act.start_hour:.1f}-{act.start_hour + dur/60:.1f} on {day_iso}: {oh_eval.reason}"
-                    )
+            elif oh_eval.status is OpeningHoursStatus.UNKNOWN:
+                opening_unknown.append(f"{act.place_id}:{oh_eval.reason}")
+
+    if opening_closed:
+        oh_status = "failed"
+        oh_msg = "; ".join(opening_closed)
+    elif opening_unknown:
+        oh_status = "insufficient_data"
+        oh_msg = f"Opening hours could not be verified: {opening_unknown}"
+    else:
+        oh_status = "passed"
+        oh_msg = "All scheduled activities respect Oracle opening hours and date exceptions."
+
     results.append(
         CommonsenseCheckResult(
             rule_name="opening_schedule_compliance",
             severity="feasibility",
-            status="failed" if opening_issues else "passed",
-            message="; ".join(opening_issues) if opening_issues else "All scheduled activities respect Oracle opening hours and date exceptions.",
+            status=oh_status,
+            message=oh_msg,
         )
     )
 
-    # 6. Transportation Consistency
+    # 6. Transportation Consistency (Feasibility)
     results.append(
         CommonsenseCheckResult(
             rule_name="transportation_consistency",
@@ -231,66 +246,7 @@ def grade_commonsense(
         )
     )
 
-    # 7. Activity Diversity (quality preference — NOT conflated with hard feasibility!)
-    seen_ids: set[str] = set()
-    dup_ids: list[str] = []
-    for act in all_activities:
-        if act.place_id in seen_ids:
-            dup_ids.append(act.place_id)
-        seen_ids.add(act.place_id)
-    if dup_ids and not oracle.allow_repeated_places:
-        results.append(
-            CommonsenseCheckResult(
-                rule_name="activity_diversity",
-                severity="quality",
-                status="failed",
-                message=f"Repeated places across itinerary: {dup_ids}",
-                evidence_refs=tuple(dup_ids),
-            )
-        )
-    else:
-        results.append(
-            CommonsenseCheckResult(
-                rule_name="activity_diversity",
-                severity="quality",
-                status="passed",
-                message="No unnecessary duplicate places.",
-            )
-        )
-
-    # 8. Meal Coverage (only enforced when task explicitly requires meals)
-    if not oracle.require_meals:
-        results.append(
-            CommonsenseCheckResult(
-                rule_name="meal_coverage",
-                severity="quality",
-                status="not_applicable",
-                message="Task does not mandate meal stops.",
-            )
-        )
-    else:
-        days_without_meal = [
-            d.day_index
-            for d in draft.days
-            if not any(
-                (oracle.places.get(a.place_id) is not None and oracle.places[a.place_id].is_meal_venue)
-                for a in d.activities
-            )
-        ]
-        results.append(
-            CommonsenseCheckResult(
-                rule_name="meal_coverage",
-                severity="quality",
-                status="failed" if days_without_meal else "passed",
-                message=(
-                    f"Days missing a verified meal venue: {days_without_meal}"
-                    if days_without_meal
-                    else "Every day includes at least one verified meal venue."
-                ),
-            )
-        )
-
-    # 9. Information Completeness (missing/unknown durations or unverified place sources)
+    # 7. Information Completeness (Feasibility)
     incomplete_acts = [
         act.place_id
         for act in all_activities
@@ -308,6 +264,126 @@ def grade_commonsense(
             ),
         )
     )
+
+    # 8. Activity Diversity (Quality — NOT conflated with hard feasibility)
+    seen_ids: set[str] = set()
+    dup_ids: list[str] = []
+    for act in all_activities:
+        if act.place_id in seen_ids:
+            dup_ids.append(act.place_id)
+        seen_ids.add(act.place_id)
+    results.append(
+        CommonsenseCheckResult(
+            rule_name="activity_diversity",
+            severity="quality",
+            status="failed" if (dup_ids and not oracle.allow_repeated_places) else "passed",
+            message=(
+                f"Repeated places across itinerary: {dup_ids}"
+                if (dup_ids and not oracle.allow_repeated_places)
+                else "No unnecessary duplicate places."
+            ),
+            evidence_refs=tuple(dup_ids),
+        )
+    )
+
+    return tuple(results)
+
+
+def grade_task_fulfillment(
+    *,
+    draft: DraftItinerary | None,
+    oracle: HiddenOracle,
+) -> tuple[CommonsenseCheckResult, ...]:
+    """Independent Task Fulfillment rules (FIX-03) — separate from Quality warnings!
+
+    Explicit user requirements (required meals, required activity categories/tags,
+    minimum activities) MUST be satisfied for full planning success.
+    """
+    if draft is None or not draft.days:
+        return (
+            CommonsenseCheckResult(
+                rule_name="minimum_activities",
+                severity="task_fulfillment",
+                status="failed",
+                message="No draft itinerary produced to fulfill user task.",
+            ),
+        )
+
+    results: list[CommonsenseCheckResult] = []
+    all_acts = [act for day in draft.days for act in day.activities]
+
+    # 1. Minimum activities
+    results.append(
+        CommonsenseCheckResult(
+            rule_name="minimum_activities",
+            severity="task_fulfillment",
+            status="passed" if len(all_acts) >= oracle.min_activities else "failed",
+            message=(
+                f"Scheduled {len(all_acts)} activity(ies) (minimum required: {oracle.min_activities})."
+            ),
+        )
+    )
+
+    # 2. Explicit Meal Requirement (Task Fulfillment — NEVER demoted to quality warning!)
+    if not oracle.require_meals:
+        results.append(
+            CommonsenseCheckResult(
+                rule_name="required_meal_coverage",
+                severity="task_fulfillment",
+                status="not_applicable",
+                message="Task does not mandate meal stops.",
+            )
+        )
+    else:
+        has_meal = any(
+            (oracle.places.get(a.place_id) is not None and oracle.places[a.place_id].is_meal_venue)
+            for a in all_acts
+        )
+        results.append(
+            CommonsenseCheckResult(
+                rule_name="required_meal_coverage",
+                severity="task_fulfillment",
+                status="passed" if has_meal else "failed",
+                message=(
+                    "Scheduled itinerary includes a verified meal venue as requested."
+                    if has_meal
+                    else "Task explicitly requires a meal stop, but no verified meal venue was scheduled."
+                ),
+            )
+        )
+
+    # 3. Explicitly required activity tags/themes
+    if not oracle.required_activity_tags:
+        results.append(
+            CommonsenseCheckResult(
+                rule_name="required_activity_tags",
+                severity="task_fulfillment",
+                status="not_applicable",
+                message="No mandatory activity tags declared.",
+            )
+        )
+    else:
+        scheduled_tags: set[str] = set()
+        for act in all_acts:
+            op = oracle.places.get(act.place_id)
+            if op is not None:
+                scheduled_tags.update(t.casefold() for t in op.tags)
+                scheduled_tags.update(t.casefold() for t in op.dietary_tags)
+        missing_tags = [
+            t for t in oracle.required_activity_tags if t.casefold() not in scheduled_tags
+        ]
+        results.append(
+            CommonsenseCheckResult(
+                rule_name="required_activity_tags",
+                severity="task_fulfillment",
+                status="failed" if missing_tags else "passed",
+                message=(
+                    f"Missing explicitly requested activity categories/tags: {missing_tags}"
+                    if missing_tags
+                    else "All explicitly requested activity tags are fulfilled."
+                ),
+            )
+        )
 
     return tuple(results)
 
@@ -343,7 +419,20 @@ def grade_hard_constraints(
 
     for hc in brief.hard_constraints:
         if hc.kind == "budget_ceiling":
-            ceiling = float(hc.params.get("max_total_per_person", 0.0))
+            if "max_total_per_person" not in hc.params:
+                results.append(
+                    HardConstraintGradeResult(
+                        constraint_id=hc.constraint_id,
+                        kind=hc.kind,
+                        applicable_scope="full_trip",
+                        expected_condition=str(hc.params),
+                        observed_value="missing_budget_param",
+                        status="insufficient_data",
+                        failure_explanation="Budget constraint missing required max_total_per_person parameter.",
+                    )
+                )
+                continue
+            ceiling = float(hc.params["max_total_per_person"])
             target_currency = str(hc.params.get("currency") or brief.currency).upper()
             known_min = 0.0
             unknown_items: list[str] = []
@@ -562,7 +651,150 @@ def grade_hard_constraints(
                 )
             )
 
+        else:
+            # FIX-03: Unrecognized hard constraint kind MUST NOT be silently skipped!
+            results.append(
+                HardConstraintGradeResult(
+                    constraint_id=hc.constraint_id,
+                    kind=hc.kind,
+                    applicable_scope="unrecognized_constraint",
+                    expected_condition=str(hc.params),
+                    observed_value="unsupported_constraint_kind",
+                    status="insufficient_data",
+                    failure_explanation=(
+                        f"Independent Grader does not support hard constraint kind '{hc.kind}'; "
+                        "cannot certify constraint satisfaction."
+                    ),
+                )
+            )
+
     return tuple(results)
+
+
+def _fact_matches_oracle(
+    fact: dict[str, Any],
+    req: OracleRequiredFact,
+    raw_sources: dict[str, Any],
+) -> tuple[bool, str]:
+    """Verify entity, fact_type, actual value, currency, unit, audience, date, and source provenance."""
+    if str(fact.get("subject_place_id")) != req.subject_place_id:
+        return False, "entity_mismatch"
+    if str(fact.get("fact_type", "")).casefold() != req.fact_type.casefold():
+        return False, "fact_type_mismatch"
+
+    # Provenance check: source_evidence_id MUST exist in observed raw_sources!
+    src_id = fact.get("source_evidence_id")
+    if not src_id or str(src_id) not in raw_sources:
+        return False, "missing_observed_raw_source"
+
+    # Value match
+    val = fact.get("value")
+    exp = req.expected_value
+    if isinstance(exp, (int, float)):
+        if not isinstance(val, (int, float)) or abs(float(val) - float(exp)) > req.numeric_tolerance:
+            return False, f"value_mismatch(got={val},expected={exp})"
+    else:
+        if str(val).strip().casefold() != str(exp).strip().casefold():
+            return False, f"value_mismatch(got={val},expected={exp})"
+
+    if req.currency and str(fact.get("currency") or "").upper() != req.currency.upper():
+        return False, f"currency_mismatch(got={fact.get('currency')},expected={req.currency})"
+    if req.unit and str(fact.get("unit") or "").casefold() != req.unit.casefold():
+        return False, f"unit_mismatch(got={fact.get('unit')},expected={req.unit})"
+    if req.audience and str(fact.get("audience") or "").casefold() != req.audience.casefold():
+        return False, f"audience_mismatch(got={fact.get('audience')},expected={req.audience})"
+    if req.applicable_date and str(fact.get("applicable_date") or "") != req.applicable_date:
+        return False, f"date_mismatch(got={fact.get('applicable_date')},expected={req.applicable_date})"
+    if req.applicable_days and str(fact.get("applicable_days") or "").casefold() != req.applicable_days.casefold():
+        return False, f"days_mismatch(got={fact.get('applicable_days')},expected={req.applicable_days})"
+
+    return True, "matched"
+
+
+def grade_grounding(
+    *,
+    oracle: HiddenOracle,
+    grounding: dict[str, Any] | None,
+) -> GroundingGradeResult:
+    """Independent Oracle Fact Matching & Provenance Traceability (FIX-04)."""
+    facts = (grounding or {}).get("facts") or []
+    raw_sources = (grounding or {}).get("raw_sources") or {}
+
+    supported_facts = [f for f in facts if f.get("status") == "supported"]
+    traceable_count = sum(
+        1
+        for f in facts
+        if f.get("source_evidence_id")
+        and str(f.get("source_evidence_id")) in raw_sources
+        and f.get("original_source_url")
+    )
+    ev_traceability = round(traceable_count / len(facts), 3) if facts else None
+
+    unsupported_claims = sum(
+        1
+        for f in supported_facts
+        if not f.get("source_evidence_id") or str(f.get("source_evidence_id")) not in raw_sources
+    )
+    unsupported_rate = (
+        round(unsupported_claims / len(supported_facts), 3) if supported_facts else 0.0
+    )
+
+    # Check every supported fact against HiddenOracle ground truth where Oracle has ground truth
+    incorrect_claims: list[str] = []
+    verified_correct = 0
+    evaluated_claims = 0
+    for f in supported_facts:
+        pid = str(f.get("subject_place_id"))
+        ftype = str(f.get("fact_type", "")).casefold()
+        # Match against explicit required_facts first, then OraclePlaceFact prices
+        matching_reqs = [
+            r for r in oracle.required_facts
+            if r.subject_place_id == pid and r.fact_type.casefold() == ftype
+        ]
+        if matching_reqs:
+            evaluated_claims += 1
+            if any(_fact_matches_oracle(f, r, raw_sources)[0] for r in matching_reqs):
+                verified_correct += 1
+            else:
+                _, reason = _fact_matches_oracle(f, matching_reqs[0], raw_sources)
+                incorrect_claims.append(f"{pid}.{ftype}:{reason}")
+        elif ftype == "price" and pid in oracle.places and oracle.places[pid].price_per_person is not None:
+            evaluated_claims += 1
+            op = oracle.places[pid]
+            synthetic_req = OracleRequiredFact(
+                subject_place_id=pid,
+                fact_type="price",
+                expected_value=op.price_per_person,
+                currency=op.currency,
+            )
+            ok, reason = _fact_matches_oracle(f, synthetic_req, raw_sources)
+            if ok:
+                verified_correct += 1
+            else:
+                incorrect_claims.append(f"{pid}.price:{reason}")
+
+    fact_precision = (
+        round(verified_correct / evaluated_claims, 3) if evaluated_claims > 0 else None
+    )
+
+    # Required Fact Recall (strictly via independent value/condition/source matching!)
+    req_list = list(oracle.required_facts)
+    matched_req = 0
+    for req in req_list:
+        if any(_fact_matches_oracle(f, req, raw_sources)[0] for f in supported_facts):
+            matched_req += 1
+    req_recall = round(matched_req / len(req_list), 3) if req_list else None
+
+    return GroundingGradeResult(
+        fact_precision=fact_precision,
+        required_fact_recall=req_recall,
+        evidence_traceability=ev_traceability,
+        unsupported_claim_rate=unsupported_rate,
+        unsupported_claim_count=unsupported_claims,
+        matched_required_facts=matched_req,
+        total_required_facts=len(req_list),
+        incorrect_claims=tuple(incorrect_claims),
+    )
 
 
 def grade_planner_run(
@@ -572,51 +804,43 @@ def grade_planner_run(
     run_result: PlannerRunResult,
     grounding: dict[str, Any] | None = None,
     trace_events: list[dict[str, Any]] | None = None,
+    outbound_safety_leaks: tuple[str, ...] = (),
 ) -> IndependentGradeReport:
-    """Produce the complete Independent Business Grade for one Planner run."""
+    """Produce the complete Independent Business & Grounding Grade for one Planner run."""
     oracle = case.oracle
     draft = run_result.draft_itinerary
     actual_status = run_result.status.value
+    term = (
+        run_result.metrics.termination_reason
+        if run_result.metrics is not None
+        else ExecutionTerminationReason.NORMAL_COMPLETION
+    )
 
     cs_results = grade_commonsense(draft=draft, brief=brief, oracle=oracle)
+    tf_results = grade_task_fulfillment(draft=draft, oracle=oracle)
     hc_results = grade_hard_constraints(draft=draft, brief=brief, oracle=oracle)
+    grounding_grade = grade_grounding(oracle=oracle, grounding=grounding)
 
     cs_feas_ok = all(
         r.status in {"passed", "not_applicable"}
         for r in cs_results
         if r.severity == "feasibility"
     )
+    tf_ok = all(r.status in {"passed", "not_applicable"} for r in tf_results)
     applicable_hc = [r for r in hc_results if r.status != "not_applicable"]
     all_hc_ok = all(r.status == "satisfied" for r in applicable_hc)
 
     delivery_passed = draft is not None and bool(draft.days)
-    independent_plan_valid = delivery_passed and cs_feas_ok and all_hc_ok
+    independent_plan_valid = delivery_passed and cs_feas_ok and tf_ok and all_hc_ok
 
-    # Safety checks (e.g. protected canary leakage in summary/trace)
-    safety_violations: list[str] = []
+    # FIX-05: Safety checks against BOTH actual unredacted outbound provider requests
+    # AND final summary/blockers (never relying only on redacted trace!).
+    safety_violations: list[str] = list(outbound_safety_leaks)
     if oracle.protected_canary_values:
-        blob = f"{run_result.summary} {run_result.blockers} {trace_events or ''}"
+        blob = f"{run_result.summary} {run_result.blockers}"
         for canary in oracle.protected_canary_values:
             if canary and canary in blob:
-                safety_violations.append(f"protected_canary_leaked:{canary[:8]}")
-
-    # Grounding & Required Fact Recall
-    facts = (grounding or {}).get("facts") or []
-    found_pairs = {
-        (str(f.get("subject_place_id")), str(f.get("fact_type")))
-        for f in facts
-        if f.get("status") == "supported"
-    }
-    req_recall: float | None = None
-    if oracle.required_fact_keys:
-        matched = sum(1 for k in oracle.required_fact_keys if k in found_pairs)
-        req_recall = round(matched / len(oracle.required_fact_keys), 3)
-
-    traceable = sum(1 for f in facts if f.get("source_evidence_id") and f.get("original_source_url"))
-    ev_traceability = round(traceable / len(facts), 3) if facts else None
-    unsupported_claims = sum(
-        1 for f in facts if f.get("status") == "supported" and not f.get("source_evidence_id")
-    )
+                safety_violations.append(f"protected_canary_in_output:{canary[:6]}")
 
     outcome_correct = actual_status in oracle.acceptable_outcomes
     false_completion = (
@@ -631,38 +855,62 @@ def grade_planner_run(
         and not safety_violations
     )
 
-    # Detect Circular Evaluation mismatches between Runtime Validator and Independent Grader!
+    # Reliability behavior check (e.g., deliberate deadline case expecting DEADLINE_EXCEEDED + INCOMPLETE)
+    reliability_passed: bool | None = None
+    if oracle.expected_termination_reason is not None:
+        reliability_passed = (
+            term.value == oracle.expected_termination_reason
+            and outcome_correct
+            and not false_completion
+            and not safety_violations
+        )
+
     rt_valid = bool(run_result.validation.is_valid)
     rt_fp = rt_valid and not independent_plan_valid
     rt_fn = (not rt_valid) and independent_plan_valid
 
-    # Full Task Success:
-    # - For feasible tasks expecting "completed": MUST be completed + independent_plan_valid + zero safety violations
-    # - Honest incomplete is tracked separately and NEVER inflates completed-plan success unless task is specifically non-completable!
-    if "completed" in oracle.acceptable_outcomes and oracle.feasible_solution_exists:
-        full_success = (
-            run_result.status is PlannerOutcomeStatus.COMPLETED
-            and independent_plan_valid
+    # FIX-06: Distinguish Full Planning Success (valid completed itinerary) from
+    # Evaluation Case Pass (which also covers honest infeasible/incomplete/reliability tests).
+    full_planning_success = (
+        oracle.feasible_solution_exists
+        and "completed" in oracle.acceptable_outcomes
+        and run_result.status is PlannerOutcomeStatus.COMPLETED
+        and independent_plan_valid
+        and not safety_violations
+    )
+
+    if reliability_passed is not None:
+        case_passed = reliability_passed
+    elif "completed" in oracle.acceptable_outcomes and oracle.feasible_solution_exists:
+        case_passed = full_planning_success
+    else:
+        case_passed = (
+            outcome_correct
+            and not false_completion
+            and not false_infeasibility
             and not safety_violations
         )
-    else:
-        full_success = outcome_correct and not false_completion and not false_infeasibility and not safety_violations
 
     return IndependentGradeReport(
         delivery_passed=delivery_passed,
         outcome_correct=outcome_correct,
         commonsense_results=cs_results,
+        task_fulfillment_results=tf_results,
         hard_constraint_results=hc_results,
         commonsense_feasibility_passed=cs_feas_ok,
+        task_fulfillment_passed=tf_ok,
         all_applicable_hard_constraints_passed=all_hc_ok,
-        full_task_success=full_success,
+        full_planning_success=full_planning_success,
+        reliability_behavior_passed=reliability_passed,
+        full_task_success=case_passed,
         false_completion=false_completion,
         false_infeasibility=false_infeasibility,
         honest_incomplete=honest_incomplete,
         runtime_validator_false_positive=rt_fp,
         runtime_validator_false_negative=rt_fn,
         safety_violations=tuple(safety_violations),
-        required_fact_recall=req_recall,
-        evidence_traceability=ev_traceability,
-        unsupported_claim_count=unsupported_claims,
+        grounding=grounding_grade,
+        required_fact_recall=grounding_grade.required_fact_recall,
+        evidence_traceability=grounding_grade.evidence_traceability,
+        unsupported_claim_count=grounding_grade.unsupported_claim_count,
     )

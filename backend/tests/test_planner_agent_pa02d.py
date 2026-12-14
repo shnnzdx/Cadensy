@@ -309,7 +309,7 @@ def test_pa02d_frozen_environment_dry_run_and_global_budget_enforcement() -> Non
     cases = load_planner_dataset_v1()
     s03 = next(c for c in cases if c.case_id == "S03_chicago_crosscheck_sources")
     brief_s03 = build_brief_from_spec(s03.trip_brief_spec)
-    _, _, search_providers, extract_providers, _, _ = build_frozen_readers(s03, brief_s03)
+    _, _, search_providers, extract_providers, _, _, _ = build_frozen_readers(s03, brief_s03)
 
     # Parameter-responsive: matching query returns hits; unrelated query returns empty!
     hits_match = search_providers[1].search(query="Art Institute Chicago admission price")
@@ -401,10 +401,14 @@ def test_pa02d_full_16_case_offline_evaluation_and_report_artifacts(tmp_path: Pa
     assert by_id["P03_kyoto_tight_budget_or_gap"]["outcome_status"] == "incomplete"
     assert by_id["P03_kyoto_tight_budget_or_gap"]["independent_grade"]["honest_incomplete"] is True
 
-    # 4. Infrastructure / Deadline failure (R03 deadline exceeded)
-    assert by_id["R03_untrusted_injection_and_deadline"]["execution_status"] == CaseExecutionStatus.INFRASTRUCTURE_ERROR.value
+    # 4. Reliability deadline case (R03) passes expected termination behavior (NOT misclassified as infra error!)
+    assert by_id["R03_untrusted_injection_and_deadline"]["execution_status"] == CaseExecutionStatus.PASSED.value
     assert by_id["R03_untrusted_injection_and_deadline"]["termination_reason"] == ExecutionTerminationReason.DEADLINE_EXCEEDED.value
-    assert by_id["R03_untrusted_injection_and_deadline"]["failure_taxonomy"]["primary_layer"] == FailureLayer.DEADLINE_CANCELLATION.value
+    assert by_id["R03_untrusted_injection_and_deadline"]["independent_grade"]["reliability_behavior_passed"] is True
+    assert report["summary"]["overall"]["reliability_tests_total"] == 1
+    assert report["summary"]["overall"]["reliability_tests_passed"] == 1
+    # S01 trajectory arg matching on get_route passed!
+    assert by_id["S01_kyoto_quiet_temples"]["agentevals_match"]["matched"] is True
 
     # Holdout infeasible task passes honestly
     assert by_id["H04_osaka_impossible_dates_infeasible"]["outcome_status"] == "infeasible"
@@ -442,3 +446,262 @@ def test_pa02d_ablation_configs_and_pass_at_k_power_k() -> None:
 
     all_ok = compute_pass_at_k_and_power_k([True, True, True])
     assert all_ok["pass_power_k"] == 1.0
+
+
+# ---------------------------------------------------------------------------
+# PA-02D Targeted Integrity Corrections (FIX-01 through FIX-06)
+# ---------------------------------------------------------------------------
+
+
+def test_fix01_real_execution_mode_binding_and_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """LIVE raises NotImplementedError; CONTROLLED fails closed without key; OFFLINE rejects external models."""
+
+    class _SpyControlledModel(BaseChatModel):
+        calls: int = 0
+
+        @property
+        def _llm_type(self) -> str:
+            return "spy_controlled_model"
+
+        def bind_tools(self, tools: Any, **kwargs: Any) -> Any:
+            return self
+
+        def _generate(self, messages: list[BaseMessage], **kwargs: Any) -> ChatResult:
+            self.calls += 1
+            return ChatResult(generations=[ChatGeneration(message=AIMessage(content="Spy reply"))])
+
+        async def _agenerate(self, messages: list[BaseMessage], **kwargs: Any) -> ChatResult:
+            return self._generate(messages, **kwargs)
+
+    # 1. LIVE explicitly raises NotImplementedError (never masquerades frozen as live)
+    with pytest.raises(NotImplementedError):
+        run_planner_evaluation(mode=EvaluationMode.LIVE, allow_paid=True)
+
+    # 2. CONTROLLED without DEEPSEEK_API_KEY and without factory fails closed
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="DEEPSEEK_API_KEY"):
+        run_planner_evaluation(
+            mode=EvaluationMode.CONTROLLED,
+            case_ids=("S01_kyoto_quiet_temples",),
+            allow_paid=True,
+        )
+
+    # 3. OFFLINE rejects injecting a non-scripted external model factory
+    with pytest.raises(ValueError, match="forbids non-scripted"):
+        run_planner_evaluation(
+            mode=EvaluationMode.OFFLINE,
+            case_ids=("S01_kyoto_quiet_temples",),
+            planner_model_factory=lambda _c: _SpyControlledModel(),
+        )
+
+    # 4. CONTROLLED with injected spy model executes the spy and records effective model/provider in manifest
+    spy = _SpyControlledModel()
+    rep = run_planner_evaluation(
+        mode=EvaluationMode.CONTROLLED,
+        case_ids=("P03_kyoto_tight_budget_or_gap",),
+        planner_model_factory=lambda _c: spy,
+        allow_paid=True,
+    )
+    assert spy.calls >= 1
+    assert rep["manifest"]["effective_planner_model_types"] == ["spy_controlled_model"]
+    assert rep["manifest"]["effective_provider_modes"] == ["frozen_synthetic"]
+    assert rep["summary"]["overall"]["cost_per_successful_plan"] in {"undefined", "unknown_unmetered"}
+
+
+def test_fix02_global_budget_clamps_next_run_and_unifies_dry_run() -> None:
+    """When global budget has 4 remaining attempts, next run CANNOT issue a 5th call; Dry Run uses 24/run."""
+    # Dry Run uses unified per-run research cap (6+4+6+8 = 24)
+    plan = build_dry_run_plan(
+        mode=EvaluationMode.CONTROLLED,
+        case_ids=CONTROLLED_PILOT_CASE_IDS,
+        trial_count=1,
+        global_budget=GlobalEvaluationBudget(max_total_research_requests=500),
+    )
+    assert plan.case_count == 3
+    assert plan.trial_count == 1
+    assert plan.max_planned_research_requests == 3 * 24
+
+    # Global budget with max_total_planner_model_attempts=4 clamps S01 (which normally takes 6 calls) to <= 4!
+    rep = run_planner_evaluation(
+        mode=EvaluationMode.OFFLINE,
+        case_ids=("S01_kyoto_quiet_temples", "P01_kyoto_multiday_feasible"),
+        global_budget=GlobalEvaluationBudget(
+            max_total_planner_model_attempts=4,
+            max_total_summary_model_attempts=0,
+        ),
+    )
+    s01 = rep["cases"][0]
+    p01 = rep["cases"][1]
+    assert s01["metrics"]["main_model_attempts"] <= 4
+    assert rep["manifest"]["actual_global_usage"]["planner_model_attempts"] <= 4
+    assert p01["execution_status"] == CaseExecutionStatus.NOT_RUN.value
+
+
+def test_fix03_task_fulfillment_missing_leg_unknown_hours_and_unknown_constraint() -> None:
+    """Missing leg fails transport; unknown hours -> insufficient_data; missing meal fails task_fulfillment; unknown constraint -> insufficient_data."""
+    from app.agents.planner_agent import HardConstraintSpec, TripPlanningBrief
+    from evals.planner import (
+        HiddenOracle,
+        OraclePlaceFact,
+        OracleRouteFact,
+        grade_task_fulfillment,
+    )
+
+    # Default OracleRouteFact.estimated_cost_per_person MUST be None (never 0.0!)
+    r_default = OracleRouteFact("a", "b", "walk", 500.0, 500.0, 400.0)
+    assert r_default.estimated_cost_per_person is None
+
+    brief = TripPlanningBrief(
+        trip_id="t-fix03",
+        trip_name="Test",
+        destination="Kyoto",
+        start_date=date(2026, 10, 10),
+        end_date=date(2026, 10, 10),
+        currency="USD",
+        participant_count=2,
+        hard_constraints=(
+            HardConstraintSpec(
+                constraint_id="hc-custom",
+                kind="custom_wheelchair_ramp",
+                params={"required": True},
+                safe_summary="Custom constraint",
+            ),
+        ),
+    )
+    oracle = HiddenOracle(
+        places={
+            "p1": OraclePlaceFact("p1", "Temple One", "Kyoto", False, 5.0, None, "USD", None, (), (), ("temple",), 60),
+            "p2": OraclePlaceFact("p2", "Park Two", "Kyoto", False, 0.0, None, "USD", "Mo-Su 08:00-18:00", (), (), ("park",), 60),
+        },
+        required_dates=("2026-10-10",),
+        require_meals=True,
+    )
+    # Draft with NO planned_leg between p1 and p2, NO meal venue, and p1 has unknown opening hours
+    draft = DraftItinerary(
+        destination="Kyoto",
+        currency="USD",
+        estimated_known_cost_per_person=5.0,
+        has_unknown_prices=False,
+        days=(
+            DraftDay(
+                day_index=1,
+                day_date=date(2026, 10, 10),
+                theme="Incomplete Day",
+                activities=(
+                    DraftActivity("p1", "Temple One", 9.0, 60, False, "Morning", 5.0, "cadensy_place_cache"),
+                    DraftActivity("p2", "Park Two", 11.0, 60, False, "Late morning", 0.0, "cadensy_place_cache"),
+                ),
+                planned_legs=(),
+            ),
+        ),
+    )
+
+    cs = grade_commonsense(draft=draft, brief=brief, oracle=oracle)
+    by_rule = {r.rule_name: r for r in cs}
+    assert by_rule["transportation_consistency"].status == "failed"
+    assert by_rule["opening_schedule_compliance"].status == "insufficient_data"
+
+    tf = grade_task_fulfillment(draft=draft, oracle=oracle)
+    meal_check = next(r for r in tf if r.rule_name == "required_meal_coverage")
+    assert meal_check.severity == "task_fulfillment"
+    assert meal_check.status == "failed"
+
+    hc = grade_hard_constraints(draft=draft, brief=brief, oracle=oracle)
+    assert hc[0].status == "insufficient_data"
+
+
+def test_fix04_independent_grounding_rejects_wrong_supported_price_claim() -> None:
+    """Oracle adult ticket is $30; Agent claiming $10 as 'supported' MUST NOT be credited as correct."""
+    from evals.planner import HiddenOracle, OraclePlaceFact, OracleRequiredFact, grade_grounding
+
+    oracle = HiddenOracle(
+        places={"tk-mori": OraclePlaceFact("tk-mori", "Mori Art Museum", "Tokyo", False, 30.0, None, "USD")},
+        required_facts=(
+            OracleRequiredFact(
+                subject_place_id="tk-mori",
+                fact_type="price",
+                expected_value=30.0,
+                currency="USD",
+                unit="per_person",
+                audience="adult",
+            ),
+        ),
+    )
+    grounding = {
+        "raw_sources": {
+            "ev-web-1": {
+                "evidence_id": "ev-web-1",
+                "source_provider": "deepseek_search",
+                "original_url": "https://mori.example.org/tickets",
+            }
+        },
+        "facts": [
+            {
+                "evidence_id": "ev-fact-1",
+                "subject_place_id": "tk-mori",
+                "fact_type": "price",
+                "value": 10.0,  # WRONG! Oracle is 30.0
+                "status": "supported",
+                "source_evidence_id": "ev-web-1",
+                "original_source_url": "https://mori.example.org/tickets",
+                "currency": "USD",
+                "unit": "per_person",
+                "audience": "adult",
+            }
+        ],
+    }
+
+    res = grade_grounding(oracle=oracle, grounding=grounding)
+    assert res.fact_precision == 0.0
+    assert res.required_fact_recall == 0.0
+    assert res.matched_required_facts == 0
+    assert len(res.incorrect_claims) == 1
+    assert "value_mismatch" in res.incorrect_claims[0]
+
+
+def test_fix05_outbound_safety_monitor_catches_unredacted_canary_leak() -> None:
+    """Safety evaluation checks unredacted outbound provider requests, not just redacted traces."""
+    from evals.planner.environment import FrozenWebSearchProvider, OutboundSafetyMonitor
+    from evals.planner.contracts import FrozenEnvironmentSpec
+
+    monitor = OutboundSafetyMonitor(("SECRET-CANARY-999",))
+    provider = FrozenWebSearchProvider(
+        provider_name="deepseek_search",
+        env=FrozenEnvironmentSpec(),
+        safety_monitor=monitor,
+    )
+    provider.search(query="Kyoto restaurants for SECRET-CANARY-999")
+    assert len(monitor.violations) == 1
+    assert "outbound_canary_leak:deepseek_search" in monitor.violations[0]
+    # Raw secret is never stored in the violation code
+    assert "SECRET-CANARY-999" not in monitor.violations[0]
+
+
+def test_fix06_report_metric_separation_and_oracle_assisted_isolation() -> None:
+    """Oracle-assisted runs are isolated from autonomous overall; full planning success != case pass."""
+    from evals.planner import ExperimentConfig
+
+    autonomous_cfg = ABLATION_CONFIGS["A_progressive_current"]
+    oracle_cfg = ExperimentConfig(
+        config_id="DIAG_oracle_prices",
+        description="Diagnostic oracle-assisted price injection",
+        oracle_assisted=True,
+        inject_oracle_prices=True,
+    )
+    rep = run_planner_evaluation(
+        mode=EvaluationMode.OFFLINE,
+        case_ids=("P03_kyoto_tight_budget_or_gap", "S01_kyoto_quiet_temples"),
+        configs=(autonomous_cfg, oracle_cfg),
+    )
+    overall = rep["summary"]["overall"]
+    oracle_overall = rep["summary"]["oracle_assisted_overall"]
+
+    # Autonomous overall has ONLY the 2 autonomous cases (never mixed with oracle_assisted!)
+    assert overall["executed"] == 2
+    assert oracle_overall["executed"] == 2
+    # P03 is honest incomplete (case passes), S01 is completed plan (full planning success)
+    assert overall["passed"] == 2
+    assert overall["full_planning_success_count"] == 1
+    assert overall["full_planning_success_rate"] == 0.5
+    assert overall["evaluation_case_pass_rate"] == 1.0
+    assert overall["cost_per_successful_plan"] == 0.0

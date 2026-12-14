@@ -37,7 +37,7 @@ def main() -> int:
     parser.add_argument(
         "--pilot",
         action="store_true",
-        help="Select the 3 representative D-B Controlled Pilot cases.",
+        help="Select the 3 representative D-B Controlled Pilot cases (1 trial each by default).",
     )
     parser.add_argument(
         "--config",
@@ -87,6 +87,9 @@ def main() -> int:
         case_ids=case_ids,
         trial_count=args.trials,
         configs=(cfg,),
+        planner_model_name="deepseek-chat" if mode is not EvaluationMode.OFFLINE else "eval_scripted_offline",
+        summary_model_name="deepseek-chat" if mode is not EvaluationMode.OFFLINE else "eval_scripted_offline",
+        judge_model_name="none",
         global_budget=g_budget,
         allow_paid=args.allow_paid,
         output_dir=Path(args.output) if args.output else None,

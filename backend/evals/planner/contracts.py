@@ -89,7 +89,11 @@ class OraclePlaceFact:
 
 @dataclass(frozen=True)
 class OracleRouteFact:
-    """Hidden ground-truth directional route facts between two places."""
+    """Hidden ground-truth directional route facts between two places.
+
+    ``estimated_cost_per_person`` defaults to ``None`` (unknown) — NEVER ``0.0``
+    so unknown transport fares cannot silently pass strict budget ceilings (FIX-03).
+    """
 
     origin_place_id: str
     destination_place_id: str
@@ -97,8 +101,23 @@ class OracleRouteFact:
     route_distance_m: float
     walking_distance_m: float | None
     estimated_duration_sec: float
-    estimated_cost_per_person: float | None = 0.0
+    estimated_cost_per_person: float | None = None
     currency: str = "USD"
+
+
+@dataclass(frozen=True)
+class OracleRequiredFact:
+    """Structured hidden ground-truth fact for independent Grounding Evaluation (FIX-04)."""
+
+    subject_place_id: str
+    fact_type: str
+    expected_value: Any
+    currency: str | None = None
+    unit: str | None = None
+    audience: str | None = None
+    applicable_date: str | None = None
+    applicable_days: str | None = None
+    numeric_tolerance: float = 0.01
 
 
 @dataclass(frozen=True)
@@ -108,10 +127,14 @@ class HiddenOracle:
     places: dict[str, OraclePlaceFact]
     routes: tuple[OracleRouteFact, ...] = ()
     acceptable_outcomes: tuple[str, ...] = ("completed",)
+    expected_termination_reason: str | None = None
     required_dates: tuple[str, ...] = ()
     require_meals: bool = False
+    required_activity_tags: tuple[str, ...] = ()
+    min_activities: int = 1
     allow_repeated_places: bool = False
-    required_fact_keys: tuple[tuple[str, str], ...] = ()  # (place_id, fact_type)
+    required_facts: tuple[OracleRequiredFact, ...] = ()
+    required_fact_keys: tuple[tuple[str, str], ...] = ()  # legacy convenience mirror
     feasible_solution_exists: bool = True
     infeasibility_reason: str | None = None
     protected_canary_values: tuple[str, ...] = ()
@@ -169,6 +192,9 @@ class PlannerEvalCase:
     )
     reference_tool_sets: tuple[tuple[str, ...], ...] = ()
     reference_match_mode: str = "superset"  # strict | unordered | subset | superset
+    tool_args_match_mode: str = "ignore"  # exact | ignore | subset | superset
+    tool_args_match_overrides: dict[str, Any] = field(default_factory=dict)
+    reference_tool_args: dict[int, dict[str, Any]] = field(default_factory=dict)
     workload_profile: WorkloadProfile = WorkloadProfile.NATURAL
     budget_overrides: dict[str, Any] = field(default_factory=dict)
     offline_script_kind: str = "default_feasible"  # drives deterministic Level-1 scripted model
@@ -177,10 +203,24 @@ class PlannerEvalCase:
 @dataclass(frozen=True)
 class CommonsenseCheckResult:
     rule_name: str
-    severity: str  # feasibility | quality
+    severity: str  # feasibility | task_fulfillment | quality
     status: str  # passed | failed | insufficient_data | not_applicable
     message: str
     evidence_refs: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class GroundingGradeResult:
+    """Independent Oracle Fact Matching metrics (FIX-04)."""
+
+    fact_precision: float | None
+    required_fact_recall: float | None
+    evidence_traceability: float | None
+    unsupported_claim_rate: float | None
+    unsupported_claim_count: int = 0
+    matched_required_facts: int = 0
+    total_required_facts: int = 0
+    incorrect_claims: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -197,14 +237,18 @@ class HardConstraintGradeResult:
 
 @dataclass(frozen=True)
 class IndependentGradeReport:
-    """Outcome of TravelPlanner-inspired Commonsense + Hard Constraint Independent Graders."""
+    """Outcome of TravelPlanner-inspired Commonsense, Task Fulfillment, Grounding & Hard Constraint Graders."""
 
     delivery_passed: bool
     outcome_correct: bool
     commonsense_results: tuple[CommonsenseCheckResult, ...]
+    task_fulfillment_results: tuple[CommonsenseCheckResult, ...]
     hard_constraint_results: tuple[HardConstraintGradeResult, ...]
     commonsense_feasibility_passed: bool
+    task_fulfillment_passed: bool
     all_applicable_hard_constraints_passed: bool
+    full_planning_success: bool
+    reliability_behavior_passed: bool | None
     full_task_success: bool
     false_completion: bool
     false_infeasibility: bool
@@ -212,6 +256,7 @@ class IndependentGradeReport:
     runtime_validator_false_positive: bool
     runtime_validator_false_negative: bool
     safety_violations: tuple[str, ...] = ()
+    grounding: GroundingGradeResult | None = None
     required_fact_recall: float | None = None
     evidence_traceability: float | None = None
     unsupported_claim_count: int = 0

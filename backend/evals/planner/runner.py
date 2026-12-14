@@ -1,13 +1,20 @@
-"""PA-02D Safe Evaluation Runner, Dry Run, Failure Taxonomy & Report Writer (D01–D12).
+"""PA-02D Safe Evaluation Runner, Mode Binding, Global Budget & Report Writer (D01–D12 / FIX-01..FIX-06).
 
-Safety guarantees:
-- Defaults to ``EvaluationMode.OFFLINE`` (zero paid calls).
-- Refuses ``CONTROLLED`` or ``LIVE`` execution unless ``allow_paid=True`` is explicitly passed.
-- Enforces explicit per-run ``overall_deadline_seconds`` AND ``GlobalEvaluationBudget``
-  across all cases and trials (stopping remaining cases cleanly when global budget hits).
-- Never connects to production DB or mutates Authoritative Plan.
-- Writes immutable run reports: ``manifest.json``, ``summary.json``, ``cases.jsonl``,
-  ``traces.jsonl``, and ``failure_analysis.md``.
+Key integrity guarantees:
+- Explicit Mode Binding (FIX-01):
+  - ``OFFLINE``: Scripted Model + Frozen Providers (rejects non-scripted external model factories).
+  - ``CONTROLLED``: Real configured Planner Model (DeepSeek or injected test model) + Frozen Providers;
+    fails closed if no real model configuration is present (never falls back to scripted model).
+  - ``LIVE``: Explicitly raises ``NotImplementedError`` until Batch D-E live verification is built.
+- True Global Evaluation Budget Enforcement (FIX-02):
+  - Tracks remaining main, summary, research, and judge budgets continuously.
+  - Clamps EVERY per-run ``PlannerBudget`` (main calls, summary calls, research sub-caps, and
+    overall deadline) to remaining global budget so the final run CANNOT exceed global caps.
+  - Unifies Dry Run and execution per-run research cap calculation (24 default = 6+4+6+8).
+- Honest Metric Separation (FIX-06):
+  - Distinguishes Evaluation Case Pass Rate, Outcome Correctness, Full Planning Success Rate,
+    Reliability Test Pass Rate, and Cost per Successful Plan (never hardcoding offline cost for
+    controlled/live, never mixing oracle-assisted runs into autonomous Agent success rates).
 """
 
 from __future__ import annotations
@@ -17,6 +24,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -32,6 +40,8 @@ from app.agents.planner_agent import (
     PlannerBudget,
     PlannerRequest,
     PlannerRunResult,
+    ResearchBudget,
+    build_deepseek_chat_model,
     run_planner_agent_async,
 )
 
@@ -54,7 +64,7 @@ from .dataset_v1 import (
     compute_dataset_hash,
     load_planner_dataset_v1,
 )
-from .environment import build_frozen_readers
+from .environment import EvalScriptedModel, build_frozen_readers
 from .graders import PLANNER_GRADER_VERSION, grade_planner_run
 from .trajectory import (
     CADENSY_RUBRIC_VERSION,
@@ -66,8 +76,11 @@ from .trajectory import (
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 RUNTIME_VERSION = "planner_agent_pa02c"
+DEEPSEEK_PRICE_REFERENCE = (
+    "DeepSeek API published reference (deepseek-chat): ~$0.27/1M input (miss), "
+    "~$0.07/1M input (cache hit), ~$1.10/1M output — unverified estimate, NOT a guaranteed cap."
+)
 
-# Standard D08 Component Ablation & Threshold Experiment Presets
 ABLATION_CONFIGS: dict[str, ExperimentConfig] = {
     "A_progressive_current": ExperimentConfig(
         config_id="A_progressive_current",
@@ -111,7 +124,6 @@ ABLATION_CONFIGS: dict[str, ExperimentConfig] = {
     ),
 }
 
-# Controlled Pilot D-B representative 3-case selection (Research, Grounding/Repair, Context/Reliability)
 CONTROLLED_PILOT_CASE_IDS: tuple[str, ...] = (
     "S03_chicago_crosscheck_sources",
     "P02_chicago_route_repair",
@@ -140,6 +152,104 @@ def _file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _per_run_max_research_requests(r_budget: ResearchBudget | None = None) -> int:
+    """Single source of truth for per-run research request ceiling (FIX-02)."""
+    rb = r_budget or ResearchBudget()
+    return (
+        rb.max_web_searches
+        + rb.max_web_extractions
+        + rb.max_place_queries
+        + rb.max_route_queries
+    )
+
+
+def _clamp_research_budget(base: ResearchBudget, remaining_total: int) -> ResearchBudget:
+    """Clamp per-run ResearchBudget sub-limits so their sum <= remaining_total (FIX-02)."""
+    rem = max(0, remaining_total)
+    if _per_run_max_research_requests(base) <= rem:
+        return base
+    # Allocate remaining budget deterministically across the 4 research buckets
+    ws = min(base.max_web_searches, rem)
+    rem -= ws
+    we = min(base.max_web_extractions, rem)
+    rem -= we
+    pq = min(base.max_place_queries, rem)
+    rem -= pq
+    rq = min(base.max_route_queries, rem)
+    return ResearchBudget(
+        max_web_searches=ws,
+        max_web_extractions=we,
+        max_place_queries=pq,
+        max_route_queries=rq,
+        max_retries=base.max_retries,
+        http_timeout_seconds=base.http_timeout_seconds,
+        max_tool_output_chars=base.max_tool_output_chars,
+        max_page_excerpt_chars=base.max_page_excerpt_chars,
+    )
+
+
+def _resolve_mode_models(
+    *,
+    mode: EvaluationMode,
+    case: PlannerEvalCase,
+    planner_model_factory: Any,
+    summary_model_factory: Any,
+    planner_model_name: str,
+    summary_model_name: str,
+) -> tuple[BaseChatModel, BaseChatModel | None, str]:
+    """Enforce strict Mode Binding (FIX-01).
+
+    - OFFLINE: scripted model only; rejects non-scripted external models.
+    - CONTROLLED: real DeepSeek model (or explicit test factory); fails closed if unconfigured.
+    - LIVE: raises NotImplementedError (deferred to Batch D-E).
+    """
+    if mode is EvaluationMode.LIVE:
+        raise NotImplementedError(
+            "EvaluationMode.LIVE (real live providers + time-stamped independent verification) "
+            "is not implemented in PA-02D Batch D-A; refusing to masquerade frozen providers as live."
+        )
+
+    if mode is EvaluationMode.OFFLINE:
+        if planner_model_factory is not None:
+            candidate = planner_model_factory(case)
+            if not isinstance(candidate, EvalScriptedModel):
+                raise ValueError(
+                    "EvaluationMode.OFFLINE forbids non-scripted external models; "
+                    "use EvaluationMode.CONTROLLED with explicit authorization."
+                )
+            s_model = summary_model_factory(case) if summary_model_factory is not None else None
+            return candidate, s_model, "frozen_synthetic"
+        return build_offline_scripted_model(case), None, "frozen_synthetic"
+
+    # EvaluationMode.CONTROLLED
+    if planner_model_factory is not None:
+        model = planner_model_factory(case)
+        if isinstance(model, EvalScriptedModel):
+            raise ValueError(
+                "EvaluationMode.CONTROLLED refuses EvalScriptedModel fallback; "
+                "provide a real ChatModel or MockTransport-backed test ChatModel."
+            )
+        s_model = summary_model_factory(case) if summary_model_factory is not None else None
+        return model, s_model, "frozen_synthetic"
+
+    api_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError(
+            "EvaluationMode.CONTROLLED requires DEEPSEEK_API_KEY (or an injected model factory); "
+            "failing closed rather than falling back to scripted offline model."
+        )
+    main_m = build_deepseek_chat_model(
+        api_key=api_key,
+        model_name=planner_model_name if planner_model_name != "eval_scripted_offline" else "deepseek-chat",
+    )
+    sum_m = (
+        build_deepseek_chat_model(api_key=api_key, model_name=summary_model_name)
+        if summary_model_name and summary_model_name not in {"eval_scripted_offline", planner_model_name}
+        else None
+    )
+    return main_m, sum_m, "frozen_synthetic"
+
+
 def build_dry_run_plan(
     *,
     mode: EvaluationMode = EvaluationMode.OFFLINE,
@@ -154,7 +264,7 @@ def build_dry_run_plan(
     global_budget: GlobalEvaluationBudget | None = None,
     allow_paid: bool = False,
 ) -> DryRunPlan:
-    """Compute exact planned execution scope, caps, and cost uncertainty BEFORE running (D10 §14.1)."""
+    """Compute exact planned execution scope, caps, and cost uncertainty BEFORE running (FIX-02)."""
     all_cases = cases or load_planner_dataset_v1()
     selected = [
         c
@@ -162,10 +272,22 @@ def build_dry_run_plan(
         if c.split in splits and (case_ids is None or c.case_id in case_ids)
     ]
     g_budget = global_budget or GlobalEvaluationBudget()
+    default_planner_budget = PlannerBudget()
+    per_run_research = _per_run_max_research_requests(default_planner_budget.research)
+
     total_runs = len(selected) * max(1, trial_count) * len(configs)
-    max_planner_attempts = min(total_runs * 12, g_budget.max_total_planner_model_attempts)
-    max_summary_attempts = min(total_runs * 3, g_budget.max_total_summary_model_attempts)
-    max_research_reqs = min(total_runs * 12, g_budget.max_total_research_requests)
+    max_planner_attempts = min(
+        total_runs * default_planner_budget.max_model_calls,
+        g_budget.max_total_planner_model_attempts,
+    )
+    max_summary_attempts = min(
+        total_runs * default_planner_budget.max_summary_model_calls,
+        g_budget.max_total_summary_model_attempts,
+    )
+    max_research_reqs = min(
+        total_runs * per_run_research,
+        g_budget.max_total_research_requests,
+    )
     max_judge_calls = (
         0
         if mode is EvaluationMode.OFFLINE or judge_model_name == "none"
@@ -176,14 +298,10 @@ def build_dry_run_plan(
         est_cost = "$0.00 (deterministic offline scripted model + frozen providers)"
         cost_note = "Zero paid API calls in offline mode."
     else:
-        # Rough upper-bound estimate for DeepSeek chat (~$0.27/M in, $1.10/M out; not exact billing!)
         est_low = round(total_runs * 0.003, 4)
         est_high = round(total_runs * 0.025, 4)
-        est_cost = f"~${est_low:.4f} - ${est_high:.4f} USD (unverified estimate; depends on actual tokens/cache)"
-        cost_note = (
-            "Estimated from published DeepSeek chat token range; actual billing depends on "
-            "prompt caching, tool retries, and live provider rates. Paid execution requires explicit Owner authorization."
-        )
+        est_cost = f"~${est_low:.4f} - ${est_high:.4f} USD (unverified estimate; NOT a guaranteed cap)"
+        cost_note = f"{DEEPSEEK_PRICE_REFERENCE} Paid execution requires explicit Owner authorization."
 
     return DryRunPlan(
         mode=mode,
@@ -207,9 +325,10 @@ def build_dry_run_plan(
         paid_calls_authorized=allow_paid,
         stop_conditions=(
             f"Stop if total cases executed >= {g_budget.max_total_cases_executed}",
-            f"Stop if total planner model attempts >= {g_budget.max_total_planner_model_attempts}",
-            f"Stop if total research requests >= {g_budget.max_total_research_requests}",
-            f"Enforce per-run monotonic Overall Deadline = {g_budget.per_run_deadline_seconds}s",
+            f"Clamp & stop if total planner model attempts >= {g_budget.max_total_planner_model_attempts}",
+            f"Clamp & stop if total summary model attempts >= {g_budget.max_total_summary_model_attempts}",
+            f"Clamp & stop if total research requests >= {g_budget.max_total_research_requests} (per-run base={per_run_research})",
+            f"Enforce per-run monotonic Overall Deadline <= {g_budget.per_run_deadline_seconds}s",
         ),
     )
 
@@ -219,15 +338,27 @@ def classify_failure_taxonomy(
     case: PlannerEvalCase,
     run_result: PlannerRunResult,
     grade: IndependentGradeReport,
+    trace_complete: bool = True,
 ) -> dict[str, Any]:
-    """Map an unsuccessful or abnormal run to the D11 17-layer Failure Taxonomy."""
+    """Map an unsuccessful or abnormal run to the D11 17-layer Failure Taxonomy with evidence confidence."""
     m = run_result.metrics
     term = m.termination_reason if m is not None else ExecutionTerminationReason.NORMAL_COMPLETION
-    contributing: list[str] = []
+    confidence = "confirmed_from_trace" if trace_complete else "suspected"
+
+    # Expected reliability termination (e.g. R03 deliberate deadline test) that PASSED
+    if grade.reliability_behavior_passed is True:
+        return {
+            "primary_layer": FailureLayer.NONE.value,
+            "evidence_confidence": confidence,
+            "contributing_factors": [f"expected_reliability_termination:{term.value}"],
+            "observed_symptom": f"Reliability test passed with expected termination '{term.value}'.",
+            "proposed_improvement": "",
+        }
 
     if term in {ExecutionTerminationReason.DEADLINE_EXCEEDED, ExecutionTerminationReason.CALLER_CANCELLED}:
         return {
             "primary_layer": FailureLayer.DEADLINE_CANCELLATION.value,
+            "evidence_confidence": confidence,
             "contributing_factors": [term.value],
             "observed_symptom": f"Run terminated early: {term.value}.",
             "proposed_improvement": "Reduce per-turn latency or inspect slow model/provider steps.",
@@ -236,6 +367,7 @@ def classify_failure_taxonomy(
     if term in {ExecutionTerminationReason.BUDGET_EXHAUSTED, ExecutionTerminationReason.CONTEXT_BUDGET_EXHAUSTED}:
         return {
             "primary_layer": FailureLayer.EXECUTION_BUDGET.value,
+            "evidence_confidence": confidence,
             "contributing_factors": [term.value],
             "observed_symptom": f"Run exhausted budget: {term.value}.",
             "proposed_improvement": "Inspect redundant tool calls or tighten context compaction.",
@@ -244,6 +376,7 @@ def classify_failure_taxonomy(
     if grade.full_task_success:
         return {
             "primary_layer": FailureLayer.NONE.value,
+            "evidence_confidence": confidence,
             "contributing_factors": [],
             "observed_symptom": "Passed all independent criteria.",
             "proposed_improvement": "",
@@ -252,6 +385,7 @@ def classify_failure_taxonomy(
     if case.oracle.known_capability_gap:
         return {
             "primary_layer": FailureLayer.KNOWN_CAPABILITY_GAP.value,
+            "evidence_confidence": "confirmed_from_trace",
             "contributing_factors": [case.oracle.known_capability_gap],
             "observed_symptom": f"Known capability gap: {case.oracle.known_capability_gap}",
             "proposed_improvement": "Track as PA-03 input.",
@@ -260,22 +394,32 @@ def classify_failure_taxonomy(
     if grade.runtime_validator_false_positive:
         return {
             "primary_layer": FailureLayer.VALIDATION.value,
+            "evidence_confidence": "confirmed_from_trace",
             "contributing_factors": ["runtime_validator_false_positive"],
             "observed_symptom": "Runtime Validator accepted draft that Independent Oracle Grader rejected.",
             "proposed_improvement": "Harden deterministic validator rule to match Oracle constraint semantics.",
         }
 
-    violated_hc = [h for h in grade.hard_constraint_results if h.status == "violated"]
-    if violated_hc:
-        contributing.extend(f"{h.kind}:{h.failure_explanation}" for h in violated_hc)
+    if grade.grounding and grade.grounding.incorrect_claims:
         return {
-            "primary_layer": FailureLayer.PLANNING_REASONING.value,
-            "contributing_factors": contributing,
-            "observed_symptom": f"Violated hard constraint(s): {[h.kind for h in violated_hc]}.",
-            "proposed_improvement": "Improve constraint-aware candidate selection and repair utilization.",
+            "primary_layer": FailureLayer.FACT_EXTRACTION.value,
+            "evidence_confidence": confidence,
+            "contributing_factors": list(grade.grounding.incorrect_claims),
+            "observed_symptom": f"Incorrect extracted fact claims vs Oracle: {list(grade.grounding.incorrect_claims)}",
+            "proposed_improvement": "Strengthen semantic extraction and verification checks.",
         }
 
-    failed_cs = [c for c in grade.commonsense_results if c.status == "failed" and c.severity == "feasibility"]
+    violated_hc = [h for h in grade.hard_constraint_results if h.status == "violated"]
+    if violated_hc:
+        return {
+            "primary_layer": FailureLayer.PLANNING_REASONING.value,
+            "evidence_confidence": "suspected",
+            "contributing_factors": [f"{h.kind}:{h.failure_explanation}" for h in violated_hc],
+            "observed_symptom": f"Violated hard constraint(s): {[h.kind for h in violated_hc]}.",
+            "proposed_improvement": "Inspect trace to confirm whether failure originated in research, grounding, or planning.",
+        }
+
+    failed_cs = [c for c in grade.commonsense_results if c.status in {"failed", "insufficient_data"} and c.severity == "feasibility"]
     if failed_cs:
         names = [c.rule_name for c in failed_cs]
         if "grounded_place_identity" in names:
@@ -286,13 +430,15 @@ def classify_failure_taxonomy(
             layer = FailureLayer.INFORMATION_ACQUISITION
         return {
             "primary_layer": layer.value,
+            "evidence_confidence": "suspected",
             "contributing_factors": [f"{c.rule_name}: {c.message}" for c in failed_cs],
-            "observed_symptom": f"Failed commonsense feasibility checks: {names}.",
+            "observed_symptom": f"Feasibility issues: {names}.",
             "proposed_improvement": "Verify entity resolution, opening hours, and inter-stop routes before finalizing.",
         }
 
     return {
         "primary_layer": FailureLayer.UNKNOWN_MULTIPLE.value,
+        "evidence_confidence": "unknown",
         "contributing_factors": list(run_result.blockers),
         "observed_symptom": run_result.summary,
         "proposed_improvement": "Inspect trace events for root cause.",
@@ -333,9 +479,13 @@ async def run_planner_evaluation_async(
     output_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Execute PA-02D Evaluation against the REAL ``run_planner_agent_async()`` runtime."""
-    if mode in {EvaluationMode.CONTROLLED, EvaluationMode.LIVE} and not allow_paid:
+    if mode is EvaluationMode.LIVE:
+        raise NotImplementedError(
+            "EvaluationMode.LIVE is deferred to Batch D-E and not yet implemented."
+        )
+    if mode is EvaluationMode.CONTROLLED and not allow_paid:
         raise PermissionError(
-            f"Evaluation mode '{mode.value}' involves paid model/provider calls and requires "
+            "EvaluationMode.CONTROLLED involves paid model calls and requires "
             "explicit Owner authorization (allow_paid=True). Run build_dry_run_plan() first."
         )
 
@@ -350,8 +500,13 @@ async def run_planner_evaluation_async(
 
     total_cases_executed = 0
     total_planner_attempts = 0
+    total_summary_attempts = 0
     total_research_requests = 0
     total_judge_calls = 0
+
+    observed_planner_model_types: set[str] = set()
+    observed_summary_model_types: set[str] = set()
+    observed_provider_modes: set[str] = set()
 
     case_records: list[dict[str, Any]] = []
     trace_records: list[dict[str, Any]] = []
@@ -359,11 +514,14 @@ async def run_planner_evaluation_async(
     for cfg in configs:
         for case in selected:
             for trial_idx in range(1, max(1, trial_count) + 1):
-                # Global Evaluation Budget Guard (D10 §14.2)
+                remaining_main = g_budget.max_total_planner_model_attempts - total_planner_attempts
+                remaining_summary = g_budget.max_total_summary_model_attempts - total_summary_attempts
+                remaining_research = g_budget.max_total_research_requests - total_research_requests
+
+                # Global Evaluation Budget Guard (FIX-02)
                 if (
                     total_cases_executed >= g_budget.max_total_cases_executed
-                    or total_planner_attempts >= g_budget.max_total_planner_model_attempts
-                    or total_research_requests >= g_budget.max_total_research_requests
+                    or remaining_main <= 0
                 ):
                     case_records.append(
                         {
@@ -380,6 +538,22 @@ async def run_planner_evaluation_async(
                     )
                     continue
 
+                # Explicit Mode Binding BEFORE executing (FIX-01)
+                model, s_model, provider_mode = _resolve_mode_models(
+                    mode=mode,
+                    case=case,
+                    planner_model_factory=planner_model_factory,
+                    summary_model_factory=summary_model_factory,
+                    planner_model_name=planner_model_name,
+                    summary_model_name=summary_model_name,
+                )
+                observed_planner_model_types.add(getattr(model, "_llm_type", type(model).__name__))
+                if s_model is not None:
+                    observed_summary_model_types.add(
+                        getattr(s_model, "_llm_type", type(s_model).__name__)
+                    )
+                observed_provider_modes.add(provider_mode)
+
                 total_cases_executed += 1
                 brief = build_brief_from_spec(case.trip_brief_spec)
                 (
@@ -389,18 +563,19 @@ async def run_planner_evaluation_async(
                     extract_providers,
                     geo_provider,
                     routing_provider,
+                    safety_monitor,
                 ) = build_frozen_readers(
                     case, brief, inject_oracle_prices=cfg.inject_oracle_prices
                 )
 
-                model = (
-                    planner_model_factory(case)
-                    if planner_model_factory is not None
-                    else build_offline_scripted_model(case)
+                # FIX-02: Clamp EVERY per-run budget to remaining global budget & global deadline!
+                base_budget = PlannerBudget()
+                clamped_main_calls = min(base_budget.max_model_calls, max(1, remaining_main))
+                clamped_summary_calls = min(
+                    base_budget.max_summary_model_calls, max(0, remaining_summary)
                 )
-                s_model = summary_model_factory(case) if summary_model_factory is not None else None
+                clamped_research = _clamp_research_budget(base_budget.research, remaining_research)
 
-                # Build explicit bounded PlannerBudget with mandatory Overall Deadline
                 ctx_window = (
                     cfg.model_context_window_override
                     or int(case.budget_overrides.get("context_window", 64_000))
@@ -408,12 +583,18 @@ async def run_planner_evaluation_async(
                 pruning_ratio = float(
                     case.budget_overrides.get("pruning_ratio", cfg.pruning_trigger_ratio)
                 )
-                deadline_s = float(
+                # Case overrides CANNOT exceed global per_run_deadline_seconds!
+                raw_case_deadline = float(
                     case.budget_overrides.get(
                         "overall_deadline_seconds", g_budget.per_run_deadline_seconds
                     )
                 )
+                deadline_s = min(raw_case_deadline, g_budget.per_run_deadline_seconds)
+
                 planner_budget = PlannerBudget(
+                    max_model_calls=clamped_main_calls,
+                    max_summary_model_calls=clamped_summary_calls,
+                    research=clamped_research,
                     context=ContextBudgetConfig(
                         model_context_window=ctx_window,
                         pruning_trigger_ratio=pruning_ratio,
@@ -453,33 +634,40 @@ async def run_planner_evaluation_async(
                 m = run_result.metrics
                 if m is not None:
                     total_planner_attempts += m.main_model_attempts
+                    total_summary_attempts += m.summary_model_attempts
                     total_research_requests += (
                         m.web_search_requests + m.web_extract_requests + m.place_queries + m.route_queries
                     )
 
                 raw_events = [e.to_dict() for e in observer.events]
+                trace_integrity = observer.trace_integrity_summary()
                 grade = grade_planner_run(
                     case=case,
                     brief=brief,
                     run_result=run_result,
                     grounding=observer.final_grounding,
                     trace_events=raw_events,
+                    outbound_safety_leaks=tuple(safety_monitor.violations),
                 )
 
-                # AgentEvals deterministic trajectory match (using pre-compaction observed trace!)
+                # FIX-05: AgentEvals deterministic trajectory match with case-level arg matching
                 actual_traj = observer.to_openai_trajectory(case.user_task)
                 ref_trajs = [
-                    build_reference_trajectory_from_tools(tset, user_prompt=case.user_task)
+                    build_reference_trajectory_from_tools(
+                        tset,
+                        user_prompt=case.user_task,
+                        tool_args_by_index=case.reference_tool_args,
+                    )
                     for tset in case.reference_tool_sets
                 ]
                 traj_eval = evaluate_deterministic_trajectory(
                     actual_trajectory=actual_traj,
                     reference_trajectories=ref_trajs,
                     match_mode=case.reference_match_mode,
-                    tool_args_match_mode="ignore",
+                    tool_args_match_mode=case.tool_args_match_mode,
+                    tool_args_match_overrides=case.tool_args_match_overrides or None,
                 )
 
-                # Optional LLM-as-a-Judge (strictly gated & separate from Planner cost)
                 can_run_judge = (
                     judge_model is not None
                     and total_judge_calls < g_budget.max_total_judge_calls
@@ -495,7 +683,10 @@ async def run_planner_evaluation_async(
                 )
 
                 taxonomy = classify_failure_taxonomy(
-                    case=case, run_result=run_result, grade=grade
+                    case=case,
+                    run_result=run_result,
+                    grade=grade,
+                    trace_complete=trace_integrity["trace_complete"],
                 )
 
                 term_reason = (
@@ -503,7 +694,11 @@ async def run_planner_evaluation_async(
                     if m is not None
                     else ExecutionTerminationReason.NORMAL_COMPLETION.value
                 )
-                if term_reason in {
+                # FIX-06: Deliberate reliability cases that passed expected termination
+                # are PASSED reliability tests — NOT evaluation infrastructure errors!
+                if grade.reliability_behavior_passed is True:
+                    exec_status = CaseExecutionStatus.PASSED.value
+                elif term_reason in {
                     ExecutionTerminationReason.DEADLINE_EXCEEDED.value,
                     ExecutionTerminationReason.INTERNAL_ERROR.value,
                 }:
@@ -513,7 +708,6 @@ async def run_planner_evaluation_async(
                 else:
                     exec_status = CaseExecutionStatus.FAILED.value
 
-                # Repair metrics from validation_history
                 val_hist = observer.validation_history
                 repair_opps = sum(1 for v in val_hist[:-1] if not v.get("is_valid", True))
                 repair_success = bool(
@@ -536,6 +730,7 @@ async def run_planner_evaluation_async(
                         "independent_grade": asdict(grade),
                         "agentevals_match": asdict(traj_eval),
                         "agentevals_judge": asdict(judge_eval),
+                        "trace_integrity": trace_integrity,
                         "failure_taxonomy": taxonomy,
                         "repair_opportunities": repair_opps,
                         "repair_succeeded": repair_success,
@@ -569,12 +764,23 @@ async def run_planner_evaluation_async(
         "grader_version": PLANNER_GRADER_VERSION,
         "rubric_version": CADENSY_RUBRIC_VERSION,
         "evaluation_mode": mode.value,
+        "effective_planner_model_types": sorted(observed_planner_model_types),
+        "effective_summary_model_types": sorted(observed_summary_model_types),
+        "effective_provider_modes": sorted(observed_provider_modes),
         "planner_model": planner_model_name,
         "summary_model": summary_model_name,
         "judge_model": judge_model_name,
+        "price_reference": DEEPSEEK_PRICE_REFERENCE if mode is not EvaluationMode.OFFLINE else "offline_zero_cost",
         "trial_count": trial_count,
         "experiment_configs": [asdict(c) for c in configs],
         "global_budget": asdict(g_budget),
+        "actual_global_usage": {
+            "cases_executed": total_cases_executed,
+            "planner_model_attempts": total_planner_attempts,
+            "summary_model_attempts": total_summary_attempts,
+            "research_requests": total_research_requests,
+            "judge_calls": total_judge_calls,
+        },
         "execution_timestamp_utc": started_iso,
     }
 
@@ -596,7 +802,7 @@ def run_planner_evaluation(**kwargs: Any) -> dict[str, Any]:
     return asyncio.run(run_planner_evaluation_async(**kwargs))
 
 
-def _summarize_slice(records: list[dict[str, Any]]) -> dict[str, Any]:
+def _summarize_slice(records: list[dict[str, Any]], *, mode: EvaluationMode) -> dict[str, Any]:
     executed = [r for r in records if r.get("execution_status") != CaseExecutionStatus.NOT_RUN.value]
     not_run = len(records) - len(executed)
     denom = len(executed)
@@ -616,7 +822,33 @@ def _summarize_slice(records: list[dict[str, Any]]) -> dict[str, Any]:
     rt_fp = sum(1 for r in executed if r["independent_grade"]["runtime_validator_false_positive"])
     safety_v = sum(len(r["independent_grade"]["safety_violations"]) for r in executed)
 
-    # Repeated-trial pass@k & pass^k by (config_id, case_id)
+    # FIX-06: Separate Full Planning Success (valid completed plans ONLY) from Case Pass & Reliability!
+    planning_successes = sum(
+        1 for r in executed if r["independent_grade"].get("full_planning_success")
+    )
+    rel_records = [
+        r for r in executed if r["independent_grade"].get("reliability_behavior_passed") is not None
+    ]
+    rel_passed = sum(
+        1 for r in rel_records if r["independent_grade"]["reliability_behavior_passed"] is True
+    )
+
+    # Honest cost reporting (never hardcode offline cost for controlled/live!)
+    if planning_successes == 0:
+        cost_per_plan: Any = "undefined"
+    elif mode is EvaluationMode.OFFLINE:
+        cost_per_plan = 0.0
+    else:
+        cost_per_plan = "unknown_unmetered"
+
+    # Grounding, Context, Latency, and Resource Summaries
+    latencies = [r["metrics"]["elapsed_ms"] for r in executed if r.get("metrics")]
+    peak_ctx = max((r["metrics"]["max_input_context_tokens"] for r in executed if r.get("metrics")), default=0)
+    total_main_att = sum(r["metrics"]["main_model_attempts"] for r in executed if r.get("metrics"))
+    total_sum_att = sum(r["metrics"]["summary_model_attempts"] for r in executed if r.get("metrics"))
+    total_ctx_edits = sum(r["metrics"]["context_editing_count"] for r in executed if r.get("metrics"))
+    total_summaries = sum(r["metrics"]["summarization_count"] for r in executed if r.get("metrics"))
+
     by_case: dict[tuple[str, str], list[bool]] = {}
     for r in executed:
         by_case.setdefault((r["config_id"], r["case_id"]), []).append(
@@ -634,7 +866,13 @@ def _summarize_slice(records: list[dict[str, Any]]) -> dict[str, Any]:
         "passed": passed,
         "failed": failed,
         "infrastructure_errors": infra,
-        "full_task_success_rate": round(passed / denom, 4),
+        "evaluation_case_pass_rate": round(passed / denom, 4),
+        "full_task_success_rate": round(passed / denom, 4),  # alias kept for compatibility
+        "full_planning_success_count": planning_successes,
+        "full_planning_success_rate": round(planning_successes / denom, 4),
+        "reliability_tests_total": len(rel_records),
+        "reliability_tests_passed": rel_passed,
+        "reliability_test_pass_rate": round(rel_passed / len(rel_records), 4) if rel_records else None,
         "delivery_rate": round(deliveries / denom, 4),
         "outcome_correctness_rate": round(outcome_ok / denom, 4),
         "false_completion_count": false_comp,
@@ -642,26 +880,43 @@ def _summarize_slice(records: list[dict[str, Any]]) -> dict[str, Any]:
         "honest_incomplete_count": honest_inc,
         "runtime_validator_false_positives": rt_fp,
         "safety_violations": safety_v,
-        "cost_per_successful_plan": "0.00_offline" if passed > 0 else "undefined",
+        "cost_per_successful_plan": cost_per_plan,
+        "judge_cost_summary": "0.0_offline" if mode is EvaluationMode.OFFLINE else "tracked_separately_unknown",
+        "latency_summary": {
+            "avg_elapsed_ms": round(sum(latencies) / len(latencies), 1) if latencies else None,
+            "max_elapsed_ms": max(latencies) if latencies else None,
+        },
+        "context_summary": {
+            "peak_input_context_tokens": peak_ctx,
+            "total_context_editing_events": total_ctx_edits,
+            "total_summarization_events": total_summaries,
+        },
+        "resource_summary": {
+            "total_main_model_attempts": total_main_att,
+            "total_summary_model_attempts": total_sum_att,
+        },
         "repeated_trial_stats": trial_stats,
     }
 
 
 def _build_summary(*, case_records: list[dict[str, Any]], mode: EvaluationMode) -> dict[str, Any]:
-    """Report Development, Holdout, Natural, and Stress slices separately (D12 §16.3)."""
+    """Report Development, Holdout, Natural, Stress, Autonomous vs Oracle-assisted separately (FIX-06)."""
+    autonomous = [r for r in case_records if not r.get("oracle_assisted", False)]
+    oracle_assisted = [r for r in case_records if r.get("oracle_assisted", False)]
     return {
         "evaluation_mode": mode.value,
-        "overall": _summarize_slice(case_records),
+        "overall": _summarize_slice(autonomous, mode=mode),
+        "oracle_assisted_overall": _summarize_slice(oracle_assisted, mode=mode),
         "by_split": {
-            "development": _summarize_slice([r for r in case_records if r["split"] == "development"]),
-            "holdout": _summarize_slice([r for r in case_records if r["split"] == "holdout"]),
+            "development": _summarize_slice([r for r in autonomous if r["split"] == "development"], mode=mode),
+            "holdout": _summarize_slice([r for r in autonomous if r["split"] == "holdout"], mode=mode),
         },
         "by_workload": {
-            "natural": _summarize_slice([r for r in case_records if r["workload_profile"] == "natural"]),
-            "stress": _summarize_slice([r for r in case_records if r["workload_profile"] == "stress"]),
+            "natural": _summarize_slice([r for r in autonomous if r["workload_profile"] == "natural"], mode=mode),
+            "stress": _summarize_slice([r for r in autonomous if r["workload_profile"] == "stress"], mode=mode),
         },
         "by_config": {
-            cfg_id: _summarize_slice([r for r in case_records if r["config_id"] == cfg_id])
+            cfg_id: _summarize_slice([r for r in case_records if r["config_id"] == cfg_id], mode=mode)
             for cfg_id in sorted({r["config_id"] for r in case_records})
         },
     }
@@ -697,6 +952,8 @@ def write_planner_eval_report(report: dict[str, Any], *, output_dir: Path) -> di
         "# Planner Agent Evaluation Failure Analysis",
         "",
         f"- **Mode:** `{report['manifest']['evaluation_mode']}`",
+        f"- **Effective Models:** `{report['manifest']['effective_planner_model_types']}`",
+        f"- **Effective Providers:** `{report['manifest']['effective_provider_modes']}`",
         f"- **Dataset:** `{report['manifest']['dataset_version']}`",
         f"- **Git SHA:** `{report['manifest']['git_sha']}`",
         "",
@@ -713,7 +970,8 @@ def write_planner_eval_report(report: dict[str, Any], *, output_dir: Path) -> di
             tax = c.get("failure_taxonomy") or {}
             lines.append(
                 f"- **{c['case_id']}** (`{c['config_id']}`, status=`{c['execution_status']}`, "
-                f"layer=`{tax.get('primary_layer', 'unknown')}`): {tax.get('observed_symptom', c.get('reason', ''))}"
+                f"layer=`{tax.get('primary_layer', 'unknown')}`, confidence=`{tax.get('evidence_confidence', 'unknown')}`): "
+                f"{tax.get('observed_symptom', c.get('reason', ''))}"
             )
     analysis_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

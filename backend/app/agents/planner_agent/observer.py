@@ -196,10 +196,20 @@ class EvaluationObserver:
                 }
                 for c in workspace.evidence_store.conflicts_by_id.values()
             ]
+            raw_sources = {
+                ev_id: {
+                    "evidence_id": src.evidence_id,
+                    "source_provider": src.source_provider,
+                    "original_url": src.original_url,
+                    "canonical_url": src.canonical_url,
+                }
+                for ev_id, src in getattr(workspace.evidence_store, "_raw_sources", {}).items()
+            }
             with self._lock:
                 self.final_grounding = {
                     "places": places,
                     "facts": facts,
+                    "raw_sources": raw_sources,
                     "routes": routes,
                     "conflicts": conflicts,
                     "entity_matches": {
@@ -214,6 +224,39 @@ class EvaluationObserver:
         except Exception as exc:  # pragma: no cover
             with self._lock:
                 self.observer_errors.append(f"final_grounding: {exc}")
+
+    def trace_integrity_summary(self) -> dict[str, Any]:
+        """Report tool requested/executed/succeeded counts and trace completeness (FIX-05)."""
+        with self._lock:
+            events_copy = list(self.events)
+            err_count = len(self.observer_errors)
+
+        requested_from_model = 0
+        executed = 0
+        succeeded = 0
+        tool_errors = 0
+        for ev in events_copy:
+            if ev.event_type == "model_attempt_finished":
+                requested_from_model += len(ev.payload.get("tool_calls") or [])
+            elif ev.event_type == "tool_call_requested":
+                executed += 1
+            elif ev.event_type == "tool_call_finished":
+                res = ev.payload.get("result")
+                if isinstance(res, dict) and res.get("status") in {"rejected", "blocked", "budget_exceeded", "invalid_request"}:
+                    tool_errors += 1
+                else:
+                    succeeded += 1
+            elif ev.event_type == "tool_call_error":
+                tool_errors += 1
+
+        return {
+            "trace_complete": err_count == 0,
+            "observer_error_count": err_count,
+            "tool_calls_requested": requested_from_model,
+            "tool_calls_executed": executed,
+            "tool_calls_succeeded": succeeded,
+            "tool_calls_failed_or_blocked": tool_errors,
+        }
 
     def to_openai_trajectory(self, user_prompt: str) -> list[dict[str, Any]]:
         """Convert pre-compaction observed events into AgentEvals OpenAI-compatible trajectory.

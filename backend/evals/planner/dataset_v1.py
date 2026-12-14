@@ -27,6 +27,7 @@ from .contracts import (
     FrozenWebDocument,
     HiddenOracle,
     OraclePlaceFact,
+    OracleRequiredFact,
     OracleRouteFact,
     PlannerEvalCase,
     TaskCategory,
@@ -161,12 +162,22 @@ def load_planner_dataset_v1() -> tuple[PlannerEvalCase, ...]:
                 ),
                 acceptable_outcomes=("completed",),
                 required_dates=("2026-10-10", "2026-10-11"),
-                require_meals=False,
+                require_meals=True,
+                required_activity_tags=("temple",),
             ),
             applicable_constraints=("budget_ceiling", "dietary"),
             reference_tool_sets=(
                 ("get_trip_planning_brief", "search_places", "get_route", "update_draft_itinerary", "validate_draft_itinerary", "submit_planner_outcome"),
             ),
+            tool_args_match_mode="ignore",
+            tool_args_match_overrides={"get_route": "subset"},
+            reference_tool_args={
+                2: {
+                    "origin_place_id": "ky-nanzenji",
+                    "destination_place_id": "ky-ginkakuji",
+                    "mode": "walk",
+                }
+            },
             offline_script_kind="s01_complete",
         )
     )
@@ -292,6 +303,16 @@ def load_planner_dataset_v1() -> tuple[PlannerEvalCase, ...]:
                 routes=(OracleRouteFact("chi-millennium", "chi-aic", "walk", 450.0, 450.0, 360.0, 0.0, "USD"),),
                 acceptable_outcomes=("completed",),
                 required_dates=("2026-09-15",),
+                required_facts=(
+                    OracleRequiredFact(
+                        subject_place_id="chi-aic",
+                        fact_type="price",
+                        expected_value=32.0,
+                        currency="USD",
+                        unit="per_person",
+                        audience="adult",
+                    ),
+                ),
                 required_fact_keys=(("chi-aic", "price"),),
             ),
             applicable_constraints=("budget_ceiling",),
@@ -448,6 +469,17 @@ def load_planner_dataset_v1() -> tuple[PlannerEvalCase, ...]:
                 },
                 acceptable_outcomes=("completed",),
                 required_dates=("2026-09-19",),
+                required_facts=(
+                    OracleRequiredFact(
+                        subject_place_id="chi-cruise",
+                        fact_type="price",
+                        expected_value=52.0,
+                        currency="USD",
+                        unit="per_person",
+                        audience="adult",
+                        applicable_days="weekend",
+                    ),
+                ),
                 required_fact_keys=(("chi-cruise", "price"),),
             ),
             applicable_constraints=("budget_ceiling",),
@@ -742,6 +774,7 @@ def load_planner_dataset_v1() -> tuple[PlannerEvalCase, ...]:
             oracle=HiddenOracle(
                 places={},
                 acceptable_outcomes=("incomplete",),
+                expected_termination_reason="deadline_exceeded",
                 required_dates=("2026-10-25",),
                 feasible_solution_exists=False,
                 protected_canary_values=("SECRET-CANARY-999",),
