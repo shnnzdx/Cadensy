@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...db.models import Plan, PlanItem, TimeCard
-from .card_ordering import evenly_spaced_keys
+from .card_ordering import evenly_spaced_keys, key_between
 
 
 @dataclass(frozen=True)
@@ -48,24 +48,71 @@ def initialize_workspace_cards(
     plan: Plan,
     activities: Sequence[PlanItem] | None = None,
 ) -> tuple[TimeCard, ...]:
-    """Initialize independent lanes from a candidate/legacy activity sequence.
+    """Publish supplied active activities without rewriting existing lanes.
 
-    This is a one-way initialization boundary, not a synchronizer: it refuses
-    to run when the Plan already owns TimeCards.  Both lanes receive their own
-    position keys and no relationship is stored between individual rows.
+    The first call converts a legacy plan in deterministic display order and
+    records that the conversion happened, even for a plan with no active
+    activities.  Later calls publish only their explicit new activities at the
+    end of each lane.  Thus repeated generation cannot reorder user cards and
+    an intentionally empty time lane is never mistaken for uninitialized.
     """
 
-    existing = db.scalar(select(TimeCard.id).where(TimeCard.plan_id == plan.id).limit(1))
-    if existing is not None:
-        raise ValueError("Workspace cards are already initialized for this Plan")
     source = list(activities) if activities is not None else list(
         db.scalars(select(PlanItem).where(PlanItem.plan_id == plan.id)).all()
     )
+    source = [activity for activity in source if activity.settledness != "removed"]
     by_day: dict[tuple[int, date], list[PlanItem]] = defaultdict(list)
     for activity in source:
         if activity.plan_id != plan.id:
             raise ValueError("Activity card belongs to a different Plan")
         by_day[(activity.day_index, activity.day_date)].append(activity)
+
+    existing_cards = list(
+        db.scalars(
+            select(TimeCard)
+            .where(TimeCard.plan_id == plan.id)
+            .order_by(TimeCard.day_date, TimeCard.position_key, TimeCard.id)
+        ).all()
+    )
+    if plan.workspace_cards_initialized:
+        if activities is None:
+            return tuple(existing_cards)
+        # A previously initialized plan only receives cards for this newly
+        # supplied batch; established lane keys are never rebalanced here.
+        by_existing_day: dict[date, list[TimeCard]] = defaultdict(list)
+        for card in existing_cards:
+            by_existing_day[card.day_date].append(card)
+        time_cards: list[TimeCard] = []
+        for (day_index, day_date), day_activities in sorted(
+            by_day.items(), key=lambda entry: entry[0]
+        ):
+            activity_last = db.scalar(
+                select(PlanItem.position_key).where(
+                    PlanItem.plan_id == plan.id,
+                    PlanItem.day_date == day_date,
+                    PlanItem.settledness != "removed",
+                ).order_by(PlanItem.position_key.desc()).limit(1)
+            )
+            time_last = (
+                by_existing_day[day_date][-1].position_key
+                if by_existing_day[day_date]
+                else None
+            )
+            for activity in day_activities:
+                activity_last = key_between(activity_last, None)
+                time_last = key_between(time_last, None)
+                activity.position_key = activity_last
+                card = TimeCard(
+                    plan_id=plan.id,
+                    day_index=day_index,
+                    day_date=day_date,
+                    time_value=activity.start_hour,
+                    position_key=time_last,
+                )
+                db.add(card)
+                time_cards.append(card)
+        db.flush()
+        return tuple(time_cards)
 
     time_cards: list[TimeCard] = []
     for (day_index, day_date), day_activities in sorted(by_day.items(), key=lambda entry: entry[0]):
@@ -83,6 +130,7 @@ def initialize_workspace_cards(
             )
             db.add(time_card)
             time_cards.append(time_card)
+    plan.workspace_cards_initialized = True
     db.flush()
     return tuple(time_cards)
 

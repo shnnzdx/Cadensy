@@ -38,6 +38,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from fractional_indexing import validate_order_key
 
 
 def new_id() -> str:
@@ -45,9 +46,19 @@ def new_id() -> str:
 
 
 def new_unplaced_position_key() -> str:
-    """Unique valid fractional-key placeholder for legacy ORM writers only."""
+    """Return a library-validated compatibility key for legacy ORM writers.
 
-    return "a" + uuid.uuid4().hex
+    Workspace writers replace this with an order-aware key before publication.
+    This fallback exists only for old construction paths while they enter that
+    boundary; it must still be a syntactically valid fractional-indexing key.
+    """
+
+    # Fractional-indexing forbids a fractional component ending in its zero
+    # digit.  UUID text is only entropy here; validity is defined by the
+    # library, not by assuming every hexadecimal suffix is legal.
+    key = "a" + uuid.uuid4().hex.rstrip("0")
+    validate_order_key(key)
+    return key
 
 
 class Base(DeclarativeBase):
@@ -470,9 +481,16 @@ class Plan(Base, TimestampMixin):
     # Planning inputs can change after an itinerary exists. Keep the current
     # plan intact, but make that mismatch explicit to clients.
     needs_refresh: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Explicitly separates an empty independent lane from a legacy plan that
+    # still needs its one-time conversion.  An empty lane is valid state.
+    workspace_cards_initialized: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     items: Mapped[list["PlanItem"]] = relationship(back_populates="plan")
-    time_cards: Mapped[list["TimeCard"]] = relationship(back_populates="plan")
+    time_cards: Mapped[list["TimeCard"]] = relationship(
+        back_populates="plan", passive_deletes=True
+    )
 
 
 class MutationIdempotency(Base, TimestampMixin):
@@ -842,7 +860,9 @@ class PlanItem(Base, TimestampMixin):
     # legacy start_hour remains a compatibility/projection field during the
     # CW-01 cutover; card ordering must never be inferred from it.
     position_key: Mapped[str] = mapped_column(
-        String(255, collation="C"), nullable=False, default=new_unplaced_position_key
+        String(255).with_variant(String(255, collation="C"), "postgresql"),
+        nullable=False,
+        default=new_unplaced_position_key,
     )
     card_version: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=1, server_default=text("1")
@@ -896,11 +916,15 @@ class TimeCard(Base, TimestampMixin):
     )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    plan_id: Mapped[str] = mapped_column(ForeignKey("plan.id"), nullable=False)
+    plan_id: Mapped[str] = mapped_column(
+        ForeignKey("plan.id", ondelete="CASCADE"), nullable=False
+    )
     day_index: Mapped[int] = mapped_column(Integer, nullable=False)
     day_date: Mapped[date] = mapped_column(Date, nullable=False)
     time_value: Mapped[float] = mapped_column(Float, nullable=False)
-    position_key: Mapped[str] = mapped_column(String(255, collation="C"), nullable=False)
+    position_key: Mapped[str] = mapped_column(
+        String(255).with_variant(String(255, collation="C"), "postgresql"), nullable=False
+    )
     card_version: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=1, server_default=text("1")
     )
@@ -1043,4 +1067,4 @@ class UpdateNotice(Base, TimestampMixin):
 
 from .itinerary_revision_trigger import register_itinerary_revision_ddl
 
-register_itinerary_revision_ddl(PlanItem.__table__, PlanChange.__table__)
+register_itinerary_revision_ddl(PlanItem.__table__, TimeCard.__table__, PlanChange.__table__)

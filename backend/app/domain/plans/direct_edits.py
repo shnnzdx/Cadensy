@@ -193,7 +193,7 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
 
     # Compatibility only: the old combined-item endpoint derives a currently
     # paired TimeCard by rank. It never stores a TimeCard-to-PlanItem link.
-    if active_items and db.scalar(select(TimeCard.id).where(TimeCard.plan_id == plan.id).limit(1)) is None:
+    if active_items and not plan.workspace_cards_initialized:
         initialize_workspace_cards(db, plan=plan, activities=active_items)
 
     planned = _plan_operations(trip, active_items, items_by_id, command.operations)

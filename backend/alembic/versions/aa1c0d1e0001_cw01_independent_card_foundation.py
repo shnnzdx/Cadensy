@@ -21,6 +21,16 @@ import sqlalchemy as sa
 from alembic import op
 from fractional_indexing import generate_n_keys_between
 
+from app.db.itinerary_revision_trigger import (
+    FUNCTION_CADENSY_PLAN_ITEM_BUMP,
+    FUNCTION_CADENSY_TIME_CARD_BUMP,
+    FUNCTION_CADENSY_TIME_CARD_LOCK_TRIP,
+    TRIGGER_PLAN_ITEM_BUMP,
+    TRIGGER_TIME_CARD_BUMP,
+    TRIGGER_TIME_CARD_LOCK,
+)
+from app.realtime.notifications import REALTIME_NOTIFICATION_DDL
+
 
 revision: str = "aa1c0d1e0001"
 down_revision: str | Sequence[str] | None = "e5f6a7b8c9d0"
@@ -136,12 +146,21 @@ $fn$;
 
 
 def upgrade() -> None:
+    op.add_column(
+        "plan",
+        sa.Column(
+            "workspace_cards_initialized",
+            sa.Boolean(),
+            nullable=False,
+            server_default=sa.text("false"),
+        ),
+    )
     op.add_column("plan_item", sa.Column("position_key", sa.String(255, collation="C"), nullable=True))
     op.add_column("plan_item", sa.Column("card_version", sa.BigInteger(), nullable=False, server_default=sa.text("1")))
     op.create_table(
         "time_card",
         sa.Column("id", sa.String(32), primary_key=True),
-        sa.Column("plan_id", sa.String(32), sa.ForeignKey("plan.id"), nullable=False),
+        sa.Column("plan_id", sa.String(32), sa.ForeignKey("plan.id", ondelete="CASCADE"), nullable=False),
         sa.Column("day_index", sa.Integer(), nullable=False),
         sa.Column("day_date", sa.Date(), nullable=False),
         sa.Column("time_value", sa.Float(), nullable=False),
@@ -154,8 +173,9 @@ def upgrade() -> None:
 
     conn = op.get_bind()
     rows = conn.execute(sa.text("""
-        SELECT id, plan_id, day_index, day_date, start_hour
-        FROM plan_item ORDER BY plan_id, day_date, day_index, start_hour, id
+        SELECT id, plan_id, day_index, day_date, start_hour, settledness
+        FROM plan_item
+        ORDER BY plan_id, day_date, day_index, start_hour, id
     """)).mappings().all()
     by_day: dict[tuple[str, object, int], list[dict]] = defaultdict(list)
     for row in rows:
@@ -164,27 +184,30 @@ def upgrade() -> None:
     for day_rows in by_day.values():
         for row, key in zip(day_rows, generate_n_keys_between(None, None, len(day_rows)), strict=True):
             conn.execute(sa.text("UPDATE plan_item SET position_key = :key WHERE id = :id"), {"key": key, "id": row["id"]})
+            if row["settledness"] == "removed":
+                continue
             conn.execute(sa.text("""
                 INSERT INTO time_card (id, plan_id, day_index, day_date, time_value, position_key, card_version, created_at)
                 VALUES (:id, :plan_id, :day_index, :day_date, :time_value, :position_key, 1, :created_at)
             """), {"id": uuid.uuid4().hex, "plan_id": row["plan_id"], "day_index": row["day_index"], "day_date": row["day_date"], "time_value": row["start_hour"], "position_key": key, "created_at": now})
+    # Existing plans have been considered exactly once, including valid
+    # zero-card plans.  Later writers publish only their explicit new cards.
+    conn.execute(sa.text("UPDATE plan SET workspace_cards_initialized = true"))
     op.alter_column("plan_item", "position_key", nullable=False)
     op.create_index("ux_plan_item_activity_position", "plan_item", ["plan_id", "day_date", "position_key"], unique=True)
 
     op.execute("DROP TRIGGER IF EXISTS cadensy_plan_item_bump_trg ON plan_item")
-    op.execute(_FUNCTION_PLAN_ITEM_BUMP_CW01)
-    op.execute("""CREATE TRIGGER cadensy_plan_item_bump_trg AFTER INSERT OR DELETE OR UPDATE OF plan_id, day_index, day_date, position_key, start_hour, duration_min, title, local_title, place, price_per_person, tags, dietary_tags, is_meal, lat, lng, photo_url, settledness ON plan_item FOR EACH ROW EXECUTE PROCEDURE cadensy_plan_item_bump_itinerary()""")
-    op.execute(_FUNCTION_TIME_CARD_BUMP)
-    op.execute("""CREATE TRIGGER cadensy_time_card_bump_trg AFTER INSERT OR DELETE OR UPDATE OF plan_id, day_index, day_date, time_value, position_key ON time_card FOR EACH ROW EXECUTE PROCEDURE cadensy_time_card_bump_itinerary()""")
-    op.execute(_REALTIME_FUNCTION_CW01)
-    op.execute("CREATE TRIGGER cadensy_realtime_time_card AFTER INSERT OR UPDATE OR DELETE ON time_card FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change()")
+    op.execute(FUNCTION_CADENSY_PLAN_ITEM_BUMP)
+    op.execute(TRIGGER_PLAN_ITEM_BUMP)
+    op.execute(FUNCTION_CADENSY_TIME_CARD_LOCK_TRIP)
+    op.execute(FUNCTION_CADENSY_TIME_CARD_BUMP)
+    op.execute(TRIGGER_TIME_CARD_LOCK)
+    op.execute(TRIGGER_TIME_CARD_BUMP)
+    op.execute(REALTIME_NOTIFICATION_DDL)
 
 
 def downgrade() -> None:
-    op.execute("DROP TRIGGER IF EXISTS cadensy_realtime_time_card ON time_card")
-    op.execute("DROP TRIGGER IF EXISTS cadensy_time_card_bump_trg ON time_card")
-    op.execute("DROP FUNCTION IF EXISTS cadensy_time_card_bump_itinerary()")
-    op.drop_index("ux_plan_item_activity_position", table_name="plan_item")
-    op.drop_table("time_card")
-    op.drop_column("plan_item", "card_version")
-    op.drop_column("plan_item", "position_key")
+    raise NotImplementedError(
+        "CW-01 is intentionally forward-only: dropping independent cards or "
+        "restoring the historical trigger/realtime definitions would lose data."
+    )

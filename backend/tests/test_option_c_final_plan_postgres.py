@@ -467,10 +467,10 @@ def test_n3_n4_and_n5a_wait_on_the_trip_lock_without_deadlock(test_engine):
             with connection.begin():
                 connection.execute(
                     text(
-                        "INSERT INTO plan_item (id, plan_id, day_index, day_date, start_hour, "
-                        "title, place, tags, dietary_tags, is_meal, settledness, source, created_at) "
+                            "INSERT INTO plan_item (id, plan_id, day_index, day_date, position_key, start_hour, "
+                            "title, place, tags, dietary_tags, is_meal, settledness, source, created_at) "
                         "VALUES ('n3item00000000000000000000000001', :plan, 1, DATE '2026-08-15', "
-                        "11, 'Insert', 'Chicago', '[]'::json, '[]'::json, false, 'loose', 'mock', now())"
+                            "'a0', 11, 'Insert', 'Chicago', '[]'::json, '[]'::json, false, 'loose', 'mock', now())"
                     ),
                     {"plan": plan_id},
                 )

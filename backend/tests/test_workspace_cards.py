@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select, text
 
 from app.db.models import Plan, PlanItem, TimeCard, Trip, User
 from app.domain.plans.card_ordering import PositionKeyError, evenly_spaced_keys, key_between
@@ -128,3 +128,63 @@ def test_postgresql_c_collation_matches_python_ascii_order(db):
         select(TimeCard).where(TimeCard.plan_id == plan.id).order_by(TimeCard.position_key)
     ).all()
     assert [card.position_key for card in persisted] == sorted(card.position_key for card in persisted)
+
+
+def test_repeated_publication_preserves_existing_order_and_empty_lane_marker(db):
+    empty = _plan(db)
+    assert initialize_workspace_cards(db, plan=empty) == ()
+    assert empty.workspace_cards_initialized is True
+    later = _activity(empty, title="Later", hour=11.0)
+    db.add(later)
+    db.flush()
+    created = initialize_workspace_cards(db, plan=empty, activities=[later])
+    assert len(created) == 1
+
+    plan = Plan(trip_id=empty.trip_id)
+    db.add(plan)
+    db.flush()
+    first = _activity(plan, title="First", hour=9.0)
+    db.add(first)
+    db.flush()
+    initialize_workspace_cards(db, plan=plan)
+    original_key = first.position_key
+    second = _activity(plan, title="Second", hour=10.0)
+    db.add(second)
+    db.flush()
+    initialize_workspace_cards(db, plan=plan, activities=[second])
+    assert first.position_key == original_key
+    assert len(db.scalars(select(TimeCard).where(TimeCard.plan_id == plan.id)).all()) == 2
+
+
+def test_deleting_a_plan_cascades_independent_time_cards(db):
+    plan = _plan(db)
+    item = _activity(plan, title="Cascade", hour=10.0)
+    db.add(item)
+    db.flush()
+    initialize_workspace_cards(db, plan=plan)
+    db.execute(delete(PlanItem).where(PlanItem.plan_id == plan.id))
+    db.execute(delete(Plan).where(Plan.id == plan.id))
+    db.flush()
+    assert db.scalar(select(TimeCard.id).where(TimeCard.plan_id == plan.id).limit(1)) is None
+
+
+def test_time_card_trigger_bumps_material_changes_but_not_noop_updates(db):
+    plan = _plan(db)
+    item = _activity(plan, title="Revision", hour=10.0)
+    db.add(item)
+    db.flush()
+    card = initialize_workspace_cards(db, plan=plan)[0]
+    db.refresh(plan)
+    before = plan.itinerary_revision
+    db.execute(text("UPDATE time_card SET time_value = time_value WHERE id = :id"), {"id": card.id})
+    db.flush()
+    db.refresh(plan)
+    assert plan.itinerary_revision == before
+    db.execute(text("UPDATE time_card SET time_value = 11 WHERE id = :id"), {"id": card.id})
+    db.flush()
+    db.refresh(plan)
+    assert plan.itinerary_revision == before + 1
+    db.delete(card)
+    db.flush()
+    db.refresh(plan)
+    assert plan.itinerary_revision == before + 2

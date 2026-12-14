@@ -158,6 +158,7 @@ BEGIN
     content_changed :=
          OLD.day_index IS DISTINCT FROM NEW.day_index
       OR OLD.day_date IS DISTINCT FROM NEW.day_date
+      OR OLD.position_key IS DISTINCT FROM NEW.position_key
       OR OLD.start_hour IS DISTINCT FROM NEW.start_hour
       OR OLD.duration_min IS DISTINCT FROM NEW.duration_min
       OR OLD.title IS DISTINCT FROM NEW.title
@@ -189,6 +190,67 @@ END;
 $fn$
 """
 
+FUNCTION_CADENSY_TIME_CARD_LOCK_TRIP = """
+CREATE OR REPLACE FUNCTION cadensy_time_card_lock_trip()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $fn$
+DECLARE
+  v_old_trip text;
+  v_new_trip text;
+  v_first text;
+  v_second text;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    PERFORM cadensy_lock_trip_for_plan(NEW.plan_id);
+    RETURN NEW;
+  ELSIF OLD.plan_id IS NOT DISTINCT FROM NEW.plan_id THEN
+    PERFORM cadensy_lock_trip_for_plan(NEW.plan_id);
+    RETURN NEW;
+  END IF;
+  SELECT trip_id INTO v_old_trip FROM plan WHERE id = OLD.plan_id;
+  SELECT trip_id INTO v_new_trip FROM plan WHERE id = NEW.plan_id;
+  IF v_old_trip IS NOT NULL AND v_new_trip IS NOT NULL
+     AND v_old_trip IS DISTINCT FROM v_new_trip THEN
+    IF v_old_trip < v_new_trip THEN v_first := v_old_trip; v_second := v_new_trip;
+    ELSE v_first := v_new_trip; v_second := v_old_trip; END IF;
+    PERFORM 1 FROM trip WHERE id = v_first FOR KEY SHARE;
+    PERFORM 1 FROM trip WHERE id = v_second FOR KEY SHARE;
+  ELSIF v_new_trip IS NOT NULL THEN
+    PERFORM 1 FROM trip WHERE id = v_new_trip FOR KEY SHARE;
+  ELSIF v_old_trip IS NOT NULL THEN
+    PERFORM 1 FROM trip WHERE id = v_old_trip FOR KEY SHARE;
+  END IF;
+  RETURN NEW;
+END;
+$fn$
+"""
+
+FUNCTION_CADENSY_TIME_CARD_BUMP = """
+CREATE OR REPLACE FUNCTION cadensy_time_card_bump_itinerary()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $fn$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    PERFORM cadensy_bump_one_plan(OLD.plan_id);
+    RETURN OLD;
+  ELSIF TG_OP = 'INSERT' THEN
+    PERFORM cadensy_bump_one_plan(NEW.plan_id);
+    RETURN NEW;
+  ELSIF OLD.plan_id IS DISTINCT FROM NEW.plan_id THEN
+    PERFORM cadensy_bump_plans(ARRAY[OLD.plan_id, NEW.plan_id]);
+  ELSIF OLD.day_index IS DISTINCT FROM NEW.day_index
+     OR OLD.day_date IS DISTINCT FROM NEW.day_date
+     OR OLD.time_value IS DISTINCT FROM NEW.time_value
+     OR OLD.position_key IS DISTINCT FROM NEW.position_key THEN
+    PERFORM cadensy_bump_one_plan(NEW.plan_id);
+  END IF;
+  RETURN NEW;
+END;
+$fn$
+"""
+
 DROP_TRIGGER_PLAN_ITEM_LOCK = (
     "DROP TRIGGER IF EXISTS cadensy_plan_item_lock_trip_trg ON plan_item"
 )
@@ -204,12 +266,25 @@ DROP_TRIGGER_PLAN_ITEM_BUMP = (
 )
 TRIGGER_PLAN_ITEM_BUMP = """
 CREATE TRIGGER cadensy_plan_item_bump_trg
-AFTER INSERT OR DELETE OR UPDATE OF plan_id, day_index, day_date, start_hour,
+AFTER INSERT OR DELETE OR UPDATE OF plan_id, day_index, day_date, position_key, start_hour,
   duration_min, title, local_title, place, price_per_person, tags, dietary_tags,
   is_meal, lat, lng, photo_url, settledness
 ON plan_item
 FOR EACH ROW
 EXECUTE PROCEDURE cadensy_plan_item_bump_itinerary()
+"""
+
+DROP_TRIGGER_TIME_CARD_LOCK = "DROP TRIGGER IF EXISTS cadensy_time_card_lock_trip_trg ON time_card"
+TRIGGER_TIME_CARD_LOCK = """
+CREATE TRIGGER cadensy_time_card_lock_trip_trg
+BEFORE INSERT OR UPDATE OF plan_id ON time_card
+FOR EACH ROW EXECUTE PROCEDURE cadensy_time_card_lock_trip()
+"""
+DROP_TRIGGER_TIME_CARD_BUMP = "DROP TRIGGER IF EXISTS cadensy_time_card_bump_trg ON time_card"
+TRIGGER_TIME_CARD_BUMP = """
+CREATE TRIGGER cadensy_time_card_bump_trg
+AFTER INSERT OR DELETE OR UPDATE OF plan_id, day_index, day_date, time_value, position_key
+ON time_card FOR EACH ROW EXECUTE PROCEDURE cadensy_time_card_bump_itinerary()
 """
 
 DROP_TRIGGER_PLAN_CHANGE_LOCK = (
@@ -227,8 +302,11 @@ DROP_PLAN_ITEM_TRIGGERS = (
     DROP_TRIGGER_PLAN_ITEM_BUMP,
     DROP_TRIGGER_PLAN_ITEM_LOCK,
 )
+DROP_TIME_CARD_TRIGGERS = (DROP_TRIGGER_TIME_CARD_BUMP, DROP_TRIGGER_TIME_CARD_LOCK)
 DROP_FUNCTIONS = (
     "DROP FUNCTION IF EXISTS cadensy_plan_item_bump_itinerary()",
+    "DROP FUNCTION IF EXISTS cadensy_time_card_bump_itinerary()",
+    "DROP FUNCTION IF EXISTS cadensy_time_card_lock_trip()",
     "DROP FUNCTION IF EXISTS cadensy_bump_plans(text[])",
     "DROP FUNCTION IF EXISTS cadensy_bump_one_plan(text)",
     "DROP FUNCTION IF EXISTS cadensy_plan_change_lock_trip()",
@@ -245,6 +323,8 @@ FUNCTION_STATEMENTS: tuple[str, ...] = (
     FUNCTION_CADENSY_BUMP_ONE_PLAN,
     FUNCTION_CADENSY_BUMP_PLANS,
     FUNCTION_CADENSY_PLAN_ITEM_BUMP,
+    FUNCTION_CADENSY_TIME_CARD_LOCK_TRIP,
+    FUNCTION_CADENSY_TIME_CARD_BUMP,
 )
 PLAN_ITEM_TRIGGER_STATEMENTS: tuple[str, ...] = (
     DROP_TRIGGER_PLAN_ITEM_LOCK,
@@ -252,13 +332,19 @@ PLAN_ITEM_TRIGGER_STATEMENTS: tuple[str, ...] = (
     DROP_TRIGGER_PLAN_ITEM_BUMP,
     TRIGGER_PLAN_ITEM_BUMP,
 )
+TIME_CARD_TRIGGER_STATEMENTS: tuple[str, ...] = (
+    DROP_TRIGGER_TIME_CARD_LOCK,
+    TRIGGER_TIME_CARD_LOCK,
+    DROP_TRIGGER_TIME_CARD_BUMP,
+    TRIGGER_TIME_CARD_BUMP,
+)
 PLAN_CHANGE_TRIGGER_STATEMENTS: tuple[str, ...] = (
     DROP_TRIGGER_PLAN_CHANGE_LOCK,
     TRIGGER_PLAN_CHANGE_LOCK,
 )
 
 INSTALL_STATEMENTS: tuple[str, ...] = (
-    FUNCTION_STATEMENTS + PLAN_ITEM_TRIGGER_STATEMENTS + PLAN_CHANGE_TRIGGER_STATEMENTS
+    FUNCTION_STATEMENTS + PLAN_ITEM_TRIGGER_STATEMENTS + TIME_CARD_TRIGGER_STATEMENTS + PLAN_CHANGE_TRIGGER_STATEMENTS
 )
 
 FUNCTION_NAMES: tuple[str, ...] = (
@@ -268,23 +354,31 @@ FUNCTION_NAMES: tuple[str, ...] = (
     "cadensy_bump_one_plan",
     "cadensy_bump_plans",
     "cadensy_plan_item_bump_itinerary",
+    "cadensy_time_card_lock_trip",
+    "cadensy_time_card_bump_itinerary",
 )
 TRIGGER_NAMES: tuple[tuple[str, str], ...] = (
     ("cadensy_plan_item_lock_trip_trg", "plan_item"),
     ("cadensy_plan_item_bump_trg", "plan_item"),
+    ("cadensy_time_card_lock_trip_trg", "time_card"),
+    ("cadensy_time_card_bump_trg", "time_card"),
     ("cadensy_plan_change_lock_trip_trg", "plan_change"),
 )
 
 
-def register_itinerary_revision_ddl(plan_item: Table, plan_change: Table) -> None:
+def register_itinerary_revision_ddl(plan_item: Table, time_card: Table, plan_change: Table) -> None:
     """Install the same DDL ``create_all`` uses. Listeners are idempotent."""
 
     for statement in FUNCTION_STATEMENTS:
         event.listen(plan_item, "after_create", DDL(statement))
     for statement in PLAN_ITEM_TRIGGER_STATEMENTS:
         event.listen(plan_item, "after_create", DDL(statement))
+    for statement in TIME_CARD_TRIGGER_STATEMENTS:
+        event.listen(time_card, "after_create", DDL(statement))
     for statement in PLAN_CHANGE_TRIGGER_STATEMENTS:
         event.listen(plan_change, "after_create", DDL(statement))
     event.listen(plan_change, "before_drop", DDL(DROP_PLAN_CHANGE_TRIGGER))
     for statement in DROP_PLAN_ITEM_TRIGGERS + DROP_FUNCTIONS:
         event.listen(plan_item, "before_drop", DDL(statement))
+    for statement in DROP_TIME_CARD_TRIGGERS:
+        event.listen(time_card, "before_drop", DDL(statement))

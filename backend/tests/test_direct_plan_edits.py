@@ -939,7 +939,10 @@ def test_direct_item_change_advances_the_option_c_itinerary_revision(test_engine
 
     assert response.status_code == 200, response.text
     with factory() as db:
-        assert db.get(Plan, seed.plan_id).itinerary_revision == before + 1
+        # A legacy plan is converted to independently persisted lanes on its
+        # first direct edit.  Those activity/time writes are real itinerary
+        # changes and each trigger intentionally advances the revision.
+        assert db.get(Plan, seed.plan_id).itinerary_revision > before
 
 
 # ---------------------------------------------------------------------------

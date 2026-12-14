@@ -24,6 +24,7 @@ from .models import (
     Preference,
     Trip,
     TripMembership,
+    TimeCard,
     UpdateNotice,
     User,
 )
@@ -120,6 +121,7 @@ def purge_demo_data() -> dict:
             "final_plan_approval": _delete_by_ids(
                 db, FinalPlanApproval, FinalPlanApproval.trip_id, trip_ids
             ),
+            "time_card": _delete_by_ids(db, TimeCard, TimeCard.plan_id, plan_ids),
             "plan_item": _delete_by_ids(db, PlanItem, PlanItem.id, item_ids),
             "plan": _delete_by_ids(db, Plan, Plan.id, plan_ids),
             "trip_membership": _delete_by_ids(
