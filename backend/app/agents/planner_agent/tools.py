@@ -398,6 +398,7 @@ def build_planner_tools(
     research_router: AdaptiveResearchRouter | None = None,
     research_budget: ResearchBudget | None = None,
     lifecycle: Any = None,
+    observer: Any = None,
 ) -> list[BaseTool]:
     """Create the exact set of travel-scoped tools for a single Planner run."""
     budget = research_budget or ResearchBudget()
@@ -1295,7 +1296,7 @@ def build_planner_tools(
             ),
         }
 
-    return [
+    raw_tools: list[BaseTool] = [
         get_trip_planning_brief,
         search_places,
         get_place_details,
@@ -1308,6 +1309,58 @@ def build_planner_tools(
         validate_draft_itinerary_tool,
         submit_planner_outcome,
     ]
+    if observer is None:
+        return raw_tools
+
+    def _wrap_observed(t: BaseTool) -> BaseTool:
+        orig_func = getattr(t, "func", None)
+        orig_coro = getattr(t, "coroutine", None)
+        t_name = t.name
+
+        def _emit_domain_event(res: Any) -> None:
+            if not isinstance(res, dict):
+                return
+            if t_name == "validate_draft_itinerary":
+                observer.record("validation_completed", {"is_valid": res.get("is_valid"), "error_count": len(res.get("errors") or [])})
+                observer.record_validation_snapshot(res)
+            elif t_name == "update_draft_itinerary":
+                observer.record("draft_updated", {"status": res.get("status"), "activity_count": res.get("activity_count")})
+            elif t_name == "record_research_fact":
+                observer.record("fact_recorded", {"evidence_id": res.get("evidence_id"), "status": res.get("status"), "verification_level": res.get("verification_level")})
+            elif t_name == "get_route":
+                observer.record("route_recorded", {"status": res.get("status"), "route_evidence_id": res.get("route_evidence_id"), "mode": res.get("mode")})
+
+        def _sync_wrapper(*args: Any, **kwargs: Any) -> Any:
+            observer.record("tool_call_requested", {"tool_name": t_name, "args": kwargs})
+            try:
+                res = orig_func(*args, **kwargs)
+            except BaseException as exc:
+                observer.record("tool_call_error", {"tool_name": t_name, "error_type": type(exc).__name__})
+                raise
+            observer.record("tool_call_finished", {"tool_name": t_name, "result": res})
+            _emit_domain_event(res)
+            return res
+
+        async def _async_wrapper(*args: Any, **kwargs: Any) -> Any:
+            observer.record("tool_call_requested", {"tool_name": t_name, "args": kwargs})
+            try:
+                res = await orig_coro(*args, **kwargs)
+            except BaseException as exc:
+                observer.record("tool_call_error", {"tool_name": t_name, "error_type": type(exc).__name__})
+                raise
+            observer.record("tool_call_finished", {"tool_name": t_name, "result": res})
+            _emit_domain_event(res)
+            return res
+
+        return StructuredTool.from_function(
+            func=_sync_wrapper if orig_func is not None else None,
+            coroutine=_async_wrapper if orig_coro is not None else None,
+            name=t.name,
+            description=t.description,
+            args_schema=t.args_schema,
+        )
+
+    return [_wrap_observed(t) for t in raw_tools]
 
 
 def _serialize_brief(brief: TripPlanningBrief) -> dict[str, Any]:
