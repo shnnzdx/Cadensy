@@ -81,6 +81,7 @@ from .lifecycle import (
     RunDeadlineExceededError,
     RunLifecycleController,
 )
+from .observer import EvaluationObserver, TraceEvent
 from .opening_hours import evaluate_opening_hours
 from .providers import (
     DeepSeekFetchAdapter,
@@ -147,6 +148,7 @@ __all__ = [
     "DraftItinerary",
     "EXPECTED_EXPOSED_TOOL_NAMES",
     "EntityResolutionStatus",
+    "EvaluationObserver",
     "EvidenceStatus",
     "EvidenceStore",
     "ExecutionMetrics",
@@ -197,6 +199,7 @@ __all__ = [
     "TaskPlanItem",
     "TavilyExtractAdapter",
     "TavilySearchAdapter",
+    "TraceEvent",
     "TripFactsReader",
     "TripPlanningBrief",
     "ValidationFinding",

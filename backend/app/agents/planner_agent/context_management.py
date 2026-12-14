@@ -307,6 +307,9 @@ class ProgressiveContextMiddleware(AgentMiddleware):
         config: ContextBudgetConfig,
         accounting: ContextAccounting,
         remaining_budget_fn: Callable[[], dict[str, int]],
+        enable_pruning: bool = True,
+        enable_summarization: bool = True,
+        observer: Any | None = None,
     ) -> None:
         super().__init__()
         self._workspace = workspace
@@ -314,6 +317,9 @@ class ProgressiveContextMiddleware(AgentMiddleware):
         self._config = config
         self._accounting = accounting
         self._remaining_budget_fn = remaining_budget_fn
+        self._enable_pruning = enable_pruning
+        self._enable_summarization = enable_summarization
+        self._observer = observer
 
         # Native Step 1 primitive: ClearToolUsesEdit (only prune Workspace-backed research tools)
         self._tool_pruner = ClearToolUsesEdit(
@@ -402,6 +408,15 @@ class ProgressiveContextMiddleware(AgentMiddleware):
             self._accounting.context_editing_count += 1
             self._accounting.cleared_tool_messages_count += newly_cleared
             self._accounting.phase_trace.append("pruning")
+            if self._observer is not None:
+                self._observer.record(
+                    "context_editing",
+                    {
+                        "pre_tokens": pre_tokens,
+                        "post_tokens": post_tokens,
+                        "newly_cleared": newly_cleared,
+                    },
+                )
             return working, True
         return messages, False
 
@@ -410,18 +425,25 @@ class ProgressiveContextMiddleware(AgentMiddleware):
         if not messages:
             return None
 
-        # Step 1: Hard Pruning FIRST
-        working, pruned = self._run_step1_pruning(messages)
+        # Step 1: Hard Pruning FIRST (optional ablation flag; State Anchoring & Guard ALWAYS kept)
+        working, pruned = (
+            self._run_step1_pruning(messages) if self._enable_pruning else (messages, False)
+        )
 
         # Step 2: Recount tokens AFTER pruning; only summarize if STILL >= 80% threshold
         post_tokens = count_messages_tokens(working)
-        if post_tokens >= self._config.summarization_trigger_tokens:
+        if self._enable_summarization and post_tokens >= self._config.summarization_trigger_tokens:
             try:
                 sum_state = {**state, "messages": working}
                 sum_update = self._summarizer.before_model(sum_state, runtime)
                 if sum_update and "messages" in sum_update:
                     self._accounting.summarization_count += 1
                     self._accounting.phase_trace.append("summarization")
+                    if self._observer is not None:
+                        self._observer.record(
+                            "summarization",
+                            {"pre_summary_tokens": post_tokens},
+                        )
                     return sum_update
             except TimeoutError:
                 raise
@@ -444,17 +466,24 @@ class ProgressiveContextMiddleware(AgentMiddleware):
             return None
 
         # Step 1: Hard Pruning FIRST
-        working, pruned = self._run_step1_pruning(messages)
+        working, pruned = (
+            self._run_step1_pruning(messages) if self._enable_pruning else (messages, False)
+        )
 
         # Step 2: Recount tokens AFTER pruning; only summarize if STILL >= 80% threshold
         post_tokens = count_messages_tokens(working)
-        if post_tokens >= self._config.summarization_trigger_tokens:
+        if self._enable_summarization and post_tokens >= self._config.summarization_trigger_tokens:
             try:
                 sum_state = {**state, "messages": working}
                 sum_update = await self._summarizer.abefore_model(sum_state, runtime)
                 if sum_update and "messages" in sum_update:
                     self._accounting.summarization_count += 1
                     self._accounting.phase_trace.append("summarization")
+                    if self._observer is not None:
+                        self._observer.record(
+                            "summarization",
+                            {"pre_summary_tokens": post_tokens},
+                        )
                     return sum_update
             except TimeoutError:
                 raise
@@ -483,6 +512,8 @@ class ProgressiveContextMiddleware(AgentMiddleware):
         )
         self._accounting.last_state_anchor_chars = len(anchor_text)
         self._accounting.phase_trace.append("state_anchoring")
+        if self._observer is not None:
+            self._observer.record("state_anchoring", {"anchor_chars": len(anchor_text)})
 
         clean_messages = [
             m
@@ -525,6 +556,15 @@ class ProgressiveContextMiddleware(AgentMiddleware):
         self._accounting.max_input_context_tokens = max(
             self._accounting.max_input_context_tokens, total_tokens
         )
+        if self._observer is not None:
+            self._observer.record(
+                "budget_guard",
+                {
+                    "total_tokens": total_tokens,
+                    "max_input_allowed": max_input_allowed,
+                    "exceeded": total_tokens > max_input_allowed,
+                },
+            )
         if total_tokens > max_input_allowed:
             self._accounting.context_budget_exhausted = True
             raise ContextBudgetExhaustedError(
