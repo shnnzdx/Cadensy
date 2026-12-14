@@ -44,6 +44,12 @@ def new_id() -> str:
     return uuid.uuid4().hex
 
 
+def new_unplaced_position_key() -> str:
+    """Unique valid fractional-key placeholder for legacy ORM writers only."""
+
+    return "a" + uuid.uuid4().hex
+
+
 class Base(DeclarativeBase):
     pass
 
@@ -466,6 +472,7 @@ class Plan(Base, TimestampMixin):
     needs_refresh: Mapped[bool] = mapped_column(Boolean, default=False)
 
     items: Mapped[list["PlanItem"]] = relationship(back_populates="plan")
+    time_cards: Mapped[list["TimeCard"]] = relationship(back_populates="plan")
 
 
 class MutationIdempotency(Base, TimestampMixin):
@@ -823,11 +830,23 @@ class PlanItem(Base, TimestampMixin):
     """行程里的一个条目。settledness 就是那四档结实程度。"""
 
     __tablename__ = "plan_item"
+    __table_args__ = (
+        Index("ux_plan_item_activity_position", "plan_id", "day_date", "position_key", unique=True),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     plan_id: Mapped[str] = mapped_column(ForeignKey("plan.id"))
     day_index: Mapped[int] = mapped_column(Integer)
     day_date: Mapped[date] = mapped_column(Date)
+    # ActivityCard ordering is independent from TimeCard ordering.  The
+    # legacy start_hour remains a compatibility/projection field during the
+    # CW-01 cutover; card ordering must never be inferred from it.
+    position_key: Mapped[str] = mapped_column(
+        String(255, collation="C"), nullable=False, default=new_unplaced_position_key
+    )
+    card_version: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=1, server_default=text("1")
+    )
     start_hour: Mapped[float] = mapped_column(Float)  # 14.5 == 2:30 PM
     duration_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
     title: Mapped[str] = mapped_column(String(300))
@@ -859,6 +878,34 @@ class PlanItem(Base, TimestampMixin):
     consensus_protected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     plan: Mapped[Plan] = relationship(back_populates="items")
+
+
+class TimeCard(Base, TimestampMixin):
+    """One independently ordered time value in a collaborative workspace.
+
+    A TimeCard intentionally has no activity foreign key.  The itinerary
+    projection pairs same-day time and activity lanes by their display rank.
+    """
+
+    __tablename__ = "time_card"
+    __table_args__ = (
+        UniqueConstraint(
+            "plan_id", "day_date", "position_key", name="uq_time_card_plan_day_position"
+        ),
+        Index("ix_time_card_plan_day_position", "plan_id", "day_date", "position_key"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    plan_id: Mapped[str] = mapped_column(ForeignKey("plan.id"), nullable=False)
+    day_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    day_date: Mapped[date] = mapped_column(Date, nullable=False)
+    time_value: Mapped[float] = mapped_column(Float, nullable=False)
+    position_key: Mapped[str] = mapped_column(String(255, collation="C"), nullable=False)
+    card_version: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=1, server_default=text("1")
+    )
+
+    plan: Mapped[Plan] = relationship(back_populates="time_cards")
 
 
 class ItemApproval(Base, TimestampMixin):

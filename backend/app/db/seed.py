@@ -27,6 +27,7 @@ from .models import (
 )
 from .session import SessionLocal, engine
 from ..domain.auth import hash_password
+from ..domain.plans.workspace_cards import initialize_workspace_cards
 
 # 这几张是前端 final.css 里已经在用的图（确认能加载），先拿来当占位。
 # 真正的配图应该跟着景点库走 —— 每个景点自带一张，AI 生成时直接抄过来。
@@ -182,7 +183,7 @@ def seed() -> dict:
         db.add(plan)
         db.flush()
 
-        db.add_all(
+        items = [
             PlanItem(
                 plan_id=plan.id,
                 day_index=day,
@@ -200,7 +201,10 @@ def seed() -> dict:
                 source="mock",
             )
             for index, (day, when, hour, mins, title, place, price, is_meal, settledness, lat, lng) in enumerate(ITEMS)
-        )
+        ]
+        db.add_all(items)
+        db.flush()
+        initialize_workspace_cards(db, plan=plan, activities=items)
 
         db.commit()
         return {

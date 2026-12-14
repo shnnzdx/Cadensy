@@ -24,10 +24,12 @@ from sqlalchemy.orm import Session
 
 from data.poi_chicago import POIS
 
-from ...db.models import MutationIdempotency, Plan, PlanItem, Trip, TripMembership, UpdateNotice
+from ...db.models import MutationIdempotency, Plan, PlanItem, TimeCard, Trip, TripMembership, UpdateNotice
 from ..idempotency import CanonicalPayloadError, canonical_request_json
 from ..membership_policy import is_current_participant
 from . import classification, helpers, item_approvals
+from .card_ordering import key_between
+from .workspace_cards import initialize_workspace_cards
 
 
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -189,6 +191,11 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
             current=plan.revision,
         )
 
+    # Compatibility only: the old combined-item endpoint derives a currently
+    # paired TimeCard by rank. It never stores a TimeCard-to-PlanItem link.
+    if active_items and db.scalar(select(TimeCard.id).where(TimeCard.plan_id == plan.id).limit(1)) is None:
+        initialize_workspace_cards(db, plan=plan, activities=active_items)
+
     planned = _plan_operations(trip, active_items, items_by_id, command.operations)
     known_total, total_is_complete = _projected_trip_total(active_items, planned)
     for step in planned:
@@ -214,6 +221,8 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
         if isinstance(step, _PlannedUpdate):
             item = step.item
             before = _item_state(item)
+            paired_time = _legacy_paired_time_card(db, item)
+            _adapt_legacy_schedule_change(db, item, step.patch, paired_time)
             protection_before = item_approvals.state_for_item(
                 db, item, actor_membership_id=actor.id
             )
@@ -232,6 +241,7 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
                 plan_id=plan.id,
                 day_index=step.day_index,
                 day_date=step.day_date,
+                position_key=_append_position_key(db, PlanItem, plan.id, step.day_date),
                 start_hour=step.start_hour,
                 duration_min=step.duration_min,
                 title=step.title,
@@ -249,6 +259,15 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
             )
             db.add(item)
             db.flush()
+            db.add(
+                TimeCard(
+                    plan_id=plan.id,
+                    day_index=step.day_index,
+                    day_date=step.day_date,
+                    time_value=step.start_hour,
+                    position_key=_append_position_key(db, TimeCard, plan.id, step.day_date),
+                )
+            )
             _require_directly_editable(
                 db,
                 item,
@@ -265,12 +284,15 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
 
         item = step.item
         before = _item_state(item)
+        paired_time = _legacy_paired_time_card(db, item)
         protection_before = item_approvals.state_for_item(
             db, item, actor_membership_id=actor.id
         )
         # Keep this writer's content-version invalidation in one place.  The
         # legacy orchestrator also invalidates approvals for its own writers.
         item.settledness = "removed"
+        if paired_time is not None:
+            db.delete(paired_time)
         applied = {"remove": True}
         if _item_state(item) != before:
             item_approvals.invalidate_for_content_change(db, item)
@@ -612,6 +634,65 @@ def _apply_update(db: Session, item: PlanItem, patch: Mapping[str, object]) -> d
     return applied
 
 
+def _append_position_key(db: Session, model, plan_id: str, day_date: date) -> str:
+    last = db.scalar(
+        select(model.position_key)
+        .where(model.plan_id == plan_id, model.day_date == day_date)
+        .order_by(model.position_key.desc())
+        .limit(1)
+    )
+    return key_between(last, None)
+
+
+def _legacy_paired_time_card(db: Session, item: PlanItem) -> TimeCard | None:
+    """Derive a legacy combined-edit pair from current rank, never an FK."""
+
+    activities = db.scalars(
+        select(PlanItem)
+        .where(
+            PlanItem.plan_id == item.plan_id,
+            PlanItem.day_date == item.day_date,
+            PlanItem.settledness != "removed",
+        )
+        .order_by(PlanItem.position_key, PlanItem.id)
+    ).all()
+    rank = next((index for index, card in enumerate(activities) if card.id == item.id), None)
+    if rank is None:
+        return None
+    times = db.scalars(
+        select(TimeCard)
+        .where(TimeCard.plan_id == item.plan_id, TimeCard.day_date == item.day_date)
+        .order_by(TimeCard.position_key, TimeCard.id)
+    ).all()
+    return times[rank] if rank < len(times) else None
+
+
+def _adapt_legacy_schedule_change(
+    db: Session,
+    item: PlanItem,
+    patch: dict[str, object],
+    paired_time: TimeCard | None,
+) -> None:
+    """Keep the old combined route coherent until CW-02 card commands exist."""
+
+    target_date = patch.get("day_date", item.day_date)
+    if not isinstance(target_date, date):
+        return
+    date_changed = target_date != item.day_date
+    if date_changed:
+        patch["position_key"] = _append_position_key(db, PlanItem, item.plan_id, target_date)
+    if paired_time is None:
+        return
+    if date_changed:
+        paired_time.day_date = target_date
+        paired_time.day_index = helpers.day_index_for_date(db, item, target_date)
+        paired_time.position_key = _append_position_key(db, TimeCard, item.plan_id, target_date)
+    if "start_hour" in patch:
+        paired_time.time_value = float(patch["start_hour"])
+    if date_changed or "start_hour" in patch:
+        paired_time.card_version += 1
+
+
 # ---------------------------------------------------------------------------
 # Classification, budget and schedule helpers.
 # ---------------------------------------------------------------------------
@@ -740,6 +821,7 @@ def _item_state(item: PlanItem) -> tuple[object, ...]:
     return (
         item.day_index,
         item.day_date,
+        item.position_key,
         item.start_hour,
         item.duration_min,
         item.title,
