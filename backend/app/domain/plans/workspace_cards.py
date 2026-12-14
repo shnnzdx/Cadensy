@@ -53,8 +53,11 @@ def initialize_workspace_cards(
     The first call converts a legacy plan in deterministic display order and
     records that the conversion happened, even for a plan with no active
     activities.  Later calls publish only their explicit new activities at the
-    end of each lane.  Thus repeated generation cannot reorder user cards and
-    an intentionally empty time lane is never mistaken for uninitialized.
+    end of each lane. ``activities`` is a publish-once batch of new rows; it
+    must not contain a batch that was already published. This narrow boundary
+    deliberately does not try to deduplicate arbitrary repeated batches.
+    Thus repeated generation with distinct new rows cannot reorder user cards
+    and an intentionally empty time lane is never mistaken for uninitialized.
     """
 
     source = list(activities) if activities is not None else list(
@@ -136,9 +139,27 @@ def initialize_workspace_cards(
 
 
 def project_workspace(
-    time_cards: Iterable[TimeCard], activities: Iterable[PlanItem]
+    time_cards: Iterable[TimeCard],
+    activities: Iterable[PlanItem],
+    *,
+    plan_id: str | None = None,
 ) -> WorkspaceProjection:
-    """Pair same-day independent lanes by rank without mutating either lane."""
+    """Project one Plan's active lanes by rank without mutating either lane.
+
+    Callers may supply ``plan_id`` for an empty lane. Otherwise the supplied
+    rows must belong to exactly one Plan; mixed scopes are rejected instead of
+    risking a cross-Plan pairing. Removed activities are historical records,
+    not effective itinerary cards.
+    """
+
+    time_cards = tuple(time_cards)
+    activities = tuple(activity for activity in activities if activity.settledness != "removed")
+    scopes = {card.plan_id for card in time_cards} | {activity.plan_id for activity in activities}
+    if plan_id is not None:
+        if any(scope != plan_id for scope in scopes):
+            raise ValueError("Workspace projection rows must belong to the requested Plan")
+    elif len(scopes) > 1:
+        raise ValueError("Workspace projection cannot mix Plans")
 
     times_by_day: dict[date, list[TimeCard]] = defaultdict(list)
     activities_by_day: dict[date, list[PlanItem]] = defaultdict(list)

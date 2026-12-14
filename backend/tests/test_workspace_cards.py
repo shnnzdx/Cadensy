@@ -7,7 +7,11 @@ from sqlalchemy import delete, select, text
 
 from app.db.models import Plan, PlanItem, TimeCard, Trip, User
 from app.domain.plans.card_ordering import PositionKeyError, evenly_spaced_keys, key_between
-from app.domain.plans.workspace_cards import initialize_workspace_cards, project_workspace
+from app.domain.plans.workspace_cards import (
+    ProjectionIssue,
+    initialize_workspace_cards,
+    project_workspace,
+)
 
 
 def _plan(db) -> Plan:
@@ -116,6 +120,45 @@ def test_projection_reports_activity_without_time_and_keeps_cross_day_cards(db):
     projection = project_workspace(cards, [first_day, next_day])
     assert [entry.activity_card_id for entry in projection.activities] == [first_day.id, next_day.id]
     assert any(issue.code == "activity_without_time" and issue.card_id == next_day.id for issue in projection.issues)
+
+
+def test_projection_uses_active_cards_and_rejects_mixed_plan_scopes(db):
+    plan = _plan(db)
+    active = _activity(plan, title="Active", hour=10.0)
+    removed = _activity(plan, title="Removed", hour=11.0)
+    removed.settledness = "removed"
+    db.add_all((active, removed))
+    db.flush()
+    cards = list(initialize_workspace_cards(db, plan=plan))
+    removed_time = TimeCard(
+        plan_id=plan.id,
+        day_index=1,
+        day_date=active.day_date,
+        time_value=11.0,
+        position_key=key_between(cards[0].position_key, None),
+    )
+    other_plan = Plan(trip_id=plan.trip_id)
+    db.add_all((removed_time, other_plan))
+    db.flush()
+    other_time = TimeCard(
+        plan_id=other_plan.id,
+        day_index=1,
+        day_date=active.day_date,
+        time_value=9.0,
+        position_key=evenly_spaced_keys(1)[0],
+    )
+    db.add(other_time)
+    db.flush()
+
+    original_active_key, original_time_key = active.position_key, removed_time.position_key
+    projection = project_workspace([*cards, removed_time], [active, removed], plan_id=plan.id)
+    assert [entry.activity_card_id for entry in projection.activities] == [active.id]
+    assert projection.unpaired_time_card_ids == (removed_time.id,)
+    assert projection.issues == (ProjectionIssue("time_without_activity", active.day_date, removed_time.id),)
+    assert (active.position_key, removed_time.position_key) == (original_active_key, original_time_key)
+    assert project_workspace([], [], plan_id=plan.id).is_complete
+    with pytest.raises(ValueError, match="cannot mix Plans"):
+        project_workspace([cards[0], other_time], [active])
 
 
 def test_postgresql_c_collation_matches_python_ascii_order(db):

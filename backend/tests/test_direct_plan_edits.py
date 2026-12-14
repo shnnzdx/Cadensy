@@ -10,10 +10,11 @@ from threading import Barrier, Thread
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from app.api import main as api
-from app.db.models import MemberConstraint, Plan, PlanChange, PlanItem, Trip, TripMembership, User
+from app.db.models import MemberConstraint, Plan, PlanChange, PlanItem, TimeCard, Trip, TripMembership, User
 from app.domain.plans import direct_edits
 from tests._db_test_harness import purge_roots_created_since, snapshot_root_ids
 
@@ -106,6 +107,37 @@ def _seed(engine) -> DirectEditSeed:
         )
 
 
+def _empty_seed(engine) -> DirectEditSeed:
+    stamp = f"{datetime.now(timezone.utc).timestamp():.6f}"
+    factory = _factory(engine)
+    with factory.begin() as db:
+        user = User(name="Empty direct editor", email=f"empty-direct-{stamp}@example.com")
+        db.add(user)
+        db.flush()
+        trip = Trip(
+            name="Empty direct edit trip",
+            destination="Chicago",
+            created_by_user_id=user.id,
+            preferred_start_date=date(2026, 8, 15),
+            preferred_end_date=date(2026, 8, 17),
+        )
+        db.add(trip)
+        db.flush()
+        membership = TripMembership(
+            trip_id=trip.id, user_id=user.id, role="organizer", status="joined"
+        )
+        plan = Plan(trip_id=trip.id)
+        db.add_all((membership, plan))
+        db.flush()
+        return DirectEditSeed(
+            trip_id=trip.id,
+            plan_id=plan.id,
+            membership_id=membership.id,
+            item_id="",
+            second_item_id="",
+        )
+
+
 @contextmanager
 def _client(engine, membership_id: str):
     factory = _factory(engine)
@@ -149,6 +181,29 @@ def test_member_can_directly_change_an_ordinary_item_time(test_engine):
     assert response.status_code == 200, response.text
     assert response.json()["plan_revision"] == 1
     assert response.json()["items"][0]["start_hour"] == 11.5
+
+
+def test_first_manual_add_initializes_an_empty_workspace_once(test_engine):
+    seed = _empty_seed(test_engine)
+    with _client(test_engine, seed.membership_id) as client:
+        first = client.post(
+            f"/api/plans/{seed.plan_id}/direct-edits",
+            headers={"Idempotency-Key": "empty-first-add", "X-Expected-Plan-Revision": "0"},
+            json={"operations": [{"action": "add", "title": "First stop", "day_date": "2026-08-15", "start_hour": 10.0, "duration_min": 60}]},
+        )
+        assert first.status_code == 200, first.text
+        item_id = first.json()["items"][0]["id"]
+        second = client.post(
+            f"/api/plans/{seed.plan_id}/direct-edits",
+            headers={"Idempotency-Key": "empty-follow-up", "X-Expected-Plan-Revision": "1"},
+            json={"operations": [{"action": "update", "item_id": item_id, "patch": {"start_hour": 11.0}}]},
+        )
+        assert second.status_code == 200, second.text
+
+    with _factory(test_engine)() as db:
+        plan = db.get(Plan, seed.plan_id)
+        assert plan.workspace_cards_initialized is True
+        assert len(db.scalars(select(TimeCard).where(TimeCard.plan_id == plan.id)).all()) == 1
 
 
 def test_direct_edit_allows_two_ordinary_items_to_exchange_times(test_engine):

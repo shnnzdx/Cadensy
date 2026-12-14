@@ -268,6 +268,10 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
                     position_key=_append_position_key(db, TimeCard, plan.id, step.day_date),
                 )
             )
+            # A direct add publishes both independent lanes atomically.  This
+            # also completes the one-time legacy conversion for an empty Plan,
+            # so a later edit must not rebuild this already-published card.
+            plan.workspace_cards_initialized = True
             _require_directly_editable(
                 db,
                 item,
