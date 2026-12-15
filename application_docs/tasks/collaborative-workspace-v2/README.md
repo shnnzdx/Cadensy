@@ -2,7 +2,7 @@
 
 *Independent cards. Natural editing. Shared decisions.*
 
-Status: **CW-01/#112, CW-02/#113, and CW-03/#114 are merged. CW-04 has a separate Draft PR with interactive dnd-kit/Pragmatic prototypes and production-build evidence; no framework is selected. Owner hands-on comparison is pending. No CW-05 integration, production migration, or release.**
+Status: **CW-01/#112, CW-02/#113, and CW-03/#114 are merged. CW-04 Draft PR [#116](https://github.com/shnnzdx/Cadensy/pull/116) contains interactive dnd-kit/Pragmatic prototypes and production-build evidence; no framework is selected. Owner hands-on comparison is pending. No CW-05 integration, production migration, or release.**
 Updated: 2026-12-15 (America/Chicago). Current CW-04 base: [d4518d4](https://github.com/shnnzdx/Cadensy/commit/d4518d499d5e1d6909d1834406b7e3858db25e74), the CW-03 merge commit.
 
 [Application index](../../README.md) · [Engineering Harness](../../../harness/README.md) · [Planner workstream](../../../AI_enhanced/next-generation-agent/README.md) · [Prior governed collaboration](../governed-realtime-collaboration/README.md)
@@ -127,7 +127,7 @@ Use one useful vertical slice at a time. Status here is planned, not implementat
 | CW-01 — MERGED in PR #112 | Independent card persistence, rank implementation, migration, initializer and projection. | Accepted head `bd13ac5`; merge commit `12cff8d`. PR #112 records 12 passing checks. No production migration or release. |
 | CW-02 — MERGED in PR #113 | Semantic card commands and snapshot, card OCC, ordered moves, projection governance, advisory conflicts, and legacy read/write compatibility. | Accepted head `b43928c`; merged into Main at `1391e05`. Stabilization evidence is recorded below; no production migration or release. |
 | CW-03 — MERGED in PR #114 | Gradually extract workspace Query/Zustand state, preserve session/navigation/Plan boundary and legacy callers until switched; remove Duration UI in bounded slice. | Final integration evidence and merge are recorded below. No unrelated UI redesign. |
-| CW-04 — DRAFT PR #115; Owner comparison pending | Drag A/B using the same fixture and domain intent adapter; compare actual browser behavior. | Two reproducible demos, same browser/fixture, production-build measurements, keyboard/touch/cancel/scroll and safety behavior. Owner selects the framework after hands-on review; remove the other dependency only in the authorized integration change. |
+| CW-04 — DRAFT PR #116; Owner comparison pending | Drag A/B using the same fixture and domain intent adapter; compare actual browser behavior. | Two reproducible demos, same browser/fixture, production-build measurements, keyboard/touch/cancel/scroll and safety behavior. Owner selects the framework after hands-on review; remove the other dependency only in the authorized integration change. |
 | CW-05 — after CW-02/03/04 | Wire winner, drafts, optimistic overlay, automatic commit, queue and conflict recovery. | Two-member browser scenario with latency, failed/unknown save, duplicate Enter/blur, no flicker/draft loss, independent cards and no write on cancel/offline. |
 | CW-06 — after CW-02; integrate CW-05 | Scoped SSE, presence TTL and recovery, safe coalescing and permission rechecks. | Cross-process PostgreSQL notification + SSE, multi-scope burst, reconnect/missed notifications, revoked membership, presence expiry and no business revision bump. |
 | CW-07 — after CW-05/06 | Final validation/export gate, projection-based governance, coordinated cutover, end-to-end acceptance. | Approval/validation/export same version, overlap blocks export but not editing, new edits invalidate readiness, migration/release plan and required CI; no deployment without authorization. |
@@ -271,4 +271,4 @@ The dependency audit reports one high and one moderate advisory in the existing 
  
 Prior lesson-level Python sorting and SQLite OCC demonstrations were simplified models, not Cadensy PostgreSQL or browser acceptance evidence. Do not treat them as production performance or framework selection proof.
 
-Next: Owner reviews Draft PR #115 and compares the prototypes locally; after selecting a framework, authorize a separate CW-05 integration. PA proceeds independently.
+Next: Owner reviews Draft PR #116 and compares the prototypes locally; after selecting a framework, authorize a separate CW-05 integration. PA proceeds independently.
