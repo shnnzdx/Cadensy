@@ -194,6 +194,8 @@ CW card operations now defer TIME_WINDOW checks on intermediate content patches 
 
 **FINAL LOCAL VERIFICATION:** The shared engine, card operations, direct edits, item approvals, booking regressions and all three Planner regressions passed together (118 tests). Harness `plan.direct-editing --run` passed (frontend 29; backend 49). Final-source Chromium `plan.canvas-browser-acceptance --run` passed, including the cross-day move (11 screenshots). Full backend regression ran without deselection: 1202 passed; the only local failure is the existing `test_release_evidence_accepts_activation_upgrade_and_rejects_the_old_head`, which cannot start its required `jq` executable on this Windows host (`FileNotFoundError`). The test was not skipped or changed; CI must run its normal Linux `jq` path. No migration, production call or paid provider was run.
 
+**GITHUB CI:** PR run [49447023311](https://github.com/shnnzdx/Cadensy/actions/runs/49447023311) for implementation HEAD `5d3974a409fd15ec666392dbd1fdad71204d6175` passed all six gates: full backend regression (including the `jq` delivery-safety test), frontend regression/builds, migration-runner image proof, production Pydantic image proof, documentation relative links and change classification. This run supersedes the earlier failing CW-02 CI records above for the shared-constraint contract.
+
 The legacy Direct Edit contract remains until CW-03 switches the UI to semantic card operations. CW-03 should continue using the independent lane snapshot, projected warnings and card-level preconditions; after an ACK it must fetch the current snapshot and must not treat the acknowledgement as a newer snapshot.
 
 ## 6. Engineering Harness and verification
