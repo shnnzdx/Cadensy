@@ -2,8 +2,8 @@
 
 *Independent cards. Natural editing. Shared decisions.*
 
-Status: **CW-01 merged in PR #112. CW-02 is open as draft PR #113; no production migration or release.**
-Updated: 2026-12-14 (America/Chicago). CW-02 base: [12cff8d](https://github.com/shnnzdx/Cadensy/commit/12cff8d75e6f5b33a7f72b4c0b7a28813e14de95), the CW-01 merge commit.
+Status: **CW-01/#112 and CW-02/#113 merged. CW-03 is in implementation on `feat/cw03-frontend-state-separation`; no production migration or release.**
+Updated: 2026-12-14 (America/Chicago). CW-03 base: [1391e05](https://github.com/shnnzdx/Cadensy/commit/1391e05fff9053490c74a3358f655710d2616c1f), the CW-02 merge commit.
 
 [Application index](../../README.md) · [Engineering Harness](../../../harness/README.md) · [Planner workstream](../../../AI_enhanced/next-generation-agent/README.md) · [Prior governed collaboration](../governed-realtime-collaboration/README.md)
 
@@ -125,8 +125,8 @@ Use one useful vertical slice at a time. Status here is planned, not implementat
 | --- | --- | --- |
 | CW-00 — REVIEW | This design, projection/protection defaults, source dependency inventory, coordinate PA boundary; no code. | Owner reviews domain defaults and architecture; identify exact implementation owners and shared paths before schema work. |
 | CW-01 — MERGED in PR #112 | Independent card persistence, rank implementation, migration, initializer and projection. | Accepted head `bd13ac5`; merge commit `12cff8d`. PR #112 records 12 passing checks. No production migration or release. |
-| CW-02 — DRAFT PR #113 | Semantic card commands and snapshot, card OCC, ordered moves, projection governance, advisory conflicts, and legacy read/write compatibility. | [Review PR #113](https://github.com/shnnzdx/Cadensy/pull/113). Stabilization changes and current evidence are recorded below; no production migration or release. |
-| CW-03 — after CW-00; integrate CW-01/02 | Gradually extract workspace Query/Zustand state, preserve session/navigation/Plan boundary and legacy callers until switched; remove Duration UI in bounded slice. | Stable cache ownership, scoped session clear, no duplicate authority, input state not lost, existing flows/build and preview integration pass. No unrelated UI redesign. |
+| CW-02 — MERGED in PR #113 | Semantic card commands and snapshot, card OCC, ordered moves, projection governance, advisory conflicts, and legacy read/write compatibility. | Accepted head `b43928c`; merged into Main at `1391e05`. Stabilization evidence is recorded below; no production migration or release. |
+| CW-03 — IN PROGRESS | Gradually extract workspace Query/Zustand state, preserve session/navigation/Plan boundary and legacy callers until switched; remove Duration UI in bounded slice. | Stable cache ownership, scoped session clear, no duplicate authority, input state not lost, existing flows/build and preview integration pass. No unrelated UI redesign. |
 | CW-04 — after CW-00; isolated prototype can parallel CW-01/03 | Drag A/B using same fixture and domain intent adapter; compare actual browser behavior. | Two reproducible demos, same device/browser/fixture, record metrics plus Owner preference; test keyboard/touch/cancel/scroll; choose one, remove losing dependency. |
 | CW-05 — after CW-02/03/04 | Wire winner, drafts, optimistic overlay, automatic commit, queue and conflict recovery. | Two-member browser scenario with latency, failed/unknown save, duplicate Enter/blur, no flicker/draft loss, independent cards and no write on cancel/offline. |
 | CW-06 — after CW-02; integrate CW-05 | Scoped SSE, presence TTL and recovery, safe coalescing and permission rechecks. | Cross-process PostgreSQL notification + SSE, multi-scope burst, reconnect/missed notifications, revoked membership, presence expiry and no business revision bump. |
@@ -232,9 +232,7 @@ Pre-launch small-team default: simplest safe coordinated cutover, not long-lived
 
 ## 8. Handoff to implementation
 
-Use this task README as the handoff, not a parallel specification. Suggested first assignment after Owner accepts CW-00:
-
-> Implement CW-01 only, on a clean branch from current main. Read repo and Harness rules; report base SHA, relevant map IDs and exact source/test anchors. Coordinate shared schema/initialization seam with PA before changing it. Keep backend duration, existing Planner internals and Chat policy unchanged. Prove independent card identity/order and deterministic projection using synthetic fixtures and a disposable PostgreSQL database; preserve existing activity identities and governance references. Validate migration and affected API/read compatibility. Update this living README and only the contracts actually changed. Submit a bounded PR with diff, targeted verification and blockers; do not merge, deploy, spend or perform destructive cleanup. If an unresolved Owner domain decision changes the schema, stop that portion and propose the smallest resolution; unrelated work may proceed.
+Use this task README as the handoff, not a parallel specification. CW-03 is active on `feat/cw03-frontend-state-separation` from Main `1391e05`; finish its browser, preview and CI evidence before requesting review. CW-04 remains the next independent prototype and owns drag framework comparison.
 
 For later tasks follow the corresponding row. Standard slices get one focused independent QA of material behavior/negative cases; critical migration/security decisions require Owner risk review and recovery evidence. Routine docs or low-risk changes do not require redundant QA. Use [personal GitHub Evidence Harness](https://github.com/shnnzdx/Skills/tree/main/skills/github-evidence-harness) as method, not authority. Keep reports concise: task ID, base/head, changed paths, VERIFIED / REPORTED / NOT RUN / UNKNOWN, commands and results, CI links, residual risks, next dependency. No fabricated test results, release state or quality claims.
 
@@ -243,7 +241,8 @@ For later tasks follow the corresponding row. Standard slices get one focused in
 | Date / task | Evidence | State |
 | --- | --- | --- |
 | 2026-12-14 / CW-00 | Owner decisions recorded; baseline main c8d5551 inspected, comparison with 9351dfd, existing Harness map and PA-02C design reviewed. | Design PR only; implementation, migration, browser A/B, local tests, CI results and production verification NOT RUN at authoring. |
+| 2026-12-14 / CW-03 | Base `1391e05`; pre-change owners: `TripAppState` owned workspace HTTP fetch, snapshot sequence/revision fencing, `days` and direct-edit recovery; polling and SSE both drove broad refreshes. Canvas gesture and drawer interaction state stayed in their local Hooks. Backend `workspace_snapshot` is the independent TimeCard/ActivityCard authority with rank projection, nullable times, approvals, protection, booking and advisory issues. | Added QueryClient and Workspace Snapshot query keyed by account/membership identity + membership + trip + plan; lower revisions are rejected while equal revisions remain eligible. Query refetches in background; SSE invalidates the scoped snapshot. Direct Edit and Manual Add use a Query mutation with automatic retry disabled, retaining exact idempotency/revision/error recovery. Context `days` remains a derived legacy facade; raw independent lanes remain available as `workspaceSnapshot`. Zustand owns only shared activity selection and active day; gesture/pointer/drawer state remains local. Removed Duration controls/displays from activity cards, drawer details and Add Stop; backend duration and internal estimate/conflict calculations remain. Verified: Trip Vite build; preview sync and its 10 integration checks; full frontend build and 299 tests; 25 targeted state/navigation/Plan characterization checks; Harness canvas contract (7 tests) and feature map validation. Browser runtime was attempted but PostgreSQL rejected the local `postgres` password before disposable database creation; no browser assertions ran. GitHub CI pending. CW-04 handoff: compare drag libraries in its isolated prototype; CW-03 adds no drag dependency or gesture framework. |
  
 Prior lesson-level Python sorting and SQLite OCC demonstrations were simplified models, not Cadensy PostgreSQL or browser acceptance evidence. Do not treat them as production performance or framework selection proof.
 
-Next: Owner review of this PR (particularly proposed projection and protection defaults), then CW-01; PA proceeds independently.
+Next: Complete CW-03 browser and preview acceptance, publish CI-backed draft PR, then hand off CW-04 independently; PA proceeds independently.

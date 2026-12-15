@@ -112,7 +112,6 @@ const formatPlanEndHour = item => {
   return formatPlanHour(Number(item.startHour) + Number(item.durationMin) / 60)
 }
 
-const addStopDurationChoices = [30, 45, 60, 90, 120, 150, 180]
 
 const addStopHelper = context => {
   if (context?.position === 'empty') return 'Add the first activity on this day. The plan changes only if the server accepts it.'
@@ -159,7 +158,6 @@ function AddStopDialog({ context, app, onClose }) {
   const [title, setTitle] = useState('')
   const [dayDate, setDayDate] = useState('')
   const [startHour, setStartHour] = useState('')
-  const [durationMin, setDurationMin] = useState(String(DEFAULT_ADD_DURATION_MIN))
   const [saving, setSaving] = useState(false)
   const [warning, setWarning] = useState('')
   const [attempt, setAttempt] = useState(null)
@@ -168,7 +166,7 @@ function AddStopDialog({ context, app, onClose }) {
     title,
     dayDate,
     startHour,
-    durationMin,
+    durationMin: DEFAULT_ADD_DURATION_MIN,
   })
 
   useEffect(() => {
@@ -179,7 +177,6 @@ function AddStopDialog({ context, app, onClose }) {
       setTitle(pending.payload.title || '')
       setDayDate(pending.payload.dayDate || context.dayDate || context.day?.dayDate || '')
       setStartHour(timeInputFromHour(pending.payload.startHour))
-      setDurationMin(String(pending.payload.durationMin || DEFAULT_ADD_DURATION_MIN))
       setWarning('The plan did not confirm this add. Retry sends the same request.')
       return
     }
@@ -192,7 +189,6 @@ function AddStopDialog({ context, app, onClose }) {
     const pending = pendingWriteForWorkspace(app.pendingA1Write, { tripId: app.activeTripId, planId: app.planId })
     if (pending?.kind === 'manual_add' && pending.status === 'unknown') return
     setDayDate(context.dayDate || context.day?.dayDate || '')
-    setDurationMin(String(DEFAULT_ADD_DURATION_MIN))
     setStartHour(timeInputFromHour(suggestedAddStartHour({
       position: context.position,
       afterItem: context.afterItem,
@@ -251,10 +247,6 @@ function AddStopDialog({ context, app, onClose }) {
     }
   }
 
-  const durationOptions = addStopDurationChoices.includes(Number(durationMin))
-    ? addStopDurationChoices
-    : [...addStopDurationChoices, Number(durationMin)].sort((left, right) => left - right)
-
   return <div className="addStopOverlay" role="presentation" onMouseDown={event => event.target === event.currentTarget && onClose()}>
     <form className="addStopDialog" onSubmit={add} role="dialog" aria-modal="true" aria-labelledby="add-stop-title" aria-describedby="add-stop-helper">
       <div className="addStopDialogHead"><div><span className="eyebrow">Add to itinerary</span><h2 id="add-stop-title">Add a stop</h2><p id="add-stop-helper">{addStopHelper(context)}</p></div><button type="button" className="addStopClose" aria-label="Close" onClick={onClose}>×</button></div>
@@ -265,11 +257,6 @@ function AddStopDialog({ context, app, onClose }) {
         </label>
         <label className="addStopField">Start time
           <input type="time" step="900" value={startHour} disabled={locked} onChange={event => { setStartHour(event.target.value); setWarning('') }} />
-        </label>
-        <label className="addStopField">Duration
-          <select value={durationMin} disabled={locked} onChange={event => { setDurationMin(event.target.value); setWarning('') }}>
-            {durationOptions.map(minutes => <option key={minutes} value={minutes}>{minutes} min</option>)}
-          </select>
         </label>
       </div>
       <div className="addStopPosition"><span>{addStopPositionLabel(context)}</span><strong>{context.afterItem?.title || context.beforeItem?.title || context.day?.title || 'Open day'}</strong><small>{formatChangeDay(dayDate) || context.day?.label}</small></div>
@@ -787,7 +774,6 @@ function AssistantDrawer({ item, mode, onClose, onCommand, onResolvedOutcome, in
     { section: 'Schedule', label: 'Ends', value: formatPlanEndHour(item) },
     { section: 'Details', label: 'Type', value: categoryPresentation(item).label },
     { section: 'Details', label: 'Address', value: item.place },
-    { section: 'Details', label: 'Duration', value: item.durationMin ? `${item.durationMin} min` : null },
     { section: 'Details', label: 'Description', value: item.description || item.note },
     { section: 'Status', label: 'Status', value: item.status || (item.locked ? 'Existing reservation' : 'Not booked') },
   ].filter(row => row.value) : []

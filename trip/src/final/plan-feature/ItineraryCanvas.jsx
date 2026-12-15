@@ -86,12 +86,6 @@ const formatChangeSummary = change => {
   return entries.map(([key, value]) => `${labels[key] || key}: ${value ?? '—'}`).join(' · ')
 }
 
-const durationChoices = item => {
-  const choices = [30, 45, 60, 90, 120, 150, 180]
-  if (item.durationMin && !choices.includes(item.durationMin)) choices.push(item.durationMin)
-  return choices.sort((a, b) => a - b)
-}
-
 // A missing duration is meaningful: the API model allows it to be null, so the
 // timeline must not invent an end time from a display-only default.
 const endTimeFor = item => {
@@ -277,7 +271,7 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
         <div className="canvasActivityBody">
           <div className="canvasTitleLine">
             <h3><span className="canvasActivityIndex" aria-hidden="true">{index + 1}</span>{placeDisplayName(item.title)}</h3>
-            <span>{category.label}{item.durationMin ? ` · ${item.durationMin} min` : ''}</span>
+            <span>{category.label}</span>
           </div>
           {usefulLocalName(item) && <p className="canvasLocal">{usefulLocalName(item)}</p>}
           {item.place && <p className="canvasPlace">{item.place}</p>}
@@ -289,11 +283,6 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
             <div className="canvasFacts">
               <label>Date
                 <input type="date" aria-label={`Date for ${item.title}`} value={item.dayDate || ''} min={app.trip?.preferredStartDate || undefined} max={app.trip?.preferredEndDate || undefined} disabled={!canEdit} onChange={event => canvas.onDateChange(item, event.target.value)} />
-              </label>
-              <label>Duration
-                <select aria-label={`Duration for ${item.title}`} value={item.durationMin || 60} disabled={!canEdit} onChange={event => canvas.onDurationChange(item, event.target.value)}>
-                  {durationChoices(item).map(minutes => <option key={minutes} value={minutes}>{minutes} min</option>)}
-                </select>
               </label>
             </div>
           </details>
@@ -434,7 +423,7 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
       <div className={cx('dragOverlay', `is-${canvas.drag.type}`, `is-${canvas.drag.mode}`, canvas.drag.phase === 'returning' && 'isReturning')} style={{ transform: `translate3d(${canvas.drag.x}px, ${canvas.drag.y}px, 0)` }} role="status">
         {canvas.drag.mode !== 'activity' && <div className="dragPreviewTimeNode"><span>Start</span><strong>{timeInputFromHour(canvas.drag.sourceItems?.[0]?.startHour || 0)}</strong><em>{endTimeFor(canvas.drag.sourceItems?.[0] || {}) ? `Ends ${endTimeFor(canvas.drag.sourceItems?.[0] || {})}` : 'End time unavailable'}</em></div>}
         {canvas.drag.mode !== 'time' && <div className="dragPreviewActivityCard">
-          <span className="dragPreviewActivityType">Activity{canvas.drag.sourceItems?.[0]?.durationMin ? ` · ${canvas.drag.sourceItems[0].durationMin} min` : ''}</span>
+          <span className="dragPreviewActivityType">Activity</span>
           <strong>{canvas.drag.title}</strong>
           <span>{canvas.drag.sourceItems?.[0]?.place || 'Location unavailable'}</span>
           <span className="dragPreviewCardActions" aria-hidden="true"><i /><i /><i /></span>

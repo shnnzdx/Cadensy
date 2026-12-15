@@ -92,6 +92,11 @@
           "purpose": "client operation and stale-snapshot contract"
         },
         {
+          "path": "frontend/tests/workspace-state-separation.test.mjs",
+          "needle": "workspace query keys fence session, membership, trip, and plan",
+          "purpose": "Query cache identity, revision fencing, snapshot adapter, Zustand ownership, and Duration UI contract"
+        },
+        {
           "path": "backend/tests/test_direct_plan_edits.py",
           "needle": "test_direct_edit_allows_multiple_moves_when_only_the_intermediate_state_overlaps",
           "purpose": "legacy API compatibility, constraints, advisory conflicts, and isolation"
@@ -106,7 +111,7 @@
         {
           "id": "frontend-contract",
           "kind": "targeted-test",
-          "command": ["node", "--test", "frontend/tests/direct-edit-contract.test.mjs"],
+          "command": ["node", "--test", "frontend/tests/direct-edit-contract.test.mjs", "frontend/tests/workspace-state-separation.test.mjs"],
           "requires": ["Node 18+"],
           "evidence": "Node contract tests"
         },
