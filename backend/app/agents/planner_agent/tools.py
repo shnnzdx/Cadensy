@@ -467,11 +467,11 @@ def build_planner_tools(
         return workspace.brief
 
     def _serialize_workspace_place(place: PlaceEvidence, brief: TripPlanningBrief) -> dict[str, Any]:
-        return _serialize_place(
-            place, brief=brief, evidence_store=workspace.evidence_store,
-            decision_status=workspace.candidate_decisions.get(place.place_id, "discovered"),
-            explicit_target=len(place.name) >= 4 and place.name.casefold() in workspace.goal.casefold(),
-        )
+        result = _serialize_place(place)
+        readiness = _workspace_place_readiness(workspace, place, brief)
+        readiness.pop("blocking_conflicts", None)  # Internal Progress classification.
+        result.update(readiness)
+        return result
 
     @tool("get_trip_planning_brief")
     def get_trip_planning_brief() -> dict[str, Any]:
@@ -538,6 +538,7 @@ def build_planner_tools(
             return {"status": "rejected", "error": "At least one non-empty objective is required."}
         def _commit() -> None:
             workspace.planning_skeleton = skeleton
+            workspace.last_validation = None
             if workspace.first_skeleton_turn is None:
                 workspace.first_skeleton_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
             workspace.last_progress_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
@@ -1276,9 +1277,20 @@ def build_planner_tools(
             )
         # FIX-04: Zero-cost recovery of stored Workspace places and routes by ID
         if subject_place_id and subject_place_id in workspace.evidence_by_place_id:
-            result["stored_place"] = _serialize_workspace_place(
+            stored_place = _serialize_workspace_place(
                 workspace.evidence_by_place_id[subject_place_id], _ensure_brief()
             )
+            if budget.max_tool_output_chars < 2000:
+                stored_place = {
+                    key: stored_place[key]
+                    for key in (
+                        "place_id", "name", "effective_facts", "research_gaps",
+                        "optional_gaps", "irrelevant_gaps", "gap_priority",
+                        "research_required", "fact_readiness", "date_assignment_status",
+                        "effective_facts_date", "conflicting_facts",
+                    ) if key in stored_place
+                }
+            result["stored_place"] = stored_place
         if evidence_id and evidence_id in workspace.route_evidence_by_id:
             r = workspace.route_evidence_by_id[evidence_id]
             result["stored_route"] = {
@@ -1448,10 +1460,8 @@ def build_planner_tools(
             workspace.last_progress_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
             workspace.last_validation = None
             workspace.planning_events.append("draft_updated")
-            for day in proj.days:
-                for activity in day.activities:
-                    if activity.place_id in workspace.evidence_by_place_id:
-                        workspace.candidate_decisions[activity.place_id] = "selected"
+            # Draft membership is the provisional selection. Explicit Skeleton
+            # decisions stay separate, so replacing a Draft releases its old places.
             return proj
 
         committed, projected = workspace.commit_if_active(lifecycle, _commit_draft)
@@ -1496,6 +1506,7 @@ def build_planner_tools(
                 evidence_store=workspace.evidence_store,
                 route_evidence_by_id=workspace.route_evidence_by_id,
                 planning_skeleton=workspace.planning_skeleton,
+                candidate_decisions=workspace.candidate_decisions,
             )
             workspace.last_validation = rep
             workspace.planning_events.append("validation_attempted")
@@ -1743,6 +1754,44 @@ def _find_existing_applicable_fact(
     return None
 
 
+def _workspace_place_readiness(
+    workspace: PlanningWorkspace,
+    place: PlaceEvidence,
+    brief: TripPlanningBrief,
+) -> dict[str, Any]:
+    """Use current Skeleton and Draft membership, never historical Draft selection."""
+    place_id = place.place_id
+    dates = {
+        day.day_date
+        for day in (workspace.planning_skeleton.days if workspace.planning_skeleton else ())
+        if place_id in day.candidate_place_ids
+    }
+    dates.update(
+        day.day_date
+        for day in (workspace.draft_itinerary.days if workspace.draft_itinerary else ())
+        if any(activity.place_id == place_id for activity in day.activities)
+    )
+    decision_status = workspace.candidate_decisions.get(place_id, "discovered")
+    if dates:
+        decision_status = "selected"
+        assignment = "assigned"
+        check_dates = tuple(sorted(dates))
+    elif len(brief.planned_dates) == 1:
+        assignment = "single_trip_day"
+        check_dates = brief.planned_dates
+    else:
+        assignment = "unassigned"
+        # There is no valid activity date yet. The first trip date is only a
+        # preview; date_unassigned prevents treating it as a final fact.
+        check_dates = brief.planned_dates[:1]
+    explicit_target = len(place.name) >= 4 and place.name.casefold() in workspace.goal.casefold()
+    return _build_place_readiness(
+        place, brief=brief, evidence_store=workspace.evidence_store,
+        decision_status=decision_status, explicit_target=explicit_target,
+        planned_dates=check_dates, date_assignment_status=assignment,
+    )
+
+
 def _build_place_readiness(
     place: PlaceEvidence,
     *,
@@ -1750,18 +1799,26 @@ def _build_place_readiness(
     evidence_store: EvidenceStore | None,
     decision_status: str = "discovered",
     explicit_target: bool = False,
+    planned_dates: tuple[date, ...] | None = None,
+    date_assignment_status: str | None = None,
 ) -> dict[str, Any]:
     """Compute Effective Facts, Task-relevant Research Gaps, and Readiness (P03)."""
-    day_date = (brief.start_date if brief and brief.start_date else date(2000, 1, 1))
+    trip_dates = brief.planned_dates if brief else ()
+    if planned_dates is None:
+        planned_dates = trip_dates if len(trip_dates) == 1 else trip_dates[:1]
+    if date_assignment_status is None:
+        date_assignment_status = "single_trip_day" if len(trip_dates) == 1 else "unassigned"
+    # Only an explicitly assigned date can support a final scheduling decision.
+    check_dates = planned_dates or (date(2000, 1, 1),)
     currency = brief.currency if brief else "USD"
     participants = max(1, brief.participant_count) if brief else 2
-    eff = resolve_effective_activity_facts(
-        place=place,
-        day_date=day_date,
-        trip_currency=currency,
-        participant_count=participants,
-        evidence_store=evidence_store,
+    effective_by_date = tuple(
+        resolve_effective_activity_facts(
+            place=place, day_date=day_date, trip_currency=currency,
+            participant_count=participants, evidence_store=evidence_store,
+        ) for day_date in check_dates
     )
+    eff = effective_by_date[0]
 
     hc_kinds = {hc.kind for hc in (brief.hard_constraints if brief else ())}
     has_budget_hc = "budget_ceiling" in hc_kinds
@@ -1799,22 +1856,36 @@ def _build_place_readiness(
 
     required_gaps: list[str] = []
     optional_gaps: list[str] = []
-    if eff.cost.kind is CostKind.UNKNOWN or not eff.cost.reliable_upper_bound:
+    def _missing_dates(predicate: Callable[[Any], bool]) -> list[str]:
+        return [fact.day_date.isoformat() for fact in effective_by_date if predicate(fact)]
+
+    price_dates = _missing_dates(lambda fact: fact.cost.kind is CostKind.UNKNOWN or not fact.cost.reliable_upper_bound)
+    hours_dates = _missing_dates(lambda fact: not fact.opening_hours_verified)
+    dietary_dates = _missing_dates(lambda fact: place.is_meal_venue and not fact.dietary_verified)
+    if price_dates:
         if has_budget_hc or explicit_target:
             required_gaps.append("price")
         else:
             optional_gaps.append("price")
-    if not eff.opening_hours_verified:
+    if hours_dates:
         required_gaps.append("opening_hours")
-    if place.is_meal_venue and not eff.dietary_verified:
+    if dietary_dates:
         if has_dietary_hc or explicit_target:
             required_gaps.append("dietary")
         else:
             optional_gaps.append("dietary")
+    if date_assignment_status == "unassigned" and (
+        decision_status in {"selected", "relevant", "shortlisted"} or explicit_target
+    ):
+        required_gaps.append("date_unassigned")
 
-    conflicting_facts = list(eff.unresolved_conflict_types)
+    conflicting_facts = sorted({
+        fact_type for fact in effective_by_date
+        for fact_type in fact.unresolved_conflict_types
+    })
     decision_gaps = list(required_gaps)
     irrelevant_gaps: list[str] = []
+    blocking_conflicts: list[str] = []
     if decision_status == "selected" or explicit_target:
         blocking_conflicts = [fact for fact in conflicting_facts if fact in decision_gaps]
         priority = "blocking" if decision_gaps or blocking_conflicts else "relevant" if conflicting_facts else "resolved"
@@ -1843,9 +1914,12 @@ def _build_place_readiness(
         "optional_gaps": optional_gaps,
         "irrelevant_gaps": irrelevant_gaps,
         "gap_priority": priority,
-        "conflicting_facts": conflicting_facts,
         "research_required": research_required,
         "fact_readiness": readiness,
+        "conflicting_facts": conflicting_facts,
+        "date_assignment_status": date_assignment_status,
+        "effective_facts_date": planned_dates[0].isoformat() if planned_dates else None,
+        "blocking_conflicts": blocking_conflicts,
     }
 
 
@@ -1881,12 +1955,12 @@ def _serialize_place(
         },
     }
     if brief is not None or evidence_store is not None:
-        out.update(
-            _build_place_readiness(
-                place, brief=brief, evidence_store=evidence_store,
-                decision_status=decision_status, explicit_target=explicit_target,
-            )
+        readiness = _build_place_readiness(
+            place, brief=brief, evidence_store=evidence_store,
+            decision_status=decision_status, explicit_target=explicit_target,
         )
+        readiness.pop("blocking_conflicts", None)
+        out.update(readiness)
     return out
 
 

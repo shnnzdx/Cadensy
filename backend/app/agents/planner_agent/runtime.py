@@ -69,7 +69,7 @@ from .providers import GeoPlacesProvider, WebExtractProvider, WebSearchProvider
 from .router import AdaptiveResearchRouter
 from .routing import RoutingProvider
 from .security import DnsResolver
-from .tools import PlanningWorkspace, build_planner_tools
+from .tools import PlanningWorkspace, _workspace_place_readiness, build_planner_tools
 from .validator import validate_draft_itinerary
 
 PLANNER_SYSTEM_PROMPT = """You are Cadensy's collaborative travel Planner Agent.
@@ -304,68 +304,32 @@ def _build_progress_state(
     # Research is driven by current decisions, not every discovered place.
     known_gaps: list[str] = []
     relevant_gaps: list[str] = []
+    optional_gaps: list[str] = []
     irrelevant_gaps: list[str] = []
     brief = workspace.brief
     if brief is not None and not brief.planned_dates:
         known_gaps.append("trip_dates")
-    hc_kinds = {hc.kind for hc in (brief.hard_constraints if brief else ())}
-    chosen = {
-        pid for pid, status in workspace.candidate_decisions.items()
-        if status == "selected"
-    }
-    if workspace.draft_itinerary is not None:
-        chosen.update(a.place_id for d in workspace.draft_itinerary.days for a in d.activities)
-    goal_text = getattr(workspace, "goal", "").casefold()
-    explicit_targets = {
-        pid for pid, place in workspace.evidence_by_place_id.items()
-        if len(place.name) >= 4 and place.name.casefold() in goal_text
-    }
-    relevant = chosen | explicit_targets | {
-        pid for pid, status in workspace.candidate_decisions.items()
-        if status in {"relevant", "shortlisted"}
-    }
-
-    def gap_bucket(place_id: str, fact_type: str) -> list[str]:
-        if place_id in explicit_targets:
-            return known_gaps
-        if place_id in chosen:
-            if fact_type == "opening_hours":
-                return known_gaps
-            if fact_type == "price" and "budget_ceiling" in hc_kinds:
-                return known_gaps
-            if fact_type == "dietary" and "dietary" in hc_kinds:
-                return known_gaps
-            return relevant_gaps
-        if place_id in relevant:
-            return relevant_gaps
-        return irrelevant_gaps
-
-    for conflict in workspace.evidence_store.conflicts_by_id.values():
-        if not conflict.resolved:
-            gap_bucket(conflict.subject_place_id, conflict.fact_type).append(
-                f"conflict:{conflict.subject_place_id}.{conflict.fact_type}"
-            )
-    if brief is not None and brief.start_date is not None:
-        from .effective_facts import resolve_effective_activity_facts
-        from .contracts import CostKind
-
-        check_date = brief.start_date
+    if brief is not None:
         for pid, place in sorted(workspace.evidence_by_place_id.items()):
-            eff = resolve_effective_activity_facts(
-                place=place,
-                day_date=check_date,
-                trip_currency=brief.currency,
-                participant_count=max(1, brief.participant_count),
-                evidence_store=workspace.evidence_store,
+            readiness = _workspace_place_readiness(workspace, place, brief)
+            priority = readiness["gap_priority"]
+            decision_bucket = (
+                known_gaps if priority == "blocking" else
+                relevant_gaps if priority == "relevant" else
+                irrelevant_gaps if priority == "irrelevant" else optional_gaps
             )
-            if ("budget_ceiling" in hc_kinds or pid in explicit_targets) and (
-                eff.cost.kind is CostKind.UNKNOWN or not eff.cost.reliable_upper_bound
-            ):
-                gap_bucket(pid, "price").append(f"price:{pid}")
-            if not eff.opening_hours_verified:
-                gap_bucket(pid, "opening_hours").append(f"opening_hours:{pid}")
-            if ("dietary" in hc_kinds or pid in explicit_targets) and place.is_meal_venue and not eff.dietary_verified:
-                gap_bucket(pid, "dietary").append(f"dietary:{pid}")
+            for gap in readiness["research_gaps"]:
+                decision_bucket.append(f"{gap}:{pid}")
+            for gap in readiness["optional_gaps"]:
+                optional_gaps.append(f"{gap}:{pid}")
+            for gap in readiness["irrelevant_gaps"]:
+                irrelevant_gaps.append(f"{gap}:{pid}")
+            for fact_type in readiness["conflicting_facts"]:
+                conflict_bucket = (
+                    known_gaps if fact_type in readiness["blocking_conflicts"] else
+                    decision_bucket
+                )
+                conflict_bucket.append(f"conflict:{pid}.{fact_type}")
 
     if val_status == "valid" and draft_exists:
         next_action = "submit_outcome"
@@ -404,6 +368,7 @@ def _build_progress_state(
         "validation_status": val_status,
         "known_required_research_gaps": known_gaps[:6],
         "relevant_research_gaps": relevant_gaps[:6],
+        "optional_research_gaps": optional_gaps[:6],
         "irrelevant_research_gap_count": len(irrelevant_gaps),
         "irrelevant_research_gaps": irrelevant_gaps[:6],
         "relevant_research_gap_count": len(known_gaps) + len(relevant_gaps),
@@ -919,6 +884,7 @@ async def run_planner_agent_async(
         evidence_store=workspace.evidence_store,
         route_evidence_by_id=workspace.route_evidence_by_id,
         planning_skeleton=workspace.planning_skeleton,
+        candidate_decisions=workspace.candidate_decisions,
     )
     if (
         request.budget.lifecycle.overall_deadline_seconds is not None
@@ -1121,6 +1087,7 @@ def run_planner_agent(
         evidence_store=workspace.evidence_store,
         route_evidence_by_id=workspace.route_evidence_by_id,
         planning_skeleton=workspace.planning_skeleton,
+        candidate_decisions=workspace.candidate_decisions,
     )
 
     metrics = _build_execution_metrics(

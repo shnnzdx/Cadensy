@@ -9,6 +9,8 @@ from langchain_core.messages import AIMessage
 
 from app.agents.planner_agent import (
     AnonymousMemberPreference,
+    EvidenceStatus,
+    FactEvidence,
     FlexibleConstraintSpec,
     HardConstraintSpec,
     InMemoryPlaceEvidenceReader,
@@ -16,6 +18,7 @@ from app.agents.planner_agent import (
     PlannerBudget,
     PlannerRequest,
     ProtectedCommitment,
+    VerificationLevel,
     build_domain_state_anchor,
     deserialize_run_snapshot,
     export_run_snapshot,
@@ -198,6 +201,161 @@ def test_unfilled_skeleton_need_cannot_be_certified_complete() -> None:
     })
     second = tools["validate_draft_itinerary"].invoke({})
     assert not any(f["code"] == "UNFILLED_PLANNING_NEEDS" for f in second["errors"])
+
+
+def test_skeleton_revision_invalidates_a_previously_valid_draft() -> None:
+    brief, _, ws, tools = _setup()
+    ws.brief = replace(brief, end_date=brief.start_date)
+    tools["search_places"].invoke({"query": "Kiyomizu"})
+    tools["update_planning_skeleton"].invoke({
+        "objectives": ["Visit a temple"],
+        "days": [{"day_date": "2026-10-10", "candidate_place_ids": ["kyoto-kiyomizu"]}],
+    })
+    tools["update_draft_itinerary"].invoke({
+        "days": [{"day_index": 1, "day_date": "2026-10-10", "activities": [
+            {"place_id": "kyoto-kiyomizu", "start_hour": 10.0},
+        ]}],
+    })
+    assert tools["validate_draft_itinerary"].invoke({})["is_valid"] is True
+    assert _build_progress_state(workspace=ws, lifecycle=None, budget=PlannerBudget())["recommended_next_action"] == "submit_outcome"
+
+    tools["update_planning_skeleton"].invoke({
+        "objectives": ["Visit a temple"],
+        "days": [{"day_date": "2026-10-10", "unfilled_slots": ["evening walk"]}],
+        "candidate_decisions": [{"place_id": "kyoto-kiyomizu", "status": "relevant"}],
+    })
+    state = _build_progress_state(workspace=ws, lifecycle=None, budget=PlannerBudget())
+    assert ws.last_validation is None
+    assert state["validation_status"] == "not_run"
+    assert state["recommended_next_action"] == "validate_draft"
+    assert tools["validate_draft_itinerary"].invoke({})["is_valid"] is False
+
+    tools["update_planning_skeleton"].invoke({
+        "objectives": ["Visit a temple"], "days": [],
+    })
+    assert tools["validate_draft_itinerary"].invoke({})["is_valid"] is True
+    tools["update_planning_skeleton"].invoke({
+        "objectives": ["Visit a temple"], "days": [],
+        "candidate_decisions": [{"place_id": "kyoto-kiyomizu", "status": "discarded"}],
+    })
+    assert ws.last_validation is None
+    assert _build_progress_state(workspace=ws, lifecycle=None, budget=PlannerBudget())["recommended_next_action"] == "validate_draft"
+    discarded = tools["validate_draft_itinerary"].invoke({})
+    assert discarded["is_valid"] is False
+    assert any(f["code"] == "DISCARDED_DRAFT_CANDIDATE" for f in discarded["errors"])
+
+
+def test_replacing_draft_drops_draft_only_selection_but_keeps_skeleton_and_goal_targets() -> None:
+    brief, _, ws, tools = _setup(hard_budget=True, protected=True)
+    tools["search_places"].invoke({"limit": 20})
+    draft = lambda pid: {"days": [{"day_index": 1, "day_date": "2026-10-10", "activities": [
+        {"place_id": pid, "start_hour": 12.0},
+    ]}]}
+    assert tools["update_draft_itinerary"].invoke(draft("kyoto-unknown-cafe"))["status"] == "draft_updated"
+    assert "price:kyoto-unknown-cafe" in _build_progress_state(
+        workspace=ws, lifecycle=None, budget=PlannerBudget(),
+    )["known_required_research_gaps"]
+    assert tools["update_draft_itinerary"].invoke(draft("kyoto-kiyomizu"))["status"] == "draft_updated"
+    state = _build_progress_state(workspace=ws, lifecycle=None, budget=PlannerBudget())
+    assert "price:kyoto-unknown-cafe" not in state["known_required_research_gaps"]
+    assert tools["get_place_details"].invoke({"place_id": "kyoto-unknown-cafe"})["place"]["gap_priority"] != "blocking"
+
+    tools["update_planning_skeleton"].invoke({
+        "objectives": ["Tea and temples"],
+        "days": [{"day_date": "2026-10-11", "candidate_place_ids": ["kyoto-unknown-cafe"]}],
+        "candidate_decisions": [{"place_id": "kyoto-unknown-cafe", "status": "selected"}],
+    })
+    assert ws.planning_skeleton.fixed_commitments == brief.protected_commitments
+    assert "price:kyoto-unknown-cafe" in _build_progress_state(
+        workspace=ws, lifecycle=None, budget=PlannerBudget(),
+    )["known_required_research_gaps"]
+    tools["update_planning_skeleton"].invoke({
+        "objectives": ["Tea and temples"], "days": [],
+        "candidate_decisions": [{"place_id": "kyoto-unknown-cafe", "status": "discarded"}],
+    })
+    ws.goal = "Please research Hidden Alley Teahouse even if we skip it."
+    assert "price:kyoto-unknown-cafe" in _build_progress_state(
+        workspace=ws, lifecycle=None, budget=PlannerBudget(),
+    )["known_required_research_gaps"]
+
+
+def test_research_gaps_use_candidate_activity_date_and_keep_unassigned_date_uncertainty() -> None:
+    brief, reader, _, _ = _setup(hard_budget=True)
+    place = replace(
+        _kyoto_places()[0], place_id="dated-temple", name="Dated Temple",
+        price_per_person=None, opens_hour=None, closes_hour=None, opening_hours_text=None,
+    )
+    ws = PlanningWorkspace("run-dated", brief.trip_id, "m-1", brief=brief, goal="Kyoto temples")
+    tools = {tool.name: tool for tool in build_planner_tools(
+        workspace=ws, trip_reader=reader,
+        place_reader=InMemoryPlaceEvidenceReader({"Kyoto": (place,)}),
+    )}
+    tools["search_places"].invoke({"limit": 5})
+    for fact_type, value, unit in (
+        ("price", 5.0, "per_person"), ("opening_hours", "Su 09:00-17:00", None),
+    ):
+        fact = FactEvidence(
+            evidence_id=f"sunday-{fact_type}", subject_place_id=place.place_id,
+            fact_type=fact_type, value=value, source_provider="fixture",
+            original_source_url="fixture://sunday", retrieval_timestamp="2026-10-01T00:00:00Z",
+            supporting_excerpt="Sunday fact", status=EvidenceStatus.SUPPORTED,
+            verification_level=VerificationLevel.CONSTRAINT_ELIGIBLE,
+            applicable_date="2026-10-11", currency="USD" if fact_type == "price" else None,
+            unit=unit,
+        )
+        ws.evidence_store.facts_by_id[fact.evidence_id] = fact
+    ws.evidence_store.facts_by_id["saturday-price"] = FactEvidence(
+        evidence_id="saturday-price", subject_place_id=place.place_id,
+        fact_type="price", value=15.0, source_provider="fixture",
+        original_source_url="fixture://saturday", retrieval_timestamp="2026-10-01T00:00:00Z",
+        supporting_excerpt="Saturday ticket", status=EvidenceStatus.SUPPORTED,
+        verification_level=VerificationLevel.CONSTRAINT_ELIGIBLE,
+        applicable_date="2026-10-10", currency="USD", unit="per_person",
+    )
+
+    tools["update_planning_skeleton"].invoke({
+        "objectives": ["Visit a temple"],
+        "days": [{"day_date": "2026-10-11", "candidate_place_ids": [place.place_id]}],
+        "candidate_decisions": [{"place_id": place.place_id, "status": "selected"}],
+    })
+    sunday = _build_progress_state(workspace=ws, lifecycle=None, budget=PlannerBudget())
+    assert "price:dated-temple" not in sunday["known_required_research_gaps"]
+    assert "opening_hours:dated-temple" not in sunday["known_required_research_gaps"]
+    sunday_place = tools["get_place_details"].invoke({"place_id": place.place_id})["place"]
+    assert sunday_place["effective_facts"]["price"]["value"] == 5.0
+    assert sunday_place["gap_priority"] == "resolved"
+
+    tools["update_planning_skeleton"].invoke({"objectives": ["Visit a temple"], "days": []})
+    unassigned = _build_progress_state(workspace=ws, lifecycle=None, budget=PlannerBudget())
+    assert "date_unassigned:dated-temple" in unassigned["known_required_research_gaps"]
+    assert tools["get_place_details"].invoke({"place_id": place.place_id})["place"]["date_assignment_status"] == "unassigned"
+
+    tools["update_draft_itinerary"].invoke({
+        "days": [{"day_index": 1, "day_date": "2026-10-11", "activities": [
+            {"place_id": place.place_id, "start_hour": 10.0},
+        ]}],
+    })
+    drafted_sunday = _build_progress_state(workspace=ws, lifecycle=None, budget=PlannerBudget())
+    assert "date_unassigned:dated-temple" not in drafted_sunday["known_required_research_gaps"]
+    assert "price:dated-temple" not in drafted_sunday["known_required_research_gaps"]
+
+    tools["update_draft_itinerary"].invoke({
+        "days": [{"day_index": 1, "day_date": "2026-10-10", "activities": [
+            {"place_id": place.place_id, "start_hour": 10.0},
+        ]}],
+    })
+    saturday = _build_progress_state(workspace=ws, lifecycle=None, budget=PlannerBudget())
+    assert "price:dated-temple" not in saturday["known_required_research_gaps"]
+    assert "opening_hours:dated-temple" in saturday["known_required_research_gaps"]
+    saturday_place = tools["get_place_details"].invoke({"place_id": place.place_id})["place"]
+    assert saturday_place["effective_facts"]["price"]["value"] == 15.0
+    assert saturday_place["effective_facts_date"] == "2026-10-10"
+    assert saturday_place["gap_priority"] == "blocking"
+    validation = tools["validate_draft_itinerary"].invoke({})
+    assert any(
+        c["kind"] == "budget_ceiling" and c["status"] == "violated"
+        for c in validation["constraint_evaluations"]
+    )
 
 
 def test_repeated_empty_search_emits_strategy_advice_without_erasing_need() -> None:

@@ -571,6 +571,7 @@ def restore_workspace_from_snapshot(
         evidence_store=ws.evidence_store,
         route_evidence_by_id=ws.route_evidence_by_id,
         planning_skeleton=ws.planning_skeleton,
+        candidate_decisions=ws.candidate_decisions,
     )
 
     return ws, dict(snapshot.consumed_usage)

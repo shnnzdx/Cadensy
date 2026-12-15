@@ -57,6 +57,7 @@ def validate_draft_itinerary(
     route_evidence_by_id: Mapping[str, RouteEvidence] | None = None,
     planning_buffer_min_by_mode: Mapping[str, int] | None = None,
     planning_skeleton: PlanningSkeleton | None = None,
+    candidate_decisions: Mapping[str, str] | None = None,
 ) -> ValidationReport:
     """Validate a candidate DraftItinerary against effective facts, routes, and hard constraints."""
     findings: list[ValidationFinding] = []
@@ -110,6 +111,16 @@ def validate_draft_itinerary(
         )
 
     planned_dates = brief.planned_dates
+    for day in draft.days:
+        for activity in day.activities:
+            if (candidate_decisions or {}).get(activity.place_id) == "discarded":
+                findings.append(ValidationFinding(
+                    code="DISCARDED_DRAFT_CANDIDATE",
+                    severity=ValidationSeverity.ERROR,
+                    message="The draft contains a candidate discarded by the current planning decision.",
+                    day_index=day.day_index,
+                    place_id=activity.place_id,
+                ))
     if planning_skeleton is not None and (
         planning_skeleton.outstanding_blockers
         or any(day.unfilled_slots for day in planning_skeleton.days)
