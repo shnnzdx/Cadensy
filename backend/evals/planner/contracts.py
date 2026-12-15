@@ -345,3 +345,10 @@ class DryRunPlan:
     global_budget: GlobalEvaluationBudget
     paid_calls_authorized: bool
     stop_conditions: tuple[str, ...]
+    thinking_mode: str = "disabled"
+    max_output_tokens: int = 2048
+    temperature: float = 0.2
+    max_retries: int = 0
+    max_planned_live_provider_requests: int = 0
+    conservative_max_cost_usd: float | None = None
+    context_profile: dict[str, Any] = field(default_factory=dict)

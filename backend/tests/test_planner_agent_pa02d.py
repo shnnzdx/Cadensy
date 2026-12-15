@@ -867,3 +867,194 @@ def test_closeout_pilot_dry_run_consistency_zero_judge_32k_natural_context_and_c
     assert overall["full_planning_success_rate"] == 0.5
     assert overall["feasible_planning_cases_executed"] == 1
     assert overall["feasible_planning_conditional_success_rate"] == 1.0
+
+
+# ---------------------------------------------------------------------------
+# PA-02D Pilot 01 DeepSeek-V4.1-Flash Compatibility Regressions (No Network)
+# ---------------------------------------------------------------------------
+
+
+def test_pilot01_deepseek_flash_payload_contract_and_zero_sdk_retries() -> None:
+    """Verify actual serialized JSON payload for deepseek-flash via httpx.MockTransport."""
+    import asyncio
+    import json
+    import httpx
+    from langchain_core.messages import HumanMessage, ToolMessage
+    from langchain_core.tools import tool
+    from app.agents.planner_agent import (
+        ConcurrencyConfig,
+        EvaluationObserver,
+        LifecycleConfig,
+        build_deepseek_chat_model,
+    )
+    from app.agents.planner_agent.lifecycle import BudgetedChatModel, RunLifecycleController
+
+    captured: list[dict[str, Any]] = []
+
+    def _ok_handler(request: httpx.Request) -> httpx.Response:
+        captured.append(
+            {
+                "url": str(request.url),
+                "body": json.loads(request.content.decode("utf-8")),
+            }
+        )
+        return httpx.Response(
+            200,
+            json={
+                "id": "chatcmpl-pilot01",
+                "object": "chat.completion",
+                "created": 1765734400,
+                "model": "deepseek-flash",
+                "system_fingerprint": "fp_v41_flash_1214",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": "Verified."},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 120,
+                    "completion_tokens": 15,
+                    "total_tokens": 135,
+                    "prompt_tokens_details": {"cached_tokens": 50},
+                    "prompt_cache_hit_tokens": 50,
+                    "prompt_cache_miss_tokens": 70,
+                },
+            },
+        )
+
+    @tool
+    def lookup_museum(city: str) -> str:
+        """Look up museum info in a city."""
+        return city
+
+    async def _run_check() -> None:
+        async_client = httpx.AsyncClient(transport=httpx.MockTransport(_ok_handler))
+        try:
+            raw_model = build_deepseek_chat_model(
+                api_key="sk-test-not-real",
+                model_name="deepseek-flash",
+                temperature=0.2,
+                max_output_tokens=2048,
+                thinking_mode="disabled",
+                http_async_client=async_client,
+            )
+            lifecycle = RunLifecycleController(
+                lifecycle=LifecycleConfig(overall_deadline_seconds=30.0),
+                concurrency=ConcurrencyConfig(),
+            )
+            observer = EvaluationObserver(run_id="run-pilot01-compat")
+            budgeted = BudgetedChatModel(
+                inner=raw_model,
+                lifecycle=lifecycle,
+                role="main",
+                max_role_calls=12,
+                max_total_calls=15,
+                observer=observer,
+            ).bind_tools([lookup_museum])
+
+            await budgeted.ainvoke(
+                [
+                    HumanMessage(content="Find Chicago art museum admission."),
+                    AIMessage(
+                        content="",
+                        tool_calls=[
+                            {
+                                "id": "call_chi_1",
+                                "name": "lookup_museum",
+                                "args": {"city": "Chicago"},
+                            }
+                        ],
+                    ),
+                    ToolMessage(
+                        content="Art Institute of Chicago",
+                        tool_call_id="call_chi_1",
+                        name="lookup_museum",
+                    ),
+                ]
+            )
+            assert len(captured) == 1
+            req_url = captured[0]["url"]
+            body = captured[0]["body"]
+            assert req_url == "https://api.deepseek.com/chat/completions"
+            assert body["model"] == "deepseek-flash"
+            assert body["thinking"] == {"type": "disabled"}
+            assert body["max_tokens"] == 2048
+            assert "max_completion_tokens" not in body
+            assert body["temperature"] == 0.2
+            assert isinstance(body["tools"], list) and body["tools"][0]["function"]["name"] == "lookup_museum"
+            assert body["messages"][-1]["role"] == "tool"
+            assert body["messages"][-1]["tool_call_id"] == "call_chi_1"
+
+            fin_ev = next(e for e in observer.events if e.event_type == "model_attempt_finished")
+            assert fin_ev.payload["reported_input_tokens"] == 120
+            assert fin_ev.payload["reported_output_tokens"] == 15
+            assert fin_ev.payload["reported_cache_hit_tokens"] == 50
+            assert fin_ev.payload["reported_cache_miss_tokens"] == 70
+            assert fin_ev.payload["observed_model_name"] == "deepseek-flash"
+            assert fin_ev.payload["system_fingerprint"] == "fp_v41_flash_1214"
+            assert fin_ev.payload["finish_reason"] == "stop"
+        finally:
+            await async_client.aclose()
+
+        # Verify max_retries=0 prevents hidden SDK retries on HTTP 500
+        fail_attempts = 0
+
+        def _fail_handler(_request: httpx.Request) -> httpx.Response:
+            nonlocal fail_attempts
+            fail_attempts += 1
+            return httpx.Response(500, json={"error": {"message": "simulated_500"}})
+
+        fail_client = httpx.AsyncClient(transport=httpx.MockTransport(_fail_handler))
+        try:
+            fail_model = build_deepseek_chat_model(
+                api_key="sk-test-not-real",
+                model_name="deepseek-flash",
+                http_async_client=fail_client,
+            )
+            with pytest.raises(Exception):
+                await fail_model.ainvoke([HumanMessage(content="Ping")])
+            assert fail_attempts == 1
+        finally:
+            await fail_client.aclose()
+
+    asyncio.run(_run_check())
+
+
+def test_pilot01_dry_run_plan_matches_budget_and_flash_contract() -> None:
+    """Controlled Pilot Dry Run reflects deepseek-flash, thinking disabled, 2048 output, <= $0.60 budget."""
+    plan = build_dry_run_plan(
+        mode=EvaluationMode.CONTROLLED,
+        case_ids=CONTROLLED_PILOT_CASE_IDS,
+        trial_count=1,
+        planner_model_name="deepseek-flash",
+        summary_model_name="deepseek-flash",
+        judge_model_name="none",
+        thinking_mode="disabled",
+        max_output_tokens=2048,
+        global_budget=GlobalEvaluationBudget(per_run_deadline_seconds=30.0),
+    )
+    assert plan.case_ids == (
+        "S03_chicago_crosscheck_sources",
+        "P02_chicago_route_repair",
+        "R02_long_horizon_context_compaction",
+    )
+    assert plan.planner_model == "deepseek-flash"
+    assert plan.summary_model == "deepseek-flash"
+    assert plan.judge_model == "none"
+    assert plan.thinking_mode == "disabled"
+    assert plan.max_output_tokens == 2048
+    assert plan.max_retries == 0
+    assert plan.max_planned_planner_attempts == 36
+    assert plan.max_planned_summary_attempts == 9
+    assert plan.max_planned_research_requests == 72
+    assert plan.max_planned_live_provider_requests == 0
+    assert plan.max_planned_judge_calls == 0
+    assert plan.conservative_max_cost_usd is not None
+    assert plan.conservative_max_cost_usd <= 0.60
+    assert plan.context_profile["default_natural"]["model_context_window"] == 32000
+    assert plan.context_profile["case_overrides"]["R02_long_horizon_context_compaction"] == {
+        "context_window": 12000,
+        "pruning_ratio": 0.05,
+    }

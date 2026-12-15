@@ -88,7 +88,13 @@ class EvaluationObserver:
             out: dict[str, Any] = {}
             for k, v in list(value.items())[:25]:
                 ks = str(k)
-                if any(s in ks.lower() for s in ("api_key", "token", "secret", "password", "authorization")):
+                ks_low = ks.lower()
+                is_numeric_token_counter = ks_low.endswith("_tokens") and (
+                    v is None or isinstance(v, (int, float))
+                )
+                if not is_numeric_token_counter and any(
+                    s in ks_low for s in ("api_key", "token", "secret", "password", "authorization")
+                ):
                     out[ks] = "[redacted]"
                 else:
                     out[ks] = self._sanitize_value(v, depth=depth + 1)

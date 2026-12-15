@@ -181,7 +181,7 @@ def evaluate_trajectory_with_judge(
     *,
     actual_trajectory: list[dict[str, Any]],
     judge_model: BaseChatModel | None,
-    judge_model_name: str = "deepseek-chat",
+    judge_model_name: str = "deepseek-flash",
     allow_judge_execution: bool = False,
 ) -> JudgeEvalResult:
     """Run AgentEvals LLM-as-a-Judge with Cadensy 0–4 rubric (never defaults to pass on error)."""

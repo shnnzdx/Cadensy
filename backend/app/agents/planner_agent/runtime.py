@@ -125,28 +125,55 @@ EXPECTED_EXPOSED_TOOL_NAMES: frozenset[str] = frozenset(
 def build_deepseek_chat_model(
     *,
     api_key: str,
-    model_name: str = "deepseek-chat",
+    model_name: str = "deepseek-flash",
     base_url: str = "https://api.deepseek.com",
     temperature: float = 0.2,
     timeout: float = 45.0,
+    max_output_tokens: int | None = 2048,
+    thinking_mode: str = "disabled",
+    http_client: Any = None,
+    http_async_client: Any = None,
 ) -> BaseChatModel:
     """Build an OpenAI-compatible DeepSeek ChatModel lazily (no call at build time).
 
     Model binding is intentionally injected at the edge so the Planner Agent
     architecture stays model-agnostic.
+
+    Compatibility notes (DeepSeek-V4.1-Flash-1214 / langchain-openai 1.8.9):
+    - ``thinking`` is passed via ``extra_body`` so Thinking Mode is explicitly
+      controlled (default ``disabled`` for deterministic non-thinking pilot runs).
+    - ``max_tokens`` is passed via ``extra_body`` rather than ``ChatOpenAI(max_tokens=...)``
+      because ``langchain-openai==1.8.9`` rewrites ``max_tokens`` to
+      ``max_completion_tokens``, whereas DeepSeek's Chat Completions API uses ``max_tokens``.
     """
     from langchain_openai import ChatOpenAI
 
-    return ChatOpenAI(
-        model=model_name,
-        api_key=api_key,
-        base_url=base_url,
-        temperature=temperature,
-        timeout=timeout,
+    if thinking_mode not in {"disabled", "enabled"}:
+        raise ValueError(f"Unsupported DeepSeek thinking_mode: {thinking_mode!r}")
+
+    extra_body: dict[str, Any] = {"thinking": {"type": thinking_mode}}
+    if max_output_tokens is not None:
+        if max_output_tokens <= 0:
+            raise ValueError("max_output_tokens must be positive when provided.")
+        extra_body["max_tokens"] = int(max_output_tokens)
+
+    kwargs: dict[str, Any] = {
+        "model": model_name,
+        "api_key": api_key,
+        "base_url": base_url,
+        "temperature": temperature,
+        "timeout": timeout,
         # FIX-05: Disable hidden SDK retries so every attempt is explicitly
         # accounted and bounded by BudgetedChatModel / RunDeadlineClock.
-        max_retries=0,
-    )
+        "max_retries": 0,
+        "extra_body": extra_body,
+    }
+    if http_client is not None:
+        kwargs["http_client"] = http_client
+    if http_async_client is not None:
+        kwargs["http_async_client"] = http_async_client
+
+    return ChatOpenAI(**kwargs)
 
 
 def create_planner_agent(

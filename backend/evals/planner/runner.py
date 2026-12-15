@@ -76,9 +76,23 @@ from .trajectory import (
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 RUNTIME_VERSION = "planner_agent_pa02c"
+DEEPSEEK_FLASH_PRICING_USD_PER_1M: dict[str, dict[str, float]] = {
+    "off_peak": {
+        "cache_hit_input": 0.003,
+        "cache_miss_input": 0.15,
+        "output": 0.60,
+    },
+    "peak": {
+        "cache_hit_input": 0.006,
+        "cache_miss_input": 0.30,
+        "output": 1.20,
+    },
+}
 DEEPSEEK_PRICE_REFERENCE = (
-    "DeepSeek API published reference (deepseek-chat): ~$0.27/1M input (miss), "
-    "~$0.07/1M input (cache hit), ~$1.10/1M output — unverified estimate, NOT a guaranteed cap."
+    "DeepSeek API 2026-12-14 official reference (deepseek-flash / DeepSeek-V4.1-Flash-1214): "
+    "Off-peak $0.003/1M cache-hit input, $0.15/1M cache-miss input, $0.60/1M output; "
+    "Peak $0.006/1M cache-hit input, $0.30/1M cache-miss input, $1.20/1M output — "
+    "estimate only, NOT a provider-guaranteed spend cap."
 )
 
 ABLATION_CONFIGS: dict[str, ExperimentConfig] = {
@@ -196,6 +210,9 @@ def _resolve_mode_models(
     summary_model_factory: Any,
     planner_model_name: str,
     summary_model_name: str,
+    thinking_mode: str = "disabled",
+    max_output_tokens: int = 2048,
+    temperature: float = 0.2,
 ) -> tuple[BaseChatModel, BaseChatModel | None, str]:
     """Enforce strict Mode Binding (FIX-01).
 
@@ -249,10 +266,19 @@ def _resolve_mode_models(
         )
     main_m = build_deepseek_chat_model(
         api_key=api_key,
-        model_name=planner_model_name if planner_model_name != "eval_scripted_offline" else "deepseek-chat",
+        model_name=planner_model_name if planner_model_name != "eval_scripted_offline" else "deepseek-flash",
+        temperature=temperature,
+        max_output_tokens=max_output_tokens,
+        thinking_mode=thinking_mode,
     )
     sum_m = (
-        build_deepseek_chat_model(api_key=api_key, model_name=summary_model_name)
+        build_deepseek_chat_model(
+            api_key=api_key,
+            model_name=summary_model_name,
+            temperature=temperature,
+            max_output_tokens=max_output_tokens,
+            thinking_mode=thinking_mode,
+        )
         if summary_model_name and summary_model_name not in {"eval_scripted_offline", planner_model_name}
         else None
     )
@@ -270,6 +296,9 @@ def build_dry_run_plan(
     planner_model_name: str = "eval_scripted_offline",
     summary_model_name: str = "eval_scripted_offline",
     judge_model_name: str = "none",
+    thinking_mode: str = "disabled",
+    max_output_tokens: int = 2048,
+    temperature: float = 0.2,
     global_budget: GlobalEvaluationBudget | None = None,
     allow_paid: bool = False,
 ) -> DryRunPlan:
@@ -282,6 +311,7 @@ def build_dry_run_plan(
     ]
     g_budget = global_budget or GlobalEvaluationBudget()
     default_planner_budget = PlannerBudget()
+    default_ctx = ContextBudgetConfig()
     per_run_research = _per_run_max_research_requests(default_planner_budget.research)
 
     total_runs = len(selected) * max(1, trial_count) * len(configs)
@@ -302,14 +332,44 @@ def build_dry_run_plan(
         if mode is EvaluationMode.OFFLINE or judge_model_name == "none"
         else min(total_runs, g_budget.max_total_judge_calls)
     )
+    max_live_provider_reqs = 0 if mode is not EvaluationMode.LIVE else max_research_reqs
+
+    case_context_overrides = {
+        c.case_id: dict(c.budget_overrides)
+        for c in selected
+        if c.budget_overrides
+    }
+    context_profile = {
+        "default_natural": {
+            "model_context_window": default_ctx.model_context_window,
+            "pruning_trigger_ratio": default_ctx.pruning_trigger_ratio,
+            "summarization_trigger_ratio": default_ctx.summarization_trigger_ratio,
+            "output_token_reserve": default_ctx.output_token_reserve,
+        },
+        "case_overrides": case_context_overrides,
+    }
 
     if mode is EvaluationMode.OFFLINE:
+        conservative_max_cost: float | None = 0.0
         est_cost = "$0.00 (deterministic offline scripted model + frozen providers)"
         cost_note = "Zero paid API calls in offline mode (0 live provider requests)."
     else:
-        est_low = round(total_runs * 0.003, 4)
-        est_high = round(total_runs * 0.025, 4)
-        est_cost = f"~${est_low:.4f} - ${est_high:.4f} USD (unverified model-only estimate; NOT a guaranteed cap)"
+        total_max_attempts = max_planner_attempts + max_summary_attempts
+        peak = DEEPSEEK_FLASH_PRICING_USD_PER_1M["peak"]
+        conservative_max_cost = round(
+            total_max_attempts
+            * (
+                (default_ctx.model_context_window * peak["cache_miss_input"])
+                + (max_output_tokens * peak["output"])
+            )
+            / 1_000_000.0,
+            4,
+        )
+        est_cost = (
+            f"<= ~${conservative_max_cost:.4f} USD unverified conservative upper bound "
+            f"({total_max_attempts} max attempts x {default_ctx.model_context_window} input / "
+            f"{max_output_tokens} output @ peak 100% cache-miss; NOT a guaranteed cap)"
+        )
         provider_note = (
             "Research requests hit local Frozen Providers ($0 provider API cost; 0 live paid provider requests)."
             if mode is EvaluationMode.CONTROLLED
@@ -344,6 +404,13 @@ def build_dry_run_plan(
             f"Clamp & stop if total research requests >= {g_budget.max_total_research_requests} (per-run base={per_run_research})",
             f"Enforce per-run monotonic Overall Deadline <= {g_budget.per_run_deadline_seconds}s",
         ),
+        thinking_mode=thinking_mode if mode is not EvaluationMode.OFFLINE else "n/a",
+        max_output_tokens=max_output_tokens,
+        temperature=temperature,
+        max_retries=0,
+        max_planned_live_provider_requests=max_live_provider_reqs,
+        conservative_max_cost_usd=conservative_max_cost,
+        context_profile=context_profile,
     )
 
 
@@ -488,6 +555,9 @@ async def run_planner_evaluation_async(
     planner_model_name: str = "eval_scripted_offline",
     summary_model_name: str = "eval_scripted_offline",
     judge_model_name: str = "none",
+    thinking_mode: str = "disabled",
+    max_output_tokens: int = 2048,
+    temperature: float = 0.2,
     global_budget: GlobalEvaluationBudget | None = None,
     allow_paid: bool = False,
     output_dir: Path | None = None,
@@ -526,6 +596,8 @@ async def run_planner_evaluation_async(
     observed_planner_model_types: set[str] = set()
     observed_summary_model_types: set[str] = set()
     observed_provider_modes: set[str] = set()
+    observed_model_names: set[str] = set()
+    observed_system_fingerprints: set[str] = set()
 
     case_records: list[dict[str, Any]] = []
     trace_records: list[dict[str, Any]] = []
@@ -565,6 +637,9 @@ async def run_planner_evaluation_async(
                     summary_model_factory=summary_model_factory,
                     planner_model_name=planner_model_name,
                     summary_model_name=summary_model_name,
+                    thinking_mode=thinking_mode,
+                    max_output_tokens=max_output_tokens,
+                    temperature=temperature,
                 )
                 observed_planner_model_types.add(getattr(model, "_llm_type", type(model).__name__))
                 if s_model is not None:
@@ -666,6 +741,13 @@ async def run_planner_evaluation_async(
                     )
 
                 raw_events = [e.to_dict() for e in observer.events]
+                for ev in raw_events:
+                    if ev.get("event_type") in {"model_attempt_finished", "summary_attempt_finished"}:
+                        p = ev.get("payload") or {}
+                        if p.get("observed_model_name"):
+                            observed_model_names.add(str(p["observed_model_name"]))
+                        if p.get("system_fingerprint"):
+                            observed_system_fingerprints.add(str(p["system_fingerprint"]))
                 trace_integrity = observer.trace_integrity_summary()
                 grade = grade_planner_run(
                     case=case,
@@ -763,7 +845,10 @@ async def run_planner_evaluation_async(
                         "execution_status": exec_status,
                         "outcome_status": run_result.status.value,
                         "termination_reason": term_reason,
+                        "run_summary": run_result.summary,
+                        "blockers": list(run_result.blockers),
                         "runtime_validation_is_valid": run_result.validation.is_valid,
+                        "runtime_validation_error_codes": [f.code for f in run_result.validation.errors],
                         "independent_grade": asdict(grade),
                         "agentevals_match": asdict(traj_eval),
                         "agentevals_judge": asdict(judge_eval),
@@ -807,6 +892,14 @@ async def run_planner_evaluation_async(
         "planner_model": planner_model_name,
         "summary_model": summary_model_name,
         "judge_model": judge_model_name,
+        "thinking_mode": thinking_mode if mode is not EvaluationMode.OFFLINE else "n/a",
+        "max_output_tokens": max_output_tokens,
+        "temperature": temperature,
+        "max_retries": 0,
+        "observed_model_metadata": {
+            "model_names": sorted(observed_model_names),
+            "system_fingerprints": sorted(observed_system_fingerprints),
+        },
         "price_reference": DEEPSEEK_PRICE_REFERENCE if mode is not EvaluationMode.OFFLINE else "offline_zero_cost",
         "trial_count": trial_count,
         "experiment_configs": [asdict(c) for c in configs],
