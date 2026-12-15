@@ -157,8 +157,12 @@ class PostgresTripListener:
                             else:
                                 self._call_loop(self._create_publish_task, invalidation)
             except Exception:
-                if not self._stopping.wait(self._reconnect_delay):
-                    self._call_loop(self.connected.clear)
+                # Publish the disconnected phase before the backoff. If the
+                # database accepts a reconnect quickly, clearing only after
+                # the delay can make the state transition unobservable on the
+                # event loop when clear/set callbacks run in one loop turn.
+                self._call_loop(self.connected.clear)
+                self._stopping.wait(self._reconnect_delay)
             finally:
                 with self._connection_lock:
                     self._connection = None
