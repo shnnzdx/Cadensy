@@ -165,7 +165,7 @@ test("plan stop cards use compact category icons instead of activity photos", as
 
   const canvas = await readFile(new URL("../../trip/src/final/plan-feature/ItineraryCanvas.jsx", import.meta.url), "utf8");
   assert.match(canvas, /categoryPresentation\(item\)/);
-  assert.match(canvas, /className="activityStartTime"/);
+  assert.match(canvas, /className="activityStartTime(?: independentTimeInput)?"/);
   assert.doesNotMatch(planFeature, /moreBtn/);
   assert.doesNotMatch(canvas, /ActivityPhoto|activityPhoto|>Photo</);
   assert.match(finalCss, /\.stopCategoryIcon/);

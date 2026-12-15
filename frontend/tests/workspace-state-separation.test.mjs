@@ -3,8 +3,10 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import {
   fetchWorkspaceSnapshot,
+  independentWorkspaceLanes,
   keepNewestWorkspaceRevision,
   normalizeWorkspacePlan,
+  resolveLegacyTimeEditCompatibility,
   workspaceQueryIdentity,
   workspaceSnapshotKey,
 } from '../../trip/src/final/workspaceSnapshot.js'
@@ -28,6 +30,13 @@ test('workspace snapshots reject lower revisions but accept same-revision collab
   assert.equal(keepNewestWorkspaceRevision(retained, { workspace_revision: 7 }), retained)
   const sameRevision = { workspace_revision: 8, approvals: ['new'] }
   assert.equal(keepNewestWorkspaceRevision(retained, sameRevision), sameRevision)
+})
+
+test('an older byte-equivalent workspace read retains its reference while equal-revision collaboration data can advance', () => {
+  const retained = { workspace_revision: 4, approvals: [{ member: 'a', approved: true }] }
+  assert.equal(keepNewestWorkspaceRevision(retained, { workspace_revision: 4, approvals: [{ member: 'a', approved: true }] }), retained)
+  const collaborationUpdate = { workspace_revision: 4, approvals: [{ member: 'a', approved: false }] }
+  assert.equal(keepNewestWorkspaceRevision(retained, collaborationUpdate), collaborationUpdate)
 })
 
 test('workspace normalization preserves independent card identities, lane rank, null time, and old day facade', () => {
@@ -60,6 +69,48 @@ test('workspace normalization preserves independent card identities, lane rank, 
   assert.equal(snapshot.time_cards[1].id, 'time-unused')
 })
 
+test('legacy Time edit compatibility is available only for the current projection pair', () => {
+  const activity = { id: 'activity-a', timeCardId: 'time-a' }
+  const byId = new Map([[activity.id, activity]])
+  assert.equal(resolveLegacyTimeEditCompatibility({
+    projection: [{ activity_card_id: 'activity-a', time_card_id: 'time-a', legacy_item: { id: 'activity-a' } }],
+  }, 'time-a', byId), activity)
+  assert.equal(resolveLegacyTimeEditCompatibility({
+    projection: [{ activity_card_id: 'activity-a', time_card_id: 'time-b', legacy_item: { id: 'activity-a' } }],
+  }, 'time-a', byId), null)
+  assert.equal(resolveLegacyTimeEditCompatibility({ projection: [] }, 'time-orphan', byId), null)
+})
+
+test('independent lane view keeps uneven lists, duplicate and unknown times, and issue ownership', () => {
+  const days = [{ id: 'day1', label: 'Day 1', dayDate: '2026-08-15', items: [
+    { id: 'a', activityCardId: 'a', timeCardId: 'ta', title: 'A', dayDate: '2026-08-15', startHour: 9 },
+  ] }]
+  const snapshot = {
+    time_cards: [
+      { id: 'ta', day_date: '2026-08-15', time_value: 9, position_key: 'b' },
+      { id: 'orphan-time', day_date: '2026-08-15', time_value: null, position_key: 'a' },
+    ],
+    activity_cards: [
+      { id: 'a', day_date: '2026-08-15', position_key: 'b', title: 'A' },
+      { id: 'orphan-activity', day_date: '2026-08-15', position_key: 'a', title: 'Loose activity' },
+    ],
+    projection: [{ activity_card_id: 'a', day_date: '2026-08-15', time_card_id: 'ta', legacy_item: { id: 'a' } }],
+    issues: [
+      { code: 'time_without_activity', day_date: '2026-08-15', affected_card_ids: ['orphan-time'] },
+      { code: 'activity_without_time', day_date: '2026-08-15', affected_card_ids: ['orphan-activity'] },
+      { code: 'duplicate_time_value', day_date: '2026-08-15', affected_card_ids: ['ta'] },
+    ],
+  }
+  const [day] = independentWorkspaceLanes(days, snapshot)
+  assert.deepEqual(day.timeCards.map(card => card.id), ['orphan-time', 'ta'])
+  assert.deepEqual(day.activityCards.map(({ card }) => card.id), ['orphan-activity', 'a'])
+  assert.equal(day.timeCards[0].time_value, null)
+  assert.equal(day.timeCards[0].compatibilityItem, null)
+  assert.equal(day.activityCards[0].item.permissions.can_edit, false)
+  assert.equal(day.timeCards[1].issues[0].label, 'Another time card has this same time.')
+  assert.equal(day.activityCards[0].issues[0].label, 'Activity has no paired time card.')
+})
+
 test('workspace API client uses the authorized workspace endpoint', async () => {
   let path
   await fetchWorkspaceSnapshot({
@@ -81,9 +132,9 @@ test('Zustand only stores shared workspace selection and active day, and resets 
   assert.equal(useWorkspaceUiStore.getState().activeDayId, 'all')
 })
 
-test('TanStack mutation lifecycle does not automatically retry writes', async () => {
+test('workspace mutations use the exported non-retrying always mode to avoid paused offline writes', async () => {
   const source = await readFile(new URL('../../trip/src/final/TripAppState.jsx', import.meta.url), 'utf8')
-  assert.match(source, /useMutation\(\{\s*mutationKey: \['workspace-write'\],[\s\S]*?retry: false/s)
+  assert.match(source, /useMutation\(\{\s*mutationKey: \['workspace-write'\],[\s\S]*?\.\.\.workspaceWriteMutationPolicy/s)
   assert.match(source, /workspaceWriteMutation\.mutateAsync\(\{\s*path: `\/api\/plans\/\$\{currentPlanId\}\/direct-edits`/)
 })
 
@@ -94,9 +145,10 @@ test('Duration editing/display controls are absent from the card and add-stop su
     readFile(new URL('../../trip/src/final/plan-feature/useItineraryCanvas.js', import.meta.url), 'utf8'),
   ])
   assert.doesNotMatch(canvas, /Duration for \$\{item\.title\}|canvas\.onDurationChange|durationMin\s*\?\s*`\s*·\s*\$\{item\.durationMin\}/)
-  assert.match(canvas, /key=\{item\.id\}[^>]*item=\{item\}/)
+  assert.match(canvas, /day\.timeCards\.map\(card => <TimeCardLaneItem key=\{card\.id\}/)
+  assert.match(canvas, /day\.activityCards\.map\(\(\{ card, item, issues = \[\] \}, index\) => <CanvasRow key=\{card\.id\}/)
   assert.match(canvas, /data-card-id=\{item\.activityCardId \|\| item\.id\}/)
-  assert.match(canvas, /data-time-card-id=\{item\.timeCardId \|\| undefined\}/)
+  assert.match(canvas, /data-time-card-id=\{card\.id\}/)
   assert.doesNotMatch(planFeature, /<label[^>]*>Duration|label:\s*'Duration'/)
   assert.doesNotMatch(canvasHook, /onDurationChange|buildDurationOperation/)
 })

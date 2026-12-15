@@ -12,6 +12,9 @@ const IDEMPOTENCY_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
 
 export const PIXELS_PER_QUARTER_HOUR = 28
 export const MAX_DIRECT_EDIT_OPERATIONS = 20
+// Compatibility only: the legacy Add Stop API requires a duration. The UI no
+// longer exposes this estimate, and existing unknown durations stay unknown.
+// The 30-minute value comes from the backend AddPlanItemRequest default.
 export const DEFAULT_ADD_DURATION_MIN = 30
 
 export function createIdempotencyKey() {
