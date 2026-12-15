@@ -212,6 +212,7 @@ const TimeCardLaneItem = ({ card, day, canvas }) => {
   const item = card.compatibilityItem
   const knownTime = card.time_value != null && Number.isFinite(Number(card.time_value))
   const canEdit = Boolean(item && knownTime && itemCanEdit(item))
+  const isDragSource = Boolean(item && canvas.drag?.sourceItemIds?.includes(item.id))
   const selected = item ? canvas.isSelected(item.id, 'time') : false
   const timeText = knownTime ? timeInputFromHour(card.time_value) : 'Time unavailable'
 
@@ -219,7 +220,7 @@ const TimeCardLaneItem = ({ card, day, canvas }) => {
     if (timeEditing) timeInputRef.current?.focus()
   }, [timeEditing])
 
-  return <div className={cx('independentTimeCard', timeEditing && 'isEditing')} data-time-card-id={card.id} data-card-id={card.id} onPointerDown={!item ? event => event.stopPropagation() : undefined}>
+  return <div className={cx('independentTimeCard', timeEditing && 'isEditing', isDragSource && 'isSource', isDragSource && canvas.drag?.mode && `is-${canvas.drag.mode}`)} data-time-card-id={card.id} data-card-id={card.id} onPointerDown={!item ? event => event.stopPropagation() : undefined}>
     <div
       className={cx('timeBlock', selected && 'isSelected', itemIsProtected(item || {}) && 'isProtected')}
       data-canvas-block={item ? 'time' : undefined}

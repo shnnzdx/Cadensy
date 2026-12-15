@@ -620,10 +620,17 @@ async function exerciseCanvasBrowserAcceptance(session) {
   const stop1Id = await stop1.locator('.canvasActivity').getAttribute('data-item-id');
   const stop0Time = timeNodeFor(stop0Id);
   const stop1Time = timeNodeFor(stop1Id);
+  await session.frame.locator('body').evaluate(() => window.getSelection()?.removeAllRanges());
   await stop0Time.click({ position: { x: 60, y: 12 } });
-  await stop0.locator('.canvasActivity').click({ modifiers: ['Control'], position: { x: 80, y: 16 } });
+  await stop0.locator('.canvasActivity').click({ modifiers: ['Control'], position: { x: 5, y: 5 } });
   await stop1Time.click({ modifiers: ['Control'], position: { x: 60, y: 12 } });
-  await stop1.locator('.canvasActivity').click({ modifiers: ['Control'], position: { x: 80, y: 16 } });
+  await stop1.locator('.canvasActivity').click({ modifiers: ['Control'], position: { x: 5, y: 5 } });
+  for (const selectedBlock of [
+    session.frame.locator(`.timeBlock.isSelected[data-item-id="${stop0Id}"]`),
+    stop0.locator('.canvasActivity.isSelected'),
+    session.frame.locator(`.timeBlock.isSelected[data-item-id="${stop1Id}"]`),
+    stop1.locator('.canvasActivity.isSelected'),
+  ]) await selectedBlock.waitFor({ state: 'visible', timeout: 5_000 });
   const combinedHandle = stop0.locator('.canvasActivity [data-drag-handle]');
   const combinedBox = await combinedHandle.boundingBox();
   assert.ok(combinedBox);
@@ -728,6 +735,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
   const staleStop = session.frame.locator('.canvasStop').first();
   const staleItemId = await staleStop.locator('.canvasActivity').getAttribute('data-item-id');
   const staleHandle = timeNodeFor(staleItemId).locator('[data-drag-handle]');
+  await staleHandle.scrollIntoViewIfNeeded();
   const staleHandleBox = await staleHandle.boundingBox();
   assert.ok(staleHandleBox);
   await pointerDrag(session, staleHandle, { x: staleHandleBox.x + staleHandleBox.width / 2, y: staleHandleBox.y + staleHandleBox.height / 2 + 32 });
@@ -745,7 +753,11 @@ async function exerciseCanvasBrowserAcceptance(session) {
     }),
   });
   assert.equal(externalWrite.response.status, 200, 'external concurrent edit must advance server plan revision');
+  const staleWriteCallsBeforeDrop = session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
   await session.page.mouse.up();
+  await sleep(400);
+  const staleDropCalls = session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).slice(staleWriteCallsBeforeDrop);
+  assert.ok(staleDropCalls.every(call => call.status === 409), `a stale drop may be rejected by the server, never committed: ${JSON.stringify(staleDropCalls)}`);
   await session.frame.locator('.canvasConflict, .canvasFeedback.is-rejected').first().waitFor({ state: 'visible', timeout: 10_000 });
   const planAfterStale = await fetchCurrentPlan(session);
   assert.equal(planAfterStale.revision, planBeforeStale.revision + 1, 'stale in-drag drop must not overwrite the newer server revision');
@@ -894,7 +906,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
   const stableActivityNode = await session.frame.locator('.canvasActivity').first().elementHandle();
   const unmatchedActivityResponse = await api(session.token, `/api/plans/${closeoutPlan.planId}/card-operations`, {
     method: 'POST',
-    headers: { 'Idempotency-Key': `cw03-unpaired-activity-${Date.now()}` },
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `cw03-unpaired-activity-${Date.now()}` },
     body: JSON.stringify({ operations: [{
       action: 'create_activity_card',
       day_date: balancedDates[0],
@@ -902,7 +914,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
       place: 'CW-03 Unmatched Activity',
     }] }),
   });
-  assert.equal(unmatchedActivityResponse.response.status, 200, 'semantic API must accept the incomplete ActivityCard');
+  assert.equal(unmatchedActivityResponse.response.status, 200, `semantic API must accept the incomplete ActivityCard: ${JSON.stringify(unmatchedActivityResponse.body)}`);
   const unmatchedActivityId = unmatchedActivityResponse.body.results[0].card_id;
   const unmatchedActivityNode = session.frame.locator(`.canvasActivity[data-card-id="${unmatchedActivityId}"]`);
   await unmatchedActivityNode.waitFor({ state: 'visible', timeout: 10_000 });
@@ -919,7 +931,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
   assert.ok(duplicateValue != null, 'browser fixture needs a known time for duplicate-time evidence');
   const unmatchedTimeResponse = await api(session.token, `/api/plans/${closeoutPlan.planId}/card-operations`, {
     method: 'POST',
-    headers: { 'Idempotency-Key': `cw03-unpaired-time-${Date.now()}` },
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `cw03-unpaired-time-${Date.now()}` },
     body: JSON.stringify({ operations: [{ action: 'create_time_card', day_date: duplicateDate, time_value: duplicateValue }] }),
   });
   assert.equal(unmatchedTimeResponse.response.status, 200, 'semantic API must accept the unmatched duplicate TimeCard');

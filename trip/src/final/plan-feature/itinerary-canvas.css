@@ -832,9 +832,9 @@
 .canvasActivity.drop-swap{outline:2px solid var(--cadensy-nav);outline-offset:2px;background:#F0F6F7;box-shadow:0 0 0 4px rgba(57,120,141,.14),var(--cadensy-shadow-lift)}
 .canvasActivity.drop-protected,
 .timeBlock.drop-protected{outline:2px solid var(--cadensy-terracotta)}
-.canvasStop.isSource.is-time .timeBlock,
+.independentTimeCard.isSource.is-time .timeBlock,
+.independentTimeCard.isSource.is-combined .timeBlock,
 .canvasStop.isSource.is-activity .canvasActivity,
-.canvasStop.isSource.is-combined .timeBlock,
 .canvasStop.isSource.is-combined .canvasActivity{
   border-style:dashed;
   background:rgba(255,255,255,.45);
