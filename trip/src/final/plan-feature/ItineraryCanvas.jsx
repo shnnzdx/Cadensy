@@ -263,6 +263,8 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas }) {
         id={`trip-item-${item.id}`}
         className={cx('canvasActivity', item.isMeal && 'isMeal', protectedItem && 'isProtected', activitySelected && 'isSelected', view.selectedTripItemId === item.id && 'isMapSelected', view.highlightedItemId === item.id && 'isHighlighted', dropType && `drop-${dropType}`)}
         data-canvas-block="activity"
+        data-card-id={item.activityCardId || item.id}
+        data-time-card-id={item.timeCardId || undefined}
         data-item-id={item.id}
         data-day-id={day.id}
         onPointerDown={event => canvas.beginPointer(event, { kind: 'block', blockType: 'activity', itemId: item.id, dayId: day.id })}

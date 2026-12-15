@@ -93,6 +93,9 @@ test('Duration editing/display controls are absent from the card and add-stop su
     readFile(new URL('../../trip/src/final/plan-feature/useItineraryCanvas.js', import.meta.url), 'utf8'),
   ])
   assert.doesNotMatch(canvas, /Duration for \$\{item\.title\}|canvas\.onDurationChange|durationMin\s*\?\s*`\s*·\s*\$\{item\.durationMin\}/)
+  assert.match(canvas, /key=\{item\.id\}[^>]*item=\{item\}/)
+  assert.match(canvas, /data-card-id=\{item\.activityCardId \|\| item\.id\}/)
+  assert.match(canvas, /data-time-card-id=\{item\.timeCardId \|\| undefined\}/)
   assert.doesNotMatch(planFeature, /<label[^>]*>Duration|label:\s*'Duration'/)
   assert.doesNotMatch(canvasHook, /onDurationChange|buildDurationOperation/)
 })
