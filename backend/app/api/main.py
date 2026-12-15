@@ -46,6 +46,7 @@ from ..domain.membership_policy import current_participant_membership_clause
 from ..domain.chat import service as chat_service
 from ..domain.conversations import service as conversation_service
 from ..domain.plans import booking as plan_booking
+from ..domain.plans import card_operations
 from ..domain.plans import direct_edits
 from ..domain.plans import item_approvals
 from ..domain.plans import generator as plan_generator
@@ -493,6 +494,26 @@ class DirectEditRequest(BaseModel):
     operations: list[DirectEditOperationRequest] = Field(min_length=1, max_length=20)
 
 
+class CardOperationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: str = Field(min_length=1, max_length=40)
+    card_id: str | None = Field(default=None, min_length=1, max_length=32)
+    expected_version: int | None = Field(default=None, ge=1)
+    patch: dict[str, object] = Field(default_factory=dict)
+    day_date: date | None = None
+    time_value: float | None = Field(default=None, ge=0, lt=24)
+    title: str | None = Field(default=None, max_length=300)
+    place: str | None = Field(default=None, max_length=500)
+    before_card_id: str | None = Field(default=None, min_length=1, max_length=32)
+
+
+class CardOperationsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operations: list[CardOperationRequest] = Field(min_length=1, max_length=50)
+
+
 class PreferenceRequest(BaseModel):
     preferred_start_date: date | None = None
     preferred_end_date: date | None = None
@@ -659,44 +680,80 @@ def _comment_out(db: Session, comment: PlanItemComment, me: TripMembership) -> d
 
 
 def _plan_out(db: Session, trip_id: str, me: TripMembership | None = None) -> dict:
+    trip = db.scalar(select(Trip).where(Trip.id == trip_id))
+    if trip is None:
+        raise HTTPException(404, "Trip not found")
     plan = db.scalar(select(Plan).where(Plan.trip_id == trip_id))
     if plan is None:
         raise HTTPException(404, "No plan yet")
-    trip = db.get(Trip, trip_id)
-    items = db.scalars(
-        select(PlanItem)
-        .where(PlanItem.plan_id == plan.id, PlanItem.settledness != "removed")
-        .order_by(PlanItem.day_index, PlanItem.start_hour)
-    ).all()
-    days: dict[int, list] = {}
-    for item in items:
-        approval = item_approvals.state_for_item(
-            db, item, actor_membership_id=me.id if me else None
-        )
-        item_out = _item_out(item, approval)
-        item_out["permissions"] = {
-            "can_edit": not approval.protected or bool(me and me.role == "organizer"),
-            "can_approve": not approval.protected,
-            "can_request_change": bool(me and me.role != "organizer" and approval.protected),
-            "can_manage_booking": bool(me and me.role == "organizer"),
+    if not plan.workspace_cards_initialized:
+        legacy_items = db.scalars(
+            select(PlanItem)
+            .where(PlanItem.plan_id == plan.id, PlanItem.settledness != "removed")
+            .order_by(PlanItem.day_index, PlanItem.start_hour, PlanItem.id)
+        ).all()
+        days: dict[int, list] = {}
+        for item in legacy_items:
+            approval = item_approvals.state_for_item(
+                db, item, actor_membership_id=me.id if me else None
+            )
+            item_out = _item_out(item, approval)
+            item_out["permissions"] = {
+                "can_edit": not approval.protected or bool(me and me.role == "organizer"),
+                "can_approve": not approval.protected,
+                "can_request_change": bool(me and me.role != "organizer" and approval.protected),
+                "can_manage_booking": bool(me and me.role == "organizer"),
+            }
+            item_out["booked"] = item.settledness == "booked"
+            days.setdefault(item.day_index, []).append(item_out)
+        for day_index in _empty_trip_day_indexes(trip):
+            days.setdefault(day_index, [])
+        return {
+            "plan_id": plan.id,
+            "plan_revision": plan.revision,
+            "status": plan.status,
+            "blocked_reason": plan.blocked_reason,
+            "needs_refresh": plan.needs_refresh,
+            "estimated_total_per_person": plan.estimated_total_per_person,
+            "issues": [],
+            "days": [
+                {
+                    "day_index": day_index,
+                    "day_date": _canonical_day_date(trip, day_index, rows),
+                    "items": rows,
+                }
+                for day_index, rows in sorted(days.items())
+            ],
         }
-        item_out["booked"] = item.settledness == "booked"
-        days.setdefault(item.day_index, []).append(item_out)
+    if me is None:
+        raise HTTPException(403, "Workspace membership is required")
+    snapshot = card_operations.workspace_snapshot(db, plan_id=plan.id, actor=me)
+    days: dict[int, list] = {}
+    for projection in snapshot["projection"]:
+        item_out = projection["legacy_item"]
+        days.setdefault(item_out["day_index"], []).append(item_out)
     # Every date inside the Trip window stays addressable, even with no stops
     # (a new Trip, or the last stop of a day was deleted).  No Day row exists.
-    for day_index in _empty_trip_day_indexes(trip):
+    for day_index in _empty_trip_day_indexes_for_dates(
+        snapshot["trip_start_date"], snapshot["trip_end_date"]
+    ):
         days.setdefault(day_index, [])
+    snapshot_start = date.fromisoformat(snapshot["trip_start_date"]) if snapshot["trip_start_date"] else None
     return {
         "plan_id": plan.id,
-        "plan_revision": plan.revision,
-        "status": plan.status,
-        "blocked_reason": plan.blocked_reason,
-        "needs_refresh": plan.needs_refresh,
-        "estimated_total_per_person": plan.estimated_total_per_person,
+        "plan_revision": snapshot["workspace_revision"],
+        "issues": snapshot["issues"],
+        "status": snapshot["status"],
+        "blocked_reason": snapshot["blocked_reason"],
+        "needs_refresh": snapshot["needs_refresh"],
+        "estimated_total_per_person": snapshot["estimated_total_per_person"],
         "days": [
             {
                 "day_index": d,
-                "day_date": _canonical_day_date(trip, d, v),
+                "day_date": (
+                    (snapshot_start + timedelta(days=d - 1)).isoformat()
+                    if snapshot_start else _canonical_day_date(trip, d, v)
+                ),
                 "items": v,
             }
             for d, v in sorted(days.items())
@@ -713,6 +770,15 @@ def _empty_trip_day_indexes(trip: Trip | None) -> range:
     if trip is None or not trip.preferred_start_date or not trip.preferred_end_date:
         return range(0)
     span = (trip.preferred_end_date - trip.preferred_start_date).days + 1
+    if not 1 <= span <= _MAX_EMPTY_DAYS:
+        return range(0)
+    return range(1, span + 1)
+
+
+def _empty_trip_day_indexes_for_dates(start: str | None, end: str | None) -> range:
+    if not start or not end:
+        return range(0)
+    span = (date.fromisoformat(end) - date.fromisoformat(start)).days + 1
     if not 1 <= span <= _MAX_EMPTY_DAYS:
         return range(0)
     return range(1, span + 1)
@@ -1159,6 +1225,18 @@ def get_current_plan(
 ) -> dict:
     _require_scoped_trip(db, me, trip_id)
     return _plan_out(db, trip_id, me)
+
+
+@app.get("/api/plans/{plan_id}/workspace")
+def get_plan_workspace(
+    plan_id: str,
+    db: Session = Depends(get_session),
+    me: TripMembership = Depends(current_membership),
+) -> dict:
+    try:
+        return card_operations.workspace_snapshot(db, plan_id=plan_id, actor=me)
+    except card_operations.CardNotFound as exc:
+        raise HTTPException(404, "Workspace Plan not found") from exc
 
 
 _SSE_REAUTH_SECONDS = 15.0
@@ -2263,6 +2341,59 @@ def submit_direct_edits(
     except direct_edits.DirectEditError as exc:
         db.rollback()
         _raise_direct_edit_error(exc)
+    return result.payload
+
+
+@app.post("/api/plans/{plan_id}/card-operations")
+def submit_card_operations(
+    plan_id: str,
+    body: CardOperationsRequest,
+    db: Session = Depends(get_session),
+    me: TripMembership = Depends(current_membership),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+) -> dict:
+    """Apply semantic independent-card commands in one PostgreSQL transaction."""
+    if not idempotency_key:
+        raise HTTPException(428, "Card operations require Idempotency-Key")
+    try:
+        result = card_operations.execute_card_operations(
+            db,
+            card_operations.CardCommand(
+                plan_id=plan_id,
+                actor_membership_id=me.id,
+                idempotency_key=idempotency_key,
+                operations=tuple(
+                    card_operations.CardOperation(
+                        action=operation.action,
+                        card_id=operation.card_id,
+                        expected_version=operation.expected_version,
+                        patch=operation.patch,
+                        day_date=operation.day_date,
+                        time_value=operation.time_value,
+                        title=operation.title,
+                        place=operation.place,
+                        before_card_id=operation.before_card_id,
+                    )
+                    for operation in body.operations
+                ),
+            ),
+        )
+        db.commit()
+    except card_operations.CardNotFound as exc:
+        db.rollback()
+        raise HTTPException(404, "Workspace Plan or card not found") from exc
+    except card_operations.CardConflict as exc:
+        db.rollback()
+        detail: dict[str, object] = {"code": exc.code, "message": str(exc)}
+        if exc.current_version is not None:
+            detail["current_version"] = exc.current_version
+        raise HTTPException(409, detail) from exc
+    except card_operations.CardIdempotencyConflict as exc:
+        db.rollback()
+        raise HTTPException(409, {"code": "idempotency_conflict", "message": str(exc)}) from exc
+    except card_operations.CardInvalid as exc:
+        db.rollback()
+        raise HTTPException(422, {"code": "invalid_card_operation", "message": str(exc)}) from exc
     return result.payload
 
 

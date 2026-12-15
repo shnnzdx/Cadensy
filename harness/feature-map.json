@@ -52,7 +52,7 @@
     },
     {
       "id": "plan.direct-editing",
-      "purpose": "A current trip member directly changes ordinary itinerary items while the server preserves revision, idempotency, protection, and final-state schedule rules.",
+      "purpose": "A current trip member reads and changes independent Time and Activity cards while PostgreSQL preserves card versions, idempotency, protection, ordering, and advisory schedule warnings.",
       "entrypoints": [
         {
           "path": "trip/src/final/TripAppState.jsx",
@@ -70,9 +70,19 @@
           "role": "authenticated HTTP boundary"
         },
         {
+          "path": "backend/app/api/main.py",
+          "needle": "@app.post(\"/api/plans/{plan_id}/card-operations\")",
+          "role": "semantic independent-card HTTP boundary"
+        },
+        {
           "path": "backend/app/domain/plans/direct_edits.py",
           "needle": "def execute_direct_edits",
-          "role": "authoritative transactional writer"
+          "role": "temporary legacy mutation adapter"
+        },
+        {
+          "path": "backend/app/domain/plans/card_operations.py",
+          "needle": "def execute_card_operations",
+          "role": "authoritative card command and projection governance runtime"
         }
       ],
       "tests": [
@@ -84,7 +94,12 @@
         {
           "path": "backend/tests/test_direct_plan_edits.py",
           "needle": "test_direct_edit_allows_multiple_moves_when_only_the_intermediate_state_overlaps",
-          "purpose": "final-state batch validation, rollback, constraints, and isolation"
+          "purpose": "legacy API compatibility, constraints, advisory conflicts, and isolation"
+        },
+        {
+          "path": "backend/tests/test_card_operations.py",
+          "needle": "test_independent_postgresql_sessions_serialize_same_card_but_accept_different_cards",
+          "purpose": "real PostgreSQL card OCC and concurrent command evidence"
         }
       ],
       "checks": [
@@ -105,7 +120,9 @@
       ],
       "invariants": [
         "A batch is accepted or rejected atomically.",
-        "Schedule conflicts are checked against the final active itinerary, not an intermediate operation order.",
+        "Ordinary schedule overlap and unmatched cards are reported as warnings and do not reject a save.",
+        "Existing card writes require the current card_version; an unrelated workspace revision does not stale that card.",
+        "Projection changes to protected activities are checked across the full affected workspace before commit.",
         "A stale revision cannot overwrite a newer plan snapshot.",
         "A protected or pending-decision item cannot be silently changed through this route."
       ],

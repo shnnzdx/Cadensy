@@ -21,9 +21,11 @@ from sqlalchemy.orm import Session
 
 from .base import AgentRunState, AgentTool, safe_context
 from .runtime_contract import RuntimeReadTool
-from ..db.models import Plan, PlanItem, Trip, TripMembership
+from ..db.models import Plan, PlanItem, TimeCard, Trip, TripMembership
 from ..db.session import SessionLocal
 from ..domain.plans import classification as plan_classification
+from ..domain.plans.schedule_conflicts import advisory_issues
+from ..domain.plans.workspace_cards import project_workspace
 from ..domain.places import service as place_service
 
 # Window a proposed option may move an item into. Options are suggestions the
@@ -474,22 +476,63 @@ def _active_plan(db: Session, trip_id: str) -> Plan:
 def _get_current_plan(db: Session, trip_id: str, day: str) -> dict[str, Any]:
     plan = _active_plan(db, trip_id)
     trip = db.get(Trip, trip_id)
-    items = db.scalars(
+    if not plan.workspace_cards_initialized:
+        legacy_items = db.scalars(
+            select(PlanItem)
+            .where(PlanItem.plan_id == plan.id, PlanItem.settledness != "removed")
+            .order_by(PlanItem.day_index, PlanItem.start_hour, PlanItem.title, PlanItem.id)
+        ).all()
+        target = _resolve_day_filter(trip, day)
+        if target is not None:
+            legacy_items = [item for item in legacy_items if _item_matches_day(trip, item, target)]
+        days: dict[int, list[dict[str, Any]]] = {}
+        for item in legacy_items:
+            days.setdefault(item.day_index, []).append(_safe_item(item))
+        return {
+            "plan_status": plan.status,
+            "day_query": day,
+            "issues": [],
+            "days": [
+                {
+                    "day_index": day_index,
+                    "day_date": _canonical_day_date(trip, day_index, day_items),
+                    "items": day_items,
+                }
+                for day_index, day_items in sorted(days.items())
+            ],
+        }
+    activities = db.scalars(
         select(PlanItem)
         .where(PlanItem.plan_id == plan.id, PlanItem.settledness != "removed")
-        .order_by(PlanItem.day_index, PlanItem.start_hour, PlanItem.title)
+        .order_by(PlanItem.day_date, PlanItem.position_key, PlanItem.id)
     ).all()
+    time_cards = db.scalars(
+        select(TimeCard)
+        .where(TimeCard.plan_id == plan.id)
+        .order_by(TimeCard.day_date, TimeCard.position_key, TimeCard.id)
+    ).all()
+    projection = project_workspace(time_cards, activities, plan_id=plan.id)
+    activities_by_id = {item.id: item for item in activities}
     target = _resolve_day_filter(trip, day)
     if target is not None:
-        items = [item for item in items if _item_matches_day(trip, item, target)]
+        projected = [
+            entry for entry in projection.activities
+            if _item_matches_day(trip, activities_by_id[entry.activity_card_id], target)
+        ]
+    else:
+        projected = list(projection.activities)
 
     days: dict[int, list[dict[str, Any]]] = {}
-    for item in items:
-        days.setdefault(item.day_index, []).append(_safe_item(item))
+    for entry in projected:
+        item = activities_by_id[entry.activity_card_id]
+        days.setdefault(item.day_index, []).append(
+            _safe_item(item, start_hour=entry.time_value)
+        )
 
     return {
         "plan_status": plan.status,
         "day_query": day,
+        "issues": advisory_issues(time_cards, activities, projection),
         "days": [
             {
                 "day_index": day_index,
@@ -524,25 +567,33 @@ def _get_trip_facts(db: Session, trip_id: str) -> dict[str, Any]:
     }
 
 
-def _safe_item(item: PlanItem) -> dict[str, Any]:
+_USE_STORED_START_HOUR = object()
+
+
+def _safe_item(
+    item: PlanItem,
+    *,
+    start_hour: float | None | object = _USE_STORED_START_HOUR,
+) -> dict[str, Any]:
     # Scheduling already treats a missing duration as DEFAULT_BLOCK_MINUTES, so the
     # end time reported here uses the same assumption. Reporting no end time at all
     # let the model read an unknown duration as zero and propose a slot the overlap
     # check then rejects. duration_min stays the real stored value and
     # duration_assumed marks when the end time is an estimate rather than a fact.
+    effective_start = item.start_hour if start_hour is _USE_STORED_START_HOUR else start_hour
     effective_duration = item.duration_min or plan_classification.DEFAULT_BLOCK_MINUTES
-    end_hour = _end_hour(item.start_hour, effective_duration)
+    end_hour = _end_hour(effective_start, effective_duration) if effective_start is not None else None
     return {
         "id": item.id,
         "title": item.title,
         "place": item.place,
         "day_index": item.day_index,
         "day_date": item.day_date.isoformat(),
-        "start_hour": item.start_hour,
-        "start_time_label": _hour_label(item.start_hour),
+        "start_hour": effective_start,
+        "start_time_label": _hour_label(effective_start),
         "end_hour": end_hour,
         "end_time_label": _hour_label(end_hour),
-        "time_range_label": _time_range_label(item.start_hour, end_hour),
+        "time_range_label": _time_range_label(effective_start, end_hour) if effective_start is not None else None,
         "duration_min": item.duration_min,
         "duration_assumed": item.duration_min is None,
         "price_per_person": item.price_per_person,
