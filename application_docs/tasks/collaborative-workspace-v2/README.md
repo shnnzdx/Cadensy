@@ -2,7 +2,7 @@
 
 *Independent cards. Natural editing. Shared decisions.*
 
-Status: **CW-01 merged in PR #112. CW-02 implementation is in review; no production migration or release.**
+Status: **CW-01 merged in PR #112. CW-02 is open as draft PR #113; no production migration or release.**
 Updated: 2026-12-14 (America/Chicago). CW-02 base: [12cff8d](https://github.com/shnnzdx/Cadensy/commit/12cff8d75e6f5b33a7f72b4c0b7a28813e14de95), the CW-01 merge commit.
 
 [Application index](../../README.md) · [Engineering Harness](../../../harness/README.md) · [Planner workstream](../../../AI_enhanced/next-generation-agent/README.md) · [Prior governed collaboration](../governed-realtime-collaboration/README.md)
@@ -125,7 +125,7 @@ Use one useful vertical slice at a time. Status here is planned, not implementat
 | --- | --- | --- |
 | CW-00 — REVIEW | This design, projection/protection defaults, source dependency inventory, coordinate PA boundary; no code. | Owner reviews domain defaults and architecture; identify exact implementation owners and shared paths before schema work. |
 | CW-01 — MERGED in PR #112 | Independent card persistence, rank implementation, migration, initializer and projection. | Accepted head `bd13ac5`; merge commit `12cff8d`. PR #112 records 12 passing checks. No production migration or release. |
-| CW-02 — IMPLEMENTED; draft PR pending | Semantic card commands and snapshot, card OCC, ordered moves, projection governance, advisory conflicts, and legacy read/write compatibility. | See the CW-02 implementation record below. Targeted PostgreSQL/Harness checks passed; local browser acceptance timed out during the legacy cross-day drag; no production migration or release. |
+| CW-02 — DRAFT PR #113 | Semantic card commands and snapshot, card OCC, ordered moves, projection governance, advisory conflicts, and legacy read/write compatibility. | [Review PR #113](https://github.com/shnnzdx/Cadensy/pull/113). Targeted PostgreSQL/Harness checks passed; local browser acceptance timed out during the legacy cross-day drag; CI run is in progress. No production migration or release. |
 | CW-03 — after CW-00; integrate CW-01/02 | Gradually extract workspace Query/Zustand state, preserve session/navigation/Plan boundary and legacy callers until switched; remove Duration UI in bounded slice. | Stable cache ownership, scoped session clear, no duplicate authority, input state not lost, existing flows/build and preview integration pass. No unrelated UI redesign. |
 | CW-04 — after CW-00; isolated prototype can parallel CW-01/03 | Drag A/B using same fixture and domain intent adapter; compare actual browser behavior. | Two reproducible demos, same device/browser/fixture, record metrics plus Owner preference; test keyboard/touch/cancel/scroll; choose one, remove losing dependency. |
 | CW-05 — after CW-02/03/04 | Wire winner, drafts, optimistic overlay, automatic commit, queue and conflict recovery. | Two-member browser scenario with latency, failed/unknown save, duplicate Enter/blur, no flicker/draft loss, independent cards and no write on cancel/offline. |
@@ -154,7 +154,7 @@ Planner initialization writes one explicit new `PlanItem` batch and initializes 
 
 ### CW-02 implementation record — 2026-12-14
 
-Base: `12cff8d` (merged CW-01 PR #112). Branch: `feat/cw02-card-operations-concurrency`. No Alembic revision was needed; repository migration head remains `aa1c0d1e0001`. Planner prompt, tools, context, search, lifecycle, evaluation and provider configuration were not changed.
+Base: `12cff8d` (merged CW-01 PR #112). Branch: `feat/cw02-card-operations-concurrency`, commit `ca6895a`. [Draft PR #113](https://github.com/shnnzdx/Cadensy/pull/113) targets `main`. No Alembic revision was needed; repository migration head remains `aa1c0d1e0001`. Planner prompt, tools, context, search, lifecycle, evaluation and provider configuration were not changed.
 
 The authenticated workspace API is `GET /api/plans/{plan_id}/workspace`; semantic atomic batches use `POST /api/plans/{plan_id}/card-operations` with `Idempotency-Key`. Existing-card operations carry `card_id` and `expected_version`; create and move positions carry a calendar date and optional `before_card_id`. The server owns bounded fractional `position_key` generation. The response is an acknowledgement with `workspace_revision`, operation results and current advisory issues; clients fetch a fresh workspace snapshot separately after an ACK.
 
@@ -168,7 +168,7 @@ Schedule overlap, duplicate times, ordering issues, and unmatched cards are advi
 
 **REPORTED:** PR #112 is merged to `main` at `12cff8d`; the CW-02 base is exactly that commit. The local setup document's configured test credentials did not authenticate to the running 5432 service, so CW-02 database tests used a separate locally initialized PostgreSQL cluster on its own port and temporary data directory; that cluster has been stopped. `node harness/cli.mjs runtime plan.canvas-browser-acceptance --run` built and seeded its disposable runtime, then failed at the existing legacy cross-day canvas drag: the browser timed out waiting for the `/direct-edits` response after pointer release. This does not establish whether the drag handler failed to issue a request or whether the response was lost; the browser flow is not passing evidence.
 
-**NOT RUN:** a passing Chromium browser acceptance, remote GitHub Actions for CW-02, full backend regression, production migration/deployment, and paid-provider calls. No schema migration or Planner Agent changes are part of this slice. Remaining risk: the current frontend still uses the legacy Direct Edit contract; CW-03 must switch it to semantic card operations while preserving drafts and refresh behavior. CW-03 handoff: use the snapshot's independent card lanes, projection and warnings; submit card versions with intent-only moves; refetch after ACK; do not treat an old acknowledgement as a current snapshot.
+**IN PROGRESS:** GitHub Actions CI Regression Gates run `49427866397` for `ca6895a` was `in_progress` when recorded. A passing Chromium browser acceptance and full backend regression have not been established. Production migration/deployment and paid-provider calls were not run. No schema migration or Planner Agent changes are part of this slice. Remaining risk: the current frontend still uses the legacy Direct Edit contract; CW-03 must switch it to semantic card operations while preserving drafts and refresh behavior. CW-03 handoff: use the snapshot's independent card lanes, projection and warnings; submit card versions with intent-only moves; refetch after ACK; do not treat an old acknowledgement as a current snapshot.
 
 ## 6. Engineering Harness and verification
 
