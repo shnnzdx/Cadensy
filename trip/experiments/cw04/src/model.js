@@ -74,16 +74,23 @@ export const sortedLane = (cards, dayDate, cardType) => cards
 export function movePreview(cards, { cardId, cardType, targetDayDate, beforeCardId }) {
   const source = cards.find(card => card.id === cardId && card.cardType === cardType)
   if (!source) return cards
+  const sourceDayDate = source.dayDate
+  const sourceLane = sortedLane(cards, sourceDayDate, cardType).filter(card => card.id !== cardId)
   const lane = sortedLane(cards, targetDayDate, cardType).filter(card => card.id !== cardId)
   const insertionIndex = beforeCardId ? lane.findIndex(card => card.id === beforeCardId) : -1
   if (beforeCardId && insertionIndex < 0) return cards
   lane.splice(insertionIndex < 0 ? lane.length : insertionIndex, 0, { ...source, dayDate: targetDayDate })
 
-  const laneIds = new Set(lane.map(card => card.id))
-  const nextOrder = new Map(lane.map((card, index) => [card.id, index]))
-  return cards.map(card => laneIds.has(card.id)
-    ? { ...card, dayDate: targetDayDate, order: nextOrder.get(card.id) }
-    : card)
+  const updates = new Map()
+  lane.forEach((card, index) => updates.set(card.id, { dayDate: targetDayDate, order: index }))
+  if (sourceDayDate !== targetDayDate) sourceLane.forEach((card, index) => updates.set(card.id, { dayDate: sourceDayDate, order: index }))
+  return cards.map(card => {
+    const next = updates.get(card.id)
+    if (!next) return card
+    const { dayDate, order } = next
+    const changed = card.dayDate !== dayDate || card.order !== order
+    return changed ? { ...card, dayDate, order, version: card.version + 1 } : card
+  })
 }
 
 export function buildDragIntent(captured, target) {
@@ -122,6 +129,9 @@ export async function executeMockMove(cards, intent, { delayMs = 180, rejectNext
     beforeCardId: intent.beforeCardId,
   })
   if (next === cards) return { cards, outcome: 'rejected', reason: 'No valid insertion target was found.' }
+  if (next.every((card, index) => card.id === cards[index]?.id && card.dayDate === cards[index]?.dayDate && card.order === cards[index]?.order)) {
+    return { cards, outcome: 'noop', reason: 'The card is already at that position. No change was applied.' }
+  }
   return { cards: next, outcome: 'committed', reason: 'Mock server accepted one semantic move.' }
 }
 

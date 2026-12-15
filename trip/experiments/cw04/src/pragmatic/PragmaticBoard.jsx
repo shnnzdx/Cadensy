@@ -10,18 +10,45 @@ const descriptorForDrop = location => {
   return { ...target, edge: extractClosestEdge(target) }
 }
 
+const descriptorAtRelease = location => {
+  const input = location?.current?.input
+  if (!Number.isFinite(input?.clientX) || !Number.isFinite(input?.clientY)) return descriptorForDrop(location)
+  const hit = document.elementFromPoint(input.clientX, input.clientY)
+  const card = hit?.closest?.('[data-cw-card-id]')
+  if (card) {
+    const rect = card.getBoundingClientRect()
+    return { role: 'card', cardId: card.dataset.cwCardId, cardType: card.dataset.cwCardType, dayDate: card.dataset.cwDay, edge: input.clientY > rect.top + rect.height / 2 ? 'bottom' : 'top' }
+  }
+  const lane = hit?.closest?.('[data-cw-lane]')
+  return lane ? { role: 'lane', cardId: null, cardType: lane.dataset.cwType, dayDate: lane.dataset.cwDay } : null
+}
+
 export function PragmaticProvider({ callbacks, lanes, children }) {
   const rootRef = useRef(null)
+  const activeDragRef = useRef(false)
   useEffect(() => {
     const cleanups = []
     const root = rootRef.current
     if (root) {
       cleanups.push(monitorForElements({
         element: root,
-        onDragStart({ source }) { callbacks.beginDrag(source.data) },
+        onDragStart({ source }) { activeDragRef.current = true; callbacks.beginDrag(source.data) },
         onDrag({ location }) { callbacks.hoverTarget(descriptorForDrop(location)) },
-        onDrop({ location }) { callbacks.finishDrag(descriptorForDrop(location), false) },
+        onDrop({ location }) { activeDragRef.current = false; callbacks.finishDrag(descriptorAtRelease(location), false) },
       }))
+      const onNativeDragOver = event => {
+        if (!activeDragRef.current) return
+        const hit = document.elementFromPoint(event.clientX, event.clientY)
+        const card = hit?.closest?.('[data-cw-card-id]')
+        const lane = hit?.closest?.('[data-cw-lane]')
+        if (card) {
+          const rect = card.getBoundingClientRect()
+          callbacks.hoverTarget({ role: 'card', cardId: card.dataset.cwCardId, cardType: card.dataset.cwCardType, dayDate: card.dataset.cwDay, edge: event.clientY > rect.top + rect.height / 2 ? 'bottom' : 'top' })
+        } else if (lane) callbacks.hoverTarget({ role: 'lane', cardType: lane.dataset.cwType, dayDate: lane.dataset.cwDay, cardId: null })
+        else callbacks.hoverTarget(null)
+      }
+      root.addEventListener('dragover', onNativeDragOver, true)
+      cleanups.push(() => root.removeEventListener('dragover', onNativeDragOver, true))
       const scrollRegion = document.querySelector('[data-cw-scroll-region]')
       if (scrollRegion) cleanups.push(autoScrollForElements({ element: scrollRegion }))
       for (const [laneKey, element] of lanes.current) {
@@ -50,7 +77,7 @@ export function PragmaticProvider({ callbacks, lanes, children }) {
   return <div className="cw04-engine-root cw04-pragmatic-root" ref={rootRef} data-pragmatic-root>{children}</div>
 }
 
-export function PragmaticCard({ card, index, laneKey, isSource, isPreview, onChooseMove, handlers }) {
+export function PragmaticCard({ card, index, laneKey, isSource, isLanding, isPreview, isPinnedSource, sourceHeight, onChooseMove, handlers }) {
   const rootRef = useRef(null)
   const handleRef = useRef(null)
   const touchRef = useRef(null)
@@ -123,6 +150,7 @@ export function PragmaticCard({ card, index, laneKey, isSource, isPreview, onCho
         edge: event.clientY > rect.top + rect.height / 2 ? 'bottom' : 'top',
       })
     } else if (laneTarget) handlers.hoverTarget({ role: 'lane', cardType: laneTarget.dataset.cwType, dayDate: laneTarget.dataset.cwDay, cardId: null })
+    else handlers.hoverTarget(null)
   }
 
   const onTouchPointerUp = event => {
@@ -153,7 +181,7 @@ export function PragmaticCard({ card, index, laneKey, isSource, isPreview, onCho
     setTouchDragging(false)
   }
 
-  return <div className={`cw04-card-shell ${isSource ? 'is-source' : ''} ${touchDragging ? 'is-dragging' : ''}`} ref={rootRef} data-cw-card-id={card.id} data-cw-card-type={card.cardType} data-cw-day={card.dayDate} data-sortable="pragmatic">
+  return <div className={`cw04-card-shell ${isSource ? 'is-source' : ''} ${touchDragging ? 'is-dragging' : ''} ${isPinnedSource ? 'is-pinned-source' : ''} ${isLanding ? 'is-landing' : ''}`} style={isPinnedSource ? { height: sourceHeight } : undefined} aria-hidden={isPinnedSource || undefined} ref={rootRef} data-cw-card-id={card.id} data-cw-card-type={card.cardType} data-cw-day={card.dayDate} data-sortable="pragmatic">
     <button className="cw04-drag-handle" type="button" aria-label={`Drag ${card.cardType} card ${card.id}`} ref={handleRef} data-cw-handle={card.id} onPointerDown={onTouchPointerDown} onPointerMove={onTouchPointerMove} onPointerUp={onTouchPointerUp} onPointerCancel={onTouchPointerCancel}>
       <span aria-hidden="true">⠿</span>
     </button>

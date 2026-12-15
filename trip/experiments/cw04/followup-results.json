@@ -1,0 +1,1105 @@
+{
+  "status": "PASS",
+  "url": "http://127.0.0.1:4174/",
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36",
+  "viewport": "1440x1000",
+  "productionBuild": true,
+  "initialFixture": {
+    "cards": 36,
+    "activities": 20,
+    "times": 16,
+    "days": 3
+  },
+  "fixtureSizes": [
+    {
+      "size": "typical",
+      "activities": 50,
+      "times": 40,
+      "days": 5
+    },
+    {
+      "size": "stress",
+      "activities": 150,
+      "times": 120,
+      "days": 10
+    }
+  ],
+  "comparableBenchmark": {
+    "repetitionsPerEnginePerMode": 10,
+    "warmupPerEngine": 1,
+    "modes": {
+      "live": {
+        "dnd-kit": [
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 7.3,
+              "pointerDownToFirstFrameMs": 29.1,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 31.6,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 113.5,
+              "pointerReleaseToSettleMs": 303.7,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 7.9,
+              "pointerDownToFirstFrameMs": 28.1,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 5.3,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 130.10000000149012,
+              "pointerReleaseToSettleMs": 321.2,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 7.5,
+              "pointerDownToFirstFrameMs": 28.6,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.8,
+              "longFramePct": 10.5,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 116.79999999701977,
+              "pointerReleaseToSettleMs": 302.5,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 7.1,
+              "pointerDownToFirstFrameMs": 29.9,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.8,
+              "longFramePct": 21.1,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 129.80000000447035,
+              "pointerReleaseToSettleMs": 317.5,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 6.9,
+              "pointerDownToFirstFrameMs": 28.4,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.8,
+              "longFramePct": 26.3,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 113.80000000447035,
+              "pointerReleaseToSettleMs": 305.3,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 6.8,
+              "pointerDownToFirstFrameMs": 28.1,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 31.6,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 114.20000000298023,
+              "pointerReleaseToSettleMs": 303.9,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 6.5,
+              "pointerDownToFirstFrameMs": 30.1,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.8,
+              "longFramePct": 26.3,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 114.59999999403954,
+              "pointerReleaseToSettleMs": 300.3,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 7.5,
+              "pointerDownToFirstFrameMs": 29.1,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 47.4,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 114.59999999403954,
+              "pointerReleaseToSettleMs": 303.2,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 6.8,
+              "pointerDownToFirstFrameMs": 28.9,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 31.6,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 116.30000000447035,
+              "pointerReleaseToSettleMs": 300.3,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 7.3,
+              "pointerDownToFirstFrameMs": 28.8,
+              "frameP50Ms": 16.63,
+              "frameP95Ms": 16.8,
+              "longFramePct": 31.6,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 113.90000000596046,
+              "pointerReleaseToSettleMs": 301.9,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          }
+        ],
+        "pragmatic": [
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 3.2,
+              "pointerDownToFirstFrameMs": 28.9,
+              "frameP50Ms": 16.6,
+              "frameP95Ms": 16.8,
+              "longFramePct": 16.7,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 116.70000000298023,
+              "pointerReleaseToSettleMs": 302.7,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 3.1,
+              "pointerDownToFirstFrameMs": 27.9,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 33.3,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 116.60000000149012,
+              "pointerReleaseToSettleMs": 302.9,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 5.2,
+              "pointerDownToFirstFrameMs": 22.6,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 33.3,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 116.5,
+              "pointerReleaseToSettleMs": 302.9,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 2.9,
+              "pointerDownToFirstFrameMs": 30.1,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 14.3,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 115.19999999552965,
+              "pointerReleaseToSettleMs": 315.8,
+              "reactRenders": 4,
+              "sampleSize": 7
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 3.5,
+              "pointerDownToFirstFrameMs": 29.7,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 33.3,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 114.70000000298023,
+              "pointerReleaseToSettleMs": 300.9,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 3.2,
+              "pointerDownToFirstFrameMs": 28.9,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 57.1,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 115.5,
+              "pointerReleaseToSettleMs": 307.3,
+              "reactRenders": 4,
+              "sampleSize": 7
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 3.4,
+              "pointerDownToFirstFrameMs": 28.3,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 50,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 116.89999999850988,
+              "pointerReleaseToSettleMs": 303.2,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 2.7,
+              "pointerDownToFirstFrameMs": 29.9,
+              "frameP50Ms": 16.6,
+              "frameP95Ms": 16.8,
+              "longFramePct": 33.3,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 116.79999999701977,
+              "pointerReleaseToSettleMs": 301.3,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 4.1,
+              "pointerDownToFirstFrameMs": 27.4,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 33.3,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 115,
+              "pointerReleaseToSettleMs": 302,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 2.8,
+              "pointerDownToFirstFrameMs": 29.4,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 33.3,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 116.70000000298023,
+              "pointerReleaseToSettleMs": 301.5,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          }
+        ]
+      },
+      "indicator": {
+        "dnd-kit": [
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 6.7,
+              "pointerDownToFirstFrameMs": 30.1,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 52.6,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 83.19999999552965,
+              "pointerReleaseToSettleMs": 271.3,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 6.7,
+              "pointerDownToFirstFrameMs": 30.8,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.8,
+              "longFramePct": 52.6,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 84,
+              "pointerReleaseToSettleMs": 269.5,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 6.4,
+              "pointerDownToFirstFrameMs": 28.8,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.8,
+              "longFramePct": 31.6,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 83.69999999552965,
+              "pointerReleaseToSettleMs": 269.9,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 6.7,
+              "pointerDownToFirstFrameMs": 31.2,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.8,
+              "longFramePct": 52.6,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 82.19999999552965,
+              "pointerReleaseToSettleMs": 267.6,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 6.1,
+              "pointerDownToFirstFrameMs": 29.4,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.8,
+              "longFramePct": 50,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 83,
+              "pointerReleaseToSettleMs": 268.3,
+              "reactRenders": 10,
+              "sampleSize": 18
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 8.1,
+              "pointerDownToFirstFrameMs": 30.2,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.8,
+              "longFramePct": 42.1,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 83.69999999552965,
+              "pointerReleaseToSettleMs": 270.3,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 7.2,
+              "pointerDownToFirstFrameMs": 28,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 55.6,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 82.40000000596046,
+              "pointerReleaseToSettleMs": 269.9,
+              "reactRenders": 10,
+              "sampleSize": 18
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 6.9,
+              "pointerDownToFirstFrameMs": 30.2,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 63.2,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 82.59999999403954,
+              "pointerReleaseToSettleMs": 270.5,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 6.2,
+              "pointerDownToFirstFrameMs": 28.1,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 33.3,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 83.10000000149012,
+              "pointerReleaseToSettleMs": 270.3,
+              "reactRenders": 10,
+              "sampleSize": 18
+            }
+          },
+          {
+            "sample": {
+              "engine": "dnd-kit",
+              "sensorActivationToUiUpdateMs": 7.3,
+              "pointerDownToFirstFrameMs": 30.3,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 68.4,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 81.40000000596046,
+              "pointerReleaseToSettleMs": 272,
+              "reactRenders": 10,
+              "sampleSize": 19
+            }
+          }
+        ],
+        "pragmatic": [
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 3.6,
+              "pointerDownToFirstFrameMs": 29.5,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 50,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 82.5,
+              "pointerReleaseToSettleMs": 267.7,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 3.3,
+              "pointerDownToFirstFrameMs": 28.7,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 80,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 83.70000000298023,
+              "pointerReleaseToSettleMs": 268.9,
+              "reactRenders": 4,
+              "sampleSize": 5
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 3.4,
+              "pointerDownToFirstFrameMs": 29.2,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 50,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 67.70000000298023,
+              "pointerReleaseToSettleMs": 255.7,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 3.6,
+              "pointerDownToFirstFrameMs": 30.4,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 66.7,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 82.60000000149012,
+              "pointerReleaseToSettleMs": 269.2,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 3,
+              "pointerDownToFirstFrameMs": 29.3,
+              "frameP50Ms": 16.6,
+              "frameP95Ms": 16.8,
+              "longFramePct": 50,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 69.39999999850988,
+              "pointerReleaseToSettleMs": 252.8,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 3.3,
+              "pointerDownToFirstFrameMs": 30.8,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 50,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 83,
+              "pointerReleaseToSettleMs": 269.7,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 3.3,
+              "pointerDownToFirstFrameMs": 26.2,
+              "frameP50Ms": 16.6,
+              "frameP95Ms": 16.7,
+              "longFramePct": 50,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 70.29999999701977,
+              "pointerReleaseToSettleMs": 266.5,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 2.8,
+              "pointerDownToFirstFrameMs": 30.1,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.8,
+              "longFramePct": 60,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 67.20000000298023,
+              "pointerReleaseToSettleMs": 251.8,
+              "reactRenders": 4,
+              "sampleSize": 5
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 3.1,
+              "pointerDownToFirstFrameMs": 30,
+              "frameP50Ms": 16.6,
+              "frameP95Ms": 16.8,
+              "longFramePct": 28.6,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 82.59999999403954,
+              "pointerReleaseToSettleMs": 281.7,
+              "reactRenders": 4,
+              "sampleSize": 7
+            }
+          },
+          {
+            "sample": {
+              "engine": "pragmatic",
+              "sensorActivationToUiUpdateMs": 3,
+              "pointerDownToFirstFrameMs": 29.6,
+              "frameP50Ms": 16.7,
+              "frameP95Ms": 16.7,
+              "longFramePct": 66.7,
+              "longTaskCount": 0,
+              "postMockResponseLayoutStableMs": 82.5,
+              "pointerReleaseToSettleMs": 268.5,
+              "reactRenders": 4,
+              "sampleSize": 6
+            }
+          }
+        ]
+      }
+    },
+    "summary": {
+      "live": {
+        "dnd-kit": {
+          "sensorActivationToUiUpdateMs": {
+            "n": 10,
+            "median": 7.1,
+            "p95": 7.9,
+            "min": 6.5,
+            "max": 7.9
+          },
+          "pointerDownToFirstFrameMs": {
+            "n": 10,
+            "median": 28.8,
+            "p95": 30.1,
+            "min": 28.1,
+            "max": 30.1
+          },
+          "frameP50Ms": {
+            "n": 10,
+            "median": 16.7,
+            "p95": 16.7,
+            "min": 16.63,
+            "max": 16.7
+          },
+          "frameP95Ms": {
+            "n": 10,
+            "median": 16.7,
+            "p95": 16.8,
+            "min": 16.7,
+            "max": 16.8
+          },
+          "longFramePct": {
+            "n": 10,
+            "median": 26.3,
+            "p95": 47.4,
+            "min": 5.3,
+            "max": 47.4
+          },
+          "longTaskCount": {
+            "n": 10,
+            "median": 0,
+            "p95": 0,
+            "min": 0,
+            "max": 0
+          },
+          "postMockResponseLayoutStableMs": {
+            "n": 10,
+            "median": 114.6,
+            "p95": 130.1,
+            "min": 113.5,
+            "max": 130.10000000149012
+          },
+          "pointerReleaseToSettleMs": {
+            "n": 10,
+            "median": 303.2,
+            "p95": 321.2,
+            "min": 300.3,
+            "max": 321.2
+          },
+          "reactRenders": {
+            "n": 10,
+            "median": 10,
+            "p95": 10,
+            "min": 10,
+            "max": 10
+          }
+        },
+        "pragmatic": {
+          "sensorActivationToUiUpdateMs": {
+            "n": 10,
+            "median": 3.2,
+            "p95": 5.2,
+            "min": 2.7,
+            "max": 5.2
+          },
+          "pointerDownToFirstFrameMs": {
+            "n": 10,
+            "median": 28.9,
+            "p95": 30.1,
+            "min": 22.6,
+            "max": 30.1
+          },
+          "frameP50Ms": {
+            "n": 10,
+            "median": 16.7,
+            "p95": 16.7,
+            "min": 16.6,
+            "max": 16.7
+          },
+          "frameP95Ms": {
+            "n": 10,
+            "median": 16.7,
+            "p95": 16.8,
+            "min": 16.7,
+            "max": 16.8
+          },
+          "longFramePct": {
+            "n": 10,
+            "median": 33.3,
+            "p95": 57.1,
+            "min": 14.3,
+            "max": 57.1
+          },
+          "longTaskCount": {
+            "n": 10,
+            "median": 0,
+            "p95": 0,
+            "min": 0,
+            "max": 0
+          },
+          "postMockResponseLayoutStableMs": {
+            "n": 10,
+            "median": 116.5,
+            "p95": 116.9,
+            "min": 114.70000000298023,
+            "max": 116.89999999850988
+          },
+          "pointerReleaseToSettleMs": {
+            "n": 10,
+            "median": 302.7,
+            "p95": 315.8,
+            "min": 300.9,
+            "max": 315.8
+          },
+          "reactRenders": {
+            "n": 10,
+            "median": 4,
+            "p95": 4,
+            "min": 4,
+            "max": 4
+          }
+        }
+      },
+      "indicator": {
+        "dnd-kit": {
+          "sensorActivationToUiUpdateMs": {
+            "n": 10,
+            "median": 6.7,
+            "p95": 8.1,
+            "min": 6.1,
+            "max": 8.1
+          },
+          "pointerDownToFirstFrameMs": {
+            "n": 10,
+            "median": 30.1,
+            "p95": 31.2,
+            "min": 28,
+            "max": 31.2
+          },
+          "frameP50Ms": {
+            "n": 10,
+            "median": 16.7,
+            "p95": 16.7,
+            "min": 16.7,
+            "max": 16.7
+          },
+          "frameP95Ms": {
+            "n": 10,
+            "median": 16.7,
+            "p95": 16.8,
+            "min": 16.7,
+            "max": 16.8
+          },
+          "longFramePct": {
+            "n": 10,
+            "median": 52.6,
+            "p95": 68.4,
+            "min": 31.6,
+            "max": 68.4
+          },
+          "longTaskCount": {
+            "n": 10,
+            "median": 0,
+            "p95": 0,
+            "min": 0,
+            "max": 0
+          },
+          "postMockResponseLayoutStableMs": {
+            "n": 10,
+            "median": 83,
+            "p95": 84,
+            "min": 81.40000000596046,
+            "max": 84
+          },
+          "pointerReleaseToSettleMs": {
+            "n": 10,
+            "median": 269.9,
+            "p95": 272,
+            "min": 267.6,
+            "max": 272
+          },
+          "reactRenders": {
+            "n": 10,
+            "median": 10,
+            "p95": 10,
+            "min": 10,
+            "max": 10
+          }
+        },
+        "pragmatic": {
+          "sensorActivationToUiUpdateMs": {
+            "n": 10,
+            "median": 3.3,
+            "p95": 3.6,
+            "min": 2.8,
+            "max": 3.6
+          },
+          "pointerDownToFirstFrameMs": {
+            "n": 10,
+            "median": 29.5,
+            "p95": 30.8,
+            "min": 26.2,
+            "max": 30.8
+          },
+          "frameP50Ms": {
+            "n": 10,
+            "median": 16.7,
+            "p95": 16.7,
+            "min": 16.6,
+            "max": 16.7
+          },
+          "frameP95Ms": {
+            "n": 10,
+            "median": 16.7,
+            "p95": 16.8,
+            "min": 16.7,
+            "max": 16.8
+          },
+          "longFramePct": {
+            "n": 10,
+            "median": 50,
+            "p95": 80,
+            "min": 28.6,
+            "max": 80
+          },
+          "longTaskCount": {
+            "n": 10,
+            "median": 0,
+            "p95": 0,
+            "min": 0,
+            "max": 0
+          },
+          "postMockResponseLayoutStableMs": {
+            "n": 10,
+            "median": 82.5,
+            "p95": 83.7,
+            "min": 67.20000000298023,
+            "max": 83.70000000298023
+          },
+          "pointerReleaseToSettleMs": {
+            "n": 10,
+            "median": 267.7,
+            "p95": 281.7,
+            "min": 251.8,
+            "max": 281.7
+          },
+          "reactRenders": {
+            "n": 10,
+            "median": 4,
+            "p95": 4,
+            "min": 4,
+            "max": 4
+          }
+        }
+      }
+    },
+    "metricDefinitions": {
+      "sensorActivationToUiUpdateMs": "Pointer sensor activation callback to React layout-effect completion; UI update proxy, not paint.",
+      "pointerDownToFirstFrameMs": "Handle pointerdown timestamp to requestAnimationFrame callback after the React UI update; frame proxy, not confirmed display presentation.",
+      "postMockResponseLayoutStableMs": "Mock executor response to two consecutive sampled card layouts within 1 CSS px.",
+      "pointerReleaseToSettleMs": "Pointer release to sampled stable card layout, including mock response delay."
+    }
+  },
+  "scenariosVerified": [
+    {
+      "engine": "dnd-kit",
+      "name": "noOp",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "activity-002"
+      }
+    },
+    {
+      "engine": "dnd-kit",
+      "name": "targetVersion",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-004",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "activity-003"
+      }
+    },
+    {
+      "engine": "dnd-kit",
+      "name": "tail",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-009",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": null
+      }
+    },
+    {
+      "engine": "dnd-kit",
+      "name": "crossDay",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-11",
+        "beforeCardId": "activity-011"
+      }
+    },
+    {
+      "engine": "dnd-kit",
+      "name": "emptyLane",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-12",
+        "beforeCardId": null
+      }
+    },
+    {
+      "engine": "dnd-kit",
+      "name": "timeLane",
+      "intent": {
+        "cardType": "time",
+        "cardId": "time-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "time-004"
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "noOp",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "activity-002"
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "targetVersion",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-004",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "activity-003"
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "tail",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-009",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": null
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "crossDay",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-11",
+        "beforeCardId": "activity-011"
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "emptyLane",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-12",
+        "beforeCardId": null
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "timeLane",
+      "intent": {
+        "cardType": "time",
+        "cardId": "time-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "time-003"
+      }
+    },
+    {
+      "engine": "dnd-kit",
+      "name": "bottomEdge",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "activity-004"
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "bottomEdge",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "activity-004"
+      }
+    }
+  ],
+  "safetyChecks": [
+    "protected move rejected",
+    "mock rejection recovered",
+    "unrelated remote update committed",
+    "stale dragged-card version rejected",
+    "Escape cancellation created no intent",
+    "cross-lane drop after valid hover created no intent",
+    "release outside after valid hover discarded target",
+    "no-op preserved card data and versions",
+    "bottom-edge normalized once",
+    "successful move advanced the affected target card version",
+    "deleted/moved targets settled safely"
+  ],
+  "keyboardMove": [
+    "dnd-kit",
+    "pragmatic"
+  ],
+  "browserErrors": []
+}

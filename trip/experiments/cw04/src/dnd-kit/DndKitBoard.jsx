@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DragDropProvider, DragOverlay, useDraggable, useDroppable } from '@dnd-kit/react'
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { CardFace } from '../CardFace.jsx'
@@ -18,12 +18,21 @@ const targetAtPointer = (operation, nativeEvent) => {
     }
   }
   const lane = hit?.closest?.('[data-cw-lane]')
-  return lane ? { role: 'lane', cardId: null, cardType: lane.dataset.cwType, dayDate: lane.dataset.cwDay } : operation?.target?.data || null
+  return lane ? { role: 'lane', cardId: null, cardType: lane.dataset.cwType, dayDate: lane.dataset.cwDay } : null
 }
 
 export function DndKitProvider({ callbacks, cards, children }) {
   const [activeCard, setActiveCard] = useState(null)
   const [overlayWidth, setOverlayWidth] = useState(null)
+  const activeRef = useRef(false)
+  useEffect(() => {
+    const onPointerMove = event => {
+      if (!activeRef.current) return
+      callbacks.hoverTarget(targetAtPointer({ position: { current: { x: event.clientX, y: event.clientY } } }, event))
+    }
+    window.addEventListener('pointermove', onPointerMove, true)
+    return () => window.removeEventListener('pointermove', onPointerMove, true)
+  }, [callbacks])
   return <DragDropProvider
     sensors={defaults => [
       ...defaults.filter(sensor => sensor !== PointerSensor),
@@ -34,13 +43,14 @@ export function DndKitProvider({ callbacks, cards, children }) {
       }),
     ]}
     onDragStart={event => {
+      activeRef.current = true
       const data = event.operation.source?.data
       setActiveCard(cards.find(card => card.id === data?.cardId) || null)
       setOverlayWidth(document.querySelector(`[data-cw-card-id="${data?.cardId}"]`)?.getBoundingClientRect().width || null)
       callbacks.beginDrag(data)
     }}
     onDragOver={event => {
-      const target = targetAtPointer(event.operation)
+      const target = targetAtPointer(event.operation, event.nativeEvent)
       if (!target) { callbacks.hoverTarget(null); return }
       const y = event.operation.position?.current?.y ?? event.operation.position?.y
       const element = target.cardId ? document.querySelector(`[data-cw-card-id="${target.cardId}"]`) : null
@@ -49,6 +59,7 @@ export function DndKitProvider({ callbacks, cards, children }) {
     }}
     onDragEnd={event => {
       const resolved = targetAtPointer(event.operation, event.nativeEvent)
+      activeRef.current = false
       callbacks.finishDrag(resolved, event.canceled)
       setActiveCard(null)
       setOverlayWidth(null)
@@ -58,7 +69,7 @@ export function DndKitProvider({ callbacks, cards, children }) {
   </DragOverlay></DragDropProvider>
 }
 
-export function DndKitCard({ card, index, laneKey, isSource, isPreview, onChooseMove }) {
+export function DndKitCard({ card, index, laneKey, isSource, isLanding, isPreview, isPinnedSource, sourceHeight, onChooseMove }) {
   const data = { role: 'card', cardId: card.id, cardType: card.cardType, dayDate: card.dayDate }
   const draggable = useDraggable({
     id: card.id,
@@ -67,7 +78,7 @@ export function DndKitCard({ card, index, laneKey, isSource, isPreview, onChoose
   })
   const droppable = useDroppable({ id: `drop:${card.id}`, type: `card:${card.cardType}`, accept: card.cardType, data })
   const setElement = element => { draggable.ref(element); droppable.ref(element) }
-  return <div className={`cw04-card-shell ${isSource || draggable.isDragSource ? 'is-source' : ''} ${draggable.isDragging ? 'is-dragging' : ''}`} ref={setElement} data-cw-card-id={card.id} data-cw-card-type={card.cardType} data-cw-day={card.dayDate} data-sortable="dnd-kit">
+  return <div className={`cw04-card-shell ${isSource || draggable.isDragSource ? 'is-source' : ''} ${draggable.isDragging ? 'is-dragging' : ''} ${isPinnedSource ? 'is-pinned-source' : ''} ${isLanding ? 'is-landing' : ''}`} style={isPinnedSource ? { height: sourceHeight } : undefined} aria-hidden={isPinnedSource || undefined} ref={setElement} data-cw-card-id={card.id} data-cw-card-type={card.cardType} data-cw-day={card.dayDate} data-sortable="dnd-kit">
     <button className="cw04-drag-handle" type="button" aria-label={`Drag ${card.cardType} card ${card.id}`} ref={draggable.handleRef} data-cw-handle={card.id}>
       <span aria-hidden="true">⠿</span>
     </button>

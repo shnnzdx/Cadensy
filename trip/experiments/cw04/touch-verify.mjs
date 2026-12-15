@@ -17,7 +17,7 @@ try {
     await page.evaluate(engineName => { window.__cw04.setEngine(engineName); window.__cw04.reset('small') }, engine)
     await page.waitForFunction(engineName => document.querySelector('[data-engine]')?.dataset.engine === engineName, engine)
     const handle = page.locator('[data-cw-card-id="activity-001"] .cw04-drag-handle')
-    const target = page.locator('[data-cw-card-id="activity-003"]')
+    const target = page.locator('[data-cw-card-id="activity-004"]')
     await handle.scrollIntoViewIfNeeded()
     await target.scrollIntoViewIfNeeded()
     const sourceRect = await handle.boundingBox()
@@ -30,7 +30,7 @@ try {
     await page.waitForTimeout(300)
     for (let step = 1; step <= 12; step += 1) {
       const ratio = step / 12
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(sourceRect.x + 15 + (targetRect.x + targetRect.width / 2 - sourceRect.x - 15) * ratio, sourceRect.y + sourceRect.height / 2 + (targetRect.y + targetRect.height / 2 - sourceRect.y - sourceRect.height / 2) * ratio)] })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(sourceRect.x + 15 + (targetRect.x + targetRect.width / 2 - sourceRect.x - 15) * ratio, sourceRect.y + sourceRect.height / 2 + (targetRect.y + 4 - sourceRect.y - sourceRect.height / 2) * ratio)] })
       await page.waitForTimeout(20)
     }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })

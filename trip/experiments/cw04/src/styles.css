@@ -59,11 +59,15 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--cadensy-na
 .cw04-lane-head { display:flex; align-items:center; justify-content:space-between; padding:7px 9px; color:#677d88; font-size:9px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
 .cw04-activity-lane .cw04-lane-head { color:#657a58; }
 .cw04-count { display:grid; place-items:center; min-width:20px; height:18px; border-radius:999px; background:#e5edf0; color:#536c78; font-size:9px; }
-.cw04-lane-list { display:grid; align-content:start; gap:7px; min-height:46px; padding:2px 7px 8px; }
+.cw04-lane-list { position:relative; display:grid; align-content:start; gap:7px; min-height:46px; padding:2px 7px 8px; }
 .cw04-empty-lane, .cw04-lane-tail { display:grid; place-items:center; min-height:36px; border:1px dashed #cddade; border-radius:7px; color:#8b9ba2; font-size:10px; text-align:center; }
 .cw04-lane-tail { min-height:28px; border-color:transparent; color:#9aa8ad; }
 .cw04-lane-tail:hover { border-color:#c6d9de; background:#edf4f6; }
 .cw04-card-shell { position:relative; display:flex; align-items:stretch; min-width:0; border-radius:8px; transition:transform .18s cubic-bezier(.2,.8,.2,1), opacity .12s, box-shadow .18s; }
+.cw04-card-shell.is-landing { animation:cw04-land .2s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes cw04-land { from { opacity:.45; transform:scale(.985); } to { opacity:1; transform:scale(1); } }
+.cw04-card-shell.is-pinned-source { position:absolute!important; z-index:-1; top:-10000px; left:0; width:100%; overflow:hidden; visibility:hidden; pointer-events:none; }
+.cw04-live-preview-slot { min-width:0; border:1px dashed #93b8c2; border-radius:8px; background:linear-gradient(90deg,#edf5f7,#f8fbfc); transition:height .18s cubic-bezier(.2,.8,.2,1), opacity .12s; }
 .cw04-card-shell.is-source { opacity:.38; }
 .cw04-card-shell.is-dragging { z-index:8; opacity:.3; }
 .cw04-dnd-overlay { z-index:30; pointer-events:none; opacity:.94; filter:drop-shadow(0 14px 24px #1d394036); transform:rotate(.4deg); }
