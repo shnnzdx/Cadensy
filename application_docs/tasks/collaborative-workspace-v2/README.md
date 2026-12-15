@@ -246,4 +246,4 @@ For later tasks follow the corresponding row. Standard slices get one focused in
  
 Prior lesson-level Python sorting and SQLite OCC demonstrations were simplified models, not Cadensy PostgreSQL or browser acceptance evidence. Do not treat them as production performance or framework selection proof.
 
-Next: Restore/verify local disposable PostgreSQL authentication without exposing credentials, then rerun the declared PostgreSQL regression and both Harness browser flows. The task-record followup is docs-only and will receive its own final-head CI run; keep PR #114 Draft until every required verification passes, then hand off CW-04 independently. PA proceeds independently.
+Next: Restore/verify local disposable PostgreSQL authentication without exposing credentials, then rerun the declared PostgreSQL regression and both Harness browser flows. Keep PR #114 Draft until every required verification passes; then hand off CW-04 independently. PA proceeds independently.
