@@ -4,9 +4,21 @@
 
 **Date:** 2026-12-12  
 **Updated:** 2026-12-15 UTC
-**Status:** PA-02D implementation and three Controlled Pilots accepted for stage closeout; PR #115 awaits the Owner's separate merge decision. Production generation endpoints are not connected to this Planner.
+**Status:** PA-02D merged. PA-03A Adaptive Planning Foundation is on `codex/pa03a-adaptive-planning-foundation` against Main `f01c87ad3c16f0e87f7db28dfea73204ddccf3c5` for Draft PR review; no production generation connection.
 **Priority:** Planner first, Chat second.  
 **Resume:** [Living research record](README.md) · [AI engineering index](../README.md) · [Previous optimization evidence](../archive/README.md).
+
+## PA-03A approved direction and implemented boundary
+
+Owner and Architect approved D01–D10 for PA-03: adaptive hybrid planning, interleaved planning/research, progressive heuristics plus solver, whole-trip fairness, shared activities before split suggestions, primary plan plus alternatives, existing preference semantics, pace as planning intensity, honest unknown prices, and local-first adaptive repair. This slice implements the planning foundation only. The [living record](README.md) holds the mechanism and verification checkpoint.
+
+The run has five separate meanings: **Task Plan** is the agent's work list; **Planning Skeleton** is revisable trip structure with objectives, date intentions, unfilled slots, candidate choices, anonymous pace needs and fixed commitments; **Provisional Draft** contains grounded candidate places and explicit cost uncertainty; **Validated Itinerary** has passed independent checks; **Authoritative Plan** is application-owned shared state. Skeleton updates never mutate the authoritative Plan. The model can research before or after revising the skeleton; there is no mandatory day-by-day workflow.
+
+Research gaps follow current decisions. Discovered places alone do not require price investigation. Selected places and explicit user targets retain their relevant unknown facts; discarded places cease blocking unless the user's stated research target still applies. Repeated empty place searches yield a strategy cue while leaving the unfilled need intact. The progress anchor carries concise skeleton, candidate and gap counts; snapshots restore planning state only after trip reauthorization and fresh protected-commitment/pace reads. Model and tool budgets, deadline, context guard and run fence remain in force.
+
+The PA-03A consistency closeout makes Skeleton decisions and Draft membership distinct selection sources. A Draft replacement releases places selected only by the prior Draft. Skeleton revisions invalidate previous validation; an active Draft containing a discarded candidate fails independent validation. Readiness and Progress evaluate effective facts on current Skeleton/Draft activity dates, with an explicit unassigned-date gap when a selected candidate has no date on a multi-day trip. These rules keep planning advice aligned with the latest independent validation without changing hard-budget or protected-commitment semantics.
+
+Unknown ticket prices may appear in a provisional draft with per-activity kind and cost bounds; unknown is never represented as free or an exact amount. The existing cost interval and independent hard-budget tri-state remain authoritative for completion: an unproven maximum budget cannot be reported as satisfied. Unfilled skeleton slots or blockers also prevent a completion claim. Existing protected Plan items are exposed as read-only fixed anchors; until their combined time/cost can be validated, completion is conservatively blocked. This is a PA-03B integration input, not permission to modify bookings or the Plan. PA-03C receives anonymous per-member pace/interests and flexible constraints without a satisfaction score; PA-03D receives candidate, evidence, draft and validation state without a new repair engine. Shared free-text assumptions shown in Create Trip are not persisted by the current product and cannot be read by this Planner.
 
 ## 1. The decision and its rationale
 
@@ -104,7 +116,7 @@ flowchart TD
 
 The loop is dynamic: the agent decides what information or action is useful next, rather than executing a hard-coded sequence of days. The drawing describes responsibilities, not a required sequence, new services or an unrestricted repair loop. Set termination and resource budgets. The independent final validator must be outside model discretion; the model cannot declare its own output valid or bypass authorization.
 
-Three different states must not be confused: **Task Plan** (agent's work list), **Draft Itinerary** (candidate artifact the agent may edit), and **Authoritative Plan** (shared product state protected by the application). A framework's workspace/checkpointer is not authoritative business storage. Retain private facts only in allowed scopes; do not expose raw credentials, unrestricted databases, server filesystem or shell tools. External content is untrusted data, not instructions.
+The PA-03A boundary above distinguishes all five current meanings. A framework's workspace/checkpointer is not authoritative business storage. Retain private facts only in allowed scopes; do not expose raw credentials, unrestricted databases, server filesystem or shell tools. External content is untrusted data, not instructions.
 
 ### Harness selection
 

@@ -26,12 +26,14 @@ from ...db.models import (
     MemberConstraint,
     Plan,
     PlanItem,
+    TimeCard,
     Preference,
     Trip,
     TripMembership,
 )
 from ...domain.constraints.engine import SAFE_TEXT
 from ...domain.constraints.types import ConstraintKind
+from ...domain.plans.workspace_cards import project_workspace
 from ...domain.membership_policy import (
     current_participant_membership_clause,
     is_current_participant,
@@ -42,8 +44,10 @@ from .contracts import (
     AuthoritativePlanSummary,
     FactProvenance,
     FactSourceKind,
+    FlexibleConstraintSpec,
     HardConstraintSpec,
     PlaceEvidence,
+    ProtectedCommitment,
     SoftPreferenceSummary,
     TripPlanningBrief,
 )
@@ -118,7 +122,7 @@ class SqlAlchemyTripFactsReader:
                         select(TripMembership).where(
                             TripMembership.trip_id == trip_id,
                             current_participant_membership_clause(),
-                        )
+                        ).order_by(TripMembership.id)
                     )
                 )
                 active_member_ids = [m.id for m in active_members]
@@ -129,7 +133,7 @@ class SqlAlchemyTripFactsReader:
                         session.scalars(
                             select(Preference).where(
                                 Preference.trip_membership_id.in_(active_member_ids)
-                            )
+                            ).order_by(Preference.trip_membership_id)
                         )
                     )
                     if active_member_ids
@@ -141,8 +145,7 @@ class SqlAlchemyTripFactsReader:
                         session.scalars(
                             select(MemberConstraint).where(
                                 MemberConstraint.trip_membership_id.in_(active_member_ids),
-                                MemberConstraint.importance == "required",
-                            )
+                            ).order_by(MemberConstraint.kind, MemberConstraint.id)
                         )
                     )
                     if active_member_ids
@@ -153,6 +156,7 @@ class SqlAlchemyTripFactsReader:
                     select(Plan).where(Plan.trip_id == trip_id).limit(1)
                 )
                 plan_summary = AuthoritativePlanSummary()
+                protected_commitments: tuple[ProtectedCommitment, ...] = ()
                 if plan is not None:
                     plan_items = list(
                         session.scalars(
@@ -162,19 +166,38 @@ class SqlAlchemyTripFactsReader:
                     locked_count = sum(
                         1
                         for item in plan_items
-                        if item.settledness in {"settled", "booked"}
+                        if item.settledness in {"settled", "booked"} or item.consensus_protected_at is not None
+                    )
+                    time_cards = list(session.scalars(select(TimeCard).where(TimeCard.plan_id == plan.id)))
+                    projection = project_workspace(time_cards, plan_items, plan_id=plan.id)
+                    times = {row.activity_card_id: row.time_value for row in projection.activities}
+                    protected_commitments = tuple(
+                        ProtectedCommitment(
+                            item_id=item.id,
+                            day_date=item.day_date,
+                            start_hour=times.get(item.id) if plan.workspace_cards_initialized else item.start_hour,
+                            duration_min=item.duration_min,
+                            title=item.title,
+                            place=item.place,
+                            protection=("booked" if item.settledness == "booked" else "consensus" if item.consensus_protected_at is not None else "settled"),
+                        )
+                        for item in sorted(plan_items, key=lambda i: (i.day_date, i.position_key, i.id))
+                        if item.settledness != "removed" and (item.settledness in {"settled", "booked"} or item.consensus_protected_at is not None)
                     )
                     plan_summary = AuthoritativePlanSummary(
                         plan_id=plan.id,
                         status=plan.status,
                         revision=int(plan.revision or 0),
-                        item_count=len(plan_items),
+                        item_count=sum(1 for item in plan_items if item.settledness != "removed"),
                         locked_or_booked_count=locked_count,
                     )
 
                 hard_constraints = _aggregate_hard_constraints(
-                    raw_constraints=raw_constraints,
+                    raw_constraints=[row for row in raw_constraints if row.importance == "required"],
                     prefs=prefs,
+                )
+                flexible_constraints = _aggregate_flexible_constraints(
+                    [row for row in raw_constraints if row.importance == "flexible"]
                 )
                 soft_prefs = _aggregate_soft_preferences(prefs)
                 member_prefs = _anonymize_member_preferences(prefs)
@@ -184,6 +207,8 @@ class SqlAlchemyTripFactsReader:
                     unknown_facts.append("trip_dates")
                 if not prefs:
                     unknown_facts.append("member_preferences")
+                elif len(prefs) < participant_count:
+                    unknown_facts.append("member_preferences_incomplete")
 
                 now_iso = datetime.now(timezone.utc).isoformat()
                 return TripPlanningBrief(
@@ -195,6 +220,8 @@ class SqlAlchemyTripFactsReader:
                     currency=trip.currency or "USD",
                     participant_count=participant_count,
                     hard_constraints=hard_constraints,
+                    flexible_constraints=flexible_constraints,
+                    protected_commitments=protected_commitments,
                     soft_preferences=soft_prefs,
                     member_preferences=member_prefs,
                     authoritative_plan=plan_summary,
@@ -447,6 +474,32 @@ def _aggregate_hard_constraints(
             )
         )
 
+    return tuple(specs)
+
+
+def _aggregate_flexible_constraints(
+    rows: Sequence[MemberConstraint],
+) -> tuple[FlexibleConstraintSpec, ...]:
+    specs: list[FlexibleConstraintSpec] = []
+    safe_labels = {
+        ConstraintKind.TIME_WINDOW: "Preferred time window.",
+        ConstraintKind.BUDGET_CEILING: "Preferred spending ceiling.",
+        ConstraintKind.DATE_RANGE: "Preferred date range.",
+        ConstraintKind.WALK_LIMIT: "Preferred walking limit.",
+        ConstraintKind.DIETARY: "Preferred dietary option.",
+        ConstraintKind.AVOID_TAG: "Preferred tag to avoid.",
+    }
+    for index, row in enumerate(rows, start=1):
+        try:
+            safe_text = safe_labels[ConstraintKind(row.kind)]
+        except ValueError:
+            safe_text = "A member has a flexible planning preference."
+        specs.append(FlexibleConstraintSpec(
+            constraint_id=f"fc-{index}",
+            kind=row.kind,
+            params=dict(row.params or {}),
+            safe_summary=safe_text,
+        ))
     return tuple(specs)
 
 

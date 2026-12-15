@@ -192,6 +192,30 @@ class HardConstraintSpec:
 
 
 @dataclass(frozen=True)
+class FlexibleConstraintSpec:
+    """An anonymized structured preference, never an independent hard gate."""
+
+    constraint_id: str
+    kind: str
+    params: dict[str, Any]
+    safe_summary: str
+    affected_member_count: int = 1
+
+
+@dataclass(frozen=True)
+class ProtectedCommitment:
+    """Minimum read-only facts needed to avoid displacing an existing commitment."""
+
+    item_id: str
+    day_date: date
+    start_hour: float | None
+    duration_min: int | None
+    title: str
+    place: str
+    protection: str  # booked | consensus | settled
+
+
+@dataclass(frozen=True)
 class SoftPreferenceSummary:
     """Aggregated non-binding preferences across authorized trip participants."""
 
@@ -214,6 +238,21 @@ class AnonymousMemberPreference:
     interests: tuple[str, ...] = ()
     travel_style: str | None = None
     ideal_budget_per_person: float | None = None
+
+
+def pace_planning_considerations(
+    profiles: tuple[AnonymousMemberPreference, ...],
+) -> tuple[str, ...]:
+    """Explain pace as soft schedule intensity while preserving member differences."""
+    intents = {
+        "relaxed": "more rest, free time, and generous travel buffers",
+        "balanced": "a balance of activities, rest, and travel buffers",
+        "full schedule": "higher activity density with feasible travel buffers",
+    }
+    return tuple(
+        f"{profile.member_slot}:{profile.travel_style} — {intents.get(profile.travel_style.casefold(), 'individual schedule intensity preference')}"
+        for profile in profiles if profile.travel_style
+    )
 
 
 @dataclass(frozen=True)
@@ -239,6 +278,8 @@ class TripPlanningBrief:
     currency: str
     participant_count: int
     hard_constraints: tuple[HardConstraintSpec, ...] = ()
+    flexible_constraints: tuple[FlexibleConstraintSpec, ...] = ()
+    protected_commitments: tuple[ProtectedCommitment, ...] = ()
     soft_preferences: SoftPreferenceSummary = field(default_factory=SoftPreferenceSummary)
     member_preferences: tuple[AnonymousMemberPreference, ...] = ()
     authoritative_plan: AuthoritativePlanSummary = field(
@@ -321,6 +362,27 @@ class TaskPlanItem:
 
 
 @dataclass(frozen=True)
+class PlanningDayIntent:
+    day_date: date
+    theme: str = ""
+    unfilled_slots: tuple[str, ...] = ()
+    candidate_place_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PlanningSkeleton:
+    """Revisable trip structure; no claim of validated itinerary or authority."""
+
+    objectives: tuple[str, ...]
+    days: tuple[PlanningDayIntent, ...]
+    required_experiences: tuple[str, ...] = ()
+    outstanding_blockers: tuple[str, ...] = ()
+    pace_considerations: tuple[str, ...] = ()
+    fixed_commitments: tuple[ProtectedCommitment, ...] = ()
+    revision: int = 1
+
+
+@dataclass(frozen=True)
 class DraftActivity:
     """One proposed activity inside a candidate Draft Itinerary."""
 
@@ -333,6 +395,10 @@ class DraftActivity:
     price_per_person: float | None = None
     source: str | None = None
     unknown_fields: tuple[str, ...] = ()
+    cost_kind: CostKind = CostKind.UNKNOWN
+    cost_lower_bound: float | None = None
+    cost_upper_bound: float | None = None
+    cost_upper_reliable: bool = False
 
 
 @dataclass(frozen=True)
@@ -788,6 +854,18 @@ class ExecutionMetrics:
     cleanup_completed: bool = True
     unfinished_sync_operations: int = 0
     finalization_exceeded_reserve: bool = False
+    first_skeleton_turn: int | None = None
+    first_draft_turn: int | None = None
+    planning_progress_events: tuple[str, ...] = ()
+    repeated_empty_search_count: int = 0
+    candidate_selection_count: int = 0
+    candidate_discard_count: int = 0
+    draft_update_count: int = 0
+    validation_attempt_count: int = 0
+    member_interest_coverage_count: int = 0
+    relevant_research_gap_count: int = 0
+    irrelevant_research_gap_count: int = 0
+    stalled_model_turns: int = 0
 
 
 @dataclass(frozen=True)
@@ -819,6 +897,7 @@ class RunSnapshot:
     created_at_iso: str
     raw_sources: tuple[dict[str, Any], ...] = ()
     snapshot_trust_origin: str = "application_run_snapshot"
+    planning_state: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
