@@ -9,7 +9,6 @@
     "dev:cw04": "vite --config experiments/cw04/vite.config.js --host 127.0.0.1",
     "build:cw04": "vite build --config experiments/cw04/vite.config.js",
     "preview:cw04": "vite preview --config experiments/cw04/vite.config.js --host 127.0.0.1 --port 4174 --strictPort",
-    "bundle:cw04": "node experiments/cw04/build-bundle-probe.mjs",
     "build": "vite build",
     "preview": "vite preview"
   },
@@ -17,8 +16,6 @@
     "@atlaskit/pragmatic-drag-and-drop": "4.0.1",
     "@atlaskit/pragmatic-drag-and-drop-auto-scroll": "3.2.1",
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "3.0.0",
-    "@dnd-kit/dom": "0.5.4",
-    "@dnd-kit/react": "0.5.4",
     "@tanstack/react-query": "5.108.7",
     "leaflet": "^1.9.4",
     "react": "^18.3.1",

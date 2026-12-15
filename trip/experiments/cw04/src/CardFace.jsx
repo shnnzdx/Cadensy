@@ -1,11 +1,11 @@
 import React from 'react'
 
-export function CardFace({ card, isSource, isPreview, onChooseMove }) {
+export function CardFace({ card, isSource, onChooseMove }) {
   const title = card.cardType === 'time'
     ? new Date(0, 0, 0, Math.floor(card.timeValue), Math.round((card.timeValue % 1) * 60)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
     : card.title
   const duration = card.durationMin == null ? 'Duration unknown' : `${card.durationMin} min`
-  return <div className={`cw04-card-face ${card.cardType === 'time' ? 'cw04-time-card' : 'cw04-activity-card'} ${card.protected ? 'is-protected' : ''} ${isSource ? 'is-source' : ''} ${isPreview ? 'is-preview-target' : ''}`} data-testid="experiment-card-face">
+  return <div className={`cw04-card-face ${card.cardType === 'time' ? 'cw04-time-card' : 'cw04-activity-card'} ${card.protected ? 'is-protected' : ''} ${isSource ? 'is-source' : ''}`} data-testid="experiment-card-face">
     <div className="cw04-card-copy">
       <div className="cw04-card-topline">
         <span className="cw04-card-kind">{card.cardType === 'time' ? 'TIME' : 'ACTIVITY'}</span>

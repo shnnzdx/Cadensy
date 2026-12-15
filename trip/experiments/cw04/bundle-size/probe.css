@@ -1,8 +1,0 @@
-@import '../../../../shared/design-tokens.css';
-* { box-sizing:border-box; }
-body { margin:0; font-family:var(--cadensy-font-sans); background:var(--cadensy-canvas); color:var(--cadensy-ink); }
-main { width:min(700px,92vw); margin:40px auto; }
-h1 { font:400 28px var(--cadensy-font-display); }
-section { display:flex; margin:8px 0; min-height:56px; }
-button { width:32px; border:0; background:#edf3f5; }
-article { flex:1; padding:16px; border:1px solid var(--cadensy-border); border-radius:0 8px 8px 0; background:#fff; }

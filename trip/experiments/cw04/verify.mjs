@@ -24,18 +24,15 @@ const selectorForTarget = target => target.startsWith('empty:')
   ? `[data-cw-lane="${target.slice(6)}"] .cw04-lane-head`
   : `[data-cw-card-id="${target}"]`
 
-async function reset(engine, size = 'small', feedbackMode = 'live') {
-  await page.evaluate(({ engineName, fixtureSize, feedbackMode }) => {
-    window.__cw04.setEngine(engineName)
-    window.__cw04.reset(fixtureSize)
-    window.__cw04.setFeedbackMode(feedbackMode)
-  }, { engineName: engine, fixtureSize: size, feedbackMode })
-  await page.waitForFunction(engineName => document.querySelector('[data-engine]')?.dataset.engine === engineName, engine)
+async function reset(engine = 'pragmatic', size = 'small') {
+  assert.equal(engine, 'pragmatic', 'CW-04 selected reference is Pragmatic only')
+  await page.evaluate(fixtureSize => window.__cw04.reset(fixtureSize), size)
+  await page.waitForFunction(() => document.querySelector('[data-engine]')?.dataset.engine === 'pragmatic')
   await page.waitForTimeout(30)
 }
 
-async function performDrag(engine, scenario, { holdMs = 70, remote = 'none', reject = false, feedbackMode = 'live', retargetProjected = true } = {}) {
-  await reset(engine, 'small', feedbackMode)
+async function performDrag(engine, scenario, { holdMs = 70, remote = 'none', reject = false, retargetProjected = true } = {}) {
+  await reset(engine, 'small')
   await page.locator('.cw04-remote-control select').selectOption(remote)
   if (reject) await page.getByRole('button', { name: 'Mock rejection: off' }).click()
   await page.locator('[data-cw-scroll-region]').evaluate(node => { node.scrollTop = 0 })
@@ -80,13 +77,13 @@ async function performDrag(engine, scenario, { holdMs = 70, remote = 'none', rej
   let previewSlotDuringHover = null
   let sourceNodeStableDuringHover = false
   const sampleCrossLanePreview = async () => {
-    if (feedbackMode !== 'live' || !['crossDay', 'emptyLane'].includes(scenario.name)) return
+    if (!['crossDay', 'emptyLane'].includes(scenario.name)) return
     const slot = await previewSlotLocator.boundingBox().catch(() => null)
     if (slot?.height > 40) previewSlotDuringHover = slot
     if (previewSlotDuringHover) sourceNodeStableDuringHover = await sourceShell.evaluate((node, id) => node === document.querySelector(`[data-cw-card-id="${id}"]`), scenario.source)
   }
   await sampleCrossLanePreview()
-  if (feedbackMode === 'live' && retargetProjected) {
+  if (retargetProjected) {
     for (let adjustment = 0; adjustment < 3; adjustment += 1) {
       const projectedBox = await target.boundingBox()
       if (!projectedBox) break
@@ -99,21 +96,17 @@ async function performDrag(engine, scenario, { holdMs = 70, remote = 'none', rej
     }
   }
   const preRelease = await page.evaluate(() => ({ state: window.__cw04.getSnapshot(), ids: [...document.querySelectorAll('[data-cw-lane="2026-09-10:activity"] [data-cw-card-id]')].map(node => node.dataset.cwCardId) }))
-  if (remote === 'none') assert.deepEqual(preRelease.state.cards, before.cards, `${engine} ${feedbackMode} preview must not mutate authoritative cards`)
+  if (remote === 'none') assert.deepEqual(preRelease.state.cards, before.cards, `${engine} live preview must not mutate authoritative cards`)
   const stableSourceNode = await sourceShell.evaluate((node, id) => node === document.querySelector(`[data-cw-card-id="${id}"]`), scenario.source)
-  assert.equal(stableSourceNode, true, `${engine} ${feedbackMode} keeps the source card DOM node stable during preview`)
-  if (feedbackMode === 'live' && ['crossDay', 'emptyLane'].includes(scenario.name)) {
-    assert.ok(previewSlotDuringHover && previewSlotDuringHover.height > 40, `${engine} cross-lane preview appeared with real source height; state=${JSON.stringify(await page.evaluate(() => { const snapshot = window.__cw04.getSnapshot(); return { engine: snapshot.engine, feedbackMode: snapshot.feedbackMode, dragId: snapshot.dragId, previewTarget: snapshot.previewTarget, source: snapshot.cards.find(card => card.id === snapshot.dragId), slots: [...document.querySelectorAll('[data-cw-preview-slot]')].map(node => node.dataset.cwPreviewSlot) } }))}`)
+  assert.equal(stableSourceNode, true, `${engine} keeps the source card DOM node stable during preview`)
+  if (['crossDay', 'emptyLane'].includes(scenario.name)) {
+    assert.ok(previewSlotDuringHover && previewSlotDuringHover.height > 40, `${engine} cross-lane preview appeared with real source height; state=${JSON.stringify(await page.evaluate(() => { const snapshot = window.__cw04.getSnapshot(); return { framework: snapshot.framework, dragId: snapshot.dragId, previewTarget: snapshot.previewTarget, source: snapshot.cards.find(card => card.id === snapshot.dragId), slots: [...document.querySelectorAll('[data-cw-preview-slot]')].map(node => node.dataset.cwPreviewSlot) } }))}`)
     assert.equal(sourceNodeStableDuringHover, true, `${engine} keeps the source DOM node stable during cross-lane preview`)
   }
   if (remote === 'none' && scenario.source === 'activity-001' && scenario.target === 'activity-004') {
     const card002TopDuringPreview = await page.locator('[data-cw-card-id="activity-002"]').evaluate(node => node.getBoundingClientRect().top)
-    if (feedbackMode === 'live') {
-      assert.ok(Math.abs(card002TopDuringPreview - card002TopBefore) > 20, `${engine} live preview should visibly yield real card space before release; before=${card002TopBefore}; during=${card002TopDuringPreview}`)
-      assert.ok(await previewSlotLocator.count(), `${engine} live preview should render a temporary slot at the target`)
-    } else {
-      assert.equal(card002TopDuringPreview, card002TopBefore, `${engine} insertion indicator should preserve static card positions`)
-    }
+    assert.ok(Math.abs(card002TopDuringPreview - card002TopBefore) > 20, `${engine} live preview should visibly yield real card space before release; before=${card002TopBefore}; during=${card002TopDuringPreview}`)
+    assert.ok(await previewSlotLocator.count(), `${engine} live preview should render a temporary slot at the target`)
   }
   await page.mouse.up()
   await page.waitForFunction(() => !document.querySelector('[data-drag-active="true"]'), { timeout: 3000 })
@@ -121,18 +114,6 @@ async function performDrag(engine, scenario, { holdMs = 70, remote = 'none', rej
   const after = await page.evaluate(() => window.__cw04?.getSnapshot() || null)
   if (!after) throw new Error(`${engine} experiment root unmounted after drop; pageErrors=${JSON.stringify(pageErrors)}`)
   return { before, after }
-}
-
-function summarize(runs) {
-  const keys = ['sensorActivationToUiUpdateMs', 'pointerDownToFirstFrameMs', 'frameP50Ms', 'frameP95Ms', 'longFramePct', 'longTaskCount', 'postMockResponseLayoutStableMs', 'pointerReleaseToSettleMs', 'reactRenders']
-  const percentile = (values, p) => {
-    const ordered = [...values].sort((a, b) => a - b)
-    return ordered.length ? Number(ordered[Math.min(ordered.length - 1, Math.ceil(ordered.length * p) - 1)].toFixed(2)) : null
-  }
-  return Object.fromEntries(keys.map(key => {
-    const values = runs.map(run => run.sample[key]).filter(Number.isFinite)
-    return [key, { n: values.length, median: percentile(values, 0.5), p95: percentile(values, 0.95), min: values.length ? Math.min(...values) : null, max: values.length ? Math.max(...values) : null }]
-  }))
 }
 
 try {
@@ -157,31 +138,13 @@ try {
   await page.evaluate(() => window.__cw04.reset('small'))
   await page.waitForFunction(() => window.__cw04.getSnapshot().size === 'small')
 
-  // Warm both candidates, then alternate ten identical production-build drags.
-  const warmup = []
-  for (const engine of (process.env.CW04_QUICK ? [] : ['dnd-kit', 'pragmatic'])) {
-    const result = await performDrag(engine, scenarios.reorder, { retargetProjected: false })
-    assert.equal(result.after.lastOutcome?.outcome, 'committed', `${engine} warmup`)
-    warmup.push({ engine, sample: result.after.samples.at(-1) })
-  }
-  const benchmarkRuns = Object.fromEntries(['live', 'indicator'].map(mode => [mode, { 'dnd-kit': [], pragmatic: [] }]))
-  for (const mode of ['live', 'indicator']) {
-    for (let iteration = 0; iteration < (process.env.CW04_QUICK ? 0 : 10); iteration += 1) {
-      for (const engine of iteration % 2 === 0 ? ['dnd-kit', 'pragmatic'] : ['pragmatic', 'dnd-kit']) {
-        const result = await performDrag(engine, scenarios.reorder, { feedbackMode: mode, retargetProjected: false })
-        assert.equal(result.after.lastOutcome?.outcome, 'committed', `${engine}/${mode} repetition ${iteration + 1}`)
-        assert.equal(result.after.lastIntent?.cardId, scenarios.reorder.source)
-        assert.equal(result.after.lastIntent?.beforeCardId, 'activity-004')
-        assert.notDeepEqual(result.after.cards.map(card => [card.id, card.dayDate, card.order]), result.before.cards.map(card => [card.id, card.dayDate, card.order]))
-        benchmarkRuns[mode][engine].push({ sample: result.after.samples.at(-1) })
-      }
-    }
-  }
-
-  const scenariosVerified = []
-  for (const engine of ['dnd-kit', 'pragmatic']) {
+  const selectedReorder = await performDrag('pragmatic', scenarios.reorder)
+  assert.equal(selectedReorder.after.lastOutcome?.outcome, 'committed', 'Pragmatic live-layout same-lane reorder')
+  assert.equal(selectedReorder.after.lastIntent?.beforeCardId, 'activity-004')
+  const scenariosVerified = [{ framework: 'pragmatic-drag-and-drop', name: 'reorder', intent: selectedReorder.after.lastIntent }]
+  for (const engine of ['pragmatic']) {
     for (const [name, scenario] of Object.entries(scenarios).filter(([name]) => !['reorder', 'bottomEdge'].includes(name) && (!process.env.CW04_QUICK || process.env.CW04_SCENARIO === 'all' || name === (process.env.CW04_SCENARIO || 'tail')))) {
-      const result = await performDrag(engine, scenario, { feedbackMode: ['tail', 'targetVersion', 'noOp'].includes(name) ? 'indicator' : 'live' })
+      const result = await performDrag(engine, scenario)
       const expectedOutcome = name === 'noOp' ? 'noop' : 'committed'
       assert.equal(result.after.lastOutcome?.outcome, expectedOutcome, `${engine} ${name}; snapshot=${JSON.stringify({ intent: result.after.lastIntent, outcome: result.after.lastOutcome?.outcome, status: await page.locator('.cw04-status').innerText(), samples: result.after.samples.length, beforeSource: result.before.cards.find(card => card.id === scenario.source), afterSource: result.after.cards.find(card => card.id === scenario.source) })}`)
       if (name === 'noOp') assert.deepEqual(result.after.cards, result.before.cards, `${engine} no-op does not mutate card data or versions`)
@@ -199,26 +162,26 @@ try {
 
   }
 
-  for (const engine of ['dnd-kit', 'pragmatic']) {
-    const bottom = await performDrag(engine, scenarios.bottomEdge, { feedbackMode: 'indicator' })
+  for (const engine of ['pragmatic']) {
+    const bottom = await performDrag(engine, scenarios.bottomEdge)
     assert.equal(bottom.after.lastOutcome?.outcome, 'committed', `${engine} bottom edge should commit`)
     assert.equal(bottom.after.lastIntent.beforeCardId, 'activity-004', `${engine} bottom edge normalizes once; intent=${JSON.stringify(bottom.after.lastIntent)}; status=${await page.locator('.cw04-status').innerText()}; release=${JSON.stringify(await page.evaluate(() => window.__cw04ReleaseDebug))}`)
     scenariosVerified.push({ engine, name: 'bottomEdge', intent: bottom.after.lastIntent })
   }
 
   if (!process.env.CW04_QUICK) {
-    for (const engine of ['dnd-kit', 'pragmatic']) {
+    for (const engine of ['pragmatic']) {
       await reset(engine)
       const beforeProtected = await page.evaluate(() => window.__cw04.getSnapshot())
       const protectedOutcome = await page.evaluate(() => window.__cw04.executeIntent({ cardId: 'activity-005', cardType: 'activity', dayDate: '2026-09-10' }))
       const afterProtected = await page.evaluate(() => window.__cw04.getSnapshot())
       assert.equal(protectedOutcome.outcome, 'rejected', `${engine} protected mock intent should be rejected`)
       assert.deepEqual(afterProtected.cards, beforeProtected.cards, `${engine} protected mock intent must not change card data`)
-      const mockedReject = await performDrag(engine, scenarios.reorder, { reject: true, feedbackMode: 'indicator' })
+      const mockedReject = await performDrag(engine, scenarios.reorder, { reject: true })
       assert.equal(mockedReject.after.lastOutcome?.outcome, 'rejected', `${engine} mock rejection should recover`)
-      const unrelated = await performDrag(engine, scenarios.reorder, { remote: 'unrelated', holdMs: 420, feedbackMode: 'indicator' })
+      const unrelated = await performDrag(engine, scenarios.reorder, { remote: 'unrelated', holdMs: 420 })
       assert.equal(unrelated.after.lastOutcome?.outcome, 'committed', `${engine} unrelated remote change should not block`)
-      const staleSource = await performDrag(engine, scenarios.reorder, { remote: 'change-source', holdMs: 420, feedbackMode: 'indicator' })
+      const staleSource = await performDrag(engine, scenarios.reorder, { remote: 'change-source', holdMs: 420 })
       assert.equal(staleSource.after.lastOutcome?.outcome, 'rejected', `${engine} stale source version should be rejected`)
       assert.equal(staleSource.after.lastOutcome?.cards.find(card => card.id === scenarios.reorder.source)?.order, staleSource.before.cards.find(card => card.id === scenarios.reorder.source)?.order, 'Rejected stale drag must not reorder source')
     }
@@ -226,7 +189,7 @@ try {
 
   // The common Move controls provide a keyboard alternative for both candidates.
   const keyboard = []
-  for (const engine of ['dnd-kit', 'pragmatic']) {
+  for (const engine of ['pragmatic']) {
     await reset(engine)
     await page.getByRole('button', { name: 'Open keyboard move controls for Harbor Museum' }).first().click()
     await page.locator('.cw04-keyboard-panel select').nth(1).selectOption('activity-003')
@@ -239,7 +202,7 @@ try {
 
   const safetyChecks = ['protected move rejected', 'mock rejection recovered', 'unrelated remote update committed', 'stale dragged-card version rejected']
   if (!process.env.CW04_QUICK) {
-    for (const engine of ['dnd-kit', 'pragmatic']) {
+    for (const engine of ['pragmatic']) {
       await reset(engine)
       const beforeCancel = await page.evaluate(() => window.__cw04.getSnapshot())
       const source = page.locator('[data-cw-card-id="activity-001"] .cw04-drag-handle')
@@ -292,7 +255,7 @@ try {
       assert.deepEqual(afterOutside.cards, beforeOutside.cards)
 
       for (const remote of ['remove-target', 'move-target']) {
-        const result = await performDrag(engine, scenarios.reorder, { remote, holdMs: 420, feedbackMode: 'indicator' })
+        const result = await performDrag(engine, scenarios.reorder, { remote, holdMs: 420, retargetProjected: false })
         assert.ok(['committed', 'rejected'].includes(result.after.lastOutcome?.outcome), `${engine} ${remote} must settle safely`)
         if (result.after.lastOutcome.outcome === 'committed' && result.after.lastIntent.beforeCardId) {
           const targetNow = result.after.cards.find(card => card.id === result.after.lastIntent.beforeCardId)
@@ -306,30 +269,20 @@ try {
   assert.deepEqual(pageErrors, [])
   const report = {
     status: 'PASS',
+    framework: 'Pragmatic Drag and Drop',
+    interaction: 'Live Layout Preview with real-height temporary placeholder and FLIP transitions',
     url: origin,
     browser: await page.evaluate(() => navigator.userAgent),
     viewport: '1440x1000',
     productionBuild: origin.includes(':4174'),
     initialFixture: { cards: initial.cards.length, activities: 20, times: 16, days: 3 },
     fixtureSizes,
-    comparableBenchmark: {
-      repetitionsPerEnginePerMode: 10,
-      warmupPerEngine: 1,
-      modes: benchmarkRuns,
-      summary: Object.fromEntries(Object.entries(benchmarkRuns).map(([mode, engines]) => [mode, Object.fromEntries(Object.entries(engines).map(([engine, runs]) => [engine, summarize(runs)]))])),
-      metricDefinitions: {
-        sensorActivationToUiUpdateMs: 'Pointer sensor activation callback to React layout-effect completion; UI update proxy, not paint.',
-        pointerDownToFirstFrameMs: 'Handle pointerdown timestamp to requestAnimationFrame callback after the React UI update; frame proxy, not confirmed display presentation.',
-        postMockResponseLayoutStableMs: 'Mock executor response to two consecutive sampled card layouts within 1 CSS px.',
-        pointerReleaseToSettleMs: 'Pointer release to sampled stable card layout, including mock response delay.',
-      },
-    },
     scenariosVerified,
     safetyChecks,
     keyboardMove: keyboard,
     browserErrors: pageErrors,
   }
-  await writeFile(new URL('./followup-results.json', import.meta.url), `${JSON.stringify(report, null, 2)}\n`)
+  await writeFile(new URL('./selected-reference-results.json', import.meta.url), `${JSON.stringify(report, null, 2)}\n`)
   console.log(JSON.stringify(report))
 } finally {
   await browser.close()

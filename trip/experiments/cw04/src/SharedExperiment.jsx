@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createFixture, buildDragIntent, executeMockMove, sizes, sortedLane } from './model.js'
-import { DndKitCard, DndKitLane, DndKitProvider } from './dnd-kit/DndKitBoard.jsx'
 import { PragmaticCard, PragmaticProvider } from './pragmatic/PragmaticBoard.jsx'
 import { CardFace } from './CardFace.jsx'
 import './styles.css'
@@ -30,10 +29,7 @@ const readDropTarget = (target, cards) => {
   return { ...target, normalized: true }
 }
 
-const activityCardComponent = DndKitCard
-const pragmaticCardComponent = PragmaticCard
-
-function BrowserExperiment({ engine, feedbackMode, fixture, cards, visualCards, days, dragId, landingId, previewTarget, sourceHeight, handlers, lanes, onChooseMove }) {
+function BrowserExperiment({ cards, days, dragId, landingId, previewTarget, sourceHeight, handlers, lanes, onChooseMove }) {
   const dayList = days
   const BoardContent = <div className="cw04-day-stack" data-testid="experiment-board">
     {dayList.map(day => <article className="cw04-day" key={day.date} data-cw-day-section={day.date}>
@@ -44,10 +40,10 @@ function BrowserExperiment({ engine, feedbackMode, fixture, cards, visualCards, 
       <div className="cw04-lanes">
         {['time', 'activity'].map(cardType => {
           const sourceCard = cards.find(card => card.id === dragId)
-          const liveProjection = feedbackMode === 'live' && sourceCard && previewTarget && sourceCard.cardType === cardType && previewTarget.cardType === cardType
+          const liveProjection = sourceCard && previewTarget && sourceCard.cardType === cardType && previewTarget.cardType === cardType
           const sourceLane = liveProjection && sourceCard.dayDate === day.date
           const targetLane = liveProjection && previewTarget.dayDate === day.date
-          const laneCards = sortedLane(liveProjection ? cards : visualCards, day.date, cardType)
+          const laneCards = sortedLane(cards, day.date, cardType)
           const entries = laneCards.map((card, index) => ({ kind: 'card', card, index }))
           if (liveProjection && sourceLane) {
             const source = entries.find(entry => entry.card.id === dragId)
@@ -65,27 +61,20 @@ function BrowserExperiment({ engine, feedbackMode, fixture, cards, visualCards, 
               {entries.map(entry => {
                 if (entry.kind === 'preview-slot') return <div key={entry.key} className="cw04-live-preview-slot" data-cw-preview-slot={dragId} style={{ height: sourceHeight }} aria-hidden="true" />
                 const { card, index } = entry
-                const CardComponent = engine === 'dnd-kit' ? activityCardComponent : pragmaticCardComponent
-                return <CardComponent key={card.id} card={card} index={index} laneKey={`${day.date}:${cardType}`} isSource={dragId === card.id} isLanding={landingId === card.id} isPinnedSource={Boolean(entry.pinned)} sourceHeight={entry.pinned ? sourceHeight : null} isPreview={feedbackMode === 'indicator' && previewTarget?.cardId === card.id} onChooseMove={onChooseMove} handlers={handlers} />
+                return <PragmaticCard key={card.id} card={card} index={index} laneKey={`${day.date}:${cardType}`} isSource={dragId === card.id} isLanding={landingId === card.id} isPinnedSource={Boolean(entry.pinned)} sourceHeight={entry.pinned ? sourceHeight : null} onChooseMove={onChooseMove} handlers={handlers} />
               })}
               {laneCards.length > 0 && <div className="cw04-lane-tail" data-cw-tail={`${day.date}:${cardType}`} data-card-type={cardType} data-day-date={day.date}>Drop after the last card</div>}
             </div>
           </>
-          return engine === 'dnd-kit'
-            ? <DndKitLane {...laneProps} key={laneProps.id}>{laneContent}</DndKitLane>
-            : <section id={laneProps.id} className={laneProps.className} aria-label={laneProps['aria-label']} key={laneProps.id} ref={node => lanes.current.set(laneProps.id, node)} data-cw-lane={laneProps.id} data-cw-day={day.date} data-cw-type={cardType}>{laneContent}</section>
+          return <section id={laneProps.id} className={laneProps.className} aria-label={laneProps['aria-label']} key={laneProps.id} ref={node => lanes.current.set(laneProps.id, node)} data-cw-lane={laneProps.id} data-cw-day={day.date} data-cw-type={cardType}>{laneContent}</section>
         })}
       </div>
     </article>)}
   </div>
-  return engine === 'dnd-kit'
-    ? <DndKitProvider callbacks={handlers} cards={cards}>{BoardContent}</DndKitProvider>
-    : <PragmaticProvider callbacks={handlers} lanes={lanes}>{BoardContent}</PragmaticProvider>
+  return <PragmaticProvider callbacks={handlers} lanes={lanes}>{BoardContent}</PragmaticProvider>
 }
 
 export default function SharedExperiment() {
-  const [engine, setEngine] = useState('dnd-kit')
-  const [feedbackMode, setFeedbackMode] = useState('live')
   const [size, setSize] = useState('small')
   const fixture = useMemo(() => createFixture(size), [size])
   const [cards, setCards] = useState(fixture.cards)
@@ -121,8 +110,7 @@ export default function SharedExperiment() {
   const lanes = useRef(new Map())
   boardRenderCount.current += 1
   cardsRef.current = cards
-  // This projection is display-only. The mock executor remains the only writer.
-  const visualCards = cards
+  // Preview geometry is display-only. The mock executor remains the only writer.
   const sourceHeight = dragRef.current?.sourceRect?.height || 52
 
   const selectedCard = cards.find(card => card.id === moveSelection) || null
@@ -132,7 +120,7 @@ export default function SharedExperiment() {
 
   useLayoutEffect(() => {
     const previous = layoutBeforePreviewRef.current
-    if (previous && feedbackMode === 'live') {
+    if (previous) {
       for (const node of document.querySelectorAll('[data-cw-card-id]:not(.is-pinned-source)')) {
         const before = previous.get(node.dataset.cwCardId)
         if (!before) continue
@@ -152,7 +140,7 @@ export default function SharedExperiment() {
       capture.uiUpdateMs = performance.now() - capture.activationAt
       requestAnimationFrame(timestamp => { capture.firstFrameAt = timestamp })
     }
-  }, [dragId, feedbackMode, previewTarget, visualCards])
+  }, [dragId, previewTarget, cards])
 
   useEffect(() => () => { delete window.__cw04 }, [])
 
@@ -285,13 +273,13 @@ export default function SharedExperiment() {
     }
     const normalized = readDropTarget(target, cardsRef.current)
     if (normalized?.cardId === capture?.cardId) {
-      if (feedbackMode === 'live' && previewTarget) layoutBeforePreviewRef.current = readCardLayout()
+      if (previewTarget) layoutBeforePreviewRef.current = readCardLayout()
       targetRef.current = null
       setPreviewTarget(null)
       return
     }
     if (!capture || !normalized || normalized.cardType !== capture.cardType || normalized.cardId === capture.cardId) {
-      if (feedbackMode === 'live' && previewTarget) layoutBeforePreviewRef.current = readCardLayout()
+      if (previewTarget) layoutBeforePreviewRef.current = readCardLayout()
       targetRef.current = null
       setPreviewTarget(null)
       return
@@ -302,7 +290,7 @@ export default function SharedExperiment() {
     targetRef.current = { ...normalized, key }
     setPreviewTarget(targetRef.current)
     armRemoteIfNeeded()
-  }, [armRemoteIfNeeded, feedbackMode, previewTarget])
+  }, [armRemoteIfNeeded, previewTarget])
 
   const finishDrag = useCallback(async (target, canceled = false) => {
     const capture = dragRef.current
@@ -318,7 +306,7 @@ export default function SharedExperiment() {
       landingTimerRef.current = window.setTimeout(() => setLandingId(null), 220)
     }
     if (canceled || !normalized || normalized.cardType !== capture.cardType || normalized.cardId === capture.cardId) {
-      if (feedbackMode === 'live' && previewTarget) layoutBeforePreviewRef.current = readCardLayout()
+      if (previewTarget) layoutBeforePreviewRef.current = readCardLayout()
       dragRef.current = null; targetRef.current = null
       setDragId(null); setPreviewTarget(null)
       animateLanding()
@@ -327,7 +315,7 @@ export default function SharedExperiment() {
     }
     const nextIntent = buildDragIntent(capture, normalized)
     if (!nextIntent) {
-      if (feedbackMode === 'live' && previewTarget) layoutBeforePreviewRef.current = readCardLayout()
+      if (previewTarget) layoutBeforePreviewRef.current = readCardLayout()
       dragRef.current = null; targetRef.current = null; setDragId(null); setPreviewTarget(null); animateLanding(); return
     }
     dragRef.current = null; setBusy(true); setIntent(nextIntent); setOutcome(null)
@@ -335,7 +323,7 @@ export default function SharedExperiment() {
     try {
       const result = await executeMockMove(cardsRef.current, nextIntent, { delayMs, rejectNext })
       capture.mockResponseAt = performance.now()
-      if (feedbackMode === 'live') layoutBeforePreviewRef.current = readCardLayout()
+      layoutBeforePreviewRef.current = readCardLayout()
       cardsRef.current = result.cards
       setCards(result.cards)
       targetRef.current = null
@@ -365,7 +353,7 @@ export default function SharedExperiment() {
       const frames = frameTimesRef.current
       const totalFrames = frames.length
       const sample = {
-        engine,
+        framework: 'pragmatic-drag-and-drop',
         sensorActivationToUiUpdateMs: capture.uiUpdateMs == null ? null : Number(capture.uiUpdateMs.toFixed(2)),
         pointerDownToFirstFrameMs: capture.firstFrameAt == null ? null : Number((capture.firstFrameAt - capture.pointerDownAt).toFixed(2)),
         frameP50Ms: percentile(frames, 0.5) == null ? null : Number(percentile(frames, 0.5).toFixed(2)),
@@ -380,7 +368,7 @@ export default function SharedExperiment() {
       setSamples(current => [...current, sample])
       setBusy(false)
     }
-  }, [delayMs, engine, feedbackMode, previewTarget, rejectNext])
+  }, [delayMs, previewTarget, rejectNext])
 
   const cancelDrag = useCallback(reason => {
     if (!dragRef.current) return
@@ -427,9 +415,9 @@ export default function SharedExperiment() {
   }
 
   const exportSamples = () => {
-    const blob = new Blob([JSON.stringify({ engine, size, browser: navigator.userAgent, viewport: `${innerWidth}x${innerHeight}`, samples }, null, 2)], { type: 'application/json' })
+    const blob = new Blob([JSON.stringify({ framework: 'pragmatic-drag-and-drop', size, browser: navigator.userAgent, viewport: `${innerWidth}x${innerHeight}`, samples }, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = `cw04-${engine}-${size}-metrics.json`; anchor.click(); URL.revokeObjectURL(url)
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = `cw04-pragmatic-${size}-metrics.json`; anchor.click(); URL.revokeObjectURL(url)
   }
 
   useEffect(() => {
@@ -445,7 +433,7 @@ export default function SharedExperiment() {
   }, [injectRemote])
 
   window.__cw04 = {
-    getSnapshot: () => ({ engine, feedbackMode, size, dragId, cards: cardsRef.current, previewTarget, lastIntent: intent, lastOutcome: outcome, samples }),
+    getSnapshot: () => ({ framework: 'pragmatic-drag-and-drop', size, dragId, cards: cardsRef.current, previewTarget, lastIntent: intent, lastOutcome: outcome, samples }),
     reset: nextSize => {
       window.clearTimeout(remoteTimerRef.current)
       remoteTimerRef.current = 0
@@ -454,26 +442,16 @@ export default function SharedExperiment() {
       setSize(next.size); setCards(next.cards); cardsRef.current = next.cards
       setIntent(null); setOutcome(null); setSamples([]); setPreviewTarget(null); targetRef.current = null; dragRef.current = null; setDragId(null); setLandingId(null)
     },
-    setEngine,
-    setFeedbackMode,
     injectRemote,
     executeIntent: executeKeyboardIntent,
   }
   const dropCount = samples.length
   return <main className="cw04-app">
     <header className="cw04-page-head">
-      <div><span className="cw04-eyebrow">COLLABORATIVE WORKSPACE · CW-04</span><h1>Drag & Drop Lab</h1><p>One fixture. Two interaction engines. No backend writes.</p></div>
+      <div><span className="cw04-eyebrow">COLLABORATIVE WORKSPACE · CW-04</span><h1>Pragmatic Drag Reference</h1><p>Live layout preview · independent lanes · no backend writes.</p></div>
       <div className="cw04-head-badge"><span className="cw04-live-dot" /> LOCAL EXPERIMENT</div>
     </header>
-    <section className="cw04-toolbar" aria-label="Experiment controls">
-      <div className="cw04-control-group cw04-framework-toggle" role="group" aria-label="Choose drag framework">
-        <button type="button" className={engine === 'dnd-kit' ? 'is-active' : ''} onClick={() => { if (!busy && !dragId) { setEngine('dnd-kit'); reset() } }}>A · dnd-kit <small>0.5.4</small></button>
-        <button type="button" className={engine === 'pragmatic' ? 'is-active' : ''} onClick={() => { if (!busy && !dragId) { setEngine('pragmatic'); reset() } }}>B · Pragmatic <small>4.0.1</small></button>
-      </div>
-      <div className="cw04-control-group" role="group" aria-label="Choose drag feedback">
-        <button type="button" className={feedbackMode === 'live' ? 'is-active' : ''} onClick={() => { if (!busy && !dragId) setFeedbackMode('live') }}>Live layout</button>
-        <button type="button" className={feedbackMode === 'indicator' ? 'is-active' : ''} onClick={() => { if (!busy && !dragId) setFeedbackMode('indicator') }}>Insertion indicator</button>
-      </div>
+    <section className="cw04-toolbar" aria-label="Reference controls">
       <label className="cw04-select-control">Fixture
         <select value={size} onChange={event => { setSize(event.target.value); const next = createFixture(event.target.value); setCards(next.cards); cardsRef.current = next.cards; setSamples([]); setIntent(null); setOutcome(null); setPreviewTarget(null); targetRef.current = null; dragRef.current = null; setDragId(null) }}>
           {sizes.map(value => <option key={value} value={value}>{value === 'small' ? 'Small · 3 days / 20 activities' : value === 'typical' ? 'Typical · 5 days / 50 activities' : 'Stress · 10 days / 150 activities'}</option>)}
@@ -508,9 +486,9 @@ export default function SharedExperiment() {
       <span className="cw04-fixture-count">{cards.filter(card => card.cardType === 'activity').length} activities · {cards.filter(card => card.cardType === 'time').length} times · {dropCount} recorded drops</span>
     </section>
 
-    <section className="cw04-board-shell" data-engine={engine} data-drag-active={Boolean(dragId)}>
-      <div className="cw04-board-title"><div><span className="cw04-eyebrow">PROTOTYPE {engine === 'dnd-kit' ? 'A' : 'B'} · {feedbackMode === 'live' ? 'LIVE LAYOUT' : 'INSERTION INDICATOR'}</span><h2>{engine === 'dnd-kit' ? 'dnd-kit' : 'Pragmatic Drag and Drop'}</h2></div><span>{engine === 'dnd-kit' ? 'Pointer activation · DragOverlay · temporary React projection' : 'DOM adapter · native preview · temporary React projection'}</span></div>
-      <div className="cw04-scroll-region" data-cw-scroll-region><BrowserExperiment engine={engine} feedbackMode={feedbackMode} fixture={fixture} cards={cards} visualCards={visualCards} days={fixture.days} dragId={dragId} landingId={landingId} previewTarget={previewTarget} sourceHeight={sourceHeight} handlers={handlers} lanes={lanes} onChooseMove={card => { setMoveSelection(card.id); setMoveDay(card.dayDate); setMoveBefore('') }} /></div>
+    <section className="cw04-board-shell" data-engine="pragmatic" data-drag-active={Boolean(dragId)}>
+      <div className="cw04-board-title"><div><span className="cw04-eyebrow">SELECTED REFERENCE · LIVE LAYOUT</span><h2>Pragmatic Drag and Drop</h2></div><span>Element adapter · auto-scroll · temporary React projection</span></div>
+      <div className="cw04-scroll-region" data-cw-scroll-region><BrowserExperiment cards={cards} days={fixture.days} dragId={dragId} landingId={landingId} previewTarget={previewTarget} sourceHeight={sourceHeight} handlers={handlers} lanes={lanes} onChooseMove={card => { setMoveSelection(card.id); setMoveDay(card.dayDate); setMoveBefore('') }} /></div>
     </section>
 
     <section className="cw04-evidence-grid">
@@ -527,7 +505,7 @@ export default function SharedExperiment() {
             return <tr key={key}><th>{label}</th><td>{fmt(samples.at(-1)?.[key])}</td><td>{fmt(median(values))}</td><td>{fmt(percentile(values, 0.95))}</td></tr>
           })}
         </tbody></table>
-        <p className="cw04-method-note">rAF is a browser frame callback proxy, not proof of photons on screen. React layout-effect timing is labeled as UI update, never paint. Run the same fixture, browser, viewport and alternating path in both feedback modes.</p>
+        <p className="cw04-method-note">rAF is a browser frame callback proxy, not proof of display presentation. React layout-effect timing is a UI-update proxy, never paint. This selected reference is a mock-only behavior sample, not a performance benchmark.</p>
       </article>
     </section>
     <footer className="cw04-footer">Shared fixture and CSS · deterministic local executor · no API calls · no product route · no backend mutation</footer>

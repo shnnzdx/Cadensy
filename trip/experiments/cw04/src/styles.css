@@ -72,7 +72,6 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--cadensy-na
 .cw04-card-shell.is-dragging { z-index:8; opacity:.3; }
 .cw04-dnd-overlay { z-index:30; pointer-events:none; opacity:.94; filter:drop-shadow(0 14px 24px #1d394036); transform:rotate(.4deg); }
 .cw04-dnd-overlay-handle { display:grid; flex:0 0 30px; place-items:center; min-height:40px; border-radius:7px 0 0 7px; background:#dfeaed; color:#496a78; font-size:18px; }
-.cw04-card-shell[data-sortable="dnd-kit"] { touch-action:pan-y; }
 .cw04-drag-handle { display:grid; flex:0 0 30px; place-items:center; align-self:stretch; min-height:40px; border:1px solid transparent; border-radius:7px 0 0 7px; padding:0; background:#edf3f5; color:#58727f; cursor:grab; font-size:18px; line-height:1; touch-action:none; }
 .cw04-drag-handle:hover, .cw04-drag-handle:focus-visible { background:#dfeaed; color:var(--cadensy-action); }
 .cw04-drag-handle:active { cursor:grabbing; }
@@ -80,7 +79,6 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--cadensy-na
 .cw04-card-face { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex:1; min-width:0; min-height:50px; border:1px solid #dce5e8; border-radius:0 8px 8px 0; padding:8px 9px; background:#fff; transition:border-color .16s, box-shadow .16s, background-color .16s; }
 .cw04-time-lane .cw04-card-face { background:#fbfdfe; }
 .cw04-card-face.is-protected { border-color:#e3c2b4; background:#fffaf7; }
-.cw04-card-face.is-preview-target { border-top:3px solid var(--cadensy-nav); padding-top:6px; background:#f5fafb; }
 .cw04-card-copy { display:grid; min-width:0; gap:3px; }
 .cw04-card-topline { display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
 .cw04-card-kind { color:#79919b; font-size:8px; font-weight:800; letter-spacing:.08em; }

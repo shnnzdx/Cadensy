@@ -77,7 +77,7 @@ export function PragmaticProvider({ callbacks, lanes, children }) {
   return <div className="cw04-engine-root cw04-pragmatic-root" ref={rootRef} data-pragmatic-root>{children}</div>
 }
 
-export function PragmaticCard({ card, index, laneKey, isSource, isLanding, isPreview, isPinnedSource, sourceHeight, onChooseMove, handlers }) {
+export function PragmaticCard({ card, index, laneKey, isSource, isLanding, isPinnedSource, sourceHeight, onChooseMove, handlers }) {
   const rootRef = useRef(null)
   const handleRef = useRef(null)
   const touchRef = useRef(null)
@@ -185,6 +185,6 @@ export function PragmaticCard({ card, index, laneKey, isSource, isLanding, isPre
     <button className="cw04-drag-handle" type="button" aria-label={`Drag ${card.cardType} card ${card.id}`} ref={handleRef} data-cw-handle={card.id} onPointerDown={onTouchPointerDown} onPointerMove={onTouchPointerMove} onPointerUp={onTouchPointerUp} onPointerCancel={onTouchPointerCancel}>
       <span aria-hidden="true">⠿</span>
     </button>
-    <CardFace card={card} isSource={isSource || touchDragging} isPreview={isPreview} onChooseMove={onChooseMove} />
+    <CardFace card={card} isSource={isSource || touchDragging} onChooseMove={onChooseMove} />
   </div>
 }
