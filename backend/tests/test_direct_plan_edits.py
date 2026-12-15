@@ -276,7 +276,7 @@ def test_direct_edit_allows_multiple_moves_when_only_the_intermediate_state_over
     assert [item["start_hour"] for item in response.json()["items"]] == [14.0, 18.0, 10.0]
 
 
-def test_direct_edit_rejects_a_final_time_conflict_and_rolls_back_every_operation(test_engine):
+def test_direct_edit_saves_a_final_time_conflict_and_returns_a_persistent_warning(test_engine):
     seed = _seed(test_engine)
 
     with _client(test_engine, seed.membership_id) as client:
@@ -294,10 +294,11 @@ def test_direct_edit_rejects_a_final_time_conflict_and_rolls_back_every_operatio
         )
         current = client.get(f"/api/trips/{seed.trip_id}/plans/current")
 
-    assert response.status_code == 409, response.text
-    assert response.json()["detail"]["code"] == "schedule_conflict"
-    assert current.json()["plan_revision"] == 0
-    assert [item["start_hour"] for item in current.json()["days"][0]["items"]] == [10.0, 14.0]
+    assert response.status_code == 200, response.text
+    assert any(issue["code"] == "schedule_overlap" for issue in response.json()["issues"])
+    assert current.json()["plan_revision"] == 1
+    assert any(issue["code"] == "schedule_overlap" for issue in current.json()["issues"])
+    assert [item["start_hour"] for item in current.json()["days"][0]["items"]] == [14.0, 14.0]
 
 
 def test_direct_edit_replays_a_retry_and_rejects_a_stale_revision(test_engine):
@@ -1079,8 +1080,6 @@ def test_manual_add_rejects_invalid_placement_without_writing(test_engine):
         "outside-window": ({"day_date": "2026-08-20"}, 422, "invalid_direct_edit"),
         "before-window": ({"day_date": "2026-08-14"}, 422, "invalid_direct_edit"),
         "past-midnight": ({"start_hour": 23.5, "duration_min": 60}, 422, "invalid_direct_edit"),
-        "overlap-start": ({"start_hour": 10.5, "duration_min": 30}, 409, "schedule_conflict"),
-        "overlap-tail": ({"start_hour": 9.0, "duration_min": 90}, 409, "schedule_conflict"),
     }
     with _client(test_engine, seed.membership_id) as client:
         for key, (override, status, code) in cases.items():
@@ -1105,6 +1104,18 @@ def test_manual_add_rejects_invalid_placement_without_writing(test_engine):
     assert legacy.status_code == 422
     assert current["plan_revision"] == 0
     assert len(current["days"][0]["items"]) == 2
+
+
+def test_manual_add_allows_and_reports_an_ordinary_time_overlap(test_engine):
+    seed = _seed(test_engine)
+    with _client(test_engine, seed.membership_id) as client:
+        added = _add(client, seed, "add-overlap", start_hour=10.5, duration_min=30)
+        current = _current(client, seed)
+
+    assert added.status_code == 200, added.text
+    assert any(issue["code"] == "schedule_overlap" for issue in added.json()["issues"])
+    assert current["plan_revision"] == 1
+    assert any(issue["code"] == "schedule_overlap" for issue in current["issues"])
 
 
 def test_manual_add_allows_a_stop_that_touches_its_neighbour(test_engine):

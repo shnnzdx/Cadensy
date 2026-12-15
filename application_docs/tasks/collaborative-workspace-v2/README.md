@@ -2,8 +2,8 @@
 
 *Independent cards. Natural editing. Shared decisions.*
 
-Status: **CW-01 closeout complete in PR #112; ready for Owner review, not merged, released, or migrated to production.**
-Updated: 2026-12-14 (America/Chicago). Integration base: [d9bfd0d](https://github.com/shnnzdx/Cadensy/commit/d9bfd0ded75cae8a2d7ebff48d81b3cd53c5609f) (Planner PA-02D merged in #111).
+Status: **CW-01 merged in PR #112. CW-02 implementation is in review; no production migration or release.**
+Updated: 2026-12-14 (America/Chicago). CW-02 base: [12cff8d](https://github.com/shnnzdx/Cadensy/commit/12cff8d75e6f5b33a7f72b4c0b7a28813e14de95), the CW-01 merge commit.
 
 [Application index](../../README.md) · [Engineering Harness](../../../harness/README.md) · [Planner workstream](../../../AI_enhanced/next-generation-agent/README.md) · [Prior governed collaboration](../governed-realtime-collaboration/README.md)
 
@@ -124,8 +124,8 @@ Use one useful vertical slice at a time. Status here is planned, not implementat
 | ID / status | Work and dependencies | Acceptance / handoff |
 | --- | --- | --- |
 | CW-00 — REVIEW | This design, projection/protection defaults, source dependency inventory, coordinate PA boundary; no code. | Owner reviews domain defaults and architecture; identify exact implementation owners and shared paths before schema work. |
-| CW-01 — READY FOR REVIEW in PR #112 | Independent card persistence, rank implementation, migration, initializer and projection. Audit PlanItem consumers (generation, Chat tools, replacement, approval, history, map, reads, seeds). | Main `d9bfd0d` integrated; local PostgreSQL migration/trigger/lifecycle and [CI run 49414165227](https://github.com/shnnzdx/Cadensy/actions/runs/49414165227) verified. No production migration or release. CW-02 owns semantic card commands. |
-| CW-02 — after CW-01 | Semantic commands, version/precondition checks, idempotency, atomic governance, advisory conflicts and revised API contract. | PostgreSQL two-session same-card/different-card, insert same gap, protected indirect move and concurrent approval, stale anchor, idempotent retry, rollback, cross-trip negative tests. Ordinary overlap saves; warnings persist. |
+| CW-01 — MERGED in PR #112 | Independent card persistence, rank implementation, migration, initializer and projection. | Accepted head `bd13ac5`; merge commit `12cff8d`. PR #112 records 12 passing checks. No production migration or release. |
+| CW-02 — IMPLEMENTED; draft PR pending | Semantic card commands and snapshot, card OCC, ordered moves, projection governance, advisory conflicts, and legacy read/write compatibility. | See the CW-02 implementation record below. Targeted PostgreSQL/Harness checks passed; local browser acceptance timed out during the legacy cross-day drag; no production migration or release. |
 | CW-03 — after CW-00; integrate CW-01/02 | Gradually extract workspace Query/Zustand state, preserve session/navigation/Plan boundary and legacy callers until switched; remove Duration UI in bounded slice. | Stable cache ownership, scoped session clear, no duplicate authority, input state not lost, existing flows/build and preview integration pass. No unrelated UI redesign. |
 | CW-04 — after CW-00; isolated prototype can parallel CW-01/03 | Drag A/B using same fixture and domain intent adapter; compare actual browser behavior. | Two reproducible demos, same device/browser/fixture, record metrics plus Owner preference; test keyboard/touch/cancel/scroll; choose one, remove losing dependency. |
 | CW-05 — after CW-02/03/04 | Wire winner, drafts, optimistic overlay, automatic commit, queue and conflict recovery. | Two-member browser scenario with latency, failed/unknown save, duplicate Enter/blur, no flicker/draft loss, independent cards and no write on cancel/offline. |
@@ -150,7 +150,25 @@ Planner initialization writes one explicit new `PlanItem` batch and initializes 
 
 **VERIFIED (canonical local test database):** full backend regression `pytest -q --deselect tests/test_cd01_delivery_safety.py::test_release_evidence_accepts_activation_upgrade_and_rejects_the_old_head` (1154 passed, 1 deselected, 10 Alembic configuration warnings). The deselected test requires the external `jq` executable, which is absent from this Windows environment; its code path was not changed and remains required in CI.
 
-**NOT RUN / pending:** browser acceptance, production migration/deployment, and real paid providers. CW-02 handoff: consume `TimeCard`, active-only `project_workspace`, `PlanItem.position_key`, `card_version`, and server-owned `key_between`; replace the temporary legacy adapter with authorized semantic card commands and projection-based protection checks. CW-02 must not reinterpret CW-01 projection as its advisory validator or final validation engine.
+**NOT RUN at the CW-01 checkpoint:** browser acceptance, production migration/deployment, and real paid providers. The recorded CW-02 handoff was to consume `TimeCard`, active-only `project_workspace`, `PlanItem.position_key`, `card_version`, and server-owned `key_between`; the semantic command runtime and projection-based protection checks are now recorded below. CW-01 projection remains distinct from the advisory conflict detector and any CW-07 final validation engine.
+
+### CW-02 implementation record — 2026-12-14
+
+Base: `12cff8d` (merged CW-01 PR #112). Branch: `feat/cw02-card-operations-concurrency`. No Alembic revision was needed; repository migration head remains `aa1c0d1e0001`. Planner prompt, tools, context, search, lifecycle, evaluation and provider configuration were not changed.
+
+The authenticated workspace API is `GET /api/plans/{plan_id}/workspace`; semantic atomic batches use `POST /api/plans/{plan_id}/card-operations` with `Idempotency-Key`. Existing-card operations carry `card_id` and `expected_version`; create and move positions carry a calendar date and optional `before_card_id`. The server owns bounded fractional `position_key` generation. The response is an acknowledgement with `workspace_revision`, operation results and current advisory issues; clients fetch a fresh workspace snapshot separately after an ACK.
+
+`card_version` guards edits to one card; `Plan.revision` remains the workspace freshness counter, `PlanItem.content_version` remains activity approval identity, and `Plan.itinerary_revision` remains final-plan approval identity. Trip and Plan row locks serialize these short operations; after acquiring them each card's expected version and current member are rechecked. Same-card stale writers conflict; distinct-card writers can both commit. Idempotency reuses `MutationIdempotency`; retries return the stored acknowledgement and do not repeat the write.
+
+Before/after itinerary projections are compared by effective activity date and paired time. Changes affecting a protected or booked activity are rejected for unauthorized actors; organizer edits retain the existing notice path. Only activities whose projected date/time or content changes lose approval records. Batch failures are rolled back by the API transaction. Time and Activity lane moves/deletes remain independent. Legacy Current Plan and Chat reads now derive displayed time from the independent projection after initialization. The old Direct Edit API remains as a temporary adapter with its existing plan-revision contract; it writes the same card rows and also checks indirect projected effects.
+
+Schedule overlap, duplicate times, ordering issues, and unmatched cards are advisory warnings derived from current persisted lanes. Known positive activity durations can establish overlap; missing duration is skipped by the advisory detector. Existing hard constraints, booking facts, membership checks and approval protection remain enforced. Duration remains a backend field. No final validation or export readiness is claimed by this slice.
+
+**VERIFIED:** real PostgreSQL sessions on an isolated disposable PostgreSQL 18 cluster: same-card first-commit-wins, simultaneous different-card writes, same-gap inserts, protected indirect move rejection, approval/edit serialization, idempotent retry, atomic batch rollback, cross-trip denial, overlap warning persistence/resolution and card API lifecycles. Targeted regression command `pytest tests/test_card_operations.py tests/test_workspace_cards.py tests/test_direct_plan_edits.py tests/test_agents_tools.py -q` passed (98 tests). Harness `validate` passed; `verify plan.direct-editing --run` passed the frontend contract (29) and legacy backend contract (48).
+
+**REPORTED:** PR #112 is merged to `main` at `12cff8d`; the CW-02 base is exactly that commit. The local setup document's configured test credentials did not authenticate to the running 5432 service, so CW-02 database tests used a separate locally initialized PostgreSQL cluster on its own port and temporary data directory; that cluster has been stopped. `node harness/cli.mjs runtime plan.canvas-browser-acceptance --run` built and seeded its disposable runtime, then failed at the existing legacy cross-day canvas drag: the browser timed out waiting for the `/direct-edits` response after pointer release. This does not establish whether the drag handler failed to issue a request or whether the response was lost; the browser flow is not passing evidence.
+
+**NOT RUN:** a passing Chromium browser acceptance, remote GitHub Actions for CW-02, full backend regression, production migration/deployment, and paid-provider calls. No schema migration or Planner Agent changes are part of this slice. Remaining risk: the current frontend still uses the legacy Direct Edit contract; CW-03 must switch it to semantic card operations while preserving drafts and refresh behavior. CW-03 handoff: use the snapshot's independent card lanes, projection and warnings; submit card versions with intent-only moves; refetch after ACK; do not treat an old acknowledgement as a current snapshot.
 
 ## 6. Engineering Harness and verification
 
@@ -167,7 +185,7 @@ node harness/cli.mjs verify plan.canvas-browser-acceptance
 node harness/cli.mjs runtime plan.canvas-browser-acceptance
 ```
 
-Use `--run` only after verifying prerequisites, correct Python environment and isolated DB; inspect current declared commands. Existing direct edit anchors encode the old no-overlap rule, so update map/test invariants alongside the actual CW-02 behavior change, not now. Reuse existing map IDs and browser drivers where possible; extend only if a genuinely new recurring feature needs discovery/verification. When changing map/validator, run `node harness/cli.mjs validate` and `node --test harness/harness-lib.test.mjs`.
+Use `--run` only after verifying prerequisites, correct Python environment and isolated DB; inspect current declared commands. The direct-edit feature map now covers card operations and advisory warnings. Reuse existing map IDs and browser drivers where possible; extend only if a genuinely new recurring feature needs discovery/verification. When changing map/validator, run `node harness/cli.mjs validate` and `node --test harness/harness-lib.test.mjs`.
 
 | Evidence | Existing starting points (not executed in this docs PR) |
 | --- | --- |

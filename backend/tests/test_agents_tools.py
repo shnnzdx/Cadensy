@@ -11,8 +11,10 @@ from app.db.models import (
     PlanChange,
     PlanItem,
     Place,
+    TimeCard,
     UpdateNotice,
 )
+from app.domain.plans.workspace_cards import initialize_workspace_cards
 
 
 def _tools_by_name(db, full_trip):
@@ -440,6 +442,21 @@ def test_get_current_plan_returns_deterministic_end_times(db, full_trip):
     assert art["end_hour"] == 16.5
     assert art["end_time_label"] == "4:30 PM"
     assert art["time_range_label"] == "2:00 PM-4:30 PM"
+
+
+def test_chat_plan_read_uses_authoritative_time_cards_and_never_returns_stale_start_hour(db, full_trip):
+    cards = initialize_workspace_cards(db, plan=full_trip["plan"])
+    cards[0].time_value = 9.5
+    db.delete(cards[1])
+    db.flush()
+
+    plan = _tools_by_name(db, full_trip)["get_current_plan"].handler(day="all")
+    items = {item["title"]: item for day in plan["days"] for item in day["items"]}
+
+    assert items["Art Institute of Chicago"]["start_hour"] == 9.5
+    assert items["Birthday dinner"]["start_hour"] is None
+    assert items["Birthday dinner"]["start_time_label"] is None
+    assert any(issue["code"] == "activity_without_time" for issue in plan["issues"])
 
 
 def test_item_without_duration_reports_the_scheduled_block_as_an_estimate(db, full_trip):

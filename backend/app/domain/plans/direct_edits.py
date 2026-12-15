@@ -29,7 +29,9 @@ from ..idempotency import CanonicalPayloadError, canonical_request_json
 from ..membership_policy import is_current_participant
 from . import classification, helpers, item_approvals
 from .card_ordering import key_between
+from .schedule_conflicts import advisory_issues
 from .workspace_cards import initialize_workspace_cards
+from .workspace_cards import project_workspace
 
 
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -212,11 +214,24 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
             check_schedule=False,
         )
 
+    time_cards_before = db.scalars(
+        select(TimeCard).where(TimeCard.plan_id == plan.id)
+    ).all()
+    before_projection = project_workspace(time_cards_before, active_items, plan_id=plan.id)
+    before_schedule = _projected_schedule_signature(before_projection)
+    protection_before_schedule = {
+        item.id: item_approvals.state_for_item(
+            db, item, actor_membership_id=actor.id, lock=True
+        )
+        for item in active_items
+    }
+
     requested_items: list[PlanItem] = []
     deleted_item_ids: list[str] = []
     pending_logs: list[tuple[PlanItem, dict[str, object]]] = []
     protected_organizer_edits: list[tuple[PlanItem, dict[str, object]]] = []
     state_changed = False
+    invalidated_ids: set[str] = set()
     for step in planned:
         if isinstance(step, _PlannedUpdate):
             item = step.item
@@ -228,7 +243,9 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
             )
             applied = _apply_update(db, item, step.patch)
             if _item_state(item) != before:
+                item.card_version += 1
                 item_approvals.invalidate_for_content_change(db, item)
+                invalidated_ids.add(item.id)
                 pending_logs.append((item, applied))
                 if protection_before.protected and actor.role == "organizer":
                     protected_organizer_edits.append((item, applied))
@@ -241,7 +258,9 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
                 plan_id=plan.id,
                 day_index=step.day_index,
                 day_date=step.day_date,
-                position_key=_append_position_key(db, PlanItem, plan.id, step.day_date),
+                position_key=_legacy_insert_position_key(
+                    db, PlanItem, plan.id, step.day_date, step.start_hour, "start_hour"
+                ),
                 start_hour=step.start_hour,
                 duration_min=step.duration_min,
                 title=step.title,
@@ -265,7 +284,9 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
                     day_index=step.day_index,
                     day_date=step.day_date,
                     time_value=step.start_hour,
-                    position_key=_append_position_key(db, TimeCard, plan.id, step.day_date),
+                    position_key=_legacy_insert_position_key(
+                        db, TimeCard, plan.id, step.day_date, step.start_hour, "time_value"
+                    ),
                 )
             )
             # A direct add publishes both independent lanes atomically.  This
@@ -300,6 +321,7 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
         applied = {"remove": True}
         if _item_state(item) != before:
             item_approvals.invalidate_for_content_change(db, item)
+            invalidated_ids.add(item.id)
             pending_logs.append((item, applied))
             if protection_before.protected and actor.role == "organizer":
                 protected_organizer_edits.append((item, applied))
@@ -307,8 +329,57 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
             deleted_item_ids.append(item.id)
         items_by_id.pop(item.id, None)
 
+    active_after = list(items_by_id.values())
+    time_cards_after = db.scalars(
+        select(TimeCard).where(TimeCard.plan_id == plan.id)
+    ).all()
+    after_projection = project_workspace(time_cards_after, active_after, plan_id=plan.id)
+    after_schedule = _projected_schedule_signature(after_projection)
+    schedule_affected = {
+        item_id
+        for item_id in set(before_schedule) | set(after_schedule)
+        if before_schedule.get(item_id) != after_schedule.get(item_id)
+    }
+    active_after_by_id = {item.id: item for item in active_after}
+    for item_id in sorted(schedule_affected):
+        item = active_after_by_id.get(item_id)
+        protection = protection_before_schedule.get(item_id)
+        if item is None or protection is None:
+            continue
+        if protection.reason == "actual_booking":
+            raise DirectEditBlocked(
+                code="booked_schedule_change",
+                message="A booked activity's projected date or time cannot be changed through a direct edit.",
+            )
+        if protection.protected and actor.role != "organizer":
+            raise DirectEditBlocked(
+                code="protected_item",
+                message="This edit changes the projected schedule of a protected activity.",
+            )
+        projected_time = after_schedule[item_id][1]
+        if projected_time is not None and item.start_hour != projected_time:
+            item.start_hour = projected_time
+            state_changed = True
+        if item_id not in invalidated_ids:
+            item_approvals.invalidate_for_content_change(db, item)
+            invalidated_ids.add(item_id)
+            pending_logs.append((item, {"projected_schedule_changed": True}))
+            state_changed = True
+        already_notified = any(
+            noticed.id == item_id for noticed, _ in protected_organizer_edits
+        )
+        if protection.protected and actor.role == "organizer" and not already_notified:
+            db.add(
+                UpdateNotice(
+                    trip_id=trip.id,
+                    plan_item_id=item.id,
+                    kind="plan",
+                    title=f"{item.title} was rescheduled",
+                    body="The organizer changed this activity's projected date or time. Review the Current Plan for the updated itinerary.",
+                )
+            )
+
     if state_changed:
-        _validate_final_schedule(items_by_id.values())
         if _command_changes_price_knowledge(planned):
             # An incomplete price set stays unknown rather than posing as a
             # smaller (or zero) total that was never actually established.
@@ -327,11 +398,23 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
             )
         plan.revision += 1
     db.flush()
+    current_items = list(
+        db.scalars(
+            select(PlanItem).where(
+                PlanItem.plan_id == plan.id, PlanItem.settledness != "removed"
+            )
+        ).all()
+    )
+    current_times = list(
+        db.scalars(select(TimeCard).where(TimeCard.plan_id == plan.id)).all()
+    )
+    current_projection = project_workspace(current_times, current_items, plan_id=plan.id)
     payload = {
         "plan_id": plan.id,
         "plan_revision": plan.revision,
         "items": [_item_out(item) for item in requested_items],
         "deleted_item_ids": deleted_item_ids,
+        "issues": advisory_issues(current_times, current_items, current_projection),
     }
     now = datetime.now(timezone.utc)
     db.add(
@@ -648,6 +731,26 @@ def _append_position_key(db: Session, model, plan_id: str, day_date: date) -> st
     return key_between(last, None)
 
 
+def _legacy_insert_position_key(
+    db: Session, model, plan_id: str, day_date: date, time_value: float, sort_field: str
+) -> str:
+    """Honor the old combined add intent while writing both independent lanes."""
+
+    field = getattr(model, sort_field)
+    rows = db.scalars(
+        select(model)
+        .where(model.plan_id == plan_id, model.day_date == day_date)
+        .order_by(field, model.position_key, model.id)
+    ).all()
+    index = next(
+        (i for i, row in enumerate(rows) if float(getattr(row, sort_field)) > time_value),
+        len(rows),
+    )
+    left = rows[index - 1].position_key if index else None
+    right = rows[index].position_key if index < len(rows) else None
+    return key_between(left, right)
+
+
 def _legacy_paired_time_card(db: Session, item: PlanItem) -> TimeCard | None:
     """Derive a legacy combined-edit pair from current rank, never an FK."""
 
@@ -840,6 +943,13 @@ def _item_state(item: PlanItem) -> tuple[object, ...]:
         item.source,
         item.settledness,
     )
+
+
+def _projected_schedule_signature(projection) -> dict[str, tuple[date, float | None]]:
+    return {
+        entry.activity_card_id: (entry.day_date, entry.time_value)
+        for entry in projection.activities
+    }
 
 
 def _item_out(item: PlanItem) -> dict[str, object]:
