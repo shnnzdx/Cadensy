@@ -78,6 +78,82 @@ class ContextBudgetExhaustedError(RuntimeError):
 
 
 @dataclass
+class ActiveEvidencePin:
+    """One bounded entry in the Active Evidence Working Set (P04)."""
+
+    evidence_id: str
+    pinned_at_turn: int
+    expires_at_turn: int
+    last_used_turn: int
+    priority: int = 1  # higher = keep longer; lowered once structured into facts/draft
+
+
+class ActiveEvidenceWorkingSet:
+    """Bounded working set protecting recently recovered evidence from immediate re-pruning (P04).
+
+    Enforces explicit caps on reference count, turn lifetime, and token budget.
+    Final Context Budget Guard always retains ultimate authority over request size.
+    """
+
+    def __init__(
+        self,
+        *,
+        max_refs: int = 4,
+        protection_turns: int = 2,
+        max_tokens: int = 1200,
+    ) -> None:
+        self.max_refs = max(1, max_refs)
+        self.protection_turns = max(1, protection_turns)
+        self.max_tokens = max(128, max_tokens)
+        self._pins: dict[str, ActiveEvidencePin] = {}
+
+    def pin(self, evidence_id: str, *, current_turn: int, priority: int = 1) -> None:
+        if not evidence_id:
+            return
+        expires = current_turn + self.protection_turns
+        existing = self._pins.get(evidence_id)
+        if existing is not None:
+            existing.expires_at_turn = max(existing.expires_at_turn, expires)
+            existing.last_used_turn = current_turn
+            existing.priority = max(existing.priority, priority)
+        else:
+            self._pins[evidence_id] = ActiveEvidencePin(
+                evidence_id=evidence_id,
+                pinned_at_turn=current_turn,
+                expires_at_turn=expires,
+                last_used_turn=current_turn,
+                priority=priority,
+            )
+        self._evict_if_over_max_refs()
+
+    def deprioritize(self, evidence_id: str) -> None:
+        pin = self._pins.get(evidence_id)
+        if pin is not None:
+            pin.priority = 0
+
+    def evict_expired(self, *, current_turn: int) -> None:
+        expired = [eid for eid, p in self._pins.items() if current_turn > p.expires_at_turn]
+        for eid in expired:
+            self._pins.pop(eid, None)
+
+    def _evict_if_over_max_refs(self) -> None:
+        while len(self._pins) > self.max_refs:
+            victim = min(
+                self._pins.values(),
+                key=lambda p: (p.priority, p.last_used_turn, p.pinned_at_turn),
+            )
+            self._pins.pop(victim.evidence_id, None)
+
+    def active_ids(self, *, current_turn: int) -> set[str]:
+        self.evict_expired(current_turn=current_turn)
+        return set(self._pins.keys())
+
+    @property
+    def size(self) -> int:
+        return len(self._pins)
+
+
+@dataclass
 class ContextAccounting:
     """Observable context-management counters & execution-order trace."""
 
@@ -89,6 +165,10 @@ class ContextAccounting:
     context_budget_exhausted: bool = False
     last_pre_prune_tokens: int = 0
     last_post_prune_tokens: int = 0
+    active_working_set_peak_size: int = 0
+    active_working_set_peak_tokens: int = 0
+    finalization_reserve_activations: int = 0
+    current_model_turn: int = 0
     phase_trace: list[str] = field(default_factory=list)
 
 
@@ -146,6 +226,7 @@ def build_domain_state_anchor(
     goal: str,
     remaining_research_summary: dict[str, int],
     max_chars: int = 3200,
+    progress_state: dict[str, Any] | None = None,
 ) -> str:
     """Build a priority-tiered, bounded Domain State View from real Workspace state (FIX-04).
 
@@ -185,6 +266,16 @@ def build_domain_state_anchor(
 
     # Optional working-state sections added strictly in priority order while within budget
     optional_lines: list[str] = []
+    if progress_state:
+        gaps = progress_state.get("known_required_research_gaps") or []
+        optional_lines.append(
+            f"Progress: rem_model={progress_state.get('remaining_main_model_calls')}, "
+            f"rem_tool={progress_state.get('remaining_tool_calls')}, "
+            f"draft={'yes' if progress_state.get('draft_exists') else 'no'}, "
+            f"val={progress_state.get('validation_status')}, "
+            f"gaps={','.join(gaps) if gaps else 'none'}, "
+            f"next={progress_state.get('recommended_next_action')}"
+        )
     if workspace.last_validation is not None:
         v = workspace.last_validation
         err_codes = [f.code for f in v.errors[:8]]
@@ -310,6 +401,7 @@ class ProgressiveContextMiddleware(AgentMiddleware):
         enable_pruning: bool = True,
         enable_summarization: bool = True,
         observer: Any | None = None,
+        progress_state_fn: Callable[[], dict[str, Any]] | None = None,
     ) -> None:
         super().__init__()
         self._workspace = workspace
@@ -320,6 +412,12 @@ class ProgressiveContextMiddleware(AgentMiddleware):
         self._enable_pruning = enable_pruning
         self._enable_summarization = enable_summarization
         self._observer = observer
+        self._progress_state_fn = progress_state_fn
+        self._working_set = ActiveEvidenceWorkingSet(
+            max_refs=config.active_evidence_max_refs,
+            protection_turns=config.active_evidence_protection_turns,
+            max_tokens=config.active_evidence_max_tokens,
+        )
 
         # Native Step 1 primitive: ClearToolUsesEdit (only prune Workspace-backed research tools)
         self._tool_pruner = ClearToolUsesEdit(
@@ -344,7 +442,43 @@ class ProgressiveContextMiddleware(AgentMiddleware):
             trim_tokens_to_summarize=max(512, config.effective_message_budget),
         )
 
+    def _sync_active_working_set(self, *, current_turn: int) -> set[str]:
+        """Register genuinely recovered Workspace evidence IDs and evict expired pins (P04)."""
+        store = self._workspace.evidence_store
+        valid_ids = (
+            set(getattr(store, "_raw_sources", {}).keys())
+            | set(store.facts_by_id.keys())
+            | set(self._workspace.route_evidence_by_id.keys())
+        )
+        # Pin newly recovered evidence IDs recorded by read_research_evidence
+        recent = getattr(self._workspace, "recently_recovered_evidence_ids", None)
+        if isinstance(recent, list) and recent:
+            for ev_id in list(recent):
+                if ev_id in valid_ids:
+                    self._working_set.pin(ev_id, current_turn=current_turn, priority=2)
+            recent.clear()
+
+        # Deprioritize raw evidence already recorded into structured facts or active draft
+        incorporated_sources = {
+            f.source_evidence_id
+            for f in store.facts_by_id.values()
+            if f.source_evidence_id
+        }
+        if self._workspace.draft_itinerary is not None:
+            incorporated_sources.update(self._workspace.draft_itinerary.effective_fact_evidence_ids)
+        for ev_id in incorporated_sources:
+            self._working_set.deprioritize(ev_id)
+
+        active = self._working_set.active_ids(current_turn=current_turn)
+        self._accounting.active_working_set_peak_size = max(
+            self._accounting.active_working_set_peak_size, len(active)
+        )
+        return active
+
     def _run_step1_pruning(self, messages: list[AnyMessage]) -> tuple[list[AnyMessage], bool]:
+        current_turn = self._accounting.current_model_turn
+        active_protected_ids = self._sync_active_working_set(current_turn=current_turn)
+
         pre_tokens = count_messages_tokens(messages)
         self._accounting.last_pre_prune_tokens = pre_tokens
         if pre_tokens <= self._config.pruning_trigger_tokens:
@@ -378,29 +512,49 @@ class ProgressiveContextMiddleware(AgentMiddleware):
         self._tool_pruner.apply(working, count_tokens=count_messages_tokens)
 
         newly_cleared = 0
-        for idx, msg in enumerate(working):
+        protected_tokens_used = 0
+        protected_count = 0
+        # Walk newest-to-oldest when deciding active protection so recent recoveries win token cap
+        for idx in range(len(working) - 1, -1, -1):
+            msg = working[idx]
             if (
                 isinstance(msg, ToolMessage)
                 and msg.response_metadata.get("context_editing", {}).get("cleared")
                 and not messages[idx].response_metadata.get("context_editing", {}).get("cleared")
             ):
                 refs = refs_by_idx.get(idx)
-                if refs:
-                    newly_cleared += 1
-                    working[idx] = msg.model_copy(
-                        update={
-                            "content": (
-                                "[cleared — recoverable via read_research_evidence; refs: "
-                                + ", ".join(refs)
-                                + "]"
-                            )
-                        }
-                    )
-                else:
+                if not refs:
                     # Non-recoverable tool outputs (e.g. errors/ambiguity/unstored data)
                     # are NEVER hard-pruned or mislabeled as recoverable; retain them for
                     # Step 2 SummarizationMiddleware or active reasoning.
                     working[idx] = messages[idx]
+                    continue
+
+                # P04: Protect recently recovered evidence in Active Evidence Working Set
+                # within bounded max_tokens cap so ClearToolUsesEdit does not thrash!
+                if active_protected_ids and any(r in active_protected_ids for r in refs):
+                    orig_tokens = estimate_text_tokens(str(messages[idx].content))
+                    if protected_tokens_used + orig_tokens <= self._working_set.max_tokens:
+                        working[idx] = messages[idx]
+                        protected_tokens_used += orig_tokens
+                        protected_count += 1
+                        continue
+
+                newly_cleared += 1
+                working[idx] = msg.model_copy(
+                    update={
+                        "content": (
+                            "[cleared — recoverable via read_research_evidence; refs: "
+                            + ", ".join(refs)
+                            + "]"
+                        )
+                    }
+                )
+
+        if protected_tokens_used > 0:
+            self._accounting.active_working_set_peak_tokens = max(
+                self._accounting.active_working_set_peak_tokens, protected_tokens_used
+            )
 
         post_tokens = count_messages_tokens(working)
         self._accounting.last_post_prune_tokens = post_tokens
@@ -415,12 +569,16 @@ class ProgressiveContextMiddleware(AgentMiddleware):
                         "pre_tokens": pre_tokens,
                         "post_tokens": post_tokens,
                         "newly_cleared": newly_cleared,
+                        "protected_tool_messages": protected_count,
+                        "protected_tokens": protected_tokens_used,
+                        "working_set_size": len(active_protected_ids),
                     },
                 )
             return working, True
         return messages, False
 
     def before_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
+        self._accounting.current_model_turn += 1
         messages = list(state.get("messages", []))
         if not messages:
             return None
@@ -461,6 +619,7 @@ class ProgressiveContextMiddleware(AgentMiddleware):
         return None
 
     async def abefore_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
+        self._accounting.current_model_turn += 1
         messages = list(state.get("messages", []))
         if not messages:
             return None
@@ -503,17 +662,50 @@ class ProgressiveContextMiddleware(AgentMiddleware):
     def _prepare_anchored_and_guarded_request(self, request: ModelRequest) -> ModelRequest:
         # Step 3: Domain State Anchoring (replaces any prior anchor; never accumulates)
         todos = request.state.get("todos") if isinstance(request.state, dict) else None
+        progress_state = self._progress_state_fn() if self._progress_state_fn is not None else None
         anchor_text = build_domain_state_anchor(
             workspace=self._workspace,
             todos=todos if isinstance(todos, list) else None,
             goal=self._goal,
             remaining_research_summary=self._remaining_budget_fn(),
             max_chars=self._config.max_anchored_state_chars,
+            progress_state=progress_state,
         )
         self._accounting.last_state_anchor_chars = len(anchor_text)
         self._accounting.phase_trace.append("state_anchoring")
         if self._observer is not None:
             self._observer.record("state_anchoring", {"anchor_chars": len(anchor_text)})
+
+        # P05: Deterministic Finalization Reserve — when remaining main calls enter the
+        # reserve window AND no known required research gaps remain AND at least one
+        # verified place exists, remove broad discovery tools (search_web, read_web_page)
+        # so the final turns cannot be wasted on redundant research instead of drafting/validating.
+        # Never blocks required research when known_required_research_gaps is non-empty!
+        effective_tools = request.tools
+        if (
+            progress_state
+            and progress_state.get("in_finalization_reserve")
+            and not progress_state.get("draft_exists")
+            and not progress_state.get("known_required_research_gaps")
+            and bool(self._workspace.evidence_by_place_id)
+            and request.tools
+        ):
+            filtered = [
+                t
+                for t in request.tools
+                if getattr(t, "name", "") not in {"search_web", "read_web_page"}
+            ]
+            if filtered and len(filtered) < len(request.tools):
+                effective_tools = filtered
+                self._accounting.finalization_reserve_activations += 1
+                if self._observer is not None:
+                    self._observer.record(
+                        "finalization_reserve_active",
+                        {
+                            "remaining_main_model_calls": progress_state.get("remaining_main_model_calls"),
+                            "removed_tools": ["search_web", "read_web_page"],
+                        },
+                    )
 
         clean_messages = [
             m
@@ -572,6 +764,8 @@ class ProgressiveContextMiddleware(AgentMiddleware):
                 f"budget ({max_input_allowed} tokens) even after pruning and trimming."
             )
 
+        if effective_tools is not request.tools:
+            return request.override(messages=candidate_messages, tools=effective_tools)
         return request.override(messages=candidate_messages)
 
     def wrap_model_call(

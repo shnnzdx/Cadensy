@@ -16,6 +16,7 @@ Design invariants:
 from __future__ import annotations
 
 import uuid
+import math
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -45,6 +46,43 @@ _REVIEW_HOST_MARKERS = (
     "medium.com",
     "wordpress.",
 )
+
+
+def normalize_price_value(
+    value: Any, *, currency: str | None = None, unit: str | None = None,
+    audience: str | None = None, applicable_date: str | None = None,
+    applicable_days: str | None = None, is_free: bool | None = None,
+) -> tuple[Any, dict[str, Any]]:
+    """Validate exact/range price shape before provenance or duplicate matching."""
+    metadata = dict(currency=currency, unit=unit, audience=audience,
+                    applicable_date=applicable_date, applicable_days=applicable_days,
+                    is_free=is_free)
+    if isinstance(value, dict):
+        allowed = {"amount", "min", "max", *metadata}
+        if set(value) - allowed:
+            raise ValueError("invalid_fact_value: unsupported price fields")
+        if "amount" in value and ("min" in value or "max" in value):
+            raise ValueError("invalid_fact_value: exact price conflicts with range")
+        for key in metadata:
+            inner = value.get(key)
+            outer = metadata[key]
+            if inner is not None and outer is not None and inner != outer:
+                raise ValueError(f"conflicting_fact_metadata: {key}")
+            if inner is not None:
+                metadata[key] = inner
+        if "amount" in value:
+            value = value["amount"]
+        elif "min" in value and "max" in value:
+            value = {"min": value["min"], "max": value["max"]}
+        else:
+            raise ValueError("invalid_fact_value: price amount or complete range required")
+    numbers = (value.values() if isinstance(value, dict) else (value,))
+    for number in numbers:
+        if isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number) or number < 0:
+            raise ValueError("invalid_fact_value: price must be finite and non-negative")
+    if isinstance(value, dict) and value["min"] > value["max"]:
+        raise ValueError("invalid_fact_value: price range minimum exceeds maximum")
+    return value, metadata
 
 
 @dataclass
@@ -198,6 +236,16 @@ class EvidenceStore:
         now_iso = datetime.now(timezone.utc).isoformat()
         fact_id = f"ev-fact-{uuid.uuid4().hex[:10]}"
         norm_type = fact_type.strip().casefold()
+        if norm_type == "price":
+            value, metadata = normalize_price_value(
+                value, currency=currency, unit=unit, audience=audience,
+                applicable_date=applicable_date, applicable_days=applicable_days,
+                is_free=is_free,
+            )
+            currency, unit, audience = metadata["currency"], metadata["unit"], metadata["audience"]
+            applicable_date, applicable_days, is_free = (
+                metadata["applicable_date"], metadata["applicable_days"], metadata["is_free"]
+            )
 
         if is_estimate:
             fact = FactEvidence(

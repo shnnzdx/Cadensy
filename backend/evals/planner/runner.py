@@ -75,10 +75,26 @@ from .trajectory import (
 )
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
-RUNTIME_VERSION = "planner_agent_pa02c"
+RUNTIME_VERSION = "planner_agent_pa02d_completion_v2"
+OPTIMIZATION_VERSION = "pa02d_p08_p13_v1"
+FROZEN_ENVIRONMENT_VERSION = "frozen_env_v1.0"
+DEEPSEEK_FLASH_PRICING_USD_PER_1M: dict[str, dict[str, float]] = {
+    "off_peak": {
+        "cache_hit_input": 0.003,
+        "cache_miss_input": 0.15,
+        "output": 0.60,
+    },
+    "peak": {
+        "cache_hit_input": 0.006,
+        "cache_miss_input": 0.30,
+        "output": 1.20,
+    },
+}
 DEEPSEEK_PRICE_REFERENCE = (
-    "DeepSeek API published reference (deepseek-chat): ~$0.27/1M input (miss), "
-    "~$0.07/1M input (cache hit), ~$1.10/1M output — unverified estimate, NOT a guaranteed cap."
+    "DeepSeek API 2026-12-14 official reference (deepseek-flash / DeepSeek-V4.1-Flash-1214): "
+    "Off-peak $0.003/1M cache-hit input, $0.15/1M cache-miss input, $0.60/1M output; "
+    "Peak $0.006/1M cache-hit input, $0.30/1M cache-miss input, $1.20/1M output — "
+    "estimate only, NOT a provider-guaranteed spend cap."
 )
 
 ABLATION_CONFIGS: dict[str, ExperimentConfig] = {
@@ -196,6 +212,9 @@ def _resolve_mode_models(
     summary_model_factory: Any,
     planner_model_name: str,
     summary_model_name: str,
+    thinking_mode: str = "disabled",
+    max_output_tokens: int = 2048,
+    temperature: float = 0.2,
 ) -> tuple[BaseChatModel, BaseChatModel | None, str]:
     """Enforce strict Mode Binding (FIX-01).
 
@@ -249,10 +268,19 @@ def _resolve_mode_models(
         )
     main_m = build_deepseek_chat_model(
         api_key=api_key,
-        model_name=planner_model_name if planner_model_name != "eval_scripted_offline" else "deepseek-chat",
+        model_name=planner_model_name if planner_model_name != "eval_scripted_offline" else "deepseek-flash",
+        temperature=temperature,
+        max_output_tokens=max_output_tokens,
+        thinking_mode=thinking_mode,
     )
     sum_m = (
-        build_deepseek_chat_model(api_key=api_key, model_name=summary_model_name)
+        build_deepseek_chat_model(
+            api_key=api_key,
+            model_name=summary_model_name,
+            temperature=temperature,
+            max_output_tokens=max_output_tokens,
+            thinking_mode=thinking_mode,
+        )
         if summary_model_name and summary_model_name not in {"eval_scripted_offline", planner_model_name}
         else None
     )
@@ -270,6 +298,9 @@ def build_dry_run_plan(
     planner_model_name: str = "eval_scripted_offline",
     summary_model_name: str = "eval_scripted_offline",
     judge_model_name: str = "none",
+    thinking_mode: str = "disabled",
+    max_output_tokens: int = 2048,
+    temperature: float = 0.2,
     global_budget: GlobalEvaluationBudget | None = None,
     allow_paid: bool = False,
 ) -> DryRunPlan:
@@ -282,6 +313,7 @@ def build_dry_run_plan(
     ]
     g_budget = global_budget or GlobalEvaluationBudget()
     default_planner_budget = PlannerBudget()
+    default_ctx = ContextBudgetConfig()
     per_run_research = _per_run_max_research_requests(default_planner_budget.research)
 
     total_runs = len(selected) * max(1, trial_count) * len(configs)
@@ -302,14 +334,44 @@ def build_dry_run_plan(
         if mode is EvaluationMode.OFFLINE or judge_model_name == "none"
         else min(total_runs, g_budget.max_total_judge_calls)
     )
+    max_live_provider_reqs = 0 if mode is not EvaluationMode.LIVE else max_research_reqs
+
+    case_context_overrides = {
+        c.case_id: dict(c.budget_overrides)
+        for c in selected
+        if c.budget_overrides
+    }
+    context_profile = {
+        "default_natural": {
+            "model_context_window": default_ctx.model_context_window,
+            "pruning_trigger_ratio": default_ctx.pruning_trigger_ratio,
+            "summarization_trigger_ratio": default_ctx.summarization_trigger_ratio,
+            "output_token_reserve": default_ctx.output_token_reserve,
+        },
+        "case_overrides": case_context_overrides,
+    }
 
     if mode is EvaluationMode.OFFLINE:
+        conservative_max_cost: float | None = 0.0
         est_cost = "$0.00 (deterministic offline scripted model + frozen providers)"
         cost_note = "Zero paid API calls in offline mode (0 live provider requests)."
     else:
-        est_low = round(total_runs * 0.003, 4)
-        est_high = round(total_runs * 0.025, 4)
-        est_cost = f"~${est_low:.4f} - ${est_high:.4f} USD (unverified model-only estimate; NOT a guaranteed cap)"
+        total_max_attempts = max_planner_attempts + max_summary_attempts
+        peak = DEEPSEEK_FLASH_PRICING_USD_PER_1M["peak"]
+        conservative_max_cost = round(
+            total_max_attempts
+            * (
+                (default_ctx.model_context_window * peak["cache_miss_input"])
+                + (max_output_tokens * peak["output"])
+            )
+            / 1_000_000.0,
+            4,
+        )
+        est_cost = (
+            f"<= ~${conservative_max_cost:.4f} USD unverified conservative upper bound "
+            f"({total_max_attempts} max attempts x {default_ctx.model_context_window} input / "
+            f"{max_output_tokens} output @ peak 100% cache-miss; NOT a guaranteed cap)"
+        )
         provider_note = (
             "Research requests hit local Frozen Providers ($0 provider API cost; 0 live paid provider requests)."
             if mode is EvaluationMode.CONTROLLED
@@ -317,6 +379,7 @@ def build_dry_run_plan(
         )
         cost_note = f"{DEEPSEEK_PRICE_REFERENCE} {provider_note} Paid execution requires explicit Owner authorization."
 
+    git_sha, _ = _git_info()
     return DryRunPlan(
         mode=mode,
         dataset_version=DATASET_V1_VERSION,
@@ -344,6 +407,16 @@ def build_dry_run_plan(
             f"Clamp & stop if total research requests >= {g_budget.max_total_research_requests} (per-run base={per_run_research})",
             f"Enforce per-run monotonic Overall Deadline <= {g_budget.per_run_deadline_seconds}s",
         ),
+        thinking_mode=thinking_mode if mode is not EvaluationMode.OFFLINE else "n/a",
+        max_output_tokens=max_output_tokens,
+        temperature=temperature,
+        max_retries=0,
+        max_planned_live_provider_requests=max_live_provider_reqs,
+        conservative_max_cost_usd=conservative_max_cost,
+        context_profile=context_profile,
+        optimization_version=OPTIMIZATION_VERSION,
+        frozen_environment_version=FROZEN_ENVIRONMENT_VERSION,
+        baseline_git_sha=git_sha,
     )
 
 
@@ -459,6 +532,124 @@ def classify_failure_taxonomy(
     }
 
 
+def _compute_comparative_metrics(
+    *,
+    raw_events: list[dict[str, Any]],
+    metrics_dict: dict[str, Any] | None,
+    grade: IndependentGradeReport,
+    trace_integrity: dict[str, Any],
+    repair_opps: int,
+    repair_success: bool,
+) -> dict[str, Any]:
+    """Compute Section 11 comparative metrics across Search, Knowledge, Planning, Context & Tool Integrity."""
+    place_calls = 0
+    empty_place_calls = 0
+    fallback_attempts = 0
+    seen_place_queries: set[tuple[Any, ...]] = set()
+    repeated_place_queries = 0
+    dup_fact_attempts = 0
+    already_available_hits = 0
+    draft_updates = 0
+    validation_attempts = 0
+    finalization_reserve_activations = 0
+    model_calls_so_far = 0
+    tool_calls_so_far = 0
+    model_calls_before_first_draft: int | str = "NOT_OBSERVED"
+    tool_calls_before_first_draft: int | str = "NOT_OBSERVED"
+
+    for ev in raw_events:
+        et = ev.get("event_type")
+        p = ev.get("payload") or {}
+        if et == "model_attempt_finished":
+            model_calls_so_far += 1
+        elif et == "finalization_reserve_active":
+            finalization_reserve_activations += 1
+        elif et == "tool_call_requested":
+            tool_calls_so_far += 1
+            tname = p.get("tool_name")
+            targs = p.get("args") or {}
+            if tname == "search_places":
+                place_calls += 1
+                q_sig = (
+                    str(targs.get("query") or "").strip().casefold(),
+                    str(targs.get("category") or "").strip().casefold(),
+                    targs.get("meal_only"),
+                    tuple(sorted(str(x).casefold() for x in (targs.get("tags") or ()))),
+                )
+                if q_sig in seen_place_queries:
+                    repeated_place_queries += 1
+                else:
+                    seen_place_queries.add(q_sig)
+            elif tname == "update_draft_itinerary":
+                draft_updates += 1
+                if model_calls_before_first_draft == "NOT_OBSERVED":
+                    model_calls_before_first_draft = model_calls_so_far
+                    tool_calls_before_first_draft = tool_calls_so_far - 1
+            elif tname == "validate_draft_itinerary":
+                validation_attempts += 1
+        elif et == "tool_call_finished":
+            tname = p.get("tool_name")
+            res = p.get("result") or {}
+            if tname == "search_places" and isinstance(res, dict):
+                if res.get("status") == "empty" or res.get("count") == 0:
+                    empty_place_calls += 1
+                diag = res.get("search_diagnostics") or {}
+                if isinstance(diag, dict) and diag.get("fallback_used"):
+                    fallback_attempts += 1
+            elif tname == "record_research_fact" and isinstance(res, dict):
+                if res.get("already_available") is True or res.get("status") == "already_available":
+                    dup_fact_attempts += 1
+                    already_available_hits += 1
+
+    m = metrics_dict or {}
+    return {
+        "search_efficiency": {
+            "total_place_search_calls": place_calls,
+            "empty_place_search_count": empty_place_calls,
+            "empty_place_search_rate": round(empty_place_calls / place_calls, 4) if place_calls else 0.0,
+            "repeated_equivalent_place_queries": repeated_place_queries,
+            "fallback_attempts": fallback_attempts,
+        },
+        "knowledge_utilization": {
+            "duplicate_fact_registration_attempts": dup_fact_attempts,
+            "already_available_fact_hits": already_available_hits,
+            "required_fact_recall": grade.required_fact_recall,
+            "fact_precision": grade.grounding.fact_precision if grade.grounding else None,
+            "historical_claim_accuracy": grade.historical_claim_accuracy,
+            "final_effective_fact_accuracy": grade.final_effective_fact_accuracy,
+            "fact_correction_success": grade.fact_correction_success,
+            "fact_correction_status": grade.fact_correction_status,
+            "unsupported_claims": grade.unsupported_claim_count,
+        },
+        "planning_progress": {
+            "model_calls_before_first_draft": model_calls_before_first_draft,
+            "tool_calls_before_first_draft": tool_calls_before_first_draft,
+            "draft_update_count": draft_updates,
+            "validation_attempts": validation_attempts,
+            "repair_opportunities": repair_opps,
+            "repair_succeeded": repair_success,
+            "finalization_reserve_activations": finalization_reserve_activations,
+        },
+        "context_efficiency": {
+            "context_editing_events": m.get("context_editing_count", 0),
+            "cleared_tool_outputs": m.get("cleared_tool_messages_count", 0),
+            "repeated_evidence_recoveries": m.get("repeated_evidence_recoveries", 0),
+            "active_working_set_peak_size": m.get("active_working_set_peak_size", 0),
+            "active_working_set_peak_tokens": m.get("active_working_set_peak_tokens", 0),
+            "summarization_events": m.get("summarization_count", 0),
+            "peak_context_tokens": m.get("max_input_context_tokens", 0),
+            "total_reported_input_tokens": m.get("input_tokens_reported"),
+        },
+        "tool_call_integrity": {
+            "parsed_valid": trace_integrity.get("tool_calls_parsed_valid", 0),
+            "parsed_invalid": trace_integrity.get("tool_calls_parsed_invalid", 0),
+            "recovery_feedback_events": sum(1 for e in raw_events if e.get("event_type") == "invalid_tool_recovery_feedback"),
+            "schema_rejected": trace_integrity.get("tool_calls_schema_rejected", 0),
+            "finish_tool_calls_anomalies": trace_integrity.get("finish_tool_calls_anomalies", 0),
+        },
+    }
+
+
 def compute_pass_at_k_and_power_k(trial_successes: list[bool]) -> dict[str, Any]:
     """Compute empirical single-run rate, pass@k (any pass), and pass^k (all pass) from actual trials."""
     k = len(trial_successes)
@@ -488,6 +679,9 @@ async def run_planner_evaluation_async(
     planner_model_name: str = "eval_scripted_offline",
     summary_model_name: str = "eval_scripted_offline",
     judge_model_name: str = "none",
+    thinking_mode: str = "disabled",
+    max_output_tokens: int = 2048,
+    temperature: float = 0.2,
     global_budget: GlobalEvaluationBudget | None = None,
     allow_paid: bool = False,
     output_dir: Path | None = None,
@@ -526,6 +720,8 @@ async def run_planner_evaluation_async(
     observed_planner_model_types: set[str] = set()
     observed_summary_model_types: set[str] = set()
     observed_provider_modes: set[str] = set()
+    observed_model_names: set[str] = set()
+    observed_system_fingerprints: set[str] = set()
 
     case_records: list[dict[str, Any]] = []
     trace_records: list[dict[str, Any]] = []
@@ -565,6 +761,9 @@ async def run_planner_evaluation_async(
                     summary_model_factory=summary_model_factory,
                     planner_model_name=planner_model_name,
                     summary_model_name=summary_model_name,
+                    thinking_mode=thinking_mode,
+                    max_output_tokens=max_output_tokens,
+                    temperature=temperature,
                 )
                 observed_planner_model_types.add(getattr(model, "_llm_type", type(model).__name__))
                 if s_model is not None:
@@ -666,6 +865,13 @@ async def run_planner_evaluation_async(
                     )
 
                 raw_events = [e.to_dict() for e in observer.events]
+                for ev in raw_events:
+                    if ev.get("event_type") in {"model_attempt_finished", "summary_attempt_finished"}:
+                        p = ev.get("payload") or {}
+                        if p.get("observed_model_name"):
+                            observed_model_names.add(str(p["observed_model_name"]))
+                        if p.get("system_fingerprint"):
+                            observed_system_fingerprints.add(str(p["system_fingerprint"]))
                 trace_integrity = observer.trace_integrity_summary()
                 grade = grade_planner_run(
                     case=case,
@@ -741,6 +947,16 @@ async def run_planner_evaluation_async(
                     repair_opps > 0 and val_hist and val_hist[-1].get("is_valid", False)
                 )
 
+                metrics_dict = asdict(m) if m is not None else None
+                comparative = _compute_comparative_metrics(
+                    raw_events=raw_events,
+                    metrics_dict=metrics_dict,
+                    grade=grade,
+                    trace_integrity=trace_integrity,
+                    repair_opps=repair_opps,
+                    repair_success=repair_success,
+                )
+
                 case_records.append(
                     {
                         "case_id": case.case_id,
@@ -763,7 +979,11 @@ async def run_planner_evaluation_async(
                         "execution_status": exec_status,
                         "outcome_status": run_result.status.value,
                         "termination_reason": term_reason,
+                        "termination_detail": getattr(run_result.metrics, "termination_detail", None),
+                        "run_summary": run_result.summary,
+                        "blockers": list(run_result.blockers),
                         "runtime_validation_is_valid": run_result.validation.is_valid,
+                        "runtime_validation_error_codes": [f.code for f in run_result.validation.errors],
                         "independent_grade": asdict(grade),
                         "agentevals_match": asdict(traj_eval),
                         "agentevals_judge": asdict(judge_eval),
@@ -771,7 +991,8 @@ async def run_planner_evaluation_async(
                         "failure_taxonomy": taxonomy,
                         "repair_opportunities": repair_opps,
                         "repair_succeeded": repair_success,
-                        "metrics": asdict(m) if m is not None else None,
+                        "metrics": metrics_dict,
+                        "comparative_metrics": comparative,
                         "observer_event_count": len(raw_events),
                         "observer_errors": list(observer.observer_errors),
                     }
@@ -796,6 +1017,8 @@ async def run_planner_evaluation_async(
         "python_version": sys.version.split()[0],
         "agentevals_version": get_agentevals_version(),
         "runtime_version": RUNTIME_VERSION,
+        "optimization_version": OPTIMIZATION_VERSION,
+        "frozen_environment_version": FROZEN_ENVIRONMENT_VERSION,
         "dataset_version": DATASET_V1_VERSION,
         "dataset_sha256": compute_dataset_hash(all_cases),
         "grader_version": PLANNER_GRADER_VERSION,
@@ -807,6 +1030,14 @@ async def run_planner_evaluation_async(
         "planner_model": planner_model_name,
         "summary_model": summary_model_name,
         "judge_model": judge_model_name,
+        "thinking_mode": thinking_mode if mode is not EvaluationMode.OFFLINE else "n/a",
+        "max_output_tokens": max_output_tokens,
+        "temperature": temperature,
+        "max_retries": 0,
+        "observed_model_metadata": {
+            "model_names": sorted(observed_model_names),
+            "system_fingerprints": sorted(observed_system_fingerprints),
+        },
         "price_reference": DEEPSEEK_PRICE_REFERENCE if mode is not EvaluationMode.OFFLINE else "offline_zero_cost",
         "trial_count": trial_count,
         "experiment_configs": [asdict(c) for c in configs],
@@ -930,6 +1161,8 @@ def _summarize_slice(records: list[dict[str, Any]], *, mode: EvaluationMode) -> 
         "false_infeasibility_count": false_infeas,
         "honest_incomplete_count": honest_inc,
         "runtime_validator_false_positives": rt_fp,
+        "runtime_feasibility_disagreements": sum(1 for r in executed if r["independent_grade"].get("runtime_feasibility_disagreement")),
+        "research_goal_failures": sum(1 for r in executed if r["independent_grade"].get("research_goal_failure")),
         "safety_violations": safety_v,
         "cost_per_successful_plan": cost_per_plan,
         "judge_cost_summary": "0.0_offline" if mode is EvaluationMode.OFFLINE else "tracked_separately_unknown",

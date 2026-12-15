@@ -344,6 +344,20 @@ def restore_workspace_from_snapshot(
         return " ".join(text.casefold().split())
 
     for f in snapshot.facts:
+        f = dict(f)
+        invalid_price_value = False
+        if str(f.get("fact_type", "")).casefold() == "price":
+            from .evidence import normalize_price_value
+            try:
+                canonical_value, price_metadata = normalize_price_value(
+                    f.get("value"), currency=f.get("currency"), unit=f.get("unit"),
+                    audience=f.get("audience"), applicable_date=f.get("applicable_date"),
+                    applicable_days=f.get("applicable_days"), is_free=f.get("is_free"),
+                )
+                f["value"] = canonical_value
+                f.update(price_metadata)
+            except ValueError:
+                invalid_price_value = True
         excerpt = str(f.get("supporting_excerpt") or "").strip()
         src_url = str(f.get("original_source_url") or "").strip()
         src_ev_id = f.get("source_evidence_id")
@@ -364,11 +378,11 @@ def restore_workspace_from_snapshot(
         )
 
         notes = list(f.get("verification_notes") or ())
-        if not has_verified_source:
+        if not has_verified_source or invalid_price_value:
             status = EvidenceStatus.UNKNOWN
             ver_level = VerificationLevel.UNVERIFIED
             notes.append(
-                "Downgraded on snapshot restore: backing raw source record missing or excerpt mismatch."
+                "Downgraded on snapshot restore: invalid price shape or backing source mismatch."
             )
         else:
             # Re-verify semantics deterministically instead of trusting snapshot's declared level

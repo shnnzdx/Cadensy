@@ -88,7 +88,13 @@ class EvaluationObserver:
             out: dict[str, Any] = {}
             for k, v in list(value.items())[:25]:
                 ks = str(k)
-                if any(s in ks.lower() for s in ("api_key", "token", "secret", "password", "authorization")):
+                ks_low = ks.lower()
+                is_numeric_token_counter = ks_low.endswith("_tokens") and (
+                    v is None or isinstance(v, (int, float))
+                )
+                if not is_numeric_token_counter and any(
+                    s in ks_low for s in ("api_key", "token", "secret", "password", "authorization")
+                ):
                     out[ks] = "[redacted]"
                 else:
                     out[ks] = self._sanitize_value(v, depth=depth + 1)
@@ -234,12 +240,25 @@ class EvaluationObserver:
             err_count = len(self.observer_errors)
 
         requested_from_model = 0
+        parsed_valid = 0
+        parsed_invalid = 0
+        schema_rejected = 0
+        finish_anomalies = 0
         executed = 0
         succeeded = 0
         tool_errors = 0
         for ev in events_copy:
             if ev.event_type == "model_attempt_finished":
-                requested_from_model += len(ev.payload.get("tool_calls") or [])
+                v_cnt = len(ev.payload.get("tool_calls") or [])
+                inv_cnt = int(ev.payload.get("invalid_tool_call_count") or 0)
+                parsed_valid += v_cnt
+                parsed_invalid += inv_cnt
+                requested_from_model += v_cnt + inv_cnt
+                if ev.payload.get("argument_parsing_status") == "finish_tool_calls_without_parsed_calls":
+                    finish_anomalies += 1
+            elif ev.event_type == "tool_call_schema_error":
+                schema_rejected += 1
+                tool_errors += 1
             elif ev.event_type == "tool_call_requested":
                 executed += 1
             elif ev.event_type == "tool_call_finished":
@@ -255,6 +274,10 @@ class EvaluationObserver:
             "trace_complete": err_count == 0,
             "observer_error_count": err_count,
             "tool_calls_requested": requested_from_model,
+            "tool_calls_parsed_valid": parsed_valid,
+            "tool_calls_parsed_invalid": parsed_invalid,
+            "tool_calls_schema_rejected": schema_rejected,
+            "finish_tool_calls_anomalies": finish_anomalies,
             "tool_calls_executed": executed,
             "tool_calls_succeeded": succeeded,
             "tool_calls_failed_or_blocked": tool_errors,

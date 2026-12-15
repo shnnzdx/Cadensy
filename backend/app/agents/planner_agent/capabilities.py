@@ -47,6 +47,7 @@ from .contracts import (
     SoftPreferenceSummary,
     TripPlanningBrief,
 )
+from .place_query import filter_places_normalized
 
 SessionFactory = Callable[[], Session]
 
@@ -268,6 +269,7 @@ class CadensyPlaceCacheReader:
         all_places = self._load_all(destination)
         return _filter_places(
             all_places,
+            destination=destination,
             query=query,
             category=category,
             meal_only=meal_only,
@@ -333,6 +335,7 @@ class InMemoryPlaceEvidenceReader:
         pool = self._by_dest.get(key, ())
         return _filter_places(
             pool,
+            destination=destination,
             query=query,
             category=category,
             meal_only=meal_only,
@@ -353,51 +356,23 @@ class InMemoryPlaceEvidenceReader:
 def _filter_places(
     pool: Sequence[PlaceEvidence],
     *,
+    destination: str = "",
     query: str | None,
     category: str | None,
     meal_only: bool | None,
     tags: Sequence[str],
     limit: int,
 ) -> tuple[PlaceEvidence, ...]:
-    q = (query or "").strip().casefold()
-    cat = (category or "").strip().casefold()
-    wanted_tags = {t.strip().casefold() for t in tags if t and t.strip()}
-    bounded_limit = max(1, min(limit, 30))
-
-    matched: list[PlaceEvidence] = []
-    for place in pool:
-        if meal_only is True and not place.is_meal_venue:
-            continue
-        if meal_only is False and place.is_meal_venue:
-            continue
-        if cat:
-            place_cat = (place.category or "").casefold()
-            tag_set = {t.casefold() for t in place.tags}
-            if cat not in place_cat and cat not in tag_set:
-                continue
-        if wanted_tags:
-            place_tags = {t.casefold() for t in (*place.tags, *place.dietary_tags)}
-            if not wanted_tags.issubset(place_tags):
-                continue
-        if q:
-            haystack = " ".join(
-                part
-                for part in (
-                    place.name,
-                    place.local_name or "",
-                    place.category or "",
-                    place.address or "",
-                    " ".join(place.tags),
-                    " ".join(place.dietary_tags),
-                )
-                if part
-            ).casefold()
-            if q not in haystack:
-                continue
-        matched.append(place)
-        if len(matched) >= bounded_limit:
-            break
-    return tuple(matched)
+    matched, _ = filter_places_normalized(
+        pool,
+        destination=destination,
+        query=query,
+        category=category,
+        meal_only=meal_only,
+        tags=tags,
+        limit=limit,
+    )
+    return matched
 
 
 def _looks_like_meal(tags: tuple[str, ...], category: str | None) -> bool:

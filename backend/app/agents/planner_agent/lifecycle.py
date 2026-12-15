@@ -517,6 +517,11 @@ class BudgetedChatModel(BaseChatModel):
         est_out = 0
         rep_in: int | None = None
         rep_out: int | None = None
+        rep_cache_hit: int | None = None
+        rep_cache_miss: int | None = None
+        observed_model_name: str | None = None
+        system_fingerprint: str | None = None
+        finish_reason: str | None = None
         for gen in result.generations:
             msg = gen.message
             est_out += estimate_text_tokens(str(msg.content))
@@ -528,6 +533,25 @@ class BudgetedChatModel(BaseChatModel):
                     rep_in = (rep_in or 0) + usage["input_tokens"]
                 if isinstance(usage.get("output_tokens"), int):
                     rep_out = (rep_out or 0) + usage["output_tokens"]
+                in_details = usage.get("input_token_details")
+                if isinstance(in_details, dict) and isinstance(in_details.get("cache_read"), int):
+                    rep_cache_hit = (rep_cache_hit or 0) + in_details["cache_read"]
+            resp_meta = getattr(msg, "response_metadata", None)
+            if isinstance(resp_meta, dict):
+                if isinstance(resp_meta.get("model_name"), str):
+                    observed_model_name = resp_meta["model_name"]
+                if isinstance(resp_meta.get("system_fingerprint"), str):
+                    system_fingerprint = resp_meta["system_fingerprint"]
+                if isinstance(resp_meta.get("finish_reason"), str):
+                    finish_reason = resp_meta["finish_reason"]
+                tok_usage = resp_meta.get("token_usage")
+                if isinstance(tok_usage, dict):
+                    if isinstance(tok_usage.get("prompt_cache_hit_tokens"), int):
+                        rep_cache_hit = tok_usage["prompt_cache_hit_tokens"]
+                    if isinstance(tok_usage.get("prompt_cache_miss_tokens"), int):
+                        rep_cache_miss = tok_usage["prompt_cache_miss_tokens"]
+        if rep_cache_miss is None and rep_in is not None and rep_cache_hit is not None:
+            rep_cache_miss = max(0, rep_in - rep_cache_hit)
         self.lifecycle.model_usage.record_success(
             role=self.role,
             est_input_tokens=est_in,
@@ -547,6 +571,31 @@ class BudgetedChatModel(BaseChatModel):
                 if isinstance(first_msg, AIMessage)
                 else []
             )
+            raw_invalid = (
+                getattr(first_msg, "invalid_tool_calls", None) or []
+                if isinstance(first_msg, AIMessage)
+                else []
+            )
+            invalid_tc_list = [
+                {
+                    "id": itc.get("id") if isinstance(itc, dict) else getattr(itc, "id", None),
+                    "name": itc.get("name") if isinstance(itc, dict) else getattr(itc, "name", None),
+                    "error": str(
+                        itc.get("error") if isinstance(itc, dict) else getattr(itc, "error", "")
+                    )[:200],
+                    "args_preview": str(
+                        itc.get("args") if isinstance(itc, dict) else getattr(itc, "args", "")
+                    )[:160],
+                }
+                for itc in raw_invalid
+            ]
+            if invalid_tc_list:
+                parsing_status = "invalid_tool_calls_present"
+            elif finish_reason == "tool_calls" and not tc_list:
+                parsing_status = "finish_tool_calls_without_parsed_calls"
+            else:
+                parsing_status = "ok"
+
             ev_name = (
                 "summary_attempt_finished"
                 if self.role == "summary"
@@ -560,11 +609,33 @@ class BudgetedChatModel(BaseChatModel):
                     "est_output_tokens": est_out,
                     "reported_input_tokens": rep_in,
                     "reported_output_tokens": rep_out,
+                    "reported_cache_hit_tokens": rep_cache_hit,
+                    "reported_cache_miss_tokens": rep_cache_miss,
+                    "observed_model_name": observed_model_name,
+                    "system_fingerprint": system_fingerprint,
+                    "finish_reason": finish_reason,
+                    "valid_tool_call_count": len(tc_list),
+                    "invalid_tool_call_count": len(invalid_tc_list),
+                    "invalid_tool_calls": invalid_tc_list,
+                    "argument_parsing_status": parsing_status,
                     "latency_ms": int((time.perf_counter() - started) * 1000),
                     "tool_calls": tc_list,
                     "content_preview": str(first_msg.content)[:300] if first_msg is not None else "",
                 },
             )
+            if parsing_status != "ok":
+                self.observer.record(
+                    "invalid_tool_call_detected",
+                    {
+                        "role": self.role,
+                        "finish_reason": finish_reason,
+                        "argument_parsing_status": parsing_status,
+                        "valid_tool_call_count": len(tc_list),
+                        "invalid_tool_call_count": len(invalid_tc_list),
+                        "invalid_tool_calls": invalid_tc_list,
+                        "reported_output_tokens": rep_out,
+                    },
+                )
 
     def _generate(
         self,
@@ -581,14 +652,17 @@ class BudgetedChatModel(BaseChatModel):
                 {"role": self.role, "message_count": len(messages)},
             )
         try:
-            if hasattr(self.inner, "_generate"):
+            if isinstance(self.inner, BaseChatModel):
                 result = self.inner._generate(
                     messages, stop=stop, run_manager=run_manager, **kwargs
                 )
             else:
                 from langchain_core.outputs import ChatGeneration
 
-                msg = self.inner.invoke(messages, **kwargs)
+                invoke_kwargs = dict(kwargs)
+                if stop is not None:
+                    invoke_kwargs["stop"] = stop
+                msg = self.inner.invoke(messages, **invoke_kwargs)
                 result = ChatResult(generations=[ChatGeneration(message=msg)])
         except BaseException as exc:
             self.lifecycle.model_usage.record_failure(
@@ -619,7 +693,7 @@ class BudgetedChatModel(BaseChatModel):
                 {"role": self.role, "message_count": len(messages)},
             )
         rem = self.lifecycle.clock.remaining_for_work()
-        if hasattr(self.inner, "_agenerate"):
+        if isinstance(self.inner, BaseChatModel):
             coro = self.inner._agenerate(
                 messages, stop=stop, run_manager=run_manager, **kwargs
             )
@@ -629,8 +703,12 @@ class BudgetedChatModel(BaseChatModel):
         else:
             from langchain_core.outputs import ChatGeneration
 
+            invoke_kwargs = dict(kwargs)
+            if stop is not None:
+                invoke_kwargs["stop"] = stop
+
             async def _run_inner() -> ChatResult:
-                msg = await self.inner.ainvoke(messages, **kwargs)
+                msg = await self.inner.ainvoke(messages, **invoke_kwargs)
                 return ChatResult(generations=[ChatGeneration(message=msg)])
 
         try:
