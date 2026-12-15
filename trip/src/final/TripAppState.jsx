@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { baseUpdates as fallbackBaseUpdates, demoDataEnabled, initialDays as fallbackDays, trip as fallbackTrip } from './tripContent.js'
 import { restoreTripAppBootstrapState } from './technicalSessionBootstrap.js'
-import { createSessionRuntime, SESSION_RUNTIME_CODES } from '../../../shared/session-runtime/index.js'
+import { createSessionRuntime, SESSION_RUNTIME_CODES, sessionRequestIdentityIsCurrent } from '../../../shared/session-runtime/index.js'
 import { classifyTechnicalSessionInvalidation } from './technicalSessionInvalidation.js'
 import { guestJoinPayload, validateInviteJoinResult } from './invite-join-flow.js'
 import { createDurableConversationClient } from './durableConversationClient.js'
@@ -480,6 +480,8 @@ export function TripAppProvider({ children }) {
   }, [sessionRuntime, technicalSessionFacts])
 
   const sessionRequestJson = useCallback(async (scope, path, options = {}) => {
+    const requestFacts = { ...technicalSessionFacts }
+    const requestEpoch = sessionRuntime.getRequestEpoch()
     const response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
       headers: {
@@ -492,11 +494,18 @@ export function TripAppProvider({ children }) {
     if (!response.ok) {
       const body = await response.json().catch(() => ({}))
       const message = messageFromResponseBody(body, response.status)
-      const invalidationCause = classifyTechnicalSessionInvalidation({
+      const requestIsCurrent = sessionRequestIdentityIsCurrent({
         scope,
-        facts: technicalSessionFacts,
-        status: response.status,
+        requestFacts,
+        currentFacts: technicalSessionFactsRef.current,
+        requestEpoch,
+        currentEpoch: sessionRuntime.getRequestEpoch(),
       })
+      const invalidationCause = requestIsCurrent ? classifyTechnicalSessionInvalidation({
+        scope,
+        facts: requestFacts,
+        status: response.status,
+      }) : null
       if (invalidationCause) {
         applyTechnicalSessionInvalidation(invalidationCause, message)
       }

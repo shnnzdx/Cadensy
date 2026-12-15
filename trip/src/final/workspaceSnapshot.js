@@ -91,9 +91,11 @@ export const normalizeWorkspacePlan = (currentPlan, snapshot) => {
   }
 }
 
+const compareNativeStrings = (left, right) => left < right ? -1 : left > right ? 1 : 0
+
 const byPositionKey = (left, right) => (
-  String(left.position_key ?? '').localeCompare(String(right.position_key ?? ''), 'en')
-  || String(left.id).localeCompare(String(right.id), 'en')
+  compareNativeStrings(String(left.position_key ?? ''), String(right.position_key ?? ''))
+  || compareNativeStrings(String(left.id), String(right.id))
 )
 
 export const resolveLegacyTimeEditCompatibility = (snapshot, timeCardId, activityById) => {
@@ -127,7 +129,7 @@ export const independentWorkspaceLanes = (days, snapshot) => {
 
   const itemById = new Map((days || []).flatMap(day => day.items || []).map(item => [item.id, item]))
   for (const card of [...(snapshot.time_cards || [])].sort((a, b) => (
-    String(a.day_date).localeCompare(String(b.day_date), 'en') || byPositionKey(a, b)
+    compareNativeStrings(String(a.day_date), String(b.day_date)) || byPositionKey(a, b)
   ))) ensureDay(card.day_date).timeCards.push({
     ...card,
     compatibilityItem: resolveLegacyTimeEditCompatibility(snapshot, card.id, itemById),
@@ -135,7 +137,7 @@ export const independentWorkspaceLanes = (days, snapshot) => {
 
   const projectedActivityIds = new Set()
   for (const card of [...(snapshot.activity_cards || [])].sort((a, b) => (
-    String(a.day_date).localeCompare(String(b.day_date), 'en') || byPositionKey(a, b)
+    compareNativeStrings(String(a.day_date), String(b.day_date)) || byPositionKey(a, b)
   ))) {
     projectedActivityIds.add(card.id)
     const day = ensureDay(card.day_date)

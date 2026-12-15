@@ -126,7 +126,8 @@ test("phase 1 current authoritative invalid credential 401 clears the local tech
   assert.match(backendAuth, /raise AuthRequired\("Invalid or expired session"\)/);
   assert.match(backendApi, /except auth_service\.AuthRequired as exc:\s*raise HTTPException\(401, str\(exc\)\)/s);
   const tripContextClientError = await readFile(new URL("../../trip/src/final/tripContextClientError.js", import.meta.url), "utf8");
-  assert.match(tripAppState, /const invalidationCause = classifyTechnicalSessionInvalidation\(\{/);
+  assert.match(tripAppState, /const requestIsCurrent = sessionRequestIdentityIsCurrent\(\{/);
+  assert.match(tripAppState, /const invalidationCause = requestIsCurrent \? classifyTechnicalSessionInvalidation\(\{/);
   assert.match(tripAppState, /sessionRuntime\.invalidateTechnicalSession\(technicalSessionFacts, cause\)/);
   assert.match(tripAppState, /import \{ friendlyError, messageFromResponseBody \} from '\.\/tripContextClientError\.js'/);
   assert.match(tripAppState, /const message = messageFromResponseBody\(body, response\.status\)/);

@@ -139,6 +139,63 @@ test('independent lane projection preserves stable IDs, separate position order,
   assert.equal(day.activityCards[1].issues[0].label, 'Activity has no paired time card.')
 })
 
+test('fractional index lanes use native Base62 ordering for mixed-case keys', () => {
+  const laneCard = (id, position_key) => ({ id, day_date: '2026-08-15', time_value: 9, position_key })
+  const snapshot = {
+    time_cards: ['a0a', 'a0Z', 'a0', 'a1'].map((key, index) => laneCard(`time-${index}`, key)),
+    activity_cards: ['a0a', 'a0Z', 'a0', 'a1'].map((key, index) => ({ ...laneCard(`activity-${index}`, key), title: key })),
+    projection: [],
+    issues: [],
+  }
+  const [day] = independentWorkspaceLanes([], snapshot)
+  assert.deepEqual(day.timeCards.map(card => card.position_key), ['a0', 'a0Z', 'a0a', 'a1'])
+  assert.deepEqual(day.activityCards.map(({ card }) => card.position_key), ['a0', 'a0Z', 'a0a', 'a1'])
+})
+
+test('late authorization failure from a previous session cannot invalidate the current session', async () => {
+  const { createSessionRuntime, SESSION_RUNTIME_CODES, sessionRequestIdentityIsCurrent } = await import('../../shared/session-runtime/index.js')
+  const runtime = createSessionRuntime({ storage: null })
+  const client = makeClient()
+  const oldSession = runtime.adoptAccountAuth({ token: 'account-a', activeTripId: 'trip-a', membershipId: 'member-a' })
+  const oldRequest = { facts: oldSession.facts, epoch: runtime.getRequestEpoch() }
+  const response = deferred()
+  const request = response.promise
+
+  const currentSession = runtime.adoptAccountAuth({ token: 'account-b', activeTripId: 'trip-b', membershipId: 'member-b' })
+  const currentRequestIdentity = runtime.requestIdentityFor('trip', currentSession.facts)
+  assert.equal(currentRequestIdentity.ok, true)
+  const currentKey = workspaceSnapshotKey({ sessionIdentity: 'account:member-b', membershipId: 'member-b', tripId: 'trip-b', planId: 'plan-b' })
+  client.setQueryData(currentKey, { plan_id: 'plan-b', workspace_revision: 4, title: 'B workspace' })
+  const activeSelection = { cardId: 'activity-b', lane: 'activity' }
+
+  const failure = { status: 403 }
+  response.resolve(failure)
+  const returned = await request
+  assert.equal(returned.status, 403)
+  const oldIdentityStillCurrent = sessionRequestIdentityIsCurrent({
+    scope: 'trip',
+    requestFacts: oldRequest.facts,
+    currentFacts: currentSession.facts,
+    requestEpoch: oldRequest.epoch,
+    currentEpoch: runtime.getRequestEpoch(),
+  })
+  assert.equal(oldIdentityStillCurrent, false)
+  if (oldIdentityStillCurrent) runtime.invalidateTechnicalSession(oldRequest.facts, SESSION_RUNTIME_CODES.invalidation.MEMBERSHIP_CREDENTIALS_INVALID)
+  assert.equal(runtime.requestIdentityFor('trip', currentSession.facts).ok, true)
+  assert.equal(client.getQueryData(currentKey).title, 'B workspace')
+  assert.equal(activeSelection.cardId, 'activity-b')
+
+  const liveEpoch = runtime.getRequestEpoch()
+  assert.equal(sessionRequestIdentityIsCurrent({
+    scope: 'trip', requestFacts: currentSession.facts, currentFacts: currentSession.facts,
+    requestEpoch: liveEpoch, currentEpoch: runtime.getRequestEpoch(),
+  }), true, 'a current identity must still process a real authorization revocation')
+  const invalidated = runtime.invalidateTechnicalSession(currentSession.facts, SESSION_RUNTIME_CODES.invalidation.MEMBERSHIP_CREDENTIALS_INVALID)
+  assert.equal(invalidated.facts.kind, 'account')
+  assert.equal(runtime.requestIdentityFor('trip', invalidated.facts).ok, false)
+  client.clear()
+})
+
 test('offline new writes are rejected before mutation; the write policy cannot pause and auto-resume them', async () => {
   const client = makeClient()
   let executions = 0

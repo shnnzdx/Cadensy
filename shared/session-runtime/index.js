@@ -69,6 +69,18 @@ export const SESSION_RUNTIME_CODES = Object.freeze({
   }),
 });
 
+export function sessionRequestIdentityIsCurrent({ scope, requestFacts, currentFacts, requestEpoch, currentEpoch }) {
+  if (requestEpoch !== currentEpoch || !requestFacts || !currentFacts) return false;
+  if (scope === "account") {
+    return requestFacts.kind === "account" && currentFacts.kind === "account";
+  }
+  if (scope !== "trip") return false;
+  return requestFacts.kind === currentFacts.kind
+    && requestFacts.kind !== "none"
+    && requestFacts.activeTripId === currentFacts.activeTripId
+    && requestFacts.membershipId === currentFacts.membershipId;
+}
+
 class SessionRuntimeContractError extends Error {
   /**
    * @param {string} code
@@ -139,6 +151,7 @@ class SessionRuntimeContractError extends Error {
 export function createSessionRuntime(options = {}) {
   let privateAccountToken = null;
   let privateGuestToken = null;
+  let requestEpoch = 0;
 
   return {
     restoreTechnicalSession,
@@ -146,6 +159,7 @@ export function createSessionRuntime(options = {}) {
     adoptGuestAuth,
     adoptTechnicalTripContext,
     requestIdentityFor,
+    getRequestEpoch: () => requestEpoch,
     readInviteAdoption,
     invalidateTechnicalSession,
     logoutTechnicalSession,
@@ -155,6 +169,7 @@ export function createSessionRuntime(options = {}) {
    * @returns {RestoreTechnicalSessionResult}
    */
   function restoreTechnicalSession() {
+    requestEpoch += 1;
     const warnings = [];
     const storage = resolveStorageCapability(options.storage, warnings);
     if (!storage) {
@@ -198,6 +213,7 @@ export function createSessionRuntime(options = {}) {
    * @returns {{ facts: TechnicalSessionFacts, warnings: string[] }}
    */
   function adoptAccountAuth(input) {
+    requestEpoch += 1;
     const token = requireNonEmptyString(
       input?.token,
       INVALID_ADOPTION_INPUT,
@@ -232,6 +248,7 @@ export function createSessionRuntime(options = {}) {
    * @returns {{ facts: TechnicalSessionFacts, warnings: string[] }}
    */
   function adoptGuestAuth(input) {
+    requestEpoch += 1;
     const token = requireNonEmptyString(
       input?.token,
       INVALID_ADOPTION_INPUT,
@@ -274,6 +291,7 @@ export function createSessionRuntime(options = {}) {
    * @returns {{ facts: TechnicalSessionFacts, warnings: string[] }}
    */
   function adoptTechnicalTripContext(input) {
+    requestEpoch += 1;
     const activeTripId = requireNonEmptyString(
       input?.activeTripId,
       INVALID_ADOPTION_INPUT,
@@ -434,6 +452,7 @@ export function createSessionRuntime(options = {}) {
    * @returns {{ facts: TechnicalSessionFacts, warnings: string[] }}
    */
   function invalidateTechnicalSession(currentFacts, cause) {
+    requestEpoch += 1;
     if (![ACCOUNT_CREDENTIALS_INVALID, MEMBERSHIP_CREDENTIALS_INVALID].includes(cause)) {
       throw new SessionRuntimeContractError(
         INVALID_ADOPTION_INPUT,
@@ -492,6 +511,7 @@ export function createSessionRuntime(options = {}) {
       }
     }
 
+    requestEpoch += 1;
     privateAccountToken = null;
     privateGuestToken = null;
     const warnings = [];

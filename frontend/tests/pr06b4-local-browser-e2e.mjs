@@ -889,6 +889,26 @@ async function exerciseCanvasBrowserAcceptance(session) {
   const closeoutPlan = await fetchCurrentPlan(session);
   const workspaceBeforeLanes = await browserApi(session, `/api/plans/${closeoutPlan.planId}/workspace`);
   assert.equal(workspaceBeforeLanes.response.status, 200);
+  const renderedDay = await session.frame.locator('.dayCanvasViewport').evaluateAll(nodes => {
+    const node = nodes.find(day => day.querySelector('.independentCardLanes'));
+    if (!node) return null;
+    return {
+      dayDate: node.dataset.dayDate,
+      timeCardIds: [...node.querySelectorAll('.timeCardLane .independentTimeCard')].map(card => card.dataset.timeCardId),
+      activityCardIds: [...node.querySelectorAll('.activityCardLane .canvasActivity')].map(card => card.dataset.cardId),
+    };
+  });
+  assert.ok(renderedDay?.dayDate, 'Canvas must render a day with independent card lanes');
+  const expectedTimeIds = (workspaceBeforeLanes.body.time_cards || [])
+    .filter(card => card.day_date === renderedDay.dayDate)
+    .sort((left, right) => left.position_key < right.position_key ? -1 : left.position_key > right.position_key ? 1 : left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+    .map(card => card.id);
+  const expectedActivityIds = (workspaceBeforeLanes.body.activity_cards || [])
+    .filter(card => card.day_date === renderedDay.dayDate)
+    .sort((left, right) => left.position_key < right.position_key ? -1 : left.position_key > right.position_key ? 1 : left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+    .map(card => card.id);
+  assert.deepEqual(renderedDay.timeCardIds, expectedTimeIds, 'TimeCard DOM order must match native PostgreSQL C-collation key order');
+  assert.deepEqual(renderedDay.activityCardIds, expectedActivityIds, 'ActivityCard DOM order must match native PostgreSQL C-collation key order');
   const laneCounts = new Map();
   for (const card of workspaceBeforeLanes.body.time_cards || []) {
     const counts = laneCounts.get(card.day_date) || { times: 0, activities: 0 };
