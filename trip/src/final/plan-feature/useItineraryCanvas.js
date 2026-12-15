@@ -13,7 +13,6 @@ import { itemCanEdit, liveEditPermissionRecheck } from './a2CollaborationContrac
 import {
   buildDateOperation,
   buildDeleteOperation,
-  buildDurationOperation,
   buildTimeOperation,
   canReapplyIntent,
   canvasRecoveryAction,
@@ -640,13 +639,6 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     submitOperations([operation], { expectedRevision: appRef.current.planRevision })
   }, [submitOperations])
 
-  const onDurationChange = useCallback((item, minutes) => {
-    if (!itemCanEdit(item)) return
-    const operation = buildDurationOperation(item, minutes)
-    if (!operation) return
-    submitOperations([operation], { expectedRevision: appRef.current.planRevision })
-  }, [submitOperations])
-
   const onDateChange = useCallback((item, dayDate) => {
     if (!itemCanEdit(item)) return
     const operation = buildDateOperation(item, dayDate)
@@ -810,7 +802,6 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     beginPointer,
     onTimeKeyDown,
     onTimeInput,
-    onDurationChange,
     onDateChange,
     requestRemove,
     confirmRemove,

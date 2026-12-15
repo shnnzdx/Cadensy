@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { useTripApp } from '../TripAppState.jsx'
 import { workspaceIdentityChanged } from './canvasGestureContract.js'
 import { useItineraryCanvas } from './useItineraryCanvas.js'
+import { useWorkspaceUiStore } from '../workspaceUiStore.js'
 
 const groupCommentsByItem = rows => (rows || []).reduce((grouped, comment) => {
   const itemId = comment.plan_item_id || comment.planItemId
@@ -31,9 +32,11 @@ export function usePlanInteractionRuntime({ currentTrip }) {
   const [commentError, setCommentError] = useState('')
   const [drawerItem, setDrawerItem] = useState(null)
   const [drawerMode, setDrawerMode] = useState('ask')
-  const [selectedTripItemId, setSelectedTripItemId] = useState(null)
+  const selectedTripItemId = useWorkspaceUiStore(state => state.selectedActivityId)
+  const setSelectedTripItemId = useWorkspaceUiStore(state => state.selectActivity)
   const [highlightedItemId, setHighlightedItemId] = useState(null)
-  const [railDay, setRailDay] = useState('all')
+  const railDay = useWorkspaceUiStore(state => state.activeDayId)
+  const setRailDay = useWorkspaceUiStore(state => state.setActiveDay)
   const [addStopContext, setAddStopContext] = useState(null)
   const openDaysTouched = useRef(false)
   const openedForTrip = useRef(null)

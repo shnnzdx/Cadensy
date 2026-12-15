@@ -7,7 +7,7 @@ const tripAppStateUrl = new URL("../../trip/src/final/TripAppState.jsx", import.
 test("phase 5 TripAppState delegates request identity ownership to session-runtime while keeping scope selection local", async () => {
   const source = await readFile(tripAppStateUrl, "utf8");
 
-  assert.match(source, /import \{ createSessionRuntime, SESSION_RUNTIME_CODES \} from '\.\.\/\.\.\/\.\.\/shared\/session-runtime\/index\.js'/);
+  assert.match(source, /import \{ createSessionRuntime, SESSION_RUNTIME_CODES, sessionRequestIdentityIsCurrent \} from '\.\.\/\.\.\/\.\.\/shared\/session-runtime\/index\.js'/);
   assert.match(source, /const \[sessionRuntime\] = useState\(\(\) => createSessionRuntime\(\)\)/);
   assert.match(source, /const identityHeadersFor = useCallback\(scope => \{\s*const identity = sessionRuntime\.requestIdentityFor\(scope, technicalSessionFacts\)/s);
   assert.match(source, /const sessionRequestJson = useCallback\(async \(scope, path, options = \{\}\) => \{/);

@@ -63,12 +63,14 @@ test("phase 4 PlanFeature consumes coherent view and actions surfaces from both 
   assert.doesNotMatch(source, /tripHref\(currentTrip\.id, 'conflict'\)/);
 });
 
-test("phase 3 interaction runtime currently shares selection across url focus, list selection, highlight, and map rail", async () => {
+test("phase 3 interaction runtime shares selected activity and active day through the workspace store", async () => {
   const source = await loadInteractionRuntimeSource();
 
-  assert.match(source, /const \[selectedTripItemId, setSelectedTripItemId\] = useState\(null\)/);
+  assert.match(source, /const selectedTripItemId = useWorkspaceUiStore\(state => state\.selectedActivityId\)/);
+  assert.match(source, /const setSelectedTripItemId = useWorkspaceUiStore\(state => state\.selectActivity\)/);
   assert.match(source, /const \[highlightedItemId, setHighlightedItemId\] = useState\(null\)/);
-  assert.match(source, /const \[railDay, setRailDay\] = useState\('all'\)/);
+  assert.match(source, /const railDay = useWorkspaceUiStore\(state => state\.activeDayId\)/);
+  assert.match(source, /const setRailDay = useWorkspaceUiStore\(state => state\.setActiveDay\)/);
   assert.match(source, /const focusPlanItem = useCallback\(\(itemId\) => \{/);
   assert.match(source, /document\.getElementById\(`trip-item-\$\{itemId\}`\)\?\.scrollIntoView/);
   assert.doesNotMatch(source, /data-round-item-id/);

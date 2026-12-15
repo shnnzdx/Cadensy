@@ -125,7 +125,8 @@ test("phase 7 TripAppState invalidates technical session on authoritative 401 wi
   assert.match(source, /import \{ classifyTechnicalSessionInvalidation \} from '\.\/technicalSessionInvalidation\.js'/);
   assert.match(source, /const applyTechnicalSessionInvalidation = useCallback\(\(cause, message\) => \{/);
   assert.match(source, /const invalidated = sessionRuntime\.invalidateTechnicalSession\(technicalSessionFacts, cause\)/);
-  assert.match(source, /const invalidationCause = classifyTechnicalSessionInvalidation\(\{/);
+  assert.match(source, /const requestIsCurrent = sessionRequestIdentityIsCurrent\(\{/);
+  assert.match(source, /const invalidationCause = requestIsCurrent \? classifyTechnicalSessionInvalidation\(\{/);
   assert.match(source, /if \(invalidationCause\) \{\s*applyTechnicalSessionInvalidation\(invalidationCause, message\)\s*\}/s);
   assert.doesNotMatch(source, /if \(response\.status === 403\)[\s\S]*invalidateTechnicalSession/);
   assert.doesNotMatch(source, /if \(response\.status === 404\)[\s\S]*invalidateTechnicalSession/);

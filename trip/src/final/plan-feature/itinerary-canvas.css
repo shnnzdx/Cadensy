@@ -713,6 +713,68 @@
 .canvasConnector button{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 8px}
 
 /* Timeline Rail & Stop Rows */
+.independentCardLanes{
+  display:grid;
+  grid-template-columns:124px minmax(0,1fr);
+  align-items:start;
+  gap:12px;
+}
+.timeCardLane,.activityCardLane{
+  display:grid;
+  align-content:start;
+  min-width:0;
+  gap:10px;
+}
+.independentLaneLabel{
+  position:absolute;
+  width:1px;
+  height:1px;
+  padding:0;
+  margin:-1px;
+  overflow:hidden;
+  clip:rect(0,0,0,0);
+  white-space:nowrap;
+  border:0;
+}
+.independentTimeCard{
+  display:grid;
+  justify-items:center;
+  gap:5px;
+  min-width:0;
+}
+.independentTimeInput{
+  position:absolute;
+  width:1px;
+  height:1px;
+  opacity:0;
+  pointer-events:none;
+}
+.independentTimeCard.isEditing .independentTimeInput{
+  position:static;
+  width:58px;
+  height:28px;
+  opacity:1;
+  pointer-events:auto;
+  color:var(--cadensy-ink);
+}
+.cardAdvisoryIssue{
+  max-width:100%;
+  margin:0;
+  padding:5px 8px;
+  border:1px solid #E9D6C6;
+  border-radius:7px;
+  background:#FFF8F2;
+  color:#805B3F;
+  font-size:11px;
+  line-height:1.35;
+}
+.activityAdvisoryIssue{margin:0 0 0 44px}
+.canvasRowActivityOnly{
+  grid-template-columns:minmax(0,1fr)!important;
+  gap:8px!important;
+  padding-left:0!important;
+}
+.canvasStop.is-independent-activity::before{display:none}
 .canvasStop{position:relative;z-index:1;display:grid;gap:0}
 .canvasStop::before{
   content:"";
@@ -770,9 +832,9 @@
 .canvasActivity.drop-swap{outline:2px solid var(--cadensy-nav);outline-offset:2px;background:#F0F6F7;box-shadow:0 0 0 4px rgba(57,120,141,.14),var(--cadensy-shadow-lift)}
 .canvasActivity.drop-protected,
 .timeBlock.drop-protected{outline:2px solid var(--cadensy-terracotta)}
-.canvasStop.isSource.is-time .timeBlock,
+.independentTimeCard.isSource.is-time .timeBlock,
+.independentTimeCard.isSource.is-combined .timeBlock,
 .canvasStop.isSource.is-activity .canvasActivity,
-.canvasStop.isSource.is-combined .timeBlock,
 .canvasStop.isSource.is-combined .canvasActivity{
   border-style:dashed;
   background:rgba(255,255,255,.45);
@@ -1240,6 +1302,17 @@
   .dayCanvasViewport{
     padding:4px 10px 12px;
   }
+  .independentCardLanes{
+    grid-template-columns:88px minmax(0,1fr);
+    gap:8px;
+  }
+  .independentTimeCard .timeBlock{
+    width:78px;
+    min-height:78px;
+    padding:9px;
+    border-radius:50%;
+  }
+  .activityAdvisoryIssue{margin-left:0}
   .canvasStop::before{
     left:83px;
     top:40px;

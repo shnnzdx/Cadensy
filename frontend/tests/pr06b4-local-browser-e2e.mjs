@@ -335,6 +335,9 @@ async function exerciseCanvasBrowserAcceptance(session) {
   const secondStop = session.frame.locator('.canvasStop').nth(1);
   await firstStop.waitFor({ state: 'visible', timeout: 20_000 });
   await secondStop.waitFor({ state: 'visible', timeout: 20_000 });
+  const firstItemId = await firstStop.locator('.canvasActivity').getAttribute('data-item-id');
+  const secondItemId = await secondStop.locator('.canvasActivity').getAttribute('data-item-id');
+  const timeNodeFor = itemId => session.frame.locator(`.timeBlock[data-item-id="${itemId}"]`);
   await session.frame.locator('.tripMapRail .leaflet-marker-icon').first().waitFor({ state: 'visible', timeout: 20_000 });
   await session.frame.locator('.finalPlanPanel h2').waitFor({ state: 'visible', timeout: 20_000 });
 
@@ -450,28 +453,30 @@ async function exerciseCanvasBrowserAcceptance(session) {
   await session.frame.locator('.assistantDrawer > header > button').click();
   await session.frame.locator('.tripMapRail .tripLeafletMap').waitFor({ state: 'visible', timeout: 10_000 });
 
-  // The rail must grow with a stop, rather than being an overlay limited to
-  // the viewport height; the compact time block must not match card height.
-  const timeline = await firstStop.evaluate(node => {
-    const rail = getComputedStyle(node, '::before');
-    const time = node.querySelector('.timeBlock');
-    const activity = node.querySelector('.canvasActivity');
+  // Time and Activity card identities render in separate independently ordered lanes.
+  const timeline = await firstViewport.evaluate(node => {
+    const timeLane = node.querySelector('.timeCardLane');
+    const activityLane = node.querySelector('.activityCardLane');
+    const time = timeLane?.querySelector('.timeBlock');
+    const activity = activityLane?.querySelector('.canvasActivity');
     return {
-      railPosition: rail.position,
-      railBottom: rail.bottom,
+      separateLanes: Boolean(timeLane && activityLane && timeLane !== activityLane),
+      stableTimeCardId: time?.closest('.independentTimeCard')?.dataset.cardId || null,
+      stableActivityCardId: activity?.dataset.cardId || null,
       timeHeight: time?.getBoundingClientRect().height || 0,
       activityHeight: activity?.getBoundingClientRect().height || 0,
     };
   });
-  assert.equal(timeline.railPosition, 'absolute');
-  assert.equal(timeline.railBottom, '0px');
-  assert.ok(timeline.timeHeight < timeline.activityHeight, 'time block must remain compact beside an expanded activity card');
+  assert.equal(timeline.separateLanes, true, 'TimeCard and ActivityCard must have separate lane containers');
+  assert.equal(timeline.stableTimeCardId, await firstViewport.locator('.independentTimeCard').first().getAttribute('data-time-card-id'));
+  assert.equal(timeline.stableActivityCardId, firstItemId);
+  assert.ok(timeline.timeHeight > 0 && timeline.activityHeight > 0, 'both independent card lanes must render visible cards');
 
   // Time Node Selection, Time Editing, and Time Dragging remain separate
   // interactions. The exposed input owns editing; the circular ring owns
   // selection; only the dedicated handle begins a drag.
-  const firstTimeNode = firstStop.locator('.timeBlock');
-  const secondTimeNode = session.frame.locator('.canvasStop').nth(1).locator('.timeBlock');
+  const firstTimeNode = timeNodeFor(firstItemId);
+  const secondTimeNode = timeNodeFor(secondItemId);
   const selectionPosition = await firstTimeNode.evaluate(node => {
     const input = node.querySelector('.activityStartTime')?.getBoundingClientRect();
     const rect = node.getBoundingClientRect();
@@ -487,7 +492,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
   await session.frame.locator('body').press('Escape');
   assert.equal(await session.frame.locator('.timeBlock.isSelected').count(), 0, 'Escape must clear time-node selection before a standalone drag');
 
-  const timeEditControl = firstStop.locator('.timeEditButton');
+  const timeEditControl = firstTimeNode.locator('.timeEditButton');
   const timeEditControlPresentation = await timeEditControl.evaluate(node => {
     const style = getComputedStyle(node);
     const rect = node.getBoundingClientRect();
@@ -496,7 +501,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
   assert.equal(timeEditControlPresentation.opacity, '1', 'time editing entry point must be visible, not an invisible click overlay');
   assert.ok(timeEditControlPresentation.width > 30 && timeEditControlPresentation.height > 16, 'time editing entry point must provide a real target');
   await timeEditControl.click();
-  const visibleTimeEditor = firstStop.locator('.activityStartTime');
+  const visibleTimeEditor = firstTimeNode.locator('.activityStartTime');
   await visibleTimeEditor.waitFor({ state: 'visible' });
   const timeEditorPresentation = await visibleTimeEditor.evaluate(node => {
     const style = getComputedStyle(node);
@@ -510,9 +515,8 @@ async function exerciseCanvasBrowserAcceptance(session) {
 
   // 1. Time drag: assert HTTP 200 AND authoritative Current Plan revision + start_hour change.
   const planBeforeTime = await fetchCurrentPlan(session);
-  const firstItemId = await firstStop.locator('.canvasActivity').getAttribute('data-item-id');
   const initialWrites = session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
-  const timeHandle = firstStop.locator('.timeBlock [data-drag-handle]');
+  const timeHandle = firstTimeNode.locator('[data-drag-handle]');
   const timeBox = await timeHandle.boundingBox();
   assert.ok(timeBox);
   await pointerDrag(session, timeHandle, { x: timeBox.x + timeBox.width / 2, y: timeBox.y + timeBox.height / 2 + 32 });
@@ -528,7 +532,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
   assert.equal(timeLiftedPreview.shellBorderWidth, '0px');
   assert.equal(timeLiftedPreview.radius, '50%');
   assert.ok(Math.abs(timeLiftedPreview.width - timeLiftedPreview.height) < 1, 'lifted time preview must remain circular');
-  assert.equal(await firstStop.locator('.timeBlock').evaluate(node => getComputedStyle(node).opacity), '0.42');
+  assert.equal(await firstTimeNode.evaluate(node => getComputedStyle(node).opacity), '0.42');
   assert.equal(await firstStop.locator('.canvasActivity').evaluate(node => getComputedStyle(node).opacity), '1');
   const timeWrite = session.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/direct-edits'));
   await session.page.mouse.up();
@@ -612,17 +616,28 @@ async function exerciseCanvasBrowserAcceptance(session) {
   const writesBeforeCombinedEscape = session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
   const stop0 = session.frame.locator('.canvasStop').first();
   const stop1 = session.frame.locator('.canvasStop').nth(1);
-  await stop0.locator('.timeBlock').click({ position: { x: 60, y: 12 } });
-  await stop0.locator('.canvasActivity').click({ modifiers: ['Control'], position: { x: 80, y: 16 } });
-  await stop1.locator('.timeBlock').click({ modifiers: ['Control'], position: { x: 60, y: 12 } });
-  await stop1.locator('.canvasActivity').click({ modifiers: ['Control'], position: { x: 80, y: 16 } });
+  const stop0Id = await stop0.locator('.canvasActivity').getAttribute('data-item-id');
+  const stop1Id = await stop1.locator('.canvasActivity').getAttribute('data-item-id');
+  const stop0Time = timeNodeFor(stop0Id);
+  const stop1Time = timeNodeFor(stop1Id);
+  await session.frame.locator('body').evaluate(() => window.getSelection()?.removeAllRanges());
+  await stop0Time.click({ position: { x: 60, y: 12 } });
+  await stop0.locator('.canvasActivity').click({ modifiers: ['Control'], position: { x: 5, y: 5 } });
+  await stop1Time.click({ modifiers: ['Control'], position: { x: 60, y: 12 } });
+  await stop1.locator('.canvasActivity').click({ modifiers: ['Control'], position: { x: 5, y: 5 } });
+  for (const selectedBlock of [
+    session.frame.locator(`.timeBlock.isSelected[data-item-id="${stop0Id}"]`),
+    stop0.locator('.canvasActivity.isSelected'),
+    session.frame.locator(`.timeBlock.isSelected[data-item-id="${stop1Id}"]`),
+    stop1.locator('.canvasActivity.isSelected'),
+  ]) await selectedBlock.waitFor({ state: 'visible', timeout: 5_000 });
   const combinedHandle = stop0.locator('.canvasActivity [data-drag-handle]');
   const combinedBox = await combinedHandle.boundingBox();
   assert.ok(combinedBox);
   await pointerDrag(session, combinedHandle, { x: combinedBox.x + combinedBox.width / 2, y: combinedBox.y + combinedBox.height / 2 + 28 });
   await session.frame.locator('.dragOverlay.is-combined').waitFor({ state: 'visible' });
-  for (const sourceStop of [stop0, stop1]) {
-    assert.equal(await sourceStop.locator('.timeBlock').evaluate(node => getComputedStyle(node).opacity), '0.42', 'combined drag must placeholder every source timeBlock');
+  for (const [sourceStop, sourceTime] of [[stop0, stop0Time], [stop1, stop1Time]]) {
+    assert.equal(await sourceTime.evaluate(node => getComputedStyle(node).opacity), '0.42', 'combined drag must placeholder every source timeCard');
     assert.equal(await sourceStop.locator('.canvasActivity').evaluate(node => getComputedStyle(node).opacity), '0.42', 'combined drag must placeholder every source activity');
   }
   await combinedHandle.focus();
@@ -658,7 +673,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
   await session.frame.locator('body').evaluate(() => { window.scrollTo(0, 320); });
   await sleep(100);
   await crossDayStop.scrollIntoViewIfNeeded();
-  await crossDayStop.locator('.timeBlock').click({ position: { x: 60, y: 12 } });
+  await timeNodeFor(crossDayItemId).click({ position: { x: 60, y: 12 } });
   await crossDayStop.locator('.canvasActivity').click({ modifiers: ['Control'], position: { x: 80, y: 16 } });
   const crossDayHandle = crossDayStop.locator('.canvasActivity [data-drag-handle]');
   await crossDayHandle.hover();
@@ -719,7 +734,8 @@ async function exerciseCanvasBrowserAcceptance(session) {
   const planBeforeStale = await fetchCurrentPlan(session);
   const staleStop = session.frame.locator('.canvasStop').first();
   const staleItemId = await staleStop.locator('.canvasActivity').getAttribute('data-item-id');
-  const staleHandle = staleStop.locator('.timeBlock [data-drag-handle]');
+  const staleHandle = timeNodeFor(staleItemId).locator('[data-drag-handle]');
+  await staleHandle.scrollIntoViewIfNeeded();
   const staleHandleBox = await staleHandle.boundingBox();
   assert.ok(staleHandleBox);
   await pointerDrag(session, staleHandle, { x: staleHandleBox.x + staleHandleBox.width / 2, y: staleHandleBox.y + staleHandleBox.height / 2 + 32 });
@@ -737,7 +753,11 @@ async function exerciseCanvasBrowserAcceptance(session) {
     }),
   });
   assert.equal(externalWrite.response.status, 200, 'external concurrent edit must advance server plan revision');
+  const staleWriteCallsBeforeDrop = session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
   await session.page.mouse.up();
+  await sleep(400);
+  const staleDropCalls = session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).slice(staleWriteCallsBeforeDrop);
+  assert.ok(staleDropCalls.every(call => call.status === 409), `a stale drop may be rejected by the server, never committed: ${JSON.stringify(staleDropCalls)}`);
   await session.frame.locator('.canvasConflict, .canvasFeedback.is-rejected').first().waitFor({ state: 'visible', timeout: 10_000 });
   const planAfterStale = await fetchCurrentPlan(session);
   assert.equal(planAfterStale.revision, planBeforeStale.revision + 1, 'stale in-drag drop must not overwrite the newer server revision');
@@ -764,8 +784,10 @@ async function exerciseCanvasBrowserAcceptance(session) {
   await sleep(150);
   const planBeforeKeyboard = await fetchCurrentPlan(session);
   const keyboardTimeStop = session.frame.locator('.canvasStop').first();
-  await keyboardTimeStop.locator('.timeEditButton').click();
-  const keyboardTime = keyboardTimeStop.locator('.activityStartTime');
+  const keyboardItemId = await keyboardTimeStop.locator('.canvasActivity').getAttribute('data-item-id');
+  const keyboardTimeCard = timeNodeFor(keyboardItemId);
+  await keyboardTimeCard.locator('.timeEditButton').click();
+  const keyboardTime = keyboardTimeCard.locator('.activityStartTime');
   await keyboardTime.focus();
   const keyboardWrite = session.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/direct-edits'));
   await keyboardTime.press('ArrowDown');
@@ -790,10 +812,12 @@ async function exerciseCanvasBrowserAcceptance(session) {
       if (!node) return [];
       return node.scrollWidth > node.clientWidth + 1 ? [{ selector, scrollWidth: node.scrollWidth, clientWidth: node.clientWidth }] : [];
     });
-    const firstRow = document.querySelector('.canvasRow');
-    const timeRect = firstRow?.querySelector('.timeBlock')?.getBoundingClientRect();
-    const activityRect = firstRow?.querySelector('.canvasActivity')?.getBoundingClientRect();
-    const clippedControls = [...(firstRow?.querySelectorAll('button, input, select') || [])]
+    const laneRoot = document.querySelector('[data-independent-card-lanes]');
+    const timeLane = laneRoot?.querySelector('.timeCardLane');
+    const activityLane = laneRoot?.querySelector('.activityCardLane');
+    const timeRect = timeLane?.querySelector('.timeBlock')?.getBoundingClientRect();
+    const activityRect = activityLane?.querySelector('.canvasActivity')?.getBoundingClientRect();
+    const clippedControls = [...(laneRoot?.querySelectorAll('button, input, select') || [])]
       .filter(el => {
         const rect = el.getBoundingClientRect();
         return rect.width > 0 && (rect.right > window.innerWidth + 1 || rect.left < -1);
@@ -802,7 +826,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
     return {
       overflows,
       clippedControls,
-      timeStackedAboveActivity: Boolean(timeRect && activityRect && timeRect.bottom <= activityRect.top + 4),
+      lanesIndependent: Boolean(timeLane && activityLane && timeLane !== activityLane),
       timeRect: timeRect ? { left: Math.round(timeRect.left), right: Math.round(timeRect.right), top: Math.round(timeRect.top), bottom: Math.round(timeRect.bottom) } : null,
       activityRect: activityRect ? { left: Math.round(activityRect.left), right: Math.round(activityRect.right), top: Math.round(activityRect.top), bottom: Math.round(activityRect.bottom) } : null,
     };
@@ -810,7 +834,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
   evidence.push({ mobileLayout });
   assert.deepEqual(mobileLayout.overflows, [], `mobile 390px containers must not overflow horizontally: ${JSON.stringify(mobileLayout.overflows)}`);
   assert.deepEqual(mobileLayout.clippedControls, [], `mobile 390px controls must stay within viewport: ${JSON.stringify(mobileLayout.clippedControls)}`);
-  assert.equal(mobileLayout.timeStackedAboveActivity, true, 'mobile 390px must stack compact Time Block above Activity Block');
+  assert.equal(mobileLayout.lanesIndependent, true, 'mobile 390px keeps separately rendered TimeCard and ActivityCard lanes');
 
   const mobileHeaderShot = await capture(mobile.page, 'mobile-390-header.png');
   // Verify Invite tab in mobile horizontal nav can scroll completely into view without page overflow.
@@ -839,7 +863,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
   const planBeforeTouch = await fetchCurrentPlan(mobile);
   const mobileFirstStop = mobile.frame.locator('.canvasStop').first();
   const mobileTouchItemId = await mobileFirstStop.locator('.canvasActivity').getAttribute('data-item-id');
-  const mobileTimeHandle = mobileFirstStop.locator('.timeBlock [data-drag-handle]');
+  const mobileTimeHandle = mobile.frame.locator(`.timeBlock[data-item-id="${mobileTouchItemId}"] [data-drag-handle]`);
   let mobileTouchShot = null;
   const touchWritePromise = mobile.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/direct-edits'));
   await dispatchTouchDrag(mobile, mobileTimeHandle, 36, {
@@ -859,6 +883,86 @@ async function exerciseCanvasBrowserAcceptance(session) {
   );
   assert.deepEqual(mobile.pageErrors, [], 'mobile touch session must emit zero page errors');
   await mobile.context.close();
+
+  // Exercise actual unmatched cards through the semantic API and verify that
+  // query refresh preserves existing React card nodes by their own IDs.
+  const closeoutPlan = await fetchCurrentPlan(session);
+  const workspaceBeforeLanes = await browserApi(session, `/api/plans/${closeoutPlan.planId}/workspace`);
+  assert.equal(workspaceBeforeLanes.response.status, 200);
+  const renderedDay = await session.frame.locator('.dayCanvasViewport').evaluateAll(nodes => {
+    const node = nodes.find(day => day.querySelector('.independentCardLanes'));
+    if (!node) return null;
+    return {
+      dayDate: node.dataset.dayDate,
+      timeCardIds: [...node.querySelectorAll('.timeCardLane .independentTimeCard')].map(card => card.dataset.timeCardId),
+      activityCardIds: [...node.querySelectorAll('.activityCardLane .canvasActivity')].map(card => card.dataset.cardId),
+    };
+  });
+  assert.ok(renderedDay?.dayDate, 'Canvas must render a day with independent card lanes');
+  const expectedTimeIds = (workspaceBeforeLanes.body.time_cards || [])
+    .filter(card => card.day_date === renderedDay.dayDate)
+    .sort((left, right) => left.position_key < right.position_key ? -1 : left.position_key > right.position_key ? 1 : left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+    .map(card => card.id);
+  const expectedActivityIds = (workspaceBeforeLanes.body.activity_cards || [])
+    .filter(card => card.day_date === renderedDay.dayDate)
+    .sort((left, right) => left.position_key < right.position_key ? -1 : left.position_key > right.position_key ? 1 : left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+    .map(card => card.id);
+  assert.deepEqual(renderedDay.timeCardIds, expectedTimeIds, 'TimeCard DOM order must match native PostgreSQL C-collation key order');
+  assert.deepEqual(renderedDay.activityCardIds, expectedActivityIds, 'ActivityCard DOM order must match native PostgreSQL C-collation key order');
+  const laneCounts = new Map();
+  for (const card of workspaceBeforeLanes.body.time_cards || []) {
+    const counts = laneCounts.get(card.day_date) || { times: 0, activities: 0 };
+    counts.times += 1;
+    laneCounts.set(card.day_date, counts);
+  }
+  for (const card of workspaceBeforeLanes.body.activity_cards || []) {
+    const counts = laneCounts.get(card.day_date) || { times: 0, activities: 0 };
+    counts.activities += 1;
+    laneCounts.set(card.day_date, counts);
+  }
+  const balancedDates = [...laneCounts].filter(([, counts]) => counts.times === counts.activities).map(([date]) => date);
+  assert.ok(balancedDates.length >= 2, 'browser fixture needs two dates with balanced lanes for isolated unmatched-card checks');
+  const stableTimeNode = await session.frame.locator('.independentTimeCard').first().elementHandle();
+  const stableActivityNode = await session.frame.locator('.canvasActivity').first().elementHandle();
+  const unmatchedActivityResponse = await api(session.token, `/api/plans/${closeoutPlan.planId}/card-operations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `cw03-unpaired-activity-${Date.now()}` },
+    body: JSON.stringify({ operations: [{
+      action: 'create_activity_card',
+      day_date: balancedDates[0],
+      title: 'CW-03 Unmatched Activity',
+      place: 'CW-03 Unmatched Activity',
+    }] }),
+  });
+  assert.equal(unmatchedActivityResponse.response.status, 200, `semantic API must accept the incomplete ActivityCard: ${JSON.stringify(unmatchedActivityResponse.body)}`);
+  const unmatchedActivityId = unmatchedActivityResponse.body.results[0].card_id;
+  const unmatchedActivityNode = session.frame.locator(`.canvasActivity[data-card-id="${unmatchedActivityId}"]`);
+  await unmatchedActivityNode.waitFor({ state: 'visible', timeout: 10_000 });
+  assert.equal(await unmatchedActivityNode.getAttribute('data-projected-time-card-id'), null);
+  assert.equal(await unmatchedActivityNode.getByText('Activity has no paired time card.').count(), 0);
+  const unmatchedActivityIssue = session.frame.locator(`.canvasStop:has([data-card-id="${unmatchedActivityId}"])`).getByText('Activity has no paired time card.');
+  await unmatchedActivityIssue.waitFor({ state: 'visible', timeout: 10_000 });
+  assert.equal(await unmatchedActivityNode.getByText('00:00').count(), 0, 'an unpaired ActivityCard must not fabricate a midnight time');
+  assert.equal(await stableTimeNode.evaluate(node => node.isConnected), true, 'an unrelated Query refresh must preserve the TimeCard React node');
+  assert.equal(await stableActivityNode.evaluate(node => node.isConnected), true, 'an unrelated Query refresh must preserve the ActivityCard React node');
+
+  const duplicateDate = balancedDates[1];
+  const duplicateValue = workspaceBeforeLanes.body.time_cards.find(card => card.day_date === duplicateDate)?.time_value;
+  assert.ok(duplicateValue != null, 'browser fixture needs a known time for duplicate-time evidence');
+  const unmatchedTimeResponse = await api(session.token, `/api/plans/${closeoutPlan.planId}/card-operations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `cw03-unpaired-time-${Date.now()}` },
+    body: JSON.stringify({ operations: [{ action: 'create_time_card', day_date: duplicateDate, time_value: duplicateValue }] }),
+  });
+  assert.equal(unmatchedTimeResponse.response.status, 200, 'semantic API must accept the unmatched duplicate TimeCard');
+  const unmatchedTimeId = unmatchedTimeResponse.body.results[0].card_id;
+  const unmatchedTimeNode = session.frame.locator(`.independentTimeCard[data-card-id="${unmatchedTimeId}"]`);
+  await unmatchedTimeNode.waitFor({ state: 'visible', timeout: 10_000 });
+  await unmatchedTimeNode.getByText('Time card has no paired activity.').waitFor({ state: 'visible', timeout: 10_000 });
+  await unmatchedTimeNode.getByText('Another time card has this same time.').waitFor({ state: 'visible', timeout: 10_000 });
+  assert.equal(await unmatchedTimeNode.getByText('Time card has no paired activity.').count(), 1);
+  assert.equal(await unmatchedTimeNode.getByText('Another time card has this same time.').count(), 1);
+
   assert.deepEqual(session.pageErrors, [], 'desktop canvas session must emit zero page errors');
 
   const capturedShots = [

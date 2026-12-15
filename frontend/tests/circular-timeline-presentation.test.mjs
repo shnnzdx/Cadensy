@@ -10,7 +10,7 @@ test("circular timeline keeps time, activity, and drag previews as distinct obje
   ]);
 
   assert.match(canvas, /className="timeEditButton timeNodeStart"/);
-  assert.match(canvas, /className="activityStartTime"/);
+  assert.match(canvas, /className="activityStartTime(?: independentTimeInput)?"/);
   assert.match(canvas, /className="timeNodeEnd"/);
   assert.match(canvas, /className="canvasActivityIndex"/);
   assert.match(canvas, /<details className="canvasDetails">/);
@@ -24,7 +24,7 @@ test("circular timeline keeps time, activity, and drag previews as distinct obje
   assert.doesNotMatch(styles, /\.canvasTimelineNode\{/);
   assert.doesNotMatch(styles, /\.activityStartTime\{[\s\S]*opacity:0/);
   assert.match(styles, /\.activityStartTime:focus-visible\{[\s\S]*outline:2px/);
-  assert.match(styles, /\.canvasStop\.isSource\.is-time \.timeBlock[\s\S]*opacity:\.42/);
+  assert.match(styles, /\.independentTimeCard\.isSource\.is-time \.timeBlock[\s\S]*opacity:\.42/);
   assert.match(styles, /\.dragOverlay\.is-time[\s\S]*background:transparent/);
   assert.match(styles, /\.dragPreviewActivityCard[\s\S]*box-shadow/);
   assert.match(styles, /\.canvasActivity\.drop-swap[\s\S]*box-shadow/);
