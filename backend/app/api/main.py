@@ -680,10 +680,12 @@ def _comment_out(db: Session, comment: PlanItemComment, me: TripMembership) -> d
 
 
 def _plan_out(db: Session, trip_id: str, me: TripMembership | None = None) -> dict:
+    trip = db.scalar(select(Trip).where(Trip.id == trip_id))
+    if trip is None:
+        raise HTTPException(404, "Trip not found")
     plan = db.scalar(select(Plan).where(Plan.trip_id == trip_id))
     if plan is None:
         raise HTTPException(404, "No plan yet")
-    trip = db.get(Trip, trip_id)
     if not plan.workspace_cards_initialized:
         legacy_items = db.scalars(
             select(PlanItem)
@@ -726,54 +728,32 @@ def _plan_out(db: Session, trip_id: str, me: TripMembership | None = None) -> di
     if me is None:
         raise HTTPException(403, "Workspace membership is required")
     snapshot = card_operations.workspace_snapshot(db, plan_id=plan.id, actor=me)
-    items = {
-        item.id: item
-        for item in db.scalars(
-            select(PlanItem).where(
-                PlanItem.plan_id == plan.id, PlanItem.settledness != "removed"
-            )
-        ).all()
-    }
     days: dict[int, list] = {}
     for projection in snapshot["projection"]:
-        item = items[projection["activity_card_id"]]
-        approval = item_approvals.state_for_item(
-            db, item, actor_membership_id=me.id if me else None
-        )
-        item_out = _item_out(item, approval)
-        # Legacy clients keep their response shape, but read the authoritative
-        # rank projection instead of the CW-01 compatibility start_hour column.
-        item_out["start_hour"] = projection["time_value"]
-        item_out["time_card_id"] = projection["time_card_id"]
-        item_out["meal_type"] = (
-            "lunch" if item.is_meal and projection["time_value"] is not None and projection["time_value"] < 14.0
-            else "dinner" if item.is_meal and projection["time_value"] is not None
-            else None
-        )
-        item_out["permissions"] = {
-            "can_edit": not approval.protected or bool(me and me.role == "organizer"),
-            "can_approve": not approval.protected,
-            "can_request_change": bool(me and me.role != "organizer" and approval.protected),
-            "can_manage_booking": bool(me and me.role == "organizer"),
-        }
-        item_out["booked"] = item.settledness == "booked"
-        days.setdefault(item.day_index, []).append(item_out)
+        item_out = projection["legacy_item"]
+        days.setdefault(item_out["day_index"], []).append(item_out)
     # Every date inside the Trip window stays addressable, even with no stops
     # (a new Trip, or the last stop of a day was deleted).  No Day row exists.
-    for day_index in _empty_trip_day_indexes(trip):
+    for day_index in _empty_trip_day_indexes_for_dates(
+        snapshot["trip_start_date"], snapshot["trip_end_date"]
+    ):
         days.setdefault(day_index, [])
+    snapshot_start = date.fromisoformat(snapshot["trip_start_date"]) if snapshot["trip_start_date"] else None
     return {
         "plan_id": plan.id,
-        "plan_revision": plan.revision,
+        "plan_revision": snapshot["workspace_revision"],
         "issues": snapshot["issues"],
-        "status": plan.status,
-        "blocked_reason": plan.blocked_reason,
-        "needs_refresh": plan.needs_refresh,
-        "estimated_total_per_person": plan.estimated_total_per_person,
+        "status": snapshot["status"],
+        "blocked_reason": snapshot["blocked_reason"],
+        "needs_refresh": snapshot["needs_refresh"],
+        "estimated_total_per_person": snapshot["estimated_total_per_person"],
         "days": [
             {
                 "day_index": d,
-                "day_date": _canonical_day_date(trip, d, v),
+                "day_date": (
+                    (snapshot_start + timedelta(days=d - 1)).isoformat()
+                    if snapshot_start else _canonical_day_date(trip, d, v)
+                ),
                 "items": v,
             }
             for d, v in sorted(days.items())
@@ -790,6 +770,15 @@ def _empty_trip_day_indexes(trip: Trip | None) -> range:
     if trip is None or not trip.preferred_start_date or not trip.preferred_end_date:
         return range(0)
     span = (trip.preferred_end_date - trip.preferred_start_date).days + 1
+    if not 1 <= span <= _MAX_EMPTY_DAYS:
+        return range(0)
+    return range(1, span + 1)
+
+
+def _empty_trip_day_indexes_for_dates(start: str | None, end: str | None) -> range:
+    if not start or not end:
+        return range(0)
+    span = (date.fromisoformat(end) - date.fromisoformat(start)).days + 1
     if not 1 <= span <= _MAX_EMPTY_DAYS:
         return range(0)
     return range(1, span + 1)

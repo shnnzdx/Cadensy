@@ -6,9 +6,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 import hashlib
+import math
 import re
 
-from sqlalchemy import select
+from sqlalchemy import and_, exists, func, select
 from sqlalchemy.orm import Session
 
 from ...db.models import (
@@ -22,7 +23,7 @@ from ...db.models import (
     UpdateNotice,
 )
 from ..idempotency import CanonicalPayloadError, canonical_request_json
-from ..membership_policy import is_current_participant
+from ..membership_policy import current_participant_membership_clause, is_current_participant
 from . import direct_edits, helpers, item_approvals
 from .card_ordering import PositionKeyError, key_between
 from .schedule_conflicts import advisory_issues
@@ -152,6 +153,25 @@ def execute_card_operations(db: Session, command: CardCommand) -> CardCommandRes
         time_cards.extend(initialize_workspace_cards(db, plan=plan, activities=activities))
     before_projection = project_workspace(time_cards, activities, plan_id=plan.id)
     before_signature = _schedule_signature(before_projection)
+    original_activity_versions = {item.id: item.card_version for item in activities}
+    normalized_patches: dict[str, dict[str, object]] = {}
+    for operation in command.operations:
+        if operation.action != "replace_activity_card":
+            continue
+        item = next((row for row in activities if row.id == operation.card_id), None)
+        if item is None:
+            continue
+        try:
+            _validate_activity_patch_values(operation.patch)
+            normalized, _ = direct_edits._normalize_update_patch(
+                trip, item, dict(operation.patch)
+            )
+        except direct_edits.DirectEditError as exc:
+            raise _translate_direct_edit_error(exc) from exc
+        normalized_patches[item.id] = normalized
+    known_total, total_is_complete = _projected_trip_total(
+        activities, command.operations, normalized_patches
+    )
     protections = {
         item.id: item_approvals.state_for_item(
             db, item, actor_membership_id=actor.id, lock=True
@@ -164,7 +184,7 @@ def execute_card_operations(db: Session, command: CardCommand) -> CardCommandRes
     results: list[dict[str, object]] = []
     for operation in command.operations:
         result, operation_changed, invalidated = _apply_operation(
-            db, plan, trip, actor, operation, protections
+            db, plan, trip, actor, operation, protections, normalized_patches, known_total
         )
         results.append(result)
         changed = changed or operation_changed
@@ -191,7 +211,6 @@ def execute_card_operations(db: Session, command: CardCommand) -> CardCommandRes
         for item_id in set(before_signature) | set(after_signature)
         if before_signature.get(item_id) != after_signature.get(item_id)
     }
-    before_by_id = {item.id: item for item in activities}
     after_by_id = {item.id: item for item in activities_after}
 
     for item_id in sorted(schedule_affected):
@@ -209,10 +228,22 @@ def execute_card_operations(db: Session, command: CardCommand) -> CardCommandRes
                 "protected_item",
                 "This operation changes the projected schedule of a protected activity.",
             )
-        projection_entry = after_signature[item_id]
-        projected_time = projection_entry[1]
+        projected_date, projected_time = after_signature[item_id]
+        try:
+            _require_directly_editable(
+                db,
+                item,
+                actor,
+                {"day_date": projected_date, "start_hour": projected_time},
+                trip_total_after=known_total,
+            )
+        except direct_edits.DirectEditError as exc:
+            raise _translate_direct_edit_error(exc) from exc
         if projected_time is not None and item.start_hour != projected_time:
             item.start_hour = projected_time
+        original_card_version = original_activity_versions.get(item_id)
+        if original_card_version is not None and item.card_version == original_card_version:
+            item.card_version += 1
         if item_id not in invalidated_ids:
             item_approvals.invalidate_for_content_change(db, item)
             invalidated_ids.add(item_id)
@@ -234,6 +265,10 @@ def execute_card_operations(db: Session, command: CardCommand) -> CardCommandRes
             actor_membership_id=actor.id,
         )
 
+    projected_total = known_total if total_is_complete else None
+    if projected_total != plan.estimated_total_per_person:
+        plan.estimated_total_per_person = projected_total
+        changed = True
     if changed or schedule_affected:
         plan.revision += 1
     db.flush()
@@ -270,26 +305,84 @@ def execute_card_operations(db: Session, command: CardCommand) -> CardCommandRes
 
 
 def workspace_snapshot(db: Session, *, plan_id: str, actor: TripMembership) -> dict[str, object]:
-    plan = db.scalar(select(Plan).where(Plan.id == plan_id))
-    if plan is None or plan.trip_id != actor.trip_id or not is_current_participant(actor):
-        raise CardNotFound("Workspace Plan is not available")
-    trip = db.get(Trip, plan.trip_id)
-    if trip is None:
+    eligible_member_ids = (
+        select(TripMembership.id)
+        .where(
+            TripMembership.trip_id == Trip.id,
+            current_participant_membership_clause(),
+        )
+        .correlate(Trip)
+    )
+    eligible_member_count = (
+        select(func.count())
+        .select_from(TripMembership)
+        .where(
+            TripMembership.trip_id == Trip.id,
+            current_participant_membership_clause(),
+        )
+        .correlate(Trip)
+        .scalar_subquery()
+    )
+    current_approvals = and_(
+        ItemApproval.plan_item_id == PlanItem.id,
+        ItemApproval.item_content_version == PlanItem.content_version,
+        ItemApproval.trip_membership_id.in_(eligible_member_ids),
+    )
+    approval_count = (
+        select(func.count(ItemApproval.id))
+        .where(current_approvals)
+        .correlate(PlanItem)
+        .scalar_subquery()
+    )
+    approved_by_actor = exists(
+        select(ItemApproval.id).where(
+            current_approvals,
+            ItemApproval.trip_membership_id == actor.id,
+        )
+    )
+    rows = db.execute(
+        select(
+            Trip,
+            Plan,
+            TripMembership,
+            PlanItem,
+            TimeCard,
+            eligible_member_count,
+            approval_count,
+            approved_by_actor,
+        )
+        .select_from(Trip)
+        .join(Plan, Plan.trip_id == Trip.id)
+        .join(
+            TripMembership,
+            and_(TripMembership.id == actor.id, TripMembership.trip_id == Trip.id),
+        )
+        .outerjoin(
+            PlanItem,
+            and_(PlanItem.plan_id == Plan.id, PlanItem.settledness != "removed"),
+        )
+        .outerjoin(TimeCard, TimeCard.plan_id == Plan.id)
+        .where(Trip.id == actor.trip_id, Plan.id == plan_id)
+        .execution_options(populate_existing=True)
+    ).all()
+    if not rows:
         raise CardNotFound("Workspace Trip is not available")
-    activities = list(
-        db.scalars(
-            select(PlanItem)
-            .where(PlanItem.plan_id == plan.id, PlanItem.settledness != "removed")
-            .order_by(PlanItem.day_date, PlanItem.position_key, PlanItem.id)
-        ).all()
-    )
-    time_cards = list(
-        db.scalars(
-            select(TimeCard)
-            .where(TimeCard.plan_id == plan.id)
-            .order_by(TimeCard.day_date, TimeCard.position_key, TimeCard.id)
-        ).all()
-    )
+    trip, plan, membership = rows[0][0], rows[0][1], rows[0][2]
+    if not is_current_participant(membership):
+        raise CardNotFound("Workspace Trip is not available")
+    activity_rows: dict[str, PlanItem] = {}
+    time_rows: dict[str, TimeCard] = {}
+    approval_values: dict[str, tuple[int, int, bool]] = {}
+    for _, _, _, item, time_card, eligible_count, item_approval_count, item_approved_by_actor in rows:
+        if item is not None:
+            activity_rows[item.id] = item
+            approval_values[item.id] = (
+                int(eligible_count or 0), int(item_approval_count or 0), bool(item_approved_by_actor)
+            )
+        if time_card is not None:
+            time_rows[time_card.id] = time_card
+    activities = sorted(activity_rows.values(), key=lambda item: (item.day_date, item.position_key, item.id))
+    time_cards = sorted(time_rows.values(), key=lambda card: (card.day_date, card.position_key, card.id))
     projection = project_workspace(time_cards, activities, plan_id=plan.id)
     projected = _schedule_signature(projection)
     activity_by_id = {item.id: item for item in activities}
@@ -299,7 +392,55 @@ def workspace_snapshot(db: Session, *, plan_id: str, actor: TripMembership) -> d
         rank = rank_by_day.get(entry.day_date, 0)
         rank_by_day[entry.day_date] = rank + 1
         item = activity_by_id[entry.activity_card_id]
-        approval = item_approvals.state_for_item(db, item, actor_membership_id=actor.id)
+        eligible_count, approved_count, approved_by_me = approval_values[item.id]
+        threshold = eligible_count // 2 + 1
+        reason = (
+            "actual_booking" if item.settledness == "booked"
+            else "majority_consensus" if item.consensus_protected_at is not None
+            or eligible_count > 1 and approved_count >= threshold
+            else None
+        )
+        approval = item_approvals.ApprovalState(
+            count=approved_count,
+            eligible_member_count=eligible_count,
+            threshold=threshold,
+            approved_by_me=approved_by_me,
+            protected=reason is not None,
+            reason=reason,
+        )
+        legacy_item = {
+            "id": item.id,
+            "day_index": item.day_index,
+            "day_date": entry.day_date.isoformat(),
+            "start_hour": entry.time_value,
+            "duration_min": item.duration_min,
+            "title": item.title,
+            "local_title": item.local_title,
+            "place": item.place,
+            "price_per_person": item.price_per_person,
+            "source": item.source,
+            "settledness": item.settledness,
+            "tags": item.tags or [],
+            "is_meal": item.is_meal,
+            "meal_type": (
+                "lunch" if item.is_meal and entry.time_value is not None and entry.time_value < 14.0
+                else "dinner" if item.is_meal and entry.time_value is not None
+                else None
+            ),
+            "coords": [item.lat, item.lng] if item.lat is not None else None,
+            "photoUrl": item.photo_url,
+            "item_content_version": item.content_version,
+            "approval": approval.approval_out(),
+            "protection": approval.protection_out(),
+            "time_card_id": entry.time_card_id,
+            "permissions": {
+                "can_edit": not approval.protected or membership.role == "organizer",
+                "can_approve": not approval.protected,
+                "can_request_change": membership.role != "organizer" and approval.protected,
+                "can_manage_booking": membership.role == "organizer",
+            },
+            "booked": item.settledness == "booked",
+        }
         projected_cards.append(
             {
                 "activity_card_id": item.id,
@@ -315,11 +456,18 @@ def workspace_snapshot(db: Session, *, plan_id: str, actor: TripMembership) -> d
                 "settledness": item.settledness,
                 "approval": approval.approval_out(),
                 "protection": approval.protection_out(),
+                "legacy_item": legacy_item,
             }
         )
     return {
         "plan_id": plan.id,
         "workspace_revision": plan.revision,
+        "status": plan.status,
+        "blocked_reason": plan.blocked_reason,
+        "needs_refresh": plan.needs_refresh,
+        "estimated_total_per_person": plan.estimated_total_per_person,
+        "trip_start_date": trip.preferred_start_date.isoformat() if trip.preferred_start_date else None,
+        "trip_end_date": trip.preferred_end_date.isoformat() if trip.preferred_end_date else None,
         "time_cards": [_time_card_out(card) for card in time_cards],
         "activity_cards": [_activity_card_out(item) for item in activities],
         "projection": projected_cards,
@@ -334,6 +482,8 @@ def _apply_operation(
     actor: TripMembership,
     operation: CardOperation,
     protections: dict[str, item_approvals.ApprovalState],
+    normalized_patches: dict[str, dict[str, object]],
+    trip_total_after: float | None,
 ) -> tuple[dict[str, object], bool, set[str]]:
     action = operation.action
     invalidated: set[str] = set()
@@ -391,9 +541,7 @@ def _apply_operation(
         protections[item.id] = item_approvals.state_for_item(
             db, item, actor_membership_id=actor.id, lock=True
         )
-        direct_edits._require_directly_editable(
-            db, item, actor, {}, check_schedule=False
-        )
+        _require_directly_editable(db, item, actor, {}, trip_total_after=trip_total_after)
         plan.workspace_cards_initialized = True
         return {"action": action, "card_id": item.id, "card_version": item.card_version}, True, invalidated
 
@@ -435,9 +583,14 @@ def _apply_operation(
             }
             if not patch or set(patch) - allowed:
                 raise CardInvalid("ReplaceActivityCard accepts activity content fields only")
-            normalized, _replacement = direct_edits._normalize_update_patch(trip, item, patch)
-            direct_edits._require_directly_editable(
-                db, item, actor, normalized, check_schedule=False
+            normalized = normalized_patches.get(item.id)
+            if normalized is None:
+                try:
+                    normalized, _replacement = direct_edits._normalize_update_patch(trip, item, patch)
+                except direct_edits.DirectEditError as exc:
+                    raise _translate_direct_edit_error(exc) from exc
+            _require_directly_editable(
+                db, item, actor, normalized, trip_total_after=trip_total_after
             )
             before = direct_edits._item_state(item)
             applied = direct_edits._apply_update(db, item, normalized)
@@ -463,15 +616,15 @@ def _apply_operation(
         if action == "move_activity_card":
             target_date = _required_date(operation.day_date)
             _validate_date_in_trip(trip, target_date)
-            direct_edits._require_directly_editable(db, item, actor, {}, check_schedule=False)
+            _require_directly_editable(db, item, actor, {}, trip_total_after=trip_total_after)
             changed = _move_card(
                 db, PlanItem, item, target_date, operation.before_card_id, trip
             )
             if changed:
                 item.card_version += 1
             return {"action": action, "card_id": item.id, "card_version": item.card_version}, changed, invalidated
-        direct_edits._require_directly_editable(
-            db, item, actor, {"remove": True}, check_schedule=False
+        _require_directly_editable(
+            db, item, actor, {"remove": True}, trip_total_after=trip_total_after
         )
         item.settledness = "removed"
         item.card_version += 1
@@ -493,6 +646,65 @@ def _apply_operation(
         return {"action": action, "card_id": item.id, "deleted": True}, True, invalidated
 
     raise CardInvalid("Card operation is not supported")
+
+
+def _require_directly_editable(
+    db: Session,
+    item: PlanItem,
+    actor: TripMembership,
+    patch: dict[str, object],
+    *,
+    trip_total_after: float | None,
+) -> None:
+    try:
+        direct_edits._require_directly_editable(
+            db,
+            item,
+            actor,
+            patch,
+            trip_total_after=trip_total_after,
+            check_schedule=False,
+        )
+    except direct_edits.DirectEditBlocked as exc:
+        raise CardConflict(exc.code, exc.message) from exc
+    except direct_edits.DirectEditNotFound as exc:
+        raise CardNotFound(str(exc)) from exc
+    except direct_edits.DirectEditError as exc:
+        raise CardInvalid(str(exc)) from exc
+
+
+def _translate_direct_edit_error(exc: direct_edits.DirectEditError) -> CardOperationError:
+    if isinstance(exc, direct_edits.DirectEditBlocked):
+        return CardConflict(exc.code, exc.message)
+    if isinstance(exc, direct_edits.DirectEditNotFound):
+        return CardNotFound(str(exc))
+    return CardInvalid(str(exc))
+
+
+def _projected_trip_total(
+    activities: Sequence[PlanItem],
+    operations: Sequence[CardOperation],
+    normalized_patches: dict[str, dict[str, object]],
+) -> tuple[float | None, bool]:
+    prices: dict[object, float | None] = {
+        item.id: item.price_per_person for item in activities
+    }
+    for index, operation in enumerate(operations):
+        if operation.action == "create_activity_card":
+            prices[("new", index)] = None
+        elif operation.action == "delete_activity_card":
+            prices.pop(operation.card_id, None)
+        elif operation.action == "replace_activity_card":
+            patch = normalized_patches.get(operation.card_id or "", {})
+            if "price_per_person" in patch:
+                value = patch["price_per_person"]
+                prices[operation.card_id] = float(value) if value is not None else None
+    if not prices:
+        return 0.0, True
+    known = [value for value in prices.values() if value is not None]
+    if not known:
+        return None, False
+    return float(sum(known)), len(known) == len(prices)
 
 
 def _locked_card(db: Session, model, plan_id: str, operation: CardOperation):
@@ -517,21 +729,22 @@ def _locked_card(db: Session, model, plan_id: str, operation: CardOperation):
 
 def _move_card(db: Session, model, card, target_date: date, before_card_id: str | None, trip: Trip) -> bool:
     _validate_date_in_trip(trip, target_date)
-    lane = list(
-        db.scalars(
-            select(model)
-            .where(model.plan_id == card.plan_id, model.day_date == target_date, model.id != card.id)
-            .order_by(model.position_key, model.id)
-            .with_for_update()
-        ).all()
+    lane_query = select(model).where(
+        model.plan_id == card.plan_id, model.day_date == target_date, model.id != card.id
     )
+    if model is PlanItem:
+        lane_query = lane_query.where(PlanItem.settledness != "removed")
+    lane = list(db.scalars(lane_query.order_by(model.position_key, model.id).with_for_update()).all())
     insertion = _anchor_index(lane, before_card_id)
     if card.day_date == target_date:
+        current_query = select(model).where(
+            model.plan_id == card.plan_id, model.day_date == target_date
+        )
+        if model is PlanItem:
+            current_query = current_query.where(PlanItem.settledness != "removed")
         current_lane = list(
             db.scalars(
-                select(model)
-                .where(model.plan_id == card.plan_id, model.day_date == target_date)
-                .order_by(model.position_key, model.id)
+                current_query.order_by(model.position_key, model.id)
             ).all()
         )
         current_index = next(i for i, row in enumerate(current_lane) if row.id == card.id)
@@ -540,7 +753,7 @@ def _move_card(db: Session, model, card, target_date: date, before_card_id: str 
     left = lane[insertion - 1].position_key if insertion > 0 else None
     right = lane[insertion].position_key if insertion < len(lane) else None
     try:
-        key = key_between(left, right)
+        key = _unused_position_key(db, model, card.plan_id, target_date, left, right)
     except PositionKeyError as exc:
         raise CardConflict("ordering_conflict", "The requested card position is no longer available.") from exc
     changed = card.day_date != target_date or card.position_key != key
@@ -552,21 +765,17 @@ def _move_card(db: Session, model, card, target_date: date, before_card_id: str 
 
 
 def _insertion_key(db: Session, model, plan_id: str, day_date: date, before_card_id: str | None, exclude_id: str | None) -> str:
-    lane = list(
-        db.scalars(
-            select(model)
-            .where(model.plan_id == plan_id, model.day_date == day_date)
-            .order_by(model.position_key, model.id)
-            .with_for_update()
-        ).all()
-    )
+    lane_query = select(model).where(model.plan_id == plan_id, model.day_date == day_date)
+    if model is PlanItem:
+        lane_query = lane_query.where(PlanItem.settledness != "removed")
+    lane = list(db.scalars(lane_query.order_by(model.position_key, model.id).with_for_update()).all())
     if exclude_id:
         lane = [card for card in lane if card.id != exclude_id]
     insertion = _anchor_index(lane, before_card_id)
     left = lane[insertion - 1].position_key if insertion > 0 else None
     right = lane[insertion].position_key if insertion < len(lane) else None
     try:
-        return key_between(left, right)
+        return _unused_position_key(db, model, plan_id, day_date, left, right)
     except PositionKeyError as exc:
         raise CardConflict("ordering_conflict", "The requested card position is no longer available.") from exc
 
@@ -578,6 +787,26 @@ def _anchor_index(lane: Sequence[object], before_card_id: str | None) -> int:
     if index is None:
         raise CardConflict("stale_target_anchor", "The target card no longer belongs to this Plan and date.")
     return index
+
+
+def _unused_position_key(db: Session, model, plan_id: str, day_date: date, left: str | None, right: str | None) -> str:
+    reserved = set(
+        db.scalars(
+            select(model.position_key).where(
+                model.plan_id == plan_id, model.day_date == day_date
+            )
+        ).all()
+    )
+    candidate_left = left
+    for _ in range(32):
+        try:
+            candidate = key_between(candidate_left, right)
+        except PositionKeyError as exc:
+            raise CardConflict("ordering_conflict", "The requested card position is no longer available.") from exc
+        if candidate not in reserved:
+            return candidate
+        candidate_left = candidate
+    raise CardConflict("ordering_conflict", "No unique rank remains in the requested card position.")
 
 
 def _projection(db: Session, plan_id: str) -> tuple[list[TimeCard], list[PlanItem], WorkspaceProjection]:
@@ -656,6 +885,46 @@ def _activity_card_out(item: PlanItem) -> dict[str, object]:
     }
 
 
+def _validate_activity_patch_values(patch: Mapping[str, object]) -> None:
+    for name, maximum in (("title", 300), ("place", 500), ("local_title", 300), ("photo_url", 1000)):
+        if name not in patch:
+            continue
+        value = patch.get(name)
+        if value is None and name in {"local_title", "photo_url"}:
+            continue
+        if not isinstance(value, str) or (name in {"title", "place"} and not value.strip()):
+            raise CardInvalid(f"Activity {name} must be non-empty text")
+        if len(value) > maximum:
+            raise CardInvalid(f"Activity {name} is too long")
+    if "duration_min" in patch:
+        value = patch["duration_min"]
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise CardInvalid("Activity duration must be a positive whole number of minutes")
+    if "price_per_person" in patch:
+        value = patch["price_per_person"]
+        if value is not None:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise CardInvalid("Activity price must be a non-negative number or unknown")
+            if not math.isfinite(float(value)) or float(value) < 0:
+                raise CardInvalid("Activity price must be a finite non-negative number")
+    for name, lower, upper in (("lat", -90.0, 90.0), ("lng", -180.0, 180.0)):
+        value = patch.get(name)
+        if value is not None:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise CardInvalid(f"Activity {name} must be a coordinate number")
+            if not math.isfinite(float(value)) or not lower <= float(value) <= upper:
+                raise CardInvalid(f"Activity {name} is outside its valid coordinate range")
+    if ("lat" in patch) != ("lng" in patch):
+        raise CardInvalid("Activity latitude and longitude must be provided together")
+    if "tags" in patch:
+        value = patch["tags"]
+        if value is not None and (
+            not isinstance(value, list)
+            or any(not isinstance(tag, str) for tag in value)
+        ):
+            raise CardInvalid("Activity tags must be a list of text values or unknown")
+
+
 def _validate_command(command: CardCommand) -> None:
     if not _IDEMPOTENCY_KEY.fullmatch(command.idempotency_key):
         raise CardInvalid("Idempotency key has an invalid representation")
@@ -705,6 +974,7 @@ def _validate_command(command: CardCommand) -> None:
             }
             if not operation.patch or set(operation.patch) - allowed_patch:
                 raise CardInvalid("ReplaceActivityCard accepts activity content fields only")
+            _validate_activity_patch_values(operation.patch)
         if operation.action in {"move_time_card", "move_activity_card"} and operation.day_date is None:
             raise CardInvalid("Move operations require a target date")
         if operation.action in {"move_time_card", "move_activity_card"} and operation.patch:

@@ -41,12 +41,17 @@ def advisory_issues(
                 issues.append(_issue("schedule_order_mismatch", day_date, [activity_id]))
             previous_time = time_value
         for index, (start, duration, activity_id) in enumerate(rows):
-            if duration is None or duration <= 0:
-                continue
-            end = start + duration / 60
             for other_start, other_duration, other_id in rows[index + 1 :]:
-                if other_duration is None or other_duration <= 0:
+                if duration is None or other_duration is None or duration <= 0 or other_duration <= 0:
+                    issues.append(
+                        _issue(
+                            "schedule_overlap_uncertain",
+                            day_date,
+                            [activity_id, other_id],
+                        )
+                    )
                     continue
+                end = start + duration / 60
                 if start < other_start + other_duration / 60 and other_start < end:
                     issues.append(_issue("schedule_overlap", day_date, [activity_id, other_id]))
 

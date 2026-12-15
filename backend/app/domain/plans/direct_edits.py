@@ -172,6 +172,7 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
         .execution_options(populate_existing=True)
         .with_for_update()
     ).all()
+    original_card_versions = {item.id: item.card_version for item in active_items}
     items_by_id = {item.id: item for item in active_items}
     fingerprint = _fingerprint(command)
     stored = db.scalar(
@@ -237,7 +238,11 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
             item = step.item
             before = _item_state(item)
             paired_time = _legacy_paired_time_card(db, item)
-            _adapt_legacy_schedule_change(db, item, step.patch, paired_time)
+            _adapt_legacy_schedule_change(
+                db, item, step.patch, paired_time,
+                activity_lane=active_items,
+                time_lane=time_cards_before,
+            )
             protection_before = item_approvals.state_for_item(
                 db, item, actor_membership_id=actor.id
             )
@@ -254,13 +259,14 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
             continue
 
         if isinstance(step, _PlannedAdd):
+            activity_position_key, time_position_key = _legacy_insert_position_keys(
+                db, plan.id, step.day_date, step.start_hour
+            )
             item = PlanItem(
                 plan_id=plan.id,
                 day_index=step.day_index,
                 day_date=step.day_date,
-                position_key=_legacy_insert_position_key(
-                    db, PlanItem, plan.id, step.day_date, step.start_hour, "start_hour"
-                ),
+                position_key=activity_position_key,
                 start_hour=step.start_hour,
                 duration_min=step.duration_min,
                 title=step.title,
@@ -284,9 +290,7 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
                     day_index=step.day_index,
                     day_date=step.day_date,
                     time_value=step.start_hour,
-                    position_key=_legacy_insert_position_key(
-                        db, TimeCard, plan.id, step.day_date, step.start_hour, "time_value"
-                    ),
+                    position_key=time_position_key,
                 )
             )
             # A direct add publishes both independent lanes atomically.  This
@@ -340,13 +344,19 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
         for item_id in set(before_schedule) | set(after_schedule)
         if before_schedule.get(item_id) != after_schedule.get(item_id)
     }
+    directly_rescheduled_ids = {
+        step.item.id
+        for step in planned
+        if isinstance(step, _PlannedUpdate)
+        and ({"day_date", "start_hour"} & set(step.patch))
+    }
     active_after_by_id = {item.id: item for item in active_after}
     for item_id in sorted(schedule_affected):
         item = active_after_by_id.get(item_id)
         protection = protection_before_schedule.get(item_id)
         if item is None or protection is None:
             continue
-        if protection.reason == "actual_booking":
+        if protection.reason == "actual_booking" and item_id not in directly_rescheduled_ids:
             raise DirectEditBlocked(
                 code="booked_schedule_change",
                 message="A booked activity's projected date or time cannot be changed through a direct edit.",
@@ -357,8 +367,21 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
                 message="This edit changes the projected schedule of a protected activity.",
             )
         projected_time = after_schedule[item_id][1]
+        try:
+            _require_directly_editable(
+                db,
+                item,
+                actor,
+                {"day_date": after_schedule[item_id][0], "start_hour": projected_time},
+                trip_total_after=known_total,
+                check_schedule=False,
+            )
+        except DirectEditError:
+            raise
         if projected_time is not None and item.start_hour != projected_time:
             item.start_hour = projected_time
+        if item.card_version == original_card_versions.get(item_id):
+            item.card_version += 1
             state_changed = True
         if item_id not in invalidated_ids:
             item_approvals.invalidate_for_content_change(db, item)
@@ -731,24 +754,71 @@ def _append_position_key(db: Session, model, plan_id: str, day_date: date) -> st
     return key_between(last, None)
 
 
-def _legacy_insert_position_key(
-    db: Session, model, plan_id: str, day_date: date, time_value: float, sort_field: str
-) -> str:
-    """Honor the old combined add intent while writing both independent lanes."""
+def _legacy_insert_position_keys(
+    db: Session, plan_id: str, day_date: date, time_value: float
+) -> tuple[str, str]:
+    """Translate an old combined add to the same explicit rank in both lanes.
 
-    field = getattr(model, sort_field)
-    rows = db.scalars(
-        select(model)
-        .where(model.plan_id == plan_id, model.day_date == day_date)
-        .order_by(field, model.position_key, model.id)
-    ).all()
-    index = next(
-        (i for i, row in enumerate(rows) if float(getattr(row, sort_field)) > time_value),
-        len(rows),
+    The former API expresses chronological placement. Preserve it only when the
+    existing Time lane is chronological and both lanes have the same number of
+    active cards; otherwise the request cannot be mapped safely to two
+    intentionally independent ranks.
+    """
+
+    activities = list(
+        db.scalars(
+            select(PlanItem)
+            .where(
+                PlanItem.plan_id == plan_id,
+                PlanItem.day_date == day_date,
+                PlanItem.settledness != "removed",
+            )
+            .order_by(PlanItem.position_key, PlanItem.id)
+            .with_for_update()
+        ).all()
     )
-    left = rows[index - 1].position_key if index else None
-    right = rows[index].position_key if index < len(rows) else None
-    return key_between(left, right)
+    times = list(
+        db.scalars(
+            select(TimeCard)
+            .where(TimeCard.plan_id == plan_id, TimeCard.day_date == day_date)
+            .order_by(TimeCard.position_key, TimeCard.id)
+            .with_for_update()
+        ).all()
+    )
+    if len(activities) != len(times):
+        raise DirectEditInvalid(
+            "The legacy combined add is unavailable while this day's card lanes are unpaired."
+        )
+    values = [float(card.time_value) for card in times]
+    if values != sorted(values):
+        raise DirectEditInvalid(
+            "The legacy combined add cannot preserve this day's independently ordered Time lane."
+        )
+    index = next((i for i, value in enumerate(values) if value >= time_value), len(times))
+    activity_key = _legacy_rank_key(db, PlanItem, plan_id, day_date, activities, index)
+    time_key = _legacy_rank_key(db, TimeCard, plan_id, day_date, times, index)
+    return activity_key, time_key
+
+
+def _legacy_rank_key(db: Session, model, plan_id: str, day_date: date, lane, index: int) -> str:
+    left = lane[index - 1].position_key if index else None
+    right = lane[index].position_key if index < len(lane) else None
+    reserved = set(
+        db.scalars(
+            select(model.position_key).where(
+                model.plan_id == plan_id, model.day_date == day_date
+            )
+        ).all()
+    )
+    for _ in range(32):
+        try:
+            candidate = key_between(left, right)
+        except ValueError as exc:
+            raise DirectEditInvalid("The legacy insertion position is no longer available.") from exc
+        if candidate not in reserved:
+            return candidate
+        left = candidate
+    raise DirectEditInvalid("The legacy insertion position cannot be represented safely.")
 
 
 def _legacy_paired_time_card(db: Session, item: PlanItem) -> TimeCard | None:
@@ -779,6 +849,9 @@ def _adapt_legacy_schedule_change(
     item: PlanItem,
     patch: dict[str, object],
     paired_time: TimeCard | None,
+    *,
+    activity_lane: Sequence[PlanItem],
+    time_lane: Sequence[TimeCard],
 ) -> None:
     """Keep the old combined route coherent until CW-02 card commands exist."""
 
@@ -787,16 +860,41 @@ def _adapt_legacy_schedule_change(
         return
     date_changed = target_date != item.day_date
     if date_changed:
-        patch["position_key"] = _append_position_key(db, PlanItem, item.plan_id, target_date)
+        # Cross-day legacy moves are an explicit combined operation: append
+        # both cards together without disturbing either destination lane.
+        target_activities = sorted(
+            (row for row in activity_lane
+             if row.day_date == target_date and row.settledness != "removed"),
+            key=lambda row: (row.position_key, row.id),
+        )
+        patch["position_key"] = _legacy_rank_key(
+            db, PlanItem, item.plan_id, target_date, target_activities, len(target_activities)
+        )
     if paired_time is None:
         return
+    card_changed = False
     if date_changed:
+        old_time_state = (paired_time.day_date, paired_time.day_index, paired_time.position_key)
+        target_times = sorted(
+            (row for row in time_lane
+             if row.day_date == target_date and row not in db.deleted),
+            key=lambda row: (row.position_key, row.id),
+        )
+        time_position_key = _legacy_rank_key(
+            db, TimeCard, item.plan_id, target_date, target_times, len(target_times)
+        )
         paired_time.day_date = target_date
         paired_time.day_index = helpers.day_index_for_date(db, item, target_date)
-        paired_time.position_key = _append_position_key(db, TimeCard, item.plan_id, target_date)
+        paired_time.position_key = time_position_key
+        card_changed = old_time_state != (
+            paired_time.day_date, paired_time.day_index, paired_time.position_key
+        )
     if "start_hour" in patch:
-        paired_time.time_value = float(patch["start_hour"])
-    if date_changed or "start_hour" in patch:
+        next_value = float(patch["start_hour"])
+        if paired_time.time_value != next_value:
+            paired_time.time_value = next_value
+            card_changed = True
+    if card_changed:
         paired_time.card_version += 1
 
 

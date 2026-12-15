@@ -68,7 +68,7 @@ class ItemView:
 
     id: str
     day_date: date
-    start_hour: float          # 14.5 表示 2:30 PM
+    start_hour: float | None   # None means the paired Time Card is absent
     duration_min: int | None
     price_per_person: float | None
     tags: frozenset[str] = field(default_factory=frozenset)
@@ -78,7 +78,7 @@ class ItemView:
 
     @property
     def end_hour(self) -> float | None:
-        if self.duration_min is None:
+        if self.start_hour is None or self.duration_min is None:
             return None
         return self.start_hour + self.duration_min / 60
 

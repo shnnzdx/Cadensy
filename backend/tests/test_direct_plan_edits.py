@@ -415,6 +415,58 @@ def test_direct_edit_can_replace_place_and_change_date_and_duration(test_engine)
     assert item["duration_min"] == 120
 
 
+def test_legacy_cross_day_move_skips_retained_destination_position_keys(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.add(
+            PlanItem(
+                plan_id=seed.plan_id,
+                day_index=2,
+                day_date=date(2026, 8, 16),
+                position_key="a0",
+                start_hour=8.0,
+                duration_min=30,
+                title="Removed history",
+                place="Old place",
+                settledness="removed",
+            )
+        )
+    with _client(test_engine, seed.membership_id) as client:
+        response = client.post(
+            f"/api/plans/{seed.plan_id}/direct-edits",
+            headers={
+                "Idempotency-Key": "legacy-cross-day-history-key",
+                "X-Expected-Plan-Revision": "0",
+            },
+            json={"operations": [{
+                "action": "update",
+                "item_id": seed.item_id,
+                "patch": {"day_date": "2026-08-16"},
+            }]},
+        )
+    assert response.status_code == 200, response.text
+    with factory() as db:
+        moved = db.get(PlanItem, seed.item_id)
+        historical = db.scalar(
+            select(PlanItem).where(
+                PlanItem.plan_id == seed.plan_id,
+                PlanItem.day_date == date(2026, 8, 16),
+                PlanItem.settledness == "removed",
+            )
+        )
+        active_keys = db.scalars(
+            select(PlanItem.position_key).where(
+                PlanItem.plan_id == seed.plan_id,
+                PlanItem.day_date == date(2026, 8, 16),
+                PlanItem.settledness != "removed",
+            )
+        ).all()
+    assert moved.day_date == date(2026, 8, 16)
+    assert moved.position_key != historical.position_key
+    assert len(active_keys) == len(set(active_keys))
+
+
 def test_direct_edit_rejects_a_date_outside_the_trip_window(test_engine):
     seed = _seed(test_engine)
 

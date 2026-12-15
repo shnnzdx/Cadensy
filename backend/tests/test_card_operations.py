@@ -13,6 +13,8 @@ from sqlalchemy.orm import sessionmaker
 from app.api import main as api
 from app.db.models import (
     ItemApproval,
+    MemberConstraint,
+    MutationIdempotency,
     Plan,
     PlanItem,
     TimeCard,
@@ -159,6 +161,76 @@ def test_same_card_first_commit_wins_and_distinct_cards_remain_independent(test_
             select(TimeCard.card_version).where(TimeCard.plan_id == seed["plan_id"])
         ).all()
     assert sorted(versions) == [2, 2]
+
+
+def test_workspace_snapshot_holds_one_consistent_read_against_card_writes(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    write_started = Event()
+    write_finished = Event()
+    outcome: Queue = Queue()
+
+    def write_time_card():
+        try:
+            write_started.set()
+            with factory.begin() as db:
+                card_operations.execute_card_operations(
+                    db,
+                    _command(
+                        seed,
+                        "snapshot-consistency-writer",
+                        _time("update_time_card", seed["first_time_id"], patch={"time_value": 10}),
+                    ),
+                )
+            outcome.put("committed")
+        except Exception as exc:
+            outcome.put(exc)
+        finally:
+            write_finished.set()
+
+    thread = Thread(target=write_time_card)
+    with factory() as reader:
+        old_snapshot = card_operations.workspace_snapshot(
+            reader, plan_id=seed["plan_id"], actor=reader.get(TripMembership, seed["organizer_id"])
+        )
+        assert old_snapshot["workspace_revision"] == 0
+        assert next(row for row in old_snapshot["projection"] if row["activity_card_id"] == seed["first_activity_id"])["time_value"] == 9.0
+        thread.start()
+        assert write_started.wait(timeout=5)
+        assert write_finished.wait(timeout=5), "single-statement snapshot must not hold writers behind read locks"
+        assert old_snapshot["workspace_revision"] == 0
+        assert next(row for row in old_snapshot["projection"] if row["activity_card_id"] == seed["first_activity_id"])["time_value"] == 9.0
+        reader.commit()
+    thread.join(timeout=10)
+    assert not thread.is_alive()
+    assert outcome.get(timeout=2) == "committed"
+    with factory() as reader:
+        new_snapshot = card_operations.workspace_snapshot(
+            reader, plan_id=seed["plan_id"], actor=reader.get(TripMembership, seed["organizer_id"])
+        )
+    assert new_snapshot["workspace_revision"] == 1
+    assert next(row for row in new_snapshot["projection"] if row["activity_card_id"] == seed["first_activity_id"])["time_value"] == 10.0
+
+
+def test_advisory_overlap_warning_marks_missing_duration_as_uncertain(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.get(PlanItem, seed["first_activity_id"]).duration_min = None
+    with factory() as db:
+        snapshot = card_operations.workspace_snapshot(
+            db, plan_id=seed["plan_id"], actor=db.get(TripMembership, seed["organizer_id"])
+        )
+    uncertain = [issue for issue in snapshot["issues"] if issue["code"] == "schedule_overlap_uncertain"]
+    assert len(uncertain) == 1
+    assert uncertain[0]["affected_card_ids"] == sorted([seed["first_activity_id"], seed["second_activity_id"]])
+    with factory.begin() as db:
+        db.get(PlanItem, seed["first_activity_id"]).duration_min = 90
+    with factory() as db:
+        resolved = card_operations.workspace_snapshot(
+            db, plan_id=seed["plan_id"], actor=db.get(TripMembership, seed["organizer_id"])
+        )
+    assert not any(issue["code"] == "schedule_overlap_uncertain" for issue in resolved["issues"])
 
 
 def test_independent_postgresql_sessions_serialize_same_card_but_accept_different_cards(test_engine):
@@ -384,6 +456,318 @@ def test_semantic_card_api_covers_independent_time_and_activity_lifecycles(test_
         assert db.get(PlanItem, activity_id).settledness == "removed"
         assert db.get(TimeCard, time_id) is None
         assert db.get(TimeCard, seed["first_time_id"]) is not None
+
+
+def test_card_api_translates_domain_rejections_and_invalid_payloads_to_http(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.add(
+            MemberConstraint(
+                trip_membership_id=seed["organizer_id"],
+                kind="avoid_tag",
+                importance="required",
+                params={"tags": ["unsafe"]},
+            )
+        )
+    with _client(test_engine, seed["organizer_id"]) as client:
+        rejected = client.post(
+            f"/api/plans/{seed['plan_id']}/card-operations",
+            headers={"Idempotency-Key": "http-hard-constraint"},
+            json={"operations": [{
+                "action": "replace_activity_card",
+                "card_id": seed["first_activity_id"],
+                "expected_version": 1,
+                "patch": {"tags": ["unsafe"]},
+            }]},
+        )
+        invalid = client.post(
+            f"/api/plans/{seed['plan_id']}/card-operations",
+            headers={"Idempotency-Key": "http-invalid-patch"},
+            json={"operations": [{
+                "action": "replace_activity_card",
+                "card_id": seed["first_activity_id"],
+                "expected_version": 1,
+                "patch": {"price_per_person": "not-a-price"},
+            }]},
+        )
+    assert rejected.status_code == 409, rejected.text
+    assert rejected.json()["detail"]["code"] == "hard_constraint"
+    assert invalid.status_code == 422, invalid.text
+    assert invalid.json()["detail"]["code"] == "invalid_card_operation"
+    with factory() as db:
+        item = db.get(PlanItem, seed["first_activity_id"])
+        plan = db.get(Plan, seed["plan_id"])
+        idempotency_rows = db.scalars(
+            select(MutationIdempotency).where(
+                MutationIdempotency.trip_id == seed["trip_id"]
+            )
+        ).all()
+    assert item.tags == [] and item.card_version == 1 and item.content_version == 1
+    assert plan.revision == 0
+    assert idempotency_rows == []
+
+
+def test_budget_constraint_uses_final_batch_total_and_rolls_everything_back(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.get(PlanItem, seed["first_activity_id"]).price_per_person = 20.0
+        db.get(PlanItem, seed["second_activity_id"]).price_per_person = 30.0
+        db.get(Plan, seed["plan_id"]).estimated_total_per_person = 50.0
+        db.add(
+            MemberConstraint(
+                trip_membership_id=seed["organizer_id"],
+                kind="budget_ceiling",
+                importance="required",
+                params={"max_total_per_person": 75.0},
+            )
+        )
+    with _client(test_engine, seed["organizer_id"]) as client:
+        response = client.post(
+            f"/api/plans/{seed['plan_id']}/card-operations",
+            headers={"Idempotency-Key": "combined-budget-exceeded"},
+            json={"operations": [
+                {
+                    "action": "replace_activity_card",
+                    "card_id": seed["first_activity_id"],
+                    "expected_version": 1,
+                    "patch": {"price_per_person": 40},
+                },
+                {
+                    "action": "replace_activity_card",
+                    "card_id": seed["second_activity_id"],
+                    "expected_version": 1,
+                    "patch": {"price_per_person": 40},
+                },
+            ]},
+        )
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "hard_constraint"
+    with factory() as db:
+        first = db.get(PlanItem, seed["first_activity_id"])
+        second = db.get(PlanItem, seed["second_activity_id"])
+        plan = db.get(Plan, seed["plan_id"])
+        idempotency = db.scalar(
+            select(MutationIdempotency).where(
+                MutationIdempotency.idempotency_key == "combined-budget-exceeded"
+            )
+        )
+    assert (first.price_per_person, second.price_per_person) == (20.0, 30.0)
+    assert (first.card_version, second.card_version) == (1, 1)
+    assert (first.content_version, second.content_version) == (1, 1)
+    assert plan.revision == 0 and plan.estimated_total_per_person == 50.0
+    assert idempotency is None
+
+
+def test_estimated_total_tracks_known_prices_and_unknown_activities(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.get(PlanItem, seed["first_activity_id"]).price_per_person = 20.0
+        db.get(PlanItem, seed["second_activity_id"]).price_per_person = 30.0
+        db.get(Plan, seed["plan_id"]).estimated_total_per_person = 50.0
+    with factory.begin() as db:
+        card_operations.execute_card_operations(
+            db,
+            _command(seed, "price-known-update", card_operations.CardOperation(
+                action="replace_activity_card", card_id=seed["first_activity_id"],
+                expected_version=1, patch={"price_per_person": 25},
+            )),
+        )
+    with factory() as db:
+        assert db.get(Plan, seed["plan_id"]).estimated_total_per_person == 55.0
+    with factory.begin() as db:
+        result = card_operations.execute_card_operations(
+            db,
+            _command(seed, "price-unknown-create", card_operations.CardOperation(
+                action="create_activity_card", day_date=date(2026, 12, 22), title="Unknown cost"
+            )),
+        )
+        created_id = result.payload["results"][0]["card_id"]
+    with factory() as db:
+        assert db.get(Plan, seed["plan_id"]).estimated_total_per_person is None
+        assert db.get(PlanItem, created_id).price_per_person is None
+    with factory.begin() as db:
+        card_operations.execute_card_operations(
+            db,
+            _command(seed, "price-unknown-delete", _time(
+                "delete_activity_card", created_id, version=1
+            )),
+        )
+    with factory() as db:
+        assert db.get(Plan, seed["plan_id"]).estimated_total_per_person == 55.0
+
+
+def test_time_card_projection_rechecks_hard_constraints_atomically(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.add(
+            MemberConstraint(
+                trip_membership_id=seed["organizer_id"],
+                kind="time_window",
+                importance="required",
+                params={"earliest_hour": 10.0},
+            )
+        )
+        original_itinerary_revision = db.get(Plan, seed["plan_id"]).itinerary_revision
+    with _client(test_engine, seed["organizer_id"]) as client:
+        response = client.post(
+            f"/api/plans/{seed['plan_id']}/card-operations",
+            headers={"Idempotency-Key": "indirect-window-violation"},
+            json={"operations": [{
+                "action": "move_time_card",
+                "card_id": seed["second_time_id"],
+                "expected_version": 1,
+                "day_date": "2026-12-20",
+                "before_card_id": seed["first_time_id"],
+            }]},
+        )
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "hard_constraint"
+    with factory() as db:
+        times = db.scalars(
+            select(TimeCard).where(TimeCard.plan_id == seed["plan_id"]).order_by(TimeCard.position_key)
+        ).all()
+        items = db.scalars(
+            select(PlanItem).where(PlanItem.plan_id == seed["plan_id"]).order_by(PlanItem.position_key)
+        ).all()
+        plan = db.get(Plan, seed["plan_id"])
+        retry = db.scalar(
+            select(MutationIdempotency).where(
+                MutationIdempotency.idempotency_key == "indirect-window-violation"
+            )
+        )
+    assert [card.id for card in times] == [seed["first_time_id"], seed["second_time_id"]]
+    assert [card.card_version for card in times] == [1, 1]
+    assert [item.content_version for item in items] == [1, 1]
+    assert plan.revision == 0 and plan.itinerary_revision == original_itinerary_revision
+    assert retry is None
+
+
+def test_legacy_direct_edit_invalidates_stale_activity_card_version(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with _client(test_engine, seed["organizer_id"]) as client:
+        legacy = client.post(
+            f"/api/plans/{seed['plan_id']}/direct-edits",
+            headers={"Idempotency-Key": "legacy-writer-card-version", "X-Expected-Plan-Revision": "0"},
+            json={"operations": [{
+                "action": "update", "item_id": seed["first_activity_id"],
+                "patch": {"start_hour": 10.0},
+            }]},
+        )
+        stale = client.post(
+            f"/api/plans/{seed['plan_id']}/card-operations",
+            headers={"Idempotency-Key": "new-writer-stale-version"},
+            json={"operations": [{
+                "action": "replace_activity_card",
+                "card_id": seed["first_activity_id"],
+                "expected_version": 1,
+                "patch": {"title": "Stale overwrite"},
+            }]},
+        )
+    assert legacy.status_code == 200, legacy.text
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["detail"]["code"] == "stale_card_version"
+    assert stale.json()["detail"]["current_version"] == 2
+    with factory() as db:
+        item = db.get(PlanItem, seed["first_activity_id"])
+    assert item.title == "Aquarium" and item.card_version == 2
+
+
+def test_legacy_combined_add_rejects_nonchronological_time_lane_without_reordering(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        card_operations.execute_card_operations(
+            db,
+            _command(seed, "nonchronological-first", _time(
+                "update_time_card", seed["first_time_id"], patch={"time_value": 15}
+            )),
+        )
+    with factory.begin() as db:
+        card_operations.execute_card_operations(
+            db,
+            _command(seed, "nonchronological-second", _time(
+                "update_time_card", seed["second_time_id"], patch={"time_value": 8}
+            )),
+        )
+    with factory() as db:
+        before = [
+            (card.id, card.position_key, card.time_value, card.card_version)
+            for card in db.scalars(
+                select(TimeCard).where(TimeCard.plan_id == seed["plan_id"]).order_by(TimeCard.position_key)
+            ).all()
+        ]
+    with _client(test_engine, seed["organizer_id"]) as client:
+        rejected = client.post(
+            f"/api/plans/{seed['plan_id']}/direct-edits",
+            headers={"Idempotency-Key": "legacy-add-nonchronological", "X-Expected-Plan-Revision": "2"},
+            json={"operations": [{
+                "action": "add", "title": "Legacy add", "day_date": "2026-12-20",
+                "start_hour": 10.0,
+            }]},
+        )
+    assert rejected.status_code == 422, rejected.text
+    assert rejected.json()["detail"]["code"] == "invalid_direct_edit"
+    with factory() as db:
+        after = [
+            (card.id, card.position_key, card.time_value, card.card_version)
+            for card in db.scalars(
+                select(TimeCard).where(TimeCard.plan_id == seed["plan_id"]).order_by(TimeCard.position_key)
+            ).all()
+        ]
+        activities = db.scalars(
+            select(PlanItem).where(
+                PlanItem.plan_id == seed["plan_id"], PlanItem.settledness != "removed"
+            )
+        ).all()
+    assert after == before
+    assert len(activities) == 2
+
+
+def test_removed_anchor_is_rejected_and_history_keys_remain_unique(test_engine):
+    seed = _seed(test_engine)
+    with _client(test_engine, seed["organizer_id"]) as client:
+        create_first = client.post(
+            f"/api/plans/{seed['plan_id']}/card-operations",
+            headers={"Idempotency-Key": "create-first-before-anchor"},
+            json={"operations": [{
+                "action": "create_activity_card", "day_date": "2026-12-20",
+                "title": "Temporary activity", "before_card_id": seed["second_activity_id"],
+            }]},
+        )
+        first_id = create_first.json()["results"][0]["card_id"]
+        delete = client.post(
+            f"/api/plans/{seed['plan_id']}/card-operations",
+            headers={"Idempotency-Key": "delete-first-before-anchor"},
+            json={"operations": [{
+                "action": "delete_activity_card", "card_id": first_id, "expected_version": 1,
+            }]},
+        )
+        stale_anchor = client.post(
+            f"/api/plans/{seed['plan_id']}/card-operations",
+            headers={"Idempotency-Key": "removed-anchor-must-fail"},
+            json={"operations": [{
+                "action": "create_activity_card", "day_date": "2026-12-20",
+                "title": "Must not use removed anchor", "before_card_id": first_id,
+            }]},
+        )
+        recreate = client.post(
+            f"/api/plans/{seed['plan_id']}/card-operations",
+            headers={"Idempotency-Key": "create-after-history-key"},
+            json={"operations": [{
+                "action": "create_activity_card", "day_date": "2026-12-20",
+                "title": "Replacement activity", "before_card_id": seed["second_activity_id"],
+            }]},
+        )
+    assert create_first.status_code == 200, create_first.text
+    assert delete.status_code == 200, delete.text
+    assert stale_anchor.status_code == 409, stale_anchor.text
+    assert stale_anchor.json()["detail"]["code"] == "stale_target_anchor"
+    assert recreate.status_code == 200, recreate.text
 
 
 def test_moving_time_card_cannot_indirectly_reschedule_protected_activity(test_engine):

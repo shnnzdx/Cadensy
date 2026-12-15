@@ -104,7 +104,15 @@ async function login(browser, account, contextOptions = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1080 }, ...contextOptions });
   const page = await context.newPage();
   const calls = [];
+  const requests = [];
+  const requestFailures = [];
   const pageErrors = [];
+  page.on('request', request => {
+    if (request.url().includes('/api/')) requests.push({ url: request.url(), method: request.method() });
+  });
+  page.on('requestfailed', request => {
+    if (request.url().includes('/api/')) requestFailures.push({ url: request.url(), method: request.method(), error: request.failure()?.errorText || 'unknown' });
+  });
   page.on('response', response => {
     if (response.url().includes('/api/')) calls.push({ url: response.url(), status: response.status(), method: response.request().method() });
   });
@@ -118,7 +126,7 @@ async function login(browser, account, contextOptions = {}) {
   await frame.locator('body').waitFor();
   const token = await page.evaluate(() => localStorage.getItem('tripsync:authToken'));
   assert.ok(token, 'real login must persist an Account token through session runtime');
-  return { context, page, frame, token, calls, pageErrors };
+  return { context, page, frame, token, calls, requests, requestFailures, pageErrors };
 }
 async function openPersonal(session) {
   try {
@@ -661,7 +669,17 @@ async function exerciseCanvasBrowserAcceptance(session) {
   await session.frame.locator('.dragOverlay.is-cross-day').waitFor({ state: 'visible', timeout: 5_000 });
   const crossDayWrite = session.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/direct-edits'));
   await session.page.mouse.up();
-  assert.equal((await crossDayWrite).status(), 200, 'committed cross-day move must succeed with HTTP 200');
+  let crossDayResponse;
+  try {
+    crossDayResponse = await crossDayWrite;
+  } catch (error) {
+    const dragState = await session.frame.locator('.dragOverlay').evaluateAll(nodes => nodes.map(node => ({ className: node.className, text: node.innerText }))).catch(() => []);
+    const bodyText = (await session.frame.locator('body').innerText().catch(() => '')).slice(-1_200);
+    const crossDayRequests = session.requests.filter(request => request.url.includes('/direct-edits'));
+    const crossDayResponses = session.calls.filter(call => call.url.includes('/direct-edits'));
+    throw new Error(`Cross-day move emitted no matching HTTP response. requests=${JSON.stringify(crossDayRequests)} failures=${JSON.stringify(session.requestFailures)} responses=${JSON.stringify(crossDayResponses)} dragState=${JSON.stringify(dragState)} pageErrors=${JSON.stringify(session.pageErrors)} visibleText=${JSON.stringify(bodyText)}`, { cause: error });
+  }
+  assert.equal(crossDayResponse.status(), 200, `committed cross-day move must succeed with HTTP 200; body=${await crossDayResponse.text().catch(() => '')}`);
   await sleep(900);
   const planAfterCrossDay = await fetchCurrentPlan(session);
   assert.equal(planAfterCrossDay.revision, planBeforeCrossDay.revision + 1, 'cross-day move must advance authoritative plan revision');
