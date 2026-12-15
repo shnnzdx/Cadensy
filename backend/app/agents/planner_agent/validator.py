@@ -29,6 +29,7 @@ from .contracts import (
     OpeningHoursStatus,
     PlaceEvidence,
     PlannedLeg,
+    PlanningSkeleton,
     RouteEvidence,
     TransportMode,
     TripPlanningBrief,
@@ -55,6 +56,7 @@ def validate_draft_itinerary(
     evidence_store: EvidenceStore | None = None,
     route_evidence_by_id: Mapping[str, RouteEvidence] | None = None,
     planning_buffer_min_by_mode: Mapping[str, int] | None = None,
+    planning_skeleton: PlanningSkeleton | None = None,
 ) -> ValidationReport:
     """Validate a candidate DraftItinerary against effective facts, routes, and hard constraints."""
     findings: list[ValidationFinding] = []
@@ -108,6 +110,25 @@ def validate_draft_itinerary(
         )
 
     planned_dates = brief.planned_dates
+    if planning_skeleton is not None and (
+        planning_skeleton.outstanding_blockers
+        or any(day.unfilled_slots for day in planning_skeleton.days)
+    ):
+        findings.append(ValidationFinding(
+            code="UNFILLED_PLANNING_NEEDS",
+            severity=ValidationSeverity.ERROR,
+            message="The planning skeleton still lists unfilled slots or outstanding blockers.",
+        ))
+    if brief.protected_commitments:
+        findings.append(ValidationFinding(
+            code="PROTECTED_COMMITMENTS_NOT_IN_DRAFT",
+            severity=ValidationSeverity.ERROR,
+            message=(
+                "Existing protected activities are read-only planning anchors, but the "
+                "standalone draft does not yet include their validated time and cost. "
+                "The combined itinerary cannot be certified complete."
+            ),
+        ))
     planned_date_set = set(planned_dates)
     if not planned_dates:
         findings.append(

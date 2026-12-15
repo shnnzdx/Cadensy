@@ -38,6 +38,9 @@ from .contracts import (
     FactProvenance,
     FactSourceKind,
     PlaceEvidence,
+    PlanningDayIntent,
+    PlanningSkeleton,
+    pace_planning_considerations,
     PlannedLeg,
     PricingUnit,
     RouteEvidence,
@@ -54,7 +57,7 @@ from .semantic_verification import verify_candidate_fact_semantics
 from .tools import PlanningWorkspace
 from .validator import validate_draft_itinerary
 
-SNAPSHOT_SCHEMA_VERSION = "1.0"
+SNAPSHOT_SCHEMA_VERSION = "1.1"
 
 
 def export_run_snapshot(
@@ -207,6 +210,29 @@ def export_run_snapshot(
         created_at_iso=datetime.now(timezone.utc).isoformat(),
         raw_sources=raw_sources,
         snapshot_trust_origin="application_run_snapshot",
+        planning_state={
+            "skeleton": (
+                {
+                    "objectives": list(workspace.planning_skeleton.objectives),
+                    "days": [
+                        {"day_date": d.day_date.isoformat(), "theme": d.theme,
+                         "unfilled_slots": list(d.unfilled_slots),
+                         "candidate_place_ids": list(d.candidate_place_ids)}
+                        for d in workspace.planning_skeleton.days
+                    ],
+                    "required_experiences": list(workspace.planning_skeleton.required_experiences),
+                    "outstanding_blockers": list(workspace.planning_skeleton.outstanding_blockers),
+                    "revision": workspace.planning_skeleton.revision,
+                }
+                if workspace.planning_skeleton else None
+            ),
+            "candidate_decisions": dict(workspace.candidate_decisions),
+            "planning_events": list(workspace.planning_events),
+            "repeated_empty_search_count": workspace.repeated_empty_search_count,
+            "first_skeleton_turn": workspace.first_skeleton_turn,
+            "first_draft_turn": workspace.first_draft_turn,
+            "last_progress_turn": workspace.last_progress_turn,
+        },
     )
 
 
@@ -218,7 +244,7 @@ def serialize_run_snapshot(snapshot: RunSnapshot) -> str:
 def deserialize_run_snapshot(raw_json: str) -> RunSnapshot:
     """Deserialize and validate schema version of a JSON ``RunSnapshot``."""
     data = json.loads(raw_json)
-    if data.get("schema_version") != SNAPSHOT_SCHEMA_VERSION:
+    if data.get("schema_version") not in {"1.0", SNAPSHOT_SCHEMA_VERSION}:
         raise ValueError(f"Unsupported snapshot schema_version: {data.get('schema_version')}")
     return RunSnapshot(
         schema_version=str(data["schema_version"]),
@@ -244,6 +270,7 @@ def deserialize_run_snapshot(raw_json: str) -> RunSnapshot:
         snapshot_trust_origin=str(
             data.get("snapshot_trust_origin", "application_run_snapshot")
         ),
+        planning_state=data.get("planning_state"),
     )
 
 
@@ -283,6 +310,7 @@ def restore_workspace_from_snapshot(
         trip_id=expected_trip_id,
         actor_membership_id=expected_actor_membership_id,
         brief=brief,
+        goal=snapshot.goal,
     )
 
     # FIX-06: Check trip_revision staleness against authoritative trip state
@@ -339,6 +367,45 @@ def restore_workspace_from_snapshot(
         )
         ws.evidence_by_place_id[place.place_id] = place
         ws.evidence_store.register_place_source(place)
+
+    state = snapshot.planning_state or {}
+    valid_statuses = {"relevant", "shortlisted", "selected", "discarded"}
+    ws.candidate_decisions = {
+        str(pid): str(status)
+        for pid, status in (state.get("candidate_decisions") or {}).items()
+        if pid in ws.evidence_by_place_id and status in valid_statuses
+    }
+    raw_skeleton = state.get("skeleton")
+    if raw_skeleton:
+        allowed_dates = set(brief.planned_dates)
+        days: list[PlanningDayIntent] = []
+        for raw_day in raw_skeleton.get("days") or ():
+            day_date = date.fromisoformat(raw_day["day_date"])
+            if allowed_dates and day_date not in allowed_dates:
+                continue
+            days.append(PlanningDayIntent(
+                day_date=day_date,
+                theme=str(raw_day.get("theme") or ""),
+                unfilled_slots=tuple(raw_day.get("unfilled_slots") or ()),
+                candidate_place_ids=tuple(
+                    pid for pid in raw_day.get("candidate_place_ids") or ()
+                    if pid in ws.evidence_by_place_id and ws.candidate_decisions.get(pid) != "discarded"
+                ),
+            ))
+        ws.planning_skeleton = PlanningSkeleton(
+            objectives=tuple(raw_skeleton.get("objectives") or ()),
+            days=tuple(days),
+            required_experiences=tuple(raw_skeleton.get("required_experiences") or ()),
+            outstanding_blockers=tuple(raw_skeleton.get("outstanding_blockers") or ()),
+            pace_considerations=pace_planning_considerations(brief.member_preferences),
+            fixed_commitments=brief.protected_commitments,
+            revision=max(1, int(raw_skeleton.get("revision") or 1)),
+        )
+    ws.planning_events = list(state.get("planning_events") or ())
+    ws.repeated_empty_search_count = max(0, int(state.get("repeated_empty_search_count") or 0))
+    ws.first_skeleton_turn = state.get("first_skeleton_turn")
+    ws.first_draft_turn = state.get("first_draft_turn")
+    ws.last_progress_turn = state.get("last_progress_turn")
 
     def _norm_ws(text: str) -> str:
         return " ".join(text.casefold().split())
@@ -503,6 +570,7 @@ def restore_workspace_from_snapshot(
         verified_places=ws.evidence_by_place_id,
         evidence_store=ws.evidence_store,
         route_evidence_by_id=ws.route_evidence_by_id,
+        planning_skeleton=ws.planning_skeleton,
     )
 
     return ws, dict(snapshot.consumed_usage)
@@ -531,6 +599,10 @@ def _serialize_draft(draft: DraftItinerary) -> dict[str, Any]:
                         "price_per_person": a.price_per_person,
                         "source": a.source,
                         "unknown_fields": list(a.unknown_fields),
+                        "cost_kind": a.cost_kind.value,
+                        "cost_lower_bound": a.cost_lower_bound,
+                        "cost_upper_bound": a.cost_upper_bound,
+                        "cost_upper_reliable": a.cost_upper_reliable,
                     }
                     for a in d.activities
                 ],
@@ -564,6 +636,10 @@ def _deserialize_draft(data: dict[str, Any]) -> DraftItinerary:
                 price_per_person=a.get("price_per_person"),
                 source=a.get("source"),
                 unknown_fields=tuple(a.get("unknown_fields") or ()),
+                cost_kind=CostKind(a.get("cost_kind", "unknown")),
+                cost_lower_bound=a.get("cost_lower_bound"),
+                cost_upper_bound=a.get("cost_upper_bound"),
+                cost_upper_reliable=bool(a.get("cost_upper_reliable", False)),
             )
             for a in d.get("activities") or ()
         )

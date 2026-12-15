@@ -247,14 +247,20 @@ def test_p03_effective_facts_readiness_and_duplicate_vs_conflicting_fact_handlin
     assert ser_known["fact_readiness"] == "sufficient_for_current_decision"
     assert ser_known["effective_facts"]["price"]["value"] == 0.0
     assert ser_known["effective_facts"]["price"]["verification_level"] == "constraint_eligible"
-    assert ser_unknown["research_required"] is True
-    assert "price" in ser_unknown["research_gaps"]
+    assert ser_unknown["research_required"] is False
+    assert "price" in ser_unknown["optional_gaps"]
+    selected_unknown = _serialize_place(
+        unknown_price_place, brief=brief, evidence_store=EvidenceStore(),
+        decision_status="selected",
+    )
+    assert selected_unknown["research_required"] is True
+    assert "price" in selected_unknown["research_gaps"]
     assert ser_unknown["effective_facts"]["price"]["status"] == "unknown"
 
     assert by_id["os-park"]["research_required"] is False
     assert by_id["os-park"]["fact_readiness"] == "sufficient_for_current_decision"
-    assert by_id["os-tower"]["research_required"] is True
-    assert by_id["os-tower"]["fact_readiness"] == "required_gap"
+    assert by_id["os-tower"]["research_required"] is False
+    assert by_id["os-tower"]["fact_readiness"] == "optional_gap"
 
     fact_results = [r["result"] for r in tool_results if r["tool_name"] == "record_research_fact"]
     dup_res = next(r for r in fact_results if r.get("value") == 0.0)

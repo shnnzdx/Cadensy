@@ -79,7 +79,9 @@ def reproject_draft_with_effective_facts(
             effective_ev_ids.extend(eff.active_evidence_ids)
             resolved_price = (
                 eff.cost.min_amount
-                if eff.cost.kind is not CostKind.UNKNOWN
+                if eff.cost.kind is CostKind.EXACT
+                and eff.cost.min_amount == eff.cost.max_amount
+                and eff.cost.reliable_lower_bound and eff.cost.reliable_upper_bound
                 else None
             )
             projected_acts.append(
@@ -93,6 +95,10 @@ def reproject_draft_with_effective_facts(
                     price_per_person=resolved_price,
                     source=evidence.provenance.source.value,
                     unknown_fields=eff.missing_fields,
+                    cost_kind=eff.cost.kind,
+                    cost_lower_bound=eff.cost.min_amount,
+                    cost_upper_bound=eff.cost.max_amount,
+                    cost_upper_reliable=eff.cost.reliable_upper_bound,
                 )
             )
 

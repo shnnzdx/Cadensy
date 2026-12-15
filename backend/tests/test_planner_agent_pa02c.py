@@ -360,13 +360,13 @@ def test_c03_pruning_runs_before_summarization_and_skips_summary_when_sufficient
 
     # Configure effective message budget so 45% pruning triggers (~250 tokens)
     # while post-pruning tokens stay comfortably below 80% (~2000 tokens).
-    # model_context_window=8000, reserves=1000+1500+1000+500=4000 => effective=4000
-    # pruning_trigger_ratio=0.06 => ~240 tokens; summarization_trigger_ratio=0.80 => 3200 tokens
+    # The PA-03A skeleton tool expands the real tool schema. Keep this fixture
+    # large enough to test pruning order rather than preflight exhaustion.
     budget = PlannerBudget(
         max_model_calls=10,
         max_tool_calls=10,
         context=ContextBudgetConfig(
-            model_context_window=8000,
+            model_context_window=9500,
             output_token_reserve=1000,
             tool_schema_overhead_tokens=1500,
             domain_state_reserve_tokens=1000,
@@ -537,7 +537,7 @@ def test_c03_summary_failure_degrades_gracefully_without_fabricating_summary() -
         max_model_calls=8,
         max_tool_calls=8,
         context=ContextBudgetConfig(
-            model_context_window=8000,
+            model_context_window=9500,
             output_token_reserve=1000,
             tool_schema_overhead_tokens=1500,
             domain_state_reserve_tokens=1000,
@@ -1102,7 +1102,7 @@ def test_c06_summary_model_obeys_overall_deadline() -> None:
             max_model_calls=8,
             max_tool_calls=8,
             context=ContextBudgetConfig(
-                model_context_window=8000,
+                model_context_window=9500,
                 output_token_reserve=1000,
                 tool_schema_overhead_tokens=1500,
                 domain_state_reserve_tokens=1000,

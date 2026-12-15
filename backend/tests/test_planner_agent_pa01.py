@@ -52,6 +52,7 @@ from app.db.models import (
     Place,
     Plan,
     PlanItem,
+    TimeCard,
     Preference,
     Trip,
     TripMembership,
@@ -1401,6 +1402,7 @@ def test_real_sqlalchemy_readers_preserve_privacy_and_never_mutate_authoritative
         MemberConstraintPrivate.__table__,
         Plan.__table__,
         PlanItem.__table__,
+        TimeCard.__table__,
         Place.__table__,
     ]
     for tbl in tables:
@@ -1470,6 +1472,13 @@ def test_real_sqlalchemy_readers_preserve_privacy_and_never_mutate_authoritative
                 importance="required",
                 params={"tags": ["nightlife"]},
             )
+            flexible = MemberConstraint(
+                id="mc-flex-1",
+                trip_membership_id="mem-part-2",
+                kind="walk_limit",
+                importance="flexible",
+                params={"max_km_per_day": 2.0},
+            )
             mc_priv = MemberConstraintPrivate(
                 constraint_id="mc-1",
                 original_text=secret_private_note,
@@ -1519,6 +1528,7 @@ def test_real_sqlalchemy_readers_preserve_privacy_and_never_mutate_authoritative
                     pref2,
                     mc,
                     mc2,
+                    flexible,
                     mc_priv,
                     plan,
                     existing_item,
@@ -1595,8 +1605,8 @@ def test_real_sqlalchemy_readers_preserve_privacy_and_never_mutate_authoritative
         place_reader=place_reader,
     )
 
-    assert result.status is PlannerOutcomeStatus.COMPLETED
-    assert result.validation.is_valid is True
+    assert result.status is PlannerOutcomeStatus.INCOMPLETE
+    assert any(f.code == "PROTECTED_COMMITMENTS_NOT_IN_DRAFT" for f in result.validation.errors)
 
     # Privacy + Group Intelligence check:
     # - Per-member preference diversity is preserved anonymously (member_1, member_2)
@@ -1606,6 +1616,9 @@ def test_real_sqlalchemy_readers_preserve_privacy_and_never_mutate_authoritative
     assert len(brief_read.member_preferences) == 2
     assert {mp.travel_style for mp in brief_read.member_preferences} == {"relaxed", "active"}
     assert {hc.kind for hc in brief_read.hard_constraints} == {"time_window", "avoid_tag"}
+    assert {fc.kind for fc in brief_read.flexible_constraints} == {"walk_limit"}
+    assert len(brief_read.protected_commitments) == 1
+    assert brief_read.protected_commitments[0].protection == "booked"
 
     all_tool_text = "\n".join(
         str(m.content)

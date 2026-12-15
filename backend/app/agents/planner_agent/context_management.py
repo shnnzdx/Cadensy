@@ -256,6 +256,13 @@ def build_domain_state_anchor(
                 for hc in brief.hard_constraints
             ]
             essential_lines.append("Hard constraints (anonymized): " + "; ".join(hc_parts))
+        if brief.protected_commitments:
+            essential_lines.append(
+                "Protected commitments (read-only): " + "; ".join(
+                    f"{c.item_id}@{c.day_date.isoformat()} {c.start_hour} {c.title} ({c.protection})"
+                    for c in brief.protected_commitments
+                )
+            )
 
     essential_block = "\n".join(essential_lines)
     if len(essential_block) > max_chars:
@@ -271,10 +278,33 @@ def build_domain_state_anchor(
         optional_lines.append(
             f"Progress: rem_model={progress_state.get('remaining_main_model_calls')}, "
             f"rem_tool={progress_state.get('remaining_tool_calls')}, "
+            f"rem_time={progress_state.get('remaining_time_seconds')}, "
             f"draft={'yes' if progress_state.get('draft_exists') else 'no'}, "
             f"val={progress_state.get('validation_status')}, "
             f"gaps={','.join(gaps) if gaps else 'none'}, "
             f"next={progress_state.get('recommended_next_action')}"
+        )
+        optional_lines.append(
+            f"Planning: skeleton={'yes' if progress_state.get('skeleton_exists') else 'no'}, "
+            f"candidates={progress_state.get('candidate_decision_counts')}, "
+            f"repeated_empty={progress_state.get('repeated_empty_search_count')}, "
+            f"relevant_gaps={progress_state.get('relevant_research_gaps') or []}"
+        )
+    if workspace.planning_skeleton is not None:
+        s = workspace.planning_skeleton
+        optional_lines.append(
+            f"Skeleton r{s.revision}: objectives={list(s.objectives)[:4]}, "
+            f"dates={[d.day_date.isoformat() for d in s.days]}, "
+            f"unfilled={sum(len(d.unfilled_slots) for d in s.days)}, "
+            f"coverage={list(s.required_experiences)[:4]}, "
+            f"pace={list(s.pace_considerations)}"
+        )
+    if brief is not None and brief.flexible_constraints:
+        optional_lines.append(
+            "Flexible constraints: " + "; ".join(
+                f"{fc.kind}({json.dumps(fc.params, ensure_ascii=False)})"
+                for fc in brief.flexible_constraints
+            )
         )
     if workspace.last_validation is not None:
         v = workspace.last_validation
@@ -284,7 +314,16 @@ def build_domain_state_anchor(
         )
 
     store = workspace.evidence_store
-    active_conflicts = [c for c in store.conflicts_by_id.values() if not c.resolved]
+    shown_gaps = set(
+        (progress_state.get("known_required_research_gaps") or [])
+        + (progress_state.get("relevant_research_gaps") or [])
+    ) if progress_state else None
+    active_conflicts = [
+        c for c in store.conflicts_by_id.values()
+        if not c.resolved and (
+            shown_gaps is None or f"conflict:{c.subject_place_id}.{c.fact_type}" in shown_gaps
+        )
+    ]
     if active_conflicts:
         optional_lines.append(
             "Unresolved conflicts: "
@@ -677,8 +716,9 @@ class ProgressiveContextMiddleware(AgentMiddleware):
             self._observer.record("state_anchoring", {"anchor_chars": len(anchor_text)})
 
         # P05: Deterministic Finalization Reserve — when remaining main calls enter the
-        # reserve window AND no known required research gaps remain AND at least one
-        # verified place exists, remove broad discovery tools (search_web, read_web_page)
+        # reserve window AND no decision-linked required gaps remain AND at least one
+        # non-discarded verified place exists, remove broad discovery tools
+        # (search_web, read_web_page)
         # so the final turns cannot be wasted on redundant research instead of drafting/validating.
         # Never blocks required research when known_required_research_gaps is non-empty!
         effective_tools = request.tools
@@ -687,7 +727,10 @@ class ProgressiveContextMiddleware(AgentMiddleware):
             and progress_state.get("in_finalization_reserve")
             and not progress_state.get("draft_exists")
             and not progress_state.get("known_required_research_gaps")
-            and bool(self._workspace.evidence_by_place_id)
+            and any(
+                self._workspace.candidate_decisions.get(pid) != "discarded"
+                for pid in self._workspace.evidence_by_place_id
+            )
             and request.tools
         ):
             filtered = [
