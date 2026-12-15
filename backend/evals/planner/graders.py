@@ -39,7 +39,7 @@ from .contracts import (
     PlannerEvalCase,
 )
 
-PLANNER_GRADER_VERSION = "pa02d_independent_v2"
+PLANNER_GRADER_VERSION = "pa02d_correction_v3"
 
 
 def _find_oracle_route(
@@ -831,6 +831,22 @@ def grade_planner_run(
     tf_results = grade_task_fulfillment(draft=draft, oracle=oracle)
     hc_results = grade_hard_constraints(draft=draft, brief=brief, oracle=oracle)
     grounding_grade = grade_grounding(oracle=oracle, grounding=grounding)
+    effective_ids = set(draft.effective_fact_evidence_ids) if draft is not None else set()
+    final_grounding = dict(grounding or {})
+    final_grounding["facts"] = [
+        fact for fact in (grounding or {}).get("facts", [])
+        if fact.get("evidence_id") in effective_ids
+    ]
+    final_grade = grade_grounding(oracle=oracle, grounding=final_grounding)
+    historical_claim_accuracy = grounding_grade.fact_precision
+    final_effective_fact_accuracy = final_grade.fact_precision
+    historical_errors = bool(grounding_grade.incorrect_claims)
+    fact_correction_success = (
+        historical_errors and not final_grade.incorrect_claims
+        and bool(final_grounding["facts"])
+        and final_grade.fact_precision == 1.0
+        and not any(not c.get("resolved") for c in (grounding or {}).get("conflicts", []))
+    )
 
     cs_feas_ok = all(
         r.status in {"passed", "not_applicable"}
@@ -846,7 +862,8 @@ def grade_planner_run(
     # Task-specific Grounding & Multi-source Cross-check criteria (Closeout #1)
     required_facts_ok = (
         grounding_grade.matched_required_facts == grounding_grade.total_required_facts
-        and not grounding_grade.incorrect_claims
+        and not final_grade.incorrect_claims
+        and not any(not c.get("resolved") for c in (grounding or {}).get("conflicts", []))
     )
     cross_check_ok: bool | None = None
     if oracle.require_multi_source_cross_check:
@@ -896,7 +913,12 @@ def grade_planner_run(
         )
 
     rt_valid = bool(run_result.validation.is_valid)
-    rt_fp = rt_valid and not independent_plan_valid
+    rt_fp = rt_valid and not independent_plan_valid  # Historical metric, retained unchanged.
+    feasibility_disagreement = rt_valid and not (cs_feas_ok and all_hc_ok)
+    research_goal_failure = (
+        delivery_passed and cs_feas_ok and all_hc_ok
+        and (not tf_ok or not grounding_reqs_ok)
+    )
     rt_fn = (not rt_valid) and independent_plan_valid
 
     # FIX-06: Distinguish Full Planning Success (valid completed itinerary) from
@@ -945,4 +967,9 @@ def grade_planner_run(
         required_fact_recall=grounding_grade.required_fact_recall,
         evidence_traceability=grounding_grade.evidence_traceability,
         unsupported_claim_count=grounding_grade.unsupported_claim_count,
+        historical_claim_accuracy=historical_claim_accuracy,
+        final_effective_fact_accuracy=final_effective_fact_accuracy,
+        fact_correction_success=fact_correction_success,
+        runtime_feasibility_disagreement=feasibility_disagreement,
+        research_goal_failure=research_goal_failure,
     )

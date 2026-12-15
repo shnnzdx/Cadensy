@@ -263,6 +263,12 @@ class IndependentGradeReport:
     required_fact_recall: float | None = None
     evidence_traceability: float | None = None
     unsupported_claim_count: int = 0
+    grader_semantics_version: str = "pa02d_correction_v2"
+    historical_claim_accuracy: float | None = None
+    final_effective_fact_accuracy: float | None = None
+    fact_correction_success: bool | None = None
+    runtime_feasibility_disagreement: bool = False
+    research_goal_failure: bool = False
 
 
 @dataclass(frozen=True)

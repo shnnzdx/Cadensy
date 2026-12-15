@@ -29,13 +29,15 @@ from typing import Any
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentMiddleware,
+    hook_config,
     ModelCallLimitMiddleware,
     ModelRefusalMiddleware,
     TodoListMiddleware,
     ToolCallLimitMiddleware,
 )
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
+from langgraph.types import Command
 from langgraph.errors import GraphRecursionError
 
 from .capabilities import PlaceEvidenceReader, TripFactsReader
@@ -225,6 +227,60 @@ class _ToolBoundaryObservationMiddleware(AgentMiddleware):
         return res
 
 
+class _InvalidToolCallRecoveryMiddleware(AgentMiddleware):
+    """One deterministic correction turn for parsed invalid calls, using normal model budget."""
+
+    def __init__(self, *, workspace: PlanningWorkspace, budget: PlannerBudget,
+                 lifecycle: RunLifecycleController | None, observer: Any) -> None:
+        super().__init__()
+        self.workspace, self.budget, self.lifecycle, self.observer = workspace, budget, lifecycle, observer
+
+    @hook_config(can_jump_to=["model", "end"])
+    def after_model(self, state: Any, runtime: Any) -> Command | None:
+        messages = state.get("messages", [])
+        response = messages[-1] if messages else None
+        if not isinstance(response, AIMessage) or not response.invalid_tool_calls:
+            return None
+        invalid = response.invalid_tool_calls
+        category = "invalid_json_arguments"
+        if any(not call.get("id") for call in invalid):
+            category = "missing_tool_call_id"
+        elif any(call.get("name") not in EXPECTED_EXPOSED_TOOL_NAMES for call in invalid):
+            category = "unknown_tool_name"
+        elif response.tool_calls:
+            # Valid calls must reach ToolNode exactly once. Do not redirect this response.
+            category = "mixed_valid_invalid_tool_calls"
+            self.workspace.invalid_tool_call_unrecovered = True
+            return None
+        remaining = (self.budget.max_model_calls - self.lifecycle.model_usage.main_model_attempts
+                     if self.lifecycle is not None else self.budget.max_model_calls)
+        allowed = (category == "invalid_json_arguments"
+                   and self.workspace.invalid_tool_recovery_attempts == 0
+                   and remaining > 0
+                   and len(self.workspace.tool_call_names) < self.budget.max_tool_calls
+                   and (self.lifecycle is None or self.lifecycle.can_commit_state()))
+        if not allowed:
+            self.workspace.invalid_tool_call_unrecovered = True
+            if self.observer is not None:
+                self.observer.record("invalid_tool_recovery_exhausted", {"category": category})
+            return Command(goto="end")
+        self.workspace.invalid_tool_recovery_attempts += 1
+        if self.observer is not None:
+            self.observer.record("invalid_tool_recovery_feedback", {"category": category,
+                                  "attempt": 1, "tool_name": str(invalid[0].get("name") or "")})
+        # HumanMessage is a framework-supported correction prompt. No tool execution or
+        # fabricated tool_call_id/result is introduced for an unparsed request.
+        feedback = HumanMessage(content=(
+            "The previous tool request was not executed: its arguments could not be parsed. "
+            "Regenerate valid JSON arguments using the declared tool schema. "
+            "Do not assume the failed request changed the workspace."
+        ))
+        return Command(update={"messages": [feedback]}, goto="model")
+
+    async def aafter_model(self, state: Any, runtime: Any) -> Command | None:
+        return self.after_model(state, runtime)
+
+
 def _build_progress_state(
     *,
     workspace: PlanningWorkspace,
@@ -355,6 +411,9 @@ def create_planner_agent(
             exit_behavior="continue",
         ),
         ModelRefusalMiddleware(),
+        _InvalidToolCallRecoveryMiddleware(
+            workspace=workspace, budget=budget, lifecycle=lifecycle, observer=observer,
+        ),
     ]
     if context_accounting is not None:
         remaining_fn = (
@@ -418,6 +477,8 @@ def _build_execution_metrics(
     budget_exhausted: bool,
     fallback_model_calls: int,
     wall_clock_enforced: bool,
+    termination_detail: str | None = None,
+    graph_recursion_limit: int | None = None,
 ) -> ExecutionMetrics:
     usage = lifecycle.model_usage
     r_usage = research_router.usage
@@ -433,6 +494,8 @@ def _build_execution_metrics(
         budget_exhausted=budget_exhausted,
         elapsed_ms=lifecycle.clock.elapsed_ms(),
         termination_reason=lifecycle.termination_reason,
+        termination_detail=termination_detail,
+        graph_recursion_limit=graph_recursion_limit,
         cancellation_state=lifecycle.cancellation_state,
         main_model_calls=main_calls,
         summary_model_calls=summary_calls,
@@ -633,6 +696,7 @@ async def run_planner_agent_async(
         raise
 
     budget_exhausted = False
+    termination_detail: str | None = None
     abnormal_note: str | None = None
     raw_state: dict[str, Any] = {}
     user_message = (
@@ -706,8 +770,13 @@ async def run_planner_agent_async(
             ExecutionTerminationReason.CONTEXT_BUDGET_EXHAUSTED
         )
         abnormal_note = str(exc)
-    except (GraphRecursionError, ModelCallBudgetExceededError):
+    except GraphRecursionError:
         budget_exhausted = True
+        termination_detail = "graph_recursion_limit"
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.BUDGET_EXHAUSTED)
+    except ModelCallBudgetExceededError as exc:
+        budget_exhausted = True
+        termination_detail = "summary_model_call_limit" if "summary" in str(exc).lower() else "main_model_call_limit"
         lifecycle.close_and_record_termination(ExecutionTerminationReason.BUDGET_EXHAUSTED)
     except Exception as exc:
         lifecycle.close_and_record_termination(ExecutionTerminationReason.INTERNAL_ERROR)
@@ -722,13 +791,21 @@ async def run_planner_agent_async(
     fallback_model_calls = sum(1 for msg in messages if isinstance(msg, AIMessage))
     main_calls = max(lifecycle.model_usage.main_model_calls, fallback_model_calls)
 
-    if _detect_middleware_budget_exhaustion(
+    if workspace.invalid_tool_call_unrecovered and not budget_exhausted:
+        termination_detail = "invalid_tool_call_unrecovered"
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.INVALID_TOOL_CALL_UNRECOVERED)
+    elif _detect_middleware_budget_exhaustion(
         messages=messages,
         workspace=workspace,
         budget=request.budget,
         main_model_calls=main_calls,
     ):
         budget_exhausted = True
+        termination_detail = termination_detail or (
+            "tool_call_limit"
+            if len(workspace.tool_call_names) >= request.budget.max_tool_calls
+            else "main_model_call_limit"
+        )
         lifecycle.close_and_record_termination(ExecutionTerminationReason.BUDGET_EXHAUSTED)
     else:
         lifecycle.close_and_record_termination(ExecutionTerminationReason.NORMAL_COMPLETION)
@@ -768,6 +845,8 @@ async def run_planner_agent_async(
         budget_exhausted=budget_exhausted,
         fallback_model_calls=fallback_model_calls,
         wall_clock_enforced=lifecycle.clock.deadline_seconds is not None,
+        termination_detail=termination_detail,
+        graph_recursion_limit=request.budget.recursion_limit,
     )
 
     if observer is not None:
@@ -776,6 +855,7 @@ async def run_planner_agent_async(
             "finalization",
             {
                 "termination_reason": lifecycle.termination_reason.value,
+                "termination_detail": termination_detail,
                 "is_valid": final_validation.is_valid,
                 "error_count": len(final_validation.errors),
             },
@@ -869,6 +949,7 @@ def run_planner_agent(
     )
 
     budget_exhausted = False
+    termination_detail: str | None = None
     abnormal_note: str | None = None
     raw_state: dict[str, Any] = {}
     user_message = (
@@ -892,8 +973,13 @@ def run_planner_agent(
             ExecutionTerminationReason.CONTEXT_BUDGET_EXHAUSTED
         )
         abnormal_note = str(exc)
-    except (GraphRecursionError, ModelCallBudgetExceededError):
+    except GraphRecursionError:
         budget_exhausted = True
+        termination_detail = "graph_recursion_limit"
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.BUDGET_EXHAUSTED)
+    except ModelCallBudgetExceededError as exc:
+        budget_exhausted = True
+        termination_detail = "summary_model_call_limit" if "summary" in str(exc).lower() else "main_model_call_limit"
         lifecycle.close_and_record_termination(ExecutionTerminationReason.BUDGET_EXHAUSTED)
     finally:
         lifecycle.cleanup()
@@ -902,13 +988,21 @@ def run_planner_agent(
     fallback_model_calls = sum(1 for msg in messages if isinstance(msg, AIMessage))
     main_calls = max(lifecycle.model_usage.main_model_calls, fallback_model_calls)
 
-    if _detect_middleware_budget_exhaustion(
+    if workspace.invalid_tool_call_unrecovered and not budget_exhausted:
+        termination_detail = "invalid_tool_call_unrecovered"
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.INVALID_TOOL_CALL_UNRECOVERED)
+    elif _detect_middleware_budget_exhaustion(
         messages=messages,
         workspace=workspace,
         budget=request.budget,
         main_model_calls=main_calls,
     ):
         budget_exhausted = True
+        termination_detail = termination_detail or (
+            "tool_call_limit"
+            if len(workspace.tool_call_names) >= request.budget.max_tool_calls
+            else "main_model_call_limit"
+        )
         lifecycle.close_and_record_termination(ExecutionTerminationReason.BUDGET_EXHAUSTED)
     else:
         lifecycle.close_and_record_termination(ExecutionTerminationReason.NORMAL_COMPLETION)
@@ -946,6 +1040,8 @@ def run_planner_agent(
         budget_exhausted=budget_exhausted,
         fallback_model_calls=fallback_model_calls,
         wall_clock_enforced=False,  # sync invoke only enforces cooperative boundary checks
+        termination_detail=termination_detail,
+        graph_recursion_limit=request.budget.recursion_limit,
     )
 
     if observer is not None:
@@ -954,6 +1050,7 @@ def run_planner_agent(
             "finalization",
             {
                 "termination_reason": lifecycle.termination_reason.value,
+                "termination_detail": termination_detail,
                 "is_valid": final_validation.is_valid,
                 "error_count": len(final_validation.errors),
             },
@@ -1015,6 +1112,7 @@ def _finalize_outcome(
         ExecutionTerminationReason.CALLER_CANCELLED,
         ExecutionTerminationReason.CONTEXT_BUDGET_EXHAUSTED,
         ExecutionTerminationReason.INTERNAL_ERROR,
+        ExecutionTerminationReason.INVALID_TOOL_CALL_UNRECOVERED,
     }:
         note = abnormal_termination_note or (
             f"Planner run terminated abnormally ({metrics.termination_reason.value})."

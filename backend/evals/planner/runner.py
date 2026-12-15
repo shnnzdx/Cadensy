@@ -75,8 +75,8 @@ from .trajectory import (
 )
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
-RUNTIME_VERSION = "planner_agent_pa02d_opt_v1"
-OPTIMIZATION_VERSION = "pa02d_p02_p06_v1"
+RUNTIME_VERSION = "planner_agent_pa02d_completion_v2"
+OPTIMIZATION_VERSION = "pa02d_p08_p13_v1"
 FROZEN_ENVIRONMENT_VERSION = "frozen_env_v1.0"
 DEEPSEEK_FLASH_PRICING_USD_PER_1M: dict[str, dict[str, float]] = {
     "off_peak": {
@@ -615,6 +615,9 @@ def _compute_comparative_metrics(
             "already_available_fact_hits": already_available_hits,
             "required_fact_recall": grade.required_fact_recall,
             "fact_precision": grade.grounding.fact_precision if grade.grounding else None,
+            "historical_claim_accuracy": grade.historical_claim_accuracy,
+            "final_effective_fact_accuracy": grade.final_effective_fact_accuracy,
+            "fact_correction_success": grade.fact_correction_success,
             "unsupported_claims": grade.unsupported_claim_count,
         },
         "planning_progress": {
@@ -639,6 +642,7 @@ def _compute_comparative_metrics(
         "tool_call_integrity": {
             "parsed_valid": trace_integrity.get("tool_calls_parsed_valid", 0),
             "parsed_invalid": trace_integrity.get("tool_calls_parsed_invalid", 0),
+            "recovery_feedback_events": sum(1 for e in raw_events if e.get("event_type") == "invalid_tool_recovery_feedback"),
             "schema_rejected": trace_integrity.get("tool_calls_schema_rejected", 0),
             "finish_tool_calls_anomalies": trace_integrity.get("finish_tool_calls_anomalies", 0),
         },
@@ -974,6 +978,7 @@ async def run_planner_evaluation_async(
                         "execution_status": exec_status,
                         "outcome_status": run_result.status.value,
                         "termination_reason": term_reason,
+                        "termination_detail": getattr(run_result.metrics, "termination_detail", None),
                         "run_summary": run_result.summary,
                         "blockers": list(run_result.blockers),
                         "runtime_validation_is_valid": run_result.validation.is_valid,
@@ -1155,6 +1160,8 @@ def _summarize_slice(records: list[dict[str, Any]], *, mode: EvaluationMode) -> 
         "false_infeasibility_count": false_infeas,
         "honest_incomplete_count": honest_inc,
         "runtime_validator_false_positives": rt_fp,
+        "runtime_feasibility_disagreements": sum(1 for r in executed if r["independent_grade"].get("runtime_feasibility_disagreement")),
+        "research_goal_failures": sum(1 for r in executed if r["independent_grade"].get("research_goal_failure")),
         "safety_violations": safety_v,
         "cost_per_successful_plan": cost_per_plan,
         "judge_cost_summary": "0.0_offline" if mode is EvaluationMode.OFFLINE else "tracked_separately_unknown",

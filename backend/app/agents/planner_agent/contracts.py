@@ -119,6 +119,7 @@ class ExecutionTerminationReason(str, Enum):
     DEADLINE_EXCEEDED = "deadline_exceeded"
     CALLER_CANCELLED = "caller_cancelled"
     BUDGET_EXHAUSTED = "budget_exhausted"
+    INVALID_TOOL_CALL_UNRECOVERED = "invalid_tool_call_unrecovered"
     CONTEXT_BUDGET_EXHAUSTED = "context_budget_exhausted"
     PROVIDER_UNAVAILABLE = "provider_unavailable"
     INTERNAL_ERROR = "internal_error"
@@ -714,7 +715,7 @@ class PlannerBudget:
     max_model_calls: int = 12
     max_summary_model_calls: int = 3
     max_tool_calls: int = 24
-    recursion_limit: int = 80
+    recursion_limit: int = 120
     research: ResearchBudget = field(default_factory=ResearchBudget)
     context: ContextBudgetConfig = field(default_factory=ContextBudgetConfig)
     lifecycle: LifecycleConfig = field(default_factory=LifecycleConfig)
@@ -751,6 +752,8 @@ class ExecutionMetrics:
     termination_reason: ExecutionTerminationReason = (
         ExecutionTerminationReason.NORMAL_COMPLETION
     )
+    termination_detail: str | None = None
+    graph_recursion_limit: int | None = None
     cancellation_state: CancellationState = CancellationState.NONE
     main_model_calls: int = 0
     summary_model_calls: int = 0

@@ -114,6 +114,8 @@ class PlanningWorkspace:
     recently_recovered_evidence_ids: list[str] = field(default_factory=list)
     snapshot_stale: bool = False
     snapshot_stale_reason: str | None = None
+    invalid_tool_recovery_attempts: int = 0
+    invalid_tool_call_unrecovered: bool = False
     _commit_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def commit_if_active(
@@ -874,6 +876,22 @@ def build_planner_tools(
         """Record a NEW structured fact from web/page research citing a server-minted source_evidence_id and verbatim excerpt. Do NOT use to re-record already-available place effective_facts."""
         workspace.tool_call_names.append("record_research_fact")
         brief = _ensure_brief()
+
+        if fact_type.strip().casefold() == "price":
+            from .evidence import normalize_price_value
+            try:
+                value, metadata = normalize_price_value(
+                    value, currency=currency, unit=unit, audience=audience,
+                    applicable_date=applicable_date, applicable_days=applicable_days,
+                    is_free=is_free,
+                )
+            except ValueError as exc:
+                return {"status": "rejected", "error_code": str(exc).split(":", 1)[0],
+                        "message": str(exc), "action": "Regenerate using the declared price schema."}
+            currency, unit, audience = metadata["currency"], metadata["unit"], metadata["audience"]
+            applicable_date, applicable_days, is_free = (
+                metadata["applicable_date"], metadata["applicable_days"], metadata["is_free"]
+            )
 
         # P03: Detect duplicate registration of an ALREADY verified & applicable fact
         # (from structured Place Cache / Geoapify or existing EvidenceStore) without
