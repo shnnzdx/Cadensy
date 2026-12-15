@@ -2,8 +2,8 @@
 
 *Independent cards. Natural editing. Shared decisions.*
 
-Status: **CW-01/#112, CW-02/#113, and CW-03/#114 are merged. CW-04 has selected Pragmatic Drag and Drop with Live Layout Preview + FLIP; implementation, dependency cleanup, and final review are tracked in existing PR [#116](https://github.com/shnnzdx/Cadensy/pull/116). CW-05 is handed off but not started. No merge, production migration, or release is authorized here.**
-Updated: 2026-12-15 (America/Chicago). CW-04 base / current Main: [d4518d4](https://github.com/shnnzdx/Cadensy/commit/d4518d499d5e1d6909d1834406b7e3858db25e74), the CW-03 merge commit; latest remote Main was rechecked during closeout and had no newer Planner commits.
+Status: **CW-00 through CW-04 are merged. CW-05 is the next authorized development assignment (production editing runtime); implementation and acceptance have not yet been verified. CW-06 and CW-07 remain pending. No production migration or release is authorized by this record.**
+Updated: 2026-12-15 (America/Chicago). Context recovery baseline: [0784287](https://github.com/shnnzdx/Cadensy/commit/0784287e098efef7f47cf8642b755a36dce44bec), CW-04 merge. Start new sessions with [the recovery checkpoint](#6-context-recovery-checkpoint--2026-12-15), then read applicable current source and historical evidence below. Recheck Main before work.
 
 [Application index](../../README.md) · [Engineering Harness](../../../harness/README.md) · [Planner workstream](../../../AI_enhanced/next-generation-agent/README.md) · [Prior governed collaboration](../governed-realtime-collaboration/README.md)
 
@@ -119,16 +119,16 @@ Write validation rejects unauthorized/invalid/concurrent/protected or other inde
 
 ## 5. Development tasks and acceptance gates
 
-Use one useful vertical slice at a time. Status here is planned, not implementation evidence. Task IDs CW-00 to CW-07 are separate from PA IDs.
+Use one useful vertical slice at a time. Status here summarizes the current checkpoint; historical evidence retains its original point-in-time wording. Task IDs CW-00 to CW-07 are separate from PA IDs.
 
 | ID / status | Work and dependencies | Acceptance / handoff |
 | --- | --- | --- |
-| CW-00 — REVIEW | This design, projection/protection defaults, source dependency inventory, coordinate PA boundary; no code. | Owner reviews domain defaults and architecture; identify exact implementation owners and shared paths before schema work. |
+| CW-00 — MERGED in PR #110 | This design, projection/protection defaults, source dependency inventory, coordinate PA boundary; no code. | Design accepted at `ba02694`; subsequent implementation and evidence are recorded below. Proposed final-export details remain subject to CW-07 review. |
 | CW-01 — MERGED in PR #112 | Independent card persistence, rank implementation, migration, initializer and projection. | Accepted head `bd13ac5`; merge commit `12cff8d`. PR #112 records 12 passing checks. No production migration or release. |
 | CW-02 — MERGED in PR #113 | Semantic card commands and snapshot, card OCC, ordered moves, projection governance, advisory conflicts, and legacy read/write compatibility. | Accepted head `b43928c`; merged into Main at `1391e05`. Stabilization evidence is recorded below; no production migration or release. |
 | CW-03 — MERGED in PR #114 | Gradually extract workspace Query/Zustand state, preserve session/navigation/Plan boundary and legacy callers until switched; remove Duration UI in bounded slice. | Final integration evidence and merge are recorded below. No unrelated UI redesign. |
-| CW-04 — DRAFT PR #116; Owner comparison pending | Drag A/B using the same fixture and domain intent adapter; compare actual browser behavior. | Two reproducible demos, same browser/fixture, production-build measurements, keyboard/touch/cancel/scroll and safety behavior. Owner selects the framework after hands-on review; remove the other dependency only in the authorized integration change. |
-| CW-05 — after CW-02/03/04 | Wire winner, drafts, optimistic overlay, automatic commit, queue and conflict recovery. | Two-member browser scenario with latency, failed/unknown save, duplicate Enter/blur, no flicker/draft loss, independent cards and no write on cancel/offline. |
+| CW-04 — MERGED in PR #116 | Drag A/B, interaction fidelity follow-up and selected-reference cleanup. | Pragmatic DnD + Live Layout Preview + FLIP selected; merge `0784287`; dnd-kit removed; physical touch verification pending. |
+| CW-05 — NEXT; assignment issued, implementation not verified | Wire winner, drafts, optimistic overlay, automatic commit, queue and conflict recovery. | Two-member browser scenario with latency, failed/unknown save, duplicate Enter/blur, no flicker/draft loss, independent cards and no write on cancel/offline. |
 | CW-06 — after CW-02; integrate CW-05 | Scoped SSE, presence TTL and recovery, safe coalescing and permission rechecks. | Cross-process PostgreSQL notification + SSE, multi-scope burst, reconnect/missed notifications, revoked membership, presence expiry and no business revision bump. |
 | CW-07 — after CW-05/06 | Final validation/export gate, projection-based governance, coordinated cutover, end-to-end acceptance. | Approval/validation/export same version, overlap blocks export but not editing, new edits invalidate readiness, migration/release plan and required CI; no deployment without authorization. |
 
@@ -342,3 +342,126 @@ The current `npm audit --omit=dev` reports one high and one moderate aggregate f
 Prior lesson-level Python sorting and SQLite OCC demonstrations were simplified models, not Cadensy PostgreSQL or browser acceptance evidence. Do not treat them as production performance or framework selection proof.
 
 Next: Owner reviews Ready for Review PR #116 and decides whether to merge. CW-05 remains a separate, not-started task; PA proceeds independently.
+
+## 6. Context recovery checkpoint — 2026-12-15
+
+*Resume from decisions and executable evidence, not a compressed chat transcript.*
+
+This checkpoint is the consolidated handoff from the Owner's architecture/learning and development-review sessions through CW-04, including the CW-05 assignment. Earlier entries retain their historical status (for example, Draft, pending CI or not merged at that time); the table below is the newer verified repository state. This archive does not execute CW-05 or authorize migration, release, spending or merge of another PR.
+
+### 6.1 Resume order and verified baseline
+
+1. Read this checkpoint and the Owner decisions in section 2; use the preceding sections for rationale and historical evidence.
+2. Read root AGENTS.md, application documentation rules, current frontend/backend architecture and Harness map. The live source and actual API schemas take precedence over illustrative snippets and historical filenames.
+3. Fetch current Main, check open PRs and compare against the relevant accepted head. Do not assume this dated pin is still latest. PA and CW continue independently.
+4. For CW-05, recover the assignment in section 6.5; confirm the implementation branch and current delivery state before issuing another task. Do not restart completed CW-00–04 or repeat the A/B experiment.
+
+**VERIFIED via GitHub on 2026-12-15:** Main at `0784287e098efef7f47cf8642b755a36dce44bec`; no open PRs at inspection. All five prerequisite PRs are merged. This is repository state, not a production deployment claim.
+
+| Phase | Merged PR | Accepted head | Merge commit | Final evidence |
+| --- | --- | --- | --- | --- |
+| CW-00 | [#110](https://github.com/shnnzdx/Cadensy/pull/110) | `657157f` | `ba02694` | Approved living design; no product code in this PR |
+| CW-01 | [#112](https://github.com/shnnzdx/Cadensy/pull/112) | `bd13ac5` | `12cff8d` | [CI 49414815061](https://github.com/shnnzdx/Cadensy/actions/runs/49414815061), 6/6 gates, 1169 backend passed |
+| CW-02 | [#113](https://github.com/shnnzdx/Cadensy/pull/113) | `b43928c` | `1391e05` | [CI 49447565578](https://github.com/shnnzdx/Cadensy/actions/runs/49447565578), 6/6 gates, 1199 backend passed |
+| CW-03 | [#114](https://github.com/shnnzdx/Cadensy/pull/114) | `54a6146` | `d4518d4` | [CI 49468423765](https://github.com/shnnzdx/Cadensy/actions/runs/49468423765), 6/6 gates; 309 frontend tests reported |
+| CW-04 | [#116](https://github.com/shnnzdx/Cadensy/pull/116) | `87ad4c2` | `0784287` | [CI 49606714023](https://github.com/shnnzdx/Cadensy/actions/runs/49606714023), 6/6 gates; selected reference |
+| CW-05 | Next assignment issued | Not verified | — | Production editing runtime; section 6.5 |
+| CW-06 | Pending | — | — | Scoped SSE and PostgreSQL presence |
+| CW-07 | Pending | — | — | Final validation/export, safe schema and release cutover |
+
+The closeout reports in the PRs and earlier sections are the evidence for local test counts, browser runs and experiments. The archive author verified repository/PR metadata and the CW-04 final six CI jobs, not a fresh execution of the local suites. Local and CI test counts may differ by environment; retain each in its own scope.
+
+### 6.2 Product intent and architecture decisions to preserve
+
+The Owner wants group travel to support both personal and shared experiences. AI proposes the initial itinerary; the collaborative editor lets humans decide and change it without repeatedly invoking an agent. The target is Google Docs-like *interaction*, not a clone of its internal protocol: immediate local input, automatic saves, no routine Save button or manual refresh, no whole-canvas flicker, no unexplained scroll jumps, and no silent overwrite of another person's edit.
+
+- **Independent cards:** two separately ranked lanes per day. Time values are not activity attributes that must move together. Use the active-only same-day rank projection already implemented; no permanent TimeCard-to-ActivityCard relationship. Preserve unmatched cards, repeated times and unknown values. Duration is hidden in the user-facing editing/display surface, retained in backend facts/validation; do not invent unknown estimates.
+- **Authority and consistency:** PostgreSQL owns persistence, server-generated fractional keys and transactional permission/protection checks. Plan revision is for snapshot freshness; card version for edit concurrency; activity content version for item approvals; itinerary revision for final approval. First successful server commit wins conflicting edits, not first pointer-down. Independent edits succeed when their actual dependencies permit. A later explicit fresh edit is legitimate.
+- **Governance:** allow ordinary overlapping times with continuing advisory warnings. Continue rejecting unauthorized, protected, genuinely violated hard constraints and invalid commands. Check direct and indirect material changes to protected activities using projection before/after. Preserve the explicit Organizer Protected Edit path, real booking facts and unrelated approvals. Final approval and independent final feasibility are distinct; final export is not allowed when blocking conflicts remain. Exact final gate policy and missing-evidence handling are implemented/reviewed in CW-07, not inferred from green editing tests.
+- **Frontend ownership:** TanStack Query alone owns confirmed Workspace; legacy days is derived. Zustand owns shared UI selection/active day and scoped editing state when shared; local React state/refs own short-lived input and gestures. Add pending overlays separately, not a second mutable snapshot. Reuse frozen navigation/session/PlanFeature/drawer boundaries.
+- **Ordering:** server-generated variable-length Base62 fractional ranks per plan/day/type; PostgreSQL C collation and native JS string comparison. No localeCompare for position keys, floating midpoint or client-persisted rank. Anchor identity expresses intent.
+- **Drag:** Pragmatic DnD selected after two actual A/B rounds and Owner hands-on comparison. Live Layout Preview with real-height temporary slot and FLIP is default. A drag changes only preview until drop; one valid drop yields one semantic intent. No coordinate streaming, no permanent time/activity coupling, no writes for cancel, invalid target or no-op.
+- **Communication:** HTTP writes, SSE invalidation and authoritative snapshot reads. PostgreSQL LISTEN/NOTIFY remains the existing transport seam; no event replay assumption. Keep fallback polling. Presence is advisory occupancy, not a lock; other members need not see every pointer coordinate. CW-06 owns scoped invalidation and presence.
+- **Offline:** cached view may remain read-only and marked stale. No new offline writes or paused mutation auto-replay. A request already sent with unknown result is different: retain exact request and key for explicit safe recovery.
+- **Engineering principle:** own the domain, reuse mature generic infrastructure. No CRDT/OT, WebSocket, Redis, Liveblocks, full delta sync or speculative enterprise framework without new evidence and Owner review.
+
+### 6.3 Engineering history worth retaining
+
+The objective is to avoid repeating resolved regressions, not to turn each prior finding into a new review gate.
+
+| Phase | Resolved issue and learning |
+| --- | --- |
+| CW-00 | Ten teaching/research steps covered state consistency, transports, OCC/PCC, collaborative algorithms, frontend ownership, event synchronization, industry approaches, actual repo audit, toy experiments and architecture choice. Owner wanted active learning and evaluation before decisions, not unilateral framework selection. The exact-Fraction Python sorting and sequential SQLite OCC demonstrations were toy models, never production benchmarks. |
+| CW-01 | New TimeCard, PlanItem as ActivityCard, independent keys and active-only rank projection. Migration `aa1c0d1e0001` is forward-only. Stabilized cascade deletion, trigger/realtime parity, SQLite portability, valid ranks, empty initialization, removed-row exclusion and explicit publish-once new-batch initialization. First manual add marks the empty plan initialized atomically; demo seed must not restore intentionally deleted time cards or reorder lanes. No arbitrary repeat-batch idempotency promise. |
+| CW-02 | Added semantic commands, card OCC, idempotency, atomic batch checks, projection protection and consistent snapshot reads. Fixed post-batch budgets, domain-to-HTTP errors, removed anchors/historical rank occupancy, nonchronological legacy insertion, advisory uncertainty and old cross-day adapter. A shared TIME_WINDOW change broke three Planner generation tests despite no Planner source edit. Controlled A/B/C: Main 3/3, original CW-02 0/3, isolated restoration 3/3. Unknown start/end is not evidence of violation; known violations still reject. Validate new activity on final projection, not temporary midnight. Do not change Planner strategy to make CW tests green. |
+| CW-03 | Installed TanStack Query 5.108.7 and Zustand 5.1.0. Removed duplicated confirmed days state; independent ID-keyed lanes render unmatched cards and issues. Restored plan discovery fallback (15s) alongside Workspace query (5s), with existing SSE. Network mode always plus pre-send online check and no retry prevents automatic offline replay. Fixed locale-sensitive rank comparison and late 401/403 side effects using Session request epoch/identity fencing. Keep current-identity revocation functional. Final 309 frontend tests and Canvas/Product Wide browser acceptance reported. |
+| CW-04 | Both frameworks shared fixture, domain intent and mock executor. Initial generic dnd-kit path avoided useSortable cross-day React removeChild error. Follow-up added FLIP/real-height preview, outside-drop cancellation, single edge normalization, no-op and card version update. Owner felt no perceptible difference. Selected Pragmatic based on lower measured rendering and dependency cost, with touch maintenance caveat; removed losing dependency. No production runtime integration yet. |
+
+Important CW-04 experiment figures: initial isolated gzip deltas were approximately 35.5 KB (dnd-kit) vs 9.5 KB (Pragmatic). Follow-up Live median/P95 activation-to-layout-effect: 7.1/7.9 vs 3.2/5.2 ms; pointerdown-to-rAF P95 both 30.1 ms; release-to-stable median 303.2 vs 302.7 ms including 180 ms mock delay; shared board renders 10 vs 4. Live took about 31–34 ms longer to settle after mock response than Indicator. These are small-fixture Windows Chromium observations, not true screen paint, GPU drops or universal performance. Keep [historical A/B results](../../../trip/experiments/cw04/followup-results.json), [bundle evidence](../../../trip/experiments/cw04/bundle-size-results.json) and [selected reference](../../../trip/experiments/cw04/selected-reference-results.json). Do not rerun framework selection merely because the context was compressed.
+
+### 6.4 Current implementation map
+
+| Boundary | Actual source / contract at recovery pin |
+| --- | --- |
+| Persistence | [models](../../../backend/app/db/models.py), [workspace projection](../../../backend/app/domain/plans/workspace_cards.py), [rank keys](../../../backend/app/domain/plans/card_ordering.py) |
+| Mutation and read | [card operations](../../../backend/app/domain/plans/card_operations.py), [API](../../../backend/app/api/main.py), [legacy direct edits](../../../backend/app/domain/plans/direct_edits.py) |
+| Validation | [schedule conflicts](../../../backend/app/domain/plans/schedule_conflicts.py), [constraint engine](../../../backend/app/domain/constraints/engine.py), [item approvals](../../../backend/app/domain/plans/item_approvals.py), [final plan](../../../backend/app/domain/trips/final_plan.py) |
+| Frontend state | [TripAppState](../../../trip/src/final/TripAppState.jsx), [workspaceSnapshot](../../../trip/src/final/workspaceSnapshot.js), [workspaceUiStore](../../../trip/src/final/workspaceUiStore.js) |
+| UI | [PlanFeature](../../../trip/src/final/plan-feature/PlanFeature.jsx), [Canvas](../../../trip/src/final/plan-feature/ItineraryCanvas.jsx), [Canvas hook](../../../trip/src/final/plan-feature/useItineraryCanvas.js), [interaction runtime](../../../trip/src/final/plan-feature/usePlanInteractionRuntime.js) |
+| Selected isolated prototype | [CW-04 directory](../../../trip/experiments/cw04/), Pragmatic core 4.0.1, auto-scroll 3.2.1, hitbox 3.0.0; custom touch and keyboard adapter, no production API writes |
+| Shared seams | [Session runtime](../../../shared/session-runtime/), [navigation policy](../../../shared/trip-navigation-policy/), existing drawer-local assistant flow |
+| Verification | [Harness map](../../../harness/feature-map.json), [Harness guide](../../../harness/README.md), [browser scenarios](../../../frontend/tests/pr06b4-local-browser-e2e.mjs) |
+
+At this pin, production Canvas still uses legacy time-edit and pointer/direct-edit paths even though the independent snapshot and semantic backend exist. The selected experiment is outside production navigation/build. **Do not claim production autosave or Pragmatic integration is implemented yet.** Inspect the actual call graph and schema before replacing these paths.
+
+### 6.5 CW-05 executable assignment — Collaborative Editing Runtime
+
+Owner requested the next development prompt after merging #116. Assignment is issued; code/PR progress is not yet verified. Suggested branch: `feat/cw05-collaborative-editing-runtime`. Suggested PR title: `feat(workspace): CW-05 collaborative editing and automatic saving`. Work in one bounded PR, with incremental commits and focused evidence; do not create a new task specification or rerun all past phases.
+
+**A. Production integration.** Read AGENTS.md, current frontend architecture, current task contract and source in section 6.4. Reuse the selected CW-04 mechanisms in the real Canvas, not the entire laboratory page. Keep stable IDs and independent lanes. Real-height placeholder, FLIP, lifted preview, closest-edge hit test, same/cross-day and empty lane moves, auto-scroll, touch and keyboard alternative, cancel and rejection recovery. Capture source ID/type/version at gesture start and current validated target at release; do not fall back to a previous hover outside all lanes. Keep confirmed data unchanged during hover. Remove replaced legacy gesture bindings; do not bind two drag runtimes on the same DOM.
+
+**B. Semantic commands.** Use authenticated GET `/api/plans/{plan_id}/workspace` and POST `/api/plans/{plan_id}/card-operations` with `Idempotency-Key`. Migrate Canvas create/update/move/delete TimeCard and create/replace/move/delete ActivityCard to actual CW-02 schema. Existing-card operations carry card_id and expected_version; moves/creates carry target day and optional before_card_id per current schema. Server generates rank. One accepted logical drop, one command; no-op, cancel or invalid target, zero writes. Review manual add, drawer and legacy consumers; do not dual-write or delete legitimate Chat/approval/booking paths. Preserve authenticated current-plan discovery and session fencing.
+
+**C. Draft and autosave.** Capture original time and version at edit start; update local draft synchronously on typing, no request per keystroke. Enter or blur commits a valid changed value exactly once (including Enter followed by blur); composition/incomplete values must not be prematurely submitted. Escape cancels only unsent draft, not a server transaction. Invalid input retains an actionable error. Unpaired TimeCard is independently editable. Unknown time is not midnight. Do not reintroduce Duration controls.
+
+**D. State layering.** Render from confirmed Query snapshot + card-level pending optimistic operations + draft + transient drag preview. No second authoritative snapshot or whole-plan rollback. Input and drop feedback need not wait for network. Keep an ACKed overlay until an authoritative same-scope snapshot meets the revision requirement and can reconcile the operation; an ACK is not a snapshot. Newer remote state wins after reconciliation. Preserve unrelated remote changes and drafts. For creation, use stable temporary identity, map to actual returned ID, and delay dependent commands until identity and result are known. Cross-parent React remount may occur despite stable keys; preserve necessary draft/focus outside the remounted node.
+
+**E. Pending operations and dependencies.** A small domain runtime holds immutable sent payload, original preconditions, scope (session/membership/trip/plan), key, anchor, dependencies and status. Suggested lifecycle queued/sending/acknowledged/confirmed/rejected/conflicted/unknown; names are implementation choices. Serialize dependent operations; independent operations may proceed when actual shared targets and governance allow. Only coalesce unsent compatible intents. A following local operation may use the version established by its own confirmed predecessor; never silently substitute a newer remote version for stale intent. Do not maximize parallelism at the expense of correctness. No Event Sourcing or new offline queue.
+
+**F. Failure and recovery.** Distinguish explicit business rejection from ambiguous network outcome. On failure, remove only the relevant overlay, preserve user intent, show current authoritative value, and allow explicit discard or reapply (new version and new key only after user choice). Deleted source or anchor must not silently recreate/reposition. On uncertain sent result, preserve exact payload/version/key, explicitly recover using the same key within the server retention contract; outside retention reconcile and ask user instead of blindly replaying. Retry false, networkMode always, and pre-send online guard remain. A queued but unsent intent must not auto-resume after disconnect. No guarantee of durable offline reload recovery unless independently proven.
+
+**G. Experience and collaboration.** Provide low-noise per-card Saving/Saved/Conflict/Failed/Unknown indicators and recovery actions, no normal Save button, no full-screen loading during refetch. Preserve drafts, focus, selection and scroll across unrelated background refresh; remote target deletion/version change is handled safely. Keep current SSE and fallback polling, no duplicate subscriptions. Preserve existing details, map, comments, approval/protection, booking, history, assistant requests and invitation/session/navigation behavior. Overlap is advisory, not concurrent-write rejection or final validation. Keep existing backend constraints and paid-provider boundary.
+
+**Acceptance matrix (actual executable evidence, not just regex or mock DOM):**
+
+| Scenario | Required observation |
+| --- | --- |
+| Input | Typing is local; Enter/blur dedupe, Escape/unchanged/invalid no write, independent unmatched time edit |
+| Drag | Independent lanes, cross-day/empty lane/uneven heights, exact server order, one write per accepted move, cancel/outside/no-op zero writes, keyboard focus |
+| Dependency | Same-card sequential edits, distinct-card edits, create then edit, stale anchors and remote source changes |
+| Reconciliation | Delayed ACK and snapshot, stale/equal/new revisions, failure affects only own overlay, newer remote state preserved |
+| Unknown outcome | Real committed request with lost response; same-key recovery does not duplicate create or update |
+| Offline and session | No new offline writes or paused replay; stale response/authorization cannot affect switched identity |
+| Two members | Two independent browser contexts with real authorized memberships, API and disposable PostgreSQL; A edit observed by B, A draft/focus/scroll survives B unrelated edit, same-version competing writes produce one success/one explicit conflict, independent legal edits succeed |
+| Touch/accessibility | CDP tests plus actual phone long-press/scroll/target/cancel/auto-scroll and keyboard alternative; if no physical device, mark NOT RUN and give Owner executable steps; real-device acceptance remains before shipping |
+| Product-wide | Existing details/map/approval/booking/comments/history/assistant/session/invitation remain functional; actual API/DB read confirms persistence |
+
+For performance, measure real Canvas, not lab. Use controllable 200/1000 ms delay examples (not production latency) and observe typing, pickup, release-to-local-visual, server ACK, snapshot arrival, overlay reconciliation, render counts and scroll/focus. Distinguish local UI response, DB commit, ACK and client snapshot. Do not infer screen presentation from rAF/layout effect or invent improvement percentages.
+
+**Harness and delivery.** Read map and run list/validate/doctor; preview verify/runtime prerequisites before --run. Use plan.direct-editing and plan.canvas-browser-acceptance; run real Canvas and frontend.product-browser-acceptance browser runtimes, and assistant.durable-conversation if affected. Replace old /direct-edits response waits only where the actual operation migrated; keep or strengthen behavior/persistence assertions. Rebuild embedded preview via frontend npm run build:trip-preview; run frontend tests and existing applicable full CI. Use isolated disposable PG, no production data/secrets. Update this README and affected current architecture contracts; provide exact base/head, API and state design, test/CI links, two-member evidence, device limits, remaining risks and CW-06 handoff. Submit Draft PR, Owner reviews/merges; no deployment, production migration, paid provider, or CW-06 implementation in this assignment.
+
+### 6.6 Deferred work and risk register
+
+- **CW-06:** existing SSE is broad invalidation; scope workspace/membership/approvals/presence as actual consumers require. Union pending scopes or safe broad fallback; reconnect subscribe then authoritative refetch; auth recheck and missed notification recovery. PostgreSQL presence per trip/member/session/card with server TTL, local expiry, start/renew/end, multi-tab and revoked/deleted-card behavior. Candidate heartbeat 10s / TTL 30s are not measured production settings. No business revision increment for heartbeat, no edit lock, no pointer streaming. Verify cross-process notification, burst, reconnect, access revocation and expiry. Do not redesign network infrastructure.
+- **CW-07:** approval of the same current itinerary version, independent validation and version-fenced export; overlap blocks export not editing; subsequent material edits invalidate readiness. Preserve invitation/edit recovery semantics. Coordinate actual forward schema upgrade/release guard for CW-01 migration; current production V040 guard must not be bypassed, stamped or assumed compatible. Production migration/deployment/rollback evidence is NOT RUN for CW; merge is not release.
+- **Security maintenance:** React Router 6.30.4 advisory analysis and assistant command.to internal-route validation remain independent tasks (see prior security section). Verify current advisory applicability and patched version at implementation time; test upgrades, no forced major npm audit fix. Resolve applicable risks before production release.
+- **Device and local environment:** selected Pragmatic touch adapter is custom (220ms long-press, 8px tolerance, pointer capture, hit testing and leave cleanup); CDP passed, physical phones untested. CW-04 final local Direct Edit PG could not authenticate disposable configured connection; canonical CI passed. Fix local isolated test environment for CW-05, do not expose credentials or alter production auth. Previous dotenv warning, missing Windows jq and stopped disposable directory are recorded historical local limitations, not new evidence of product failure. Do not attempt destructive cleanup without permission.
+- **Parallel PA:** keep Planner candidate generation, tools, lifecycle, prompt, evaluation and provider logic out of CW. Shared schema, constraint behavior and initial publication/read projection need bilateral regression if touched. Reuse controlled single-variable testing for new shared behavioral regressions.
+
+### 6.7 Working relationship and recovery practice
+
+The architecture advisor acts as Teacher + Researcher + Architect: explain trade-offs and actual code, audit before recommendations, compare alternatives with minimal experiments, and distinguish material blockers from optional hardening. Owner chooses consequential product/architecture changes; development agents implement within approved scope; independent QA checks affected risky behavior once; Owner controls merge/release. For routine changes use the lightweight evidence harness, not repeated enterprise-style review cycles.
+
+To resume after context compression, read sections 6.1–6.6 and the actual latest PR/CI. Verify the reported head before drawing conclusions. Do not repeat earlier questions or reissue an already-completed assignment. Update this single living home with the next meaningful milestone; avoid parallel specifications or raw chat archives. This checkpoint records decisions, evidence and the full actionable CW-05 handoff, not every historical message verbatim.
+
+Next action: verify current CW-05 branch/status with the development session and proceed from section 6.5. CW-06 and CW-07 are separate follow-on stages.
