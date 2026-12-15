@@ -65,6 +65,16 @@
           "role": "client-side operation construction"
         },
         {
+          "path": "trip/src/final/plan-feature/cardOperationContract.js",
+          "needle": "/api/plans/${encodeURIComponent(attempt.planId)}/card-operations",
+          "role": "immutable semantic card transport and optimistic overlay"
+        },
+        {
+          "path": "trip/src/final/plan-feature/ItineraryCanvas.jsx",
+          "needle": "monitorForElements",
+          "role": "production Pragmatic drag targets, touch fallback and FLIP preview"
+        },
+        {
           "path": "backend/app/api/main.py",
           "needle": "@app.post(\"/api/plans/{plan_id}/direct-edits\")",
           "role": "authenticated HTTP boundary"
@@ -102,6 +112,31 @@
           "purpose": "Behavioral Query concurrency, identity isolation, independent lanes, and offline mutation recovery contract"
         },
         {
+          "path": "trip/tests/card-drag-contract.test.mjs",
+          "needle": "normalizes a bottom edge once against the lane with the source removed",
+          "purpose": "Independent card movement, valid targets, no-op detection, and derived preview ordering"
+        },
+        {
+          "path": "trip/tests/card-operations-contract.test.mjs",
+          "needle": "pending moves and creates project independent lanes without changing the confirmed snapshot",
+          "purpose": "Card Operations endpoint, immutable attempt recovery, and Query-separated optimistic overlay"
+        },
+        {
+          "path": "trip/tests/semantic-mutation-queue.test.mjs",
+          "needle": "serializes same-card intent and advances version only from its own acknowledged predecessor",
+          "purpose": "Per-resource dependency ordering and version advancement from server acknowledgement"
+        },
+        {
+          "path": "trip/tests/time-draft-contract.test.mjs",
+          "needle": "typing updates local value while commit keeps the version captured at edit start",
+          "purpose": "Local TimeCard draft, duplicate commit prevention, unknown time and conflict-safe persistence"
+        },
+        {
+          "path": "trip/tests/canvas-semantic-integration.test.mjs",
+          "needle": "production Canvas uses Pragmatic native drag, real-height card targets, empty lanes, and touch fallback",
+          "purpose": "Formal Canvas registration and semantic release boundary"
+        },
+        {
           "path": "backend/tests/test_direct_plan_edits.py",
           "needle": "test_direct_edit_allows_multiple_moves_when_only_the_intermediate_state_overlaps",
           "purpose": "legacy API compatibility, constraints, advisory conflicts, and isolation"
@@ -116,14 +151,14 @@
         {
           "id": "frontend-contract",
           "kind": "targeted-test",
-          "command": ["node", "--test", "frontend/tests/direct-edit-contract.test.mjs", "frontend/tests/workspace-state-separation.test.mjs", "trip/tests/workspace-closeout.test.mjs"],
+          "command": ["node", "--test", "frontend/tests/direct-edit-contract.test.mjs", "frontend/tests/workspace-state-separation.test.mjs", "trip/tests/workspace-closeout.test.mjs", "trip/tests/card-drag-contract.test.mjs", "trip/tests/card-operations-contract.test.mjs", "trip/tests/semantic-mutation-queue.test.mjs", "trip/tests/time-draft-contract.test.mjs", "trip/tests/canvas-semantic-integration.test.mjs"],
           "requires": ["Node 18+"],
           "evidence": "Node contract tests"
         },
         {
           "id": "backend-contract",
           "kind": "targeted-test",
-          "command": ["python", "-m", "pytest", "-q", "backend/tests/test_direct_plan_edits.py"],
+          "command": ["python", "-m", "pytest", "-q", "backend/tests/test_direct_plan_edits.py", "backend/tests/test_card_operations.py", "backend/tests/test_workspace_cards.py"],
           "requires": ["backend test dependencies", "safe TEST_DATABASE_URL for PostgreSQL"],
           "evidence": "transactional API/domain tests"
         }
@@ -200,17 +235,17 @@
     },
     {
       "id": "plan.canvas-browser-acceptance",
-      "purpose": "A real Chromium browser proves that the Plan Canvas keeps native text and form interaction, while handle-only drags preserve authoritative direct-edit and protected-item behavior.",
+      "purpose": "Real Chromium and disposable PostgreSQL verify independent semantic Card Operations, live Canvas moves, local TimeCard drafts, idempotent recovery, and two-member version conflicts.",
       "entrypoints": [
         {
-          "path": "trip/src/final/plan-feature/useItineraryCanvas.js",
-          "needle": "hasNativeTextSelection",
-          "role": "native selection guard and handle-only pointer gesture owner"
+          "path": "trip/src/final/plan-feature/ItineraryCanvas.jsx",
+          "needle": "monitorForElements",
+          "role": "Pragmatic native drag lifecycle and semantic release target"
         },
         {
           "path": "frontend/tests/pr06b4-local-browser-e2e.mjs",
-          "needle": "exerciseCanvasBrowserAcceptance",
-          "role": "actual Playwright pointer and keyboard acceptance"
+          "needle": "exerciseCw05CanvasAcceptance",
+          "role": "real two-member PostgreSQL Card Operations, draft, recovery, and conflict acceptance"
         },
         {
           "path": "backend/scripts/run_pr06b4_local_e2e.ps1",
@@ -219,6 +254,11 @@
         }
       ],
       "tests": [
+        {
+          "path": "trip/tests/canvas-semantic-integration.test.mjs",
+          "needle": "Canvas drop outside a lane clears the target",
+          "purpose": "release-time target clearing, single semantic commit boundary, and stale-conflict action readiness"
+        },
         {
           "path": "frontend/tests/canvas-gesture-contract.test.mjs",
           "needle": "only a drag handle initiates drag",
@@ -252,11 +292,12 @@
         "evidence": "Real browser pointer and keyboard gesture assertions, API responses, DOM/computed-style checks, responsive screenshots, and owned-resource cleanup."
       },
       "invariants": [
-        "Only a dedicated handle initiates a Canvas drag; text selection and native form controls do not write a plan.",
-        "Every accepted Canvas edit is confirmed by the authoritative direct-edits API; invalid, protected, and cancelled gestures make no write.",
-        "A drag source remains a same-size placeholder while its presentation-only overlay follows the pointer."
+        "TimeCard and ActivityCard keep separate identities and use only semantic Card Operations for Canvas writes.",
+        "Live preview remains derived from Query-confirmed Workspace state; cancel, invalid, no-op, and offline actions do not write.",
+        "Unknown outcomes retry the same immutable key and payload; stale card versions require explicit review and reapply.",
+        "A second member sees the server-confirmed operation without a paired-card mutation."
       ],
-      "recovery": "Cancel with Escape or pointer cancellation; on stale revision, review the authoritative Current Plan before forming a new edit."
+      "recovery": "Cancel with Escape or pointer cancellation; retry only unknown outcomes with the same key; refresh a stale card and explicitly reapply the retained draft."
     },
     {
       "id": "frontend.product-browser-acceptance",

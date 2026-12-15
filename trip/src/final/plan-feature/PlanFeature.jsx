@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTripApp } from '../TripAppState.jsx'
 import TripMap from '../TripMap.jsx'
@@ -25,6 +25,7 @@ import {
 import './itinerary-canvas.css'
 import { addStopWarningText, generateItineraryErrorText } from '../tripContextClientError.js'
 import { selectDisplayedTrip } from '../route-trip-selection.js'
+import { createActivityCardOperation, createTimeCardOperation } from './cardOperationContract.js'
 
 const visibleStatus = status => ['Booked', 'Updated'].includes(status) ? status : ''
 const statusTone = status => status === 'Booked' ? 'purple' : status === 'Updated' ? 'green' : 'blue'
@@ -161,7 +162,10 @@ function AddStopDialog({ context, app, onClose }) {
   const [saving, setSaving] = useState(false)
   const [warning, setWarning] = useState('')
   const [attempt, setAttempt] = useState(null)
-  const locked = Boolean(attempt && !attempt.done)
+  const scopeKey = `${app.hasAccountSession ? 'account' : 'membership'}:${app.membershipId || ''}:${app.activeTripId || ''}:${app.planId || ''}`
+  const currentScopeRef = useRef(scopeKey)
+  currentScopeRef.current = scopeKey
+  const locked = Boolean(attempt)
   const requestBody = manualAddRequestBody({
     title,
     dayDate,
@@ -170,24 +174,18 @@ function AddStopDialog({ context, app, onClose }) {
   })
 
   useEffect(() => {
-    if (!context) return
-    const pending = pendingWriteForWorkspace(app.pendingA1Write, { tripId: app.activeTripId, planId: app.planId })
-    if (pending?.kind === 'manual_add' && pending.status === 'unknown') {
-      setAttempt(pending)
-      setTitle(pending.payload.title || '')
-      setDayDate(pending.payload.dayDate || context.dayDate || context.day?.dayDate || '')
-      setStartHour(timeInputFromHour(pending.payload.startHour))
-      setWarning('The plan did not confirm this add. Retry sends the same request.')
-      return
+    const pending = attempt?.id && app.pendingCardOperations?.find(entry => entry.id === attempt.id)
+    if (pending?.status === 'unknown') {
+      setAttempt(current => current?.id === pending.id ? { ...current, status: 'unknown' } : current)
+      setWarning('The result is unknown. Retry sends the same operation key.')
+    } else if (pending?.status === 'conflicted') {
+      setAttempt(current => current?.id === pending.id ? { ...current, status: 'conflicted' } : current)
+      setWarning(pending.failure?.message || 'The plan changed. Refresh before adding again.')
     }
-    setAttempt(current => syncLocalAttemptWithPending(pending, current, { tripId: app.activeTripId, planId: app.planId }))
-    setWarning(current => current.includes('Retry sends the same request') ? '' : current)
-  }, [app.activeTripId, app.pendingA1Write, app.planId, context])
+  }, [app.pendingCardOperations, attempt?.id])
 
   useEffect(() => {
     if (!context) return
-    const pending = pendingWriteForWorkspace(app.pendingA1Write, { tripId: app.activeTripId, planId: app.planId })
-    if (pending?.kind === 'manual_add' && pending.status === 'unknown') return
     setDayDate(context.dayDate || context.day?.dayDate || '')
     setStartHour(timeInputFromHour(suggestedAddStartHour({
       position: context.position,
@@ -198,6 +196,12 @@ function AddStopDialog({ context, app, onClose }) {
     setWarning('')
   }, [context?.dayDate, context?.day?.dayDate, context?.position, context?.afterItem?.id, context?.beforeItem?.id])
 
+  useEffect(() => {
+    setSaving(false)
+    setWarning('')
+    setAttempt(null)
+  }, [scopeKey])
+
   if (!context) return null
 
   const add = async event => {
@@ -205,45 +209,45 @@ function AddStopDialog({ context, app, onClose }) {
     if (!requestBody || saving) return
     setSaving(true)
     setWarning('')
-    const payload = {
-      title: requestBody.title,
-      dayDate: requestBody.day_date,
-      startHour: requestBody.start_hour,
-      durationMin: requestBody.duration_min,
-    }
-    const decision = seedWorkspaceAttempt(app.pendingA1Write, attempt, {
-      kind: 'manual_add',
-      tripId: attempt && !attempt.done ? attempt.tripId : app.activeTripId,
-      planId: attempt && !attempt.done ? attempt.planId : app.planId,
-      expectedRevision: attempt && !attempt.done ? attempt.expectedRevision : app.planRevision,
-      payload,
-    })
-    if (decision.blocked) {
-      setSaving(false)
-      setWarning(decision.reason === 'snapshot_pending'
-        ? 'Refresh the itinerary before adding another stop.'
-        : 'Finish or retry the current edit first.')
-      return
-    }
-    const nextAttempt = decision.attempt
-    setAttempt(nextAttempt)
+    const actionScope = currentScopeRef.current
+    const stillCurrent = () => currentScopeRef.current === actionScope
     try {
-      await app.addPlanItem({
-        ...payload,
-        idempotencyKey: nextAttempt.idempotencyKey,
-        expectedRevision: nextAttempt.expectedRevision,
-        tripId: nextAttempt.tripId,
-        planId: nextAttempt.planId,
-      })
-      setAttempt({ ...nextAttempt, done: true })
-      app.notify(`${payload.title} added to the plan`)
-      onClose()
+      if (attempt?.status === 'unknown' && attempt.id) {
+        const result = await app.retryCardOperation?.(attempt.id)
+        if (!stillCurrent()) return
+        if (result?.outcome === 'acknowledged') {
+          app.notify(`${requestBody.title} added to the plan`)
+          onClose()
+        } else setWarning(result?.failure?.message || 'The add result is still unknown.')
+        return
+      }
+      const beforeActivityId = context.beforeItem?.activityCardId || context.beforeItem?.id || null
+      const beforeTimeCardId = beforeActivityId
+        ? app.workspaceSnapshot?.projection?.find(row => row.activity_card_id === beforeActivityId)?.time_card_id || null
+        : null
+      const hour = Number(requestBody.start_hour)
+      const operations = [
+        createActivityCardOperation({ dayDate: requestBody.day_date, title: requestBody.title, place: requestBody.title, beforeCardId: beforeActivityId }),
+        createTimeCardOperation({ dayDate: requestBody.day_date, timeValue: hour, beforeCardId: beforeTimeCardId }),
+      ]
+      const submitted = app.submitCardOperations?.(operations, { resources: [`activity-lane:${requestBody.day_date}`, `time-lane:${requestBody.day_date}`] })
+      if (!submitted?.result) throw new Error('The new cards could not be queued.')
+      setAttempt({ id: submitted.id, status: 'sending' })
+      const result = await submitted.result
+      if (!stillCurrent()) return
+      if (result?.outcome === 'acknowledged') {
+        app.notify(`${requestBody.title} added to the plan`)
+        onClose()
+      } else if (result?.outcome === 'unknown') {
+        setWarning(result.failure?.message || 'The result is unknown. Retry sends the same operation key.')
+      } else {
+        setAttempt(null)
+        setWarning(result?.failure?.message || 'Could not add these cards.')
+      }
     } catch (error) {
-      if (error.directEdit?.retrySameKey) setAttempt(nextAttempt)
-      else setAttempt({ ...nextAttempt, done: true })
-      setWarning(error.directEdit?.message || addStopWarningText(error) || 'Could not add this stop.')
+      if (stillCurrent()) setWarning(error.message || addStopWarningText(error) || 'Could not add this stop.')
     } finally {
-      setSaving(false)
+      if (stillCurrent()) setSaving(false)
     }
   }
 

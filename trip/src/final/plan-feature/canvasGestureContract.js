@@ -42,7 +42,12 @@ export function workspaceIdentityChanged(previous, next) {
   return Boolean(
     previous
     && next
-    && (previous.tripId !== next.tripId || previous.planId !== next.planId),
+    && (
+      previous.tripId !== next.tripId
+      || previous.planId !== next.planId
+      || previous.membershipId !== next.membershipId
+      || previous.sessionIdentity !== next.sessionIdentity
+    ),
   )
 }
 
