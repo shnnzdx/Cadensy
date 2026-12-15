@@ -75,7 +75,9 @@ from .trajectory import (
 )
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
-RUNTIME_VERSION = "planner_agent_pa02c"
+RUNTIME_VERSION = "planner_agent_pa02d_opt_v1"
+OPTIMIZATION_VERSION = "pa02d_p02_p06_v1"
+FROZEN_ENVIRONMENT_VERSION = "frozen_env_v1.0"
 DEEPSEEK_FLASH_PRICING_USD_PER_1M: dict[str, dict[str, float]] = {
     "off_peak": {
         "cache_hit_input": 0.003,
@@ -377,6 +379,7 @@ def build_dry_run_plan(
         )
         cost_note = f"{DEEPSEEK_PRICE_REFERENCE} {provider_note} Paid execution requires explicit Owner authorization."
 
+    git_sha, _ = _git_info()
     return DryRunPlan(
         mode=mode,
         dataset_version=DATASET_V1_VERSION,
@@ -411,6 +414,9 @@ def build_dry_run_plan(
         max_planned_live_provider_requests=max_live_provider_reqs,
         conservative_max_cost_usd=conservative_max_cost,
         context_profile=context_profile,
+        optimization_version=OPTIMIZATION_VERSION,
+        frozen_environment_version=FROZEN_ENVIRONMENT_VERSION,
+        baseline_git_sha=git_sha,
     )
 
 
@@ -523,6 +529,119 @@ def classify_failure_taxonomy(
         "contributing_factors": list(run_result.blockers),
         "observed_symptom": run_result.summary,
         "proposed_improvement": "Inspect trace events for root cause.",
+    }
+
+
+def _compute_comparative_metrics(
+    *,
+    raw_events: list[dict[str, Any]],
+    metrics_dict: dict[str, Any] | None,
+    grade: IndependentGradeReport,
+    trace_integrity: dict[str, Any],
+    repair_opps: int,
+    repair_success: bool,
+) -> dict[str, Any]:
+    """Compute Section 11 comparative metrics across Search, Knowledge, Planning, Context & Tool Integrity."""
+    place_calls = 0
+    empty_place_calls = 0
+    fallback_attempts = 0
+    seen_place_queries: set[tuple[Any, ...]] = set()
+    repeated_place_queries = 0
+    dup_fact_attempts = 0
+    already_available_hits = 0
+    draft_updates = 0
+    validation_attempts = 0
+    finalization_reserve_activations = 0
+    model_calls_so_far = 0
+    tool_calls_so_far = 0
+    model_calls_before_first_draft: int | str = "NOT_OBSERVED"
+    tool_calls_before_first_draft: int | str = "NOT_OBSERVED"
+
+    for ev in raw_events:
+        et = ev.get("event_type")
+        p = ev.get("payload") or {}
+        if et == "model_attempt_finished":
+            model_calls_so_far += 1
+        elif et == "finalization_reserve_active":
+            finalization_reserve_activations += 1
+        elif et == "tool_call_requested":
+            tool_calls_so_far += 1
+            tname = p.get("tool_name")
+            targs = p.get("args") or {}
+            if tname == "search_places":
+                place_calls += 1
+                q_sig = (
+                    str(targs.get("query") or "").strip().casefold(),
+                    str(targs.get("category") or "").strip().casefold(),
+                    targs.get("meal_only"),
+                    tuple(sorted(str(x).casefold() for x in (targs.get("tags") or ()))),
+                )
+                if q_sig in seen_place_queries:
+                    repeated_place_queries += 1
+                else:
+                    seen_place_queries.add(q_sig)
+            elif tname == "update_draft_itinerary":
+                draft_updates += 1
+                if model_calls_before_first_draft == "NOT_OBSERVED":
+                    model_calls_before_first_draft = model_calls_so_far
+                    tool_calls_before_first_draft = tool_calls_so_far - 1
+            elif tname == "validate_draft_itinerary":
+                validation_attempts += 1
+        elif et == "tool_call_finished":
+            tname = p.get("tool_name")
+            res = p.get("result") or {}
+            if tname == "search_places" and isinstance(res, dict):
+                if res.get("status") == "empty" or res.get("count") == 0:
+                    empty_place_calls += 1
+                diag = res.get("search_diagnostics") or {}
+                if isinstance(diag, dict) and diag.get("fallback_used"):
+                    fallback_attempts += 1
+            elif tname == "record_research_fact" and isinstance(res, dict):
+                if res.get("already_available") is True or res.get("status") == "already_available":
+                    dup_fact_attempts += 1
+                    already_available_hits += 1
+
+    m = metrics_dict or {}
+    return {
+        "search_efficiency": {
+            "total_place_search_calls": place_calls,
+            "empty_place_search_count": empty_place_calls,
+            "empty_place_search_rate": round(empty_place_calls / place_calls, 4) if place_calls else 0.0,
+            "repeated_equivalent_place_queries": repeated_place_queries,
+            "fallback_attempts": fallback_attempts,
+        },
+        "knowledge_utilization": {
+            "duplicate_fact_registration_attempts": dup_fact_attempts,
+            "already_available_fact_hits": already_available_hits,
+            "required_fact_recall": grade.required_fact_recall,
+            "fact_precision": grade.grounding.fact_precision if grade.grounding else None,
+            "unsupported_claims": grade.unsupported_claim_count,
+        },
+        "planning_progress": {
+            "model_calls_before_first_draft": model_calls_before_first_draft,
+            "tool_calls_before_first_draft": tool_calls_before_first_draft,
+            "draft_update_count": draft_updates,
+            "validation_attempts": validation_attempts,
+            "repair_opportunities": repair_opps,
+            "repair_succeeded": repair_success,
+            "finalization_reserve_activations": finalization_reserve_activations,
+        },
+        "context_efficiency": {
+            "context_editing_events": m.get("context_editing_count", 0),
+            "cleared_tool_outputs": m.get("cleared_tool_messages_count", 0),
+            "repeated_evidence_recoveries": m.get("repeated_evidence_recoveries", 0),
+            "active_working_set_peak_size": m.get("active_working_set_peak_size", 0),
+            "active_working_set_peak_tokens": m.get("active_working_set_peak_tokens", 0),
+            "summarization_events": m.get("summarization_count", 0),
+            "peak_context_tokens": m.get("max_input_context_tokens", 0),
+            "total_reported_input_tokens": m.get("input_tokens_reported"),
+        },
+        "tool_call_integrity": {
+            "parsed_valid": trace_integrity.get("tool_calls_parsed_valid", 0),
+            "parsed_invalid": trace_integrity.get("tool_calls_parsed_invalid", 0),
+            "schema_rejected": trace_integrity.get("tool_calls_schema_rejected", 0),
+            "finish_tool_calls_anomalies": trace_integrity.get("finish_tool_calls_anomalies", 0),
+        },
     }
 
 
@@ -823,6 +942,16 @@ async def run_planner_evaluation_async(
                     repair_opps > 0 and val_hist and val_hist[-1].get("is_valid", False)
                 )
 
+                metrics_dict = asdict(m) if m is not None else None
+                comparative = _compute_comparative_metrics(
+                    raw_events=raw_events,
+                    metrics_dict=metrics_dict,
+                    grade=grade,
+                    trace_integrity=trace_integrity,
+                    repair_opps=repair_opps,
+                    repair_success=repair_success,
+                )
+
                 case_records.append(
                     {
                         "case_id": case.case_id,
@@ -856,7 +985,8 @@ async def run_planner_evaluation_async(
                         "failure_taxonomy": taxonomy,
                         "repair_opportunities": repair_opps,
                         "repair_succeeded": repair_success,
-                        "metrics": asdict(m) if m is not None else None,
+                        "metrics": metrics_dict,
+                        "comparative_metrics": comparative,
                         "observer_event_count": len(raw_events),
                         "observer_errors": list(observer.observer_errors),
                     }
@@ -881,6 +1011,8 @@ async def run_planner_evaluation_async(
         "python_version": sys.version.split()[0],
         "agentevals_version": get_agentevals_version(),
         "runtime_version": RUNTIME_VERSION,
+        "optimization_version": OPTIMIZATION_VERSION,
+        "frozen_environment_version": FROZEN_ENVIRONMENT_VERSION,
         "dataset_version": DATASET_V1_VERSION,
         "dataset_sha256": compute_dataset_hash(all_cases),
         "grader_version": PLANNER_GRADER_VERSION,

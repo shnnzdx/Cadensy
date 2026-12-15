@@ -352,3 +352,6 @@ class DryRunPlan:
     max_planned_live_provider_requests: int = 0
     conservative_max_cost_usd: float | None = None
     context_profile: dict[str, Any] = field(default_factory=dict)
+    optimization_version: str = "pa02d_p02_p06_v1"
+    frozen_environment_version: str = "frozen_env_v1.0"
+    baseline_git_sha: str = ""

@@ -664,6 +664,10 @@ class ContextBudgetConfig:
     summarization_trigger_ratio: float = 0.80
     keep_recent_tool_uses: int = 3
     max_anchored_state_chars: int = 3200
+    # P04: Bounded Active Evidence Working Set parameters (experimental, logged in manifest)
+    active_evidence_max_refs: int = 4
+    active_evidence_protection_turns: int = 2
+    active_evidence_max_tokens: int = 1200
 
     @property
     def effective_message_budget(self) -> int:
@@ -766,6 +770,9 @@ class ExecutionMetrics:
     max_input_context_tokens: int = 0
     last_state_anchor_chars: int = 0
     context_budget_exhausted: bool = False
+    active_working_set_peak_size: int = 0
+    active_working_set_peak_tokens: int = 0
+    repeated_evidence_recoveries: int = 0
     web_search_requests: int = 0
     web_extract_requests: int = 0
     place_queries: int = 0

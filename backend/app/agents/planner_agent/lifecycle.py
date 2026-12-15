@@ -571,6 +571,31 @@ class BudgetedChatModel(BaseChatModel):
                 if isinstance(first_msg, AIMessage)
                 else []
             )
+            raw_invalid = (
+                getattr(first_msg, "invalid_tool_calls", None) or []
+                if isinstance(first_msg, AIMessage)
+                else []
+            )
+            invalid_tc_list = [
+                {
+                    "id": itc.get("id") if isinstance(itc, dict) else getattr(itc, "id", None),
+                    "name": itc.get("name") if isinstance(itc, dict) else getattr(itc, "name", None),
+                    "error": str(
+                        itc.get("error") if isinstance(itc, dict) else getattr(itc, "error", "")
+                    )[:200],
+                    "args_preview": str(
+                        itc.get("args") if isinstance(itc, dict) else getattr(itc, "args", "")
+                    )[:160],
+                }
+                for itc in raw_invalid
+            ]
+            if invalid_tc_list:
+                parsing_status = "invalid_tool_calls_present"
+            elif finish_reason == "tool_calls" and not tc_list:
+                parsing_status = "finish_tool_calls_without_parsed_calls"
+            else:
+                parsing_status = "ok"
+
             ev_name = (
                 "summary_attempt_finished"
                 if self.role == "summary"
@@ -589,11 +614,28 @@ class BudgetedChatModel(BaseChatModel):
                     "observed_model_name": observed_model_name,
                     "system_fingerprint": system_fingerprint,
                     "finish_reason": finish_reason,
+                    "valid_tool_call_count": len(tc_list),
+                    "invalid_tool_call_count": len(invalid_tc_list),
+                    "invalid_tool_calls": invalid_tc_list,
+                    "argument_parsing_status": parsing_status,
                     "latency_ms": int((time.perf_counter() - started) * 1000),
                     "tool_calls": tc_list,
                     "content_preview": str(first_msg.content)[:300] if first_msg is not None else "",
                 },
             )
+            if parsing_status != "ok":
+                self.observer.record(
+                    "invalid_tool_call_detected",
+                    {
+                        "role": self.role,
+                        "finish_reason": finish_reason,
+                        "argument_parsing_status": parsing_status,
+                        "valid_tool_call_count": len(tc_list),
+                        "invalid_tool_call_count": len(invalid_tc_list),
+                        "invalid_tool_calls": invalid_tc_list,
+                        "reported_output_tokens": rep_out,
+                    },
+                )
 
     def _generate(
         self,
