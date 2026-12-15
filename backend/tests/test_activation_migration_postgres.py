@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import os
+import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import psycopg
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import IntegrityError
@@ -18,6 +20,7 @@ from tests._db_test_harness import quote_ident, require_safe_test_database_name
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PARENT_REVISION = "b7d3a1e9c642"
 ACTIVATION_REVISION = "c8e1d4a90b27"
+CURRENT_ALEMBIC_HEAD = "b6c06f4e1a20"
 
 
 def _migration_database_url() -> URL:
@@ -148,8 +151,41 @@ def test_activation_migration_upgrade_downgrade_and_privacy_constraint():
         _run_alembic(url, "upgrade", "head")
         with engine.begin() as connection:
             version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert version == "aa1c0d1e0001"
+        assert version == CURRENT_ALEMBIC_HEAD
         assert ACTIVATION_REVISION in _run_alembic(url, "history")
+
+        plan_id = "m1gplan0000000000000000000000001"
+        time_card_id = "m1gtime0000000000000000000000001"
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO plan (id, trip_id, status, currency, needs_refresh, revision, itinerary_revision) "
+                    "VALUES (:id, :trip_id, 'active', 'USD', false, 0, 0)"
+                ),
+                {"id": plan_id, "trip_id": trip_id},
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO time_card "
+                    "(id, plan_id, day_index, day_date, time_value, position_key, card_version) "
+                    "VALUES (:id, :plan_id, 1, '2026-12-15', 9.0, 'a0', 1)"
+                ),
+                {"id": time_card_id, "plan_id": plan_id},
+            )
+
+        dsn = url.render_as_string(hide_password=False).replace(
+            "postgresql+psycopg://", "postgresql://"
+        )
+        with psycopg.connect(dsn, autocommit=True) as listener:
+            listener.execute("LISTEN cadensy_trip_change")
+            with engine.begin() as connection:
+                connection.execute(
+                    text("UPDATE time_card SET time_value = 9.25 WHERE id = :id"),
+                    {"id": time_card_id},
+                )
+            notice = next(listener.notifies(timeout=2, stop_after=1), None)
+        assert notice is not None
+        assert json.loads(notice.payload) == {"trip_id": trip_id, "scopes": ["workspace"]}
     finally:
         engine.dispose()
         _drop_database(url)

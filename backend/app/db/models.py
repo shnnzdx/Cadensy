@@ -453,6 +453,7 @@ class MemberConstraintPrivate(Base):
 class Plan(Base, TimestampMixin):
     __tablename__ = "plan"
     __table_args__ = (
+        UniqueConstraint("id", "trip_id", name="uq_plan_id_trip"),
         CheckConstraint("revision >= 0", name="ck_plan_revision_nonnegative"),
         CheckConstraint(
             "itinerary_revision >= 0",
@@ -930,6 +931,54 @@ class TimeCard(Base, TimestampMixin):
     )
 
     plan: Mapped[Plan] = relationship(back_populates="time_cards")
+
+
+class WorkspacePresence(Base):
+    """Short-lived advisory activity for one authorized browser session."""
+
+    __tablename__ = "workspace_presence"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["plan_id", "trip_id"],
+            ["plan.id", "plan.trip_id"],
+            name="fk_workspace_presence_plan_trip",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["membership_id", "trip_id"],
+            ["trip_membership.id", "trip_membership.trip_id"],
+            name="fk_workspace_presence_membership_trip",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("card_type IN ('time', 'activity')", name="ck_workspace_presence_card_type"),
+        CheckConstraint("activity_kind IN ('editing', 'moving')", name="ck_workspace_presence_activity_kind"),
+        UniqueConstraint(
+            "trip_id", "membership_id", "session_id", name="uq_workspace_presence_session"
+        ),
+        Index("ix_workspace_presence_trip_expiry", "trip_id", "expires_at"),
+        Index(
+            "ix_workspace_presence_card_expiry",
+            "trip_id",
+            "plan_id",
+            "card_type",
+            "card_id",
+            "expires_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    trip_id: Mapped[str] = mapped_column(ForeignKey("trip.id", ondelete="CASCADE"), nullable=False)
+    membership_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    plan_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    # A random per-tab identifier; it is never used for authentication.
+    session_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    card_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    card_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    activity_kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class ItemApproval(Base, TimestampMixin):

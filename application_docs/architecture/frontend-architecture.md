@@ -6,7 +6,7 @@ Last reviewed: 2026-12-11
 
 This is the unified architecture entry point for the three existing frontend source directories. It describes repository behavior, not proof that a particular build is running in production.
 
-The [Collaboration V2 task home](../tasks/governed-realtime-collaboration/README.md) owns planned direct-edit, approval/protection and SSE contracts. Frontend visual design can proceed while the backend API is finalized per slice; old decision outcomes below describe current implementation, not mandatory V2 flows.
+The [Collaborative Workspace V2 task home](../tasks/collaborative-workspace-v2/README.md) owns current direct-edit, approval/protection, scoped SSE, Presence and editing-runtime contracts. The earlier [governed collaboration record](../tasks/governed-realtime-collaboration/README.md) remains milestone history; old decision outcomes below describe earlier implementation, not the current Plan runtime.
 
 ## 1. System ownership
 
@@ -33,7 +33,7 @@ The host embeds the built workspace under frontend/public/trip-app/; it does not
 | Source | Owns |
 | --- | --- |
 | [FinalApp.jsx](../../trip/src/final/FinalApp.jsx) | Route mount, workspace composition and command execution. |
-| [TripAppState.jsx](../../trip/src/final/TripAppState.jsx) | Hydration, polling and API/action coordination. |
+| [TripAppState.jsx](../../trip/src/final/TripAppState.jsx) | Session-fenced API actions, TanStack Query workspace state, scoped SSE refresh coordination, independent Presence reads, and polling/reconnect recovery. |
 | [PlanFeature.jsx](../../trip/src/final/plan-feature/PlanFeature.jsx) | Single public Plan feature boundary. |
 | [usePlanInteractionRuntime.js](../../trip/src/final/plan-feature/usePlanInteractionRuntime.js) | Selection, focus, comments, map/list coordination, menus, booking and drawer state. |
 | [useAssistantChangeRequestFlow.js](../../trip/src/final/plan-feature/useAssistantChangeRequestFlow.js) | Drawer-local assistant conversation, change-request handling and confirm redirect commands. |
@@ -46,6 +46,8 @@ Do not duplicate Plan state or move policy back into arbitrary components. The f
 ## 3. State, API and invite flow
 
 Account and guest sessions use the established shared runtime. Do not manually reconstruct identity and trip headers in arbitrary components. Refresh and deep links preserve authorized destinations according to navigation policy. See [known navigation issues](../known-issues/navigation-known-wrong-behavior.md) and the [pinned trip-context note](trip-independent-x-trip-id.md).
+
+The Trip workspace uses authenticated fetch-based SSE as an invalidation signal only; authoritative card and Presence data are re-read through REST. Workspace and Presence use distinct Query keys. Presence rows are advisory, expire after 30 seconds and renew every ten seconds while a card is being edited or moved. Polling remains the fallback for missed notifications and disconnected listeners; a reconnect fetches current authority rather than replaying a durable event log. The Canvas renders Presence hints without treating them as edit locks.
 
 Option C in the merged repository retrieves the same active HMAC invite across devices, separates explicit create and replace from page load, and exposes final-plan readiness and approval. Public preview/join prefer body/header tokens; legacy path fallback is limited to the compatibility conditions in the [Option C specification](../designs/option-c-invite/README.md). No automatic regeneration. The backend is authoritative for authorization, expiry, approval revision and closure. Production rollout remains a separate gate.
 

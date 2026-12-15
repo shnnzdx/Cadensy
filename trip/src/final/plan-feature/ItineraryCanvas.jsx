@@ -236,6 +236,28 @@ function ReplacePopover({ item, app, onClose }) {
   </div>
 }
 
+function PresenceHints({ entries, membershipId, cardType, cardId }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    if (!entries?.length) return undefined
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [entries])
+  const active = (entries || []).filter(entry =>
+    entry.card_type === cardType
+    && entry.card_id === cardId
+    && entry.membership_id !== membershipId
+    && Date.parse(entry.expires_at) > now
+  )
+  const byMember = [...new Map(active.map(entry => [entry.membership_id, entry])).values()]
+  if (!byMember.length) return null
+  return <div className="workspacePresenceHints" aria-label="Other members active on this card">
+    {byMember.map(entry => <span className="workspacePresenceHint" key={entry.membership_id} role="status">
+      {entry.member_name} is {entry.activity_kind === 'moving' ? 'moving' : 'editing'}
+    </span>)}
+  </div>
+}
+
 const TimeCardLaneItem = ({ card, day, dayOptions, canvas }) => {
   const timeInputRef = useRef(null)
   const item = card.compatibilityItem
@@ -252,7 +274,8 @@ const TimeCardLaneItem = ({ card, day, dayOptions, canvas }) => {
     if (timeEditing && draft?.focused) timeInputRef.current?.focus()
   }, [draft?.focused, timeEditing])
 
-  return <div className={cx('independentTimeCard', timeEditing && 'isEditing', isDragSource && 'isSource', isDragSource && canvas.cardDrag?.cardType && `is-${canvas.cardDrag.cardType}`, isDragSource && canvas.drag?.mode && `is-${canvas.drag.mode}`)} data-time-card-id={card.id} data-card-id={card.id} data-cw-card-id={card.id} data-cw-card-type="time" data-cw-day={card.day_date} data-cw-pending={card.pending ? 'true' : 'false'}>
+  return <div className={cx('independentTimeCard', timeEditing && 'isEditing', isDragSource && 'isSource', isDragSource && canvas.cardDrag?.cardType && `is-${canvas.cardDrag.cardType}`, isDragSource && canvas.drag?.mode && `is-${canvas.drag.mode}`)} data-time-card-id={card.id} data-card-id={card.id} data-cw-card-id={card.id} data-cw-card-type="time" data-cw-day={card.day_date} data-cw-card-version={card.card_version} data-cw-time-value={card.time_value ?? ''} data-cw-pending={card.pending ? 'true' : 'false'}>
+    <PresenceHints entries={canvas.workspacePresence} membershipId={canvas.membershipId} cardType="time" cardId={card.id} />
     <div
       className={cx('timeBlock', selected && 'isSelected', itemIsProtected(item || {}) && 'isProtected')}
       data-canvas-block={item ? 'time' : undefined}
@@ -328,6 +351,7 @@ function CanvasRow({ item, day, dayOptions, index, nextItem, view, actions, canv
         data-card-id={item.activityCardId || item.id}
         data-cw-card-id={item.activityCardId || item.id}
         data-cw-card-type="activity"
+        data-cw-card-version={item.card_version}
         data-cw-pending={item.pending ? 'true' : 'false'}
         data-cw-day={item.dayDate || day.dayDate || ''}
         data-projected-time-card-id={item.timeCardId || undefined}
@@ -338,6 +362,7 @@ function CanvasRow({ item, day, dayOptions, index, nextItem, view, actions, canv
           canvas.beginPointer(event, { kind: 'block', blockType: 'activity', itemId: item.id, dayId: day.id })
         }}
       >
+        <PresenceHints entries={app.workspacePresence} membershipId={app.membershipId} cardType="activity" cardId={item.activityCardId || item.id} />
         {canEdit && <button type="button" className="dragHandle" data-drag-handle data-cw-draggable aria-label={`Drag activity ${item.title}`}><Icon name="grip" /></button>}
         <div className="canvasActivityBody">
           <div className="canvasTitleLine">

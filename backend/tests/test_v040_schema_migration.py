@@ -30,7 +30,7 @@ _POST_V040_COLUMNS = {
     "plan": {"workspace_cards_initialized"},
     "plan_item": {"position_key", "card_version"},
 }
-_POST_V040_TABLES = {"time_card"}
+_POST_V040_TABLES = {"time_card", "workspace_presence"}
 
 
 def _base_test_url():

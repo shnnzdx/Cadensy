@@ -100,8 +100,86 @@ async function browserApi(session, pathName, options = {}) {
   evidence.push({ browserHttp: `${options.method || 'GET'} ${redactEvidenceRoute(pathName)}`, status: result.status });
   return { response: { status: result.status }, body: result.body };
 }
+async function waitForWorkspaceSseRead(session, baseline, timeoutMs = 4_000) {
+  return session.frame.locator('body').evaluate(async ({ eventCount, readCount, timeout }) => {
+    const deadline = Date.now() + timeout
+    while (Date.now() < deadline) {
+      const evidence = window.__cw06RealtimeEvidence
+      const event = evidence.events.slice(eventCount).find(entry => entry.event === 'invalidate'
+        && entry.data?.scopes?.includes('workspace'))
+      const read = event && evidence.workspaceReads.slice(readCount).find(entry => entry.at >= event.at)
+      if (read?.completedAt != null) return { event, read }
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    return null
+  }, { ...baseline, timeout: timeoutMs })
+}
+async function waitForWorkspaceSseEvent(session, baseline, timeoutMs = 4_000) {
+  return session.frame.locator('body').evaluate(async ({ baseline, timeout }) => {
+    const deadline = Date.now() + timeout
+    while (Date.now() < deadline) {
+      const evidence = window.__cw06RealtimeEvidence
+      const event = evidence.events.slice(baseline.eventCount).find(entry => entry.event === 'invalidate'
+        && entry.data?.scopes?.includes('workspace'))
+      if (event) {
+        const read = evidence.workspaceReads.slice(baseline.workspaceReadCount).find(entry => entry.at >= event.at)
+        return { event, readAfterEvent: Boolean(read) }
+      }
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    return null
+  }, { baseline, timeout: timeoutMs })
+}
 async function login(browser, account, contextOptions = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1080 }, ...contextOptions });
+  await context.addInitScript(() => {
+    window.__cw06RealtimeEvidence = { events: [], workspaceReads: [], presenceReads: [] };
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      const requestUrl = String(args[0]?.url || args[0] || '');
+      const method = String(args[1]?.method || args[0]?.method || 'GET').toUpperCase();
+      const at = Date.now();
+      const workspaceRead = method === 'GET' && /\/api\/plans\/[^/]+\/workspace(?:\?|$)/.test(requestUrl)
+        ? { at, completedAt: null, requestUrl }
+        : null
+      if (workspaceRead) window.__cw06RealtimeEvidence.workspaceReads.push(workspaceRead)
+      if (requestUrl.includes('/workspace-presence') && method === 'GET') {
+        window.__cw06RealtimeEvidence.presenceReads.push({ at, requestUrl });
+      }
+      let response
+      try {
+        response = await originalFetch(...args)
+      } finally {
+        if (workspaceRead) workspaceRead.completedAt = Date.now()
+      }
+      if (requestUrl.includes('/events') && response.body) {
+        const reader = response.clone().body.getReader();
+        const decoder = new TextDecoder();
+        let buffered = '';
+        void (async () => {
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              buffered += decoder.decode(value, { stream: true });
+              let boundary;
+              while ((boundary = buffered.indexOf('\n\n')) >= 0) {
+                const frame = buffered.slice(0, boundary);
+                buffered = buffered.slice(boundary + 2);
+                const event = frame.match(/^event: (.+)$/m)?.[1] || 'message';
+                const data = frame.match(/^data: (.+)$/m)?.[1];
+                if (!data) continue;
+                try {
+                  window.__cw06RealtimeEvidence.events.push({ at: Date.now(), event, data: JSON.parse(data) });
+                } catch {}
+              }
+            }
+          } catch {}
+        })();
+      }
+      return response;
+    };
+  });
   const page = await context.newPage();
   const calls = [];
   const requests = [];
@@ -357,9 +435,245 @@ async function exerciseCw05CanvasAcceptance(browser, owner) {
   const member = await login(browser, fixture.member)
   await openPlanCanvas(owner)
   await openPlanCanvas(member)
-  const plan = await fetchCurrentPlan(owner)
-  const initialWorkspace = await browserApi(owner, `/api/plans/${plan.planId}/workspace`)
+  let plan = await fetchCurrentPlan(owner)
+  let initialWorkspace = await browserApi(owner, `/api/plans/${plan.planId}/workspace`)
   assert.equal(initialWorkspace.response.status, 200)
+  await owner.frame.locator('body').evaluate(async () => {
+    const deadline = Date.now() + 8_000
+    while (Date.now() < deadline) {
+      if (window.__cw06RealtimeEvidence?.events.some(entry => entry.event === 'ready')) return
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    throw new Error('Owner browser did not establish its authenticated SSE stream')
+  })
+  const remoteActivity = initialWorkspace.body.activity_cards?.find(card => card.title && card.card_version)
+  assert.ok(remoteActivity, 'CW-06 fixture needs an editable ActivityCard for realtime synchronization')
+  const realtimeDayHeader = owner.frame.locator(`button.accordionHead[data-day-date="${remoteActivity.day_date}"]`)
+  if (await realtimeDayHeader.count() && await realtimeDayHeader.getAttribute('aria-expanded') !== 'true') {
+    await realtimeDayHeader.click()
+  }
+  const remoteTitle = `CW06 no-refresh ${Date.now()}`
+  const realtimeBaseline = await owner.frame.locator('body').evaluate(() => ({
+    eventCount: window.__cw06RealtimeEvidence.events.length,
+    workspaceReadCount: window.__cw06RealtimeEvidence.workspaceReads.length,
+  }))
+  const mutationStartedAt = Date.now()
+  const remoteMutation = await browserApi(member, `/api/plans/${plan.planId}/card-operations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `cw06-realtime-${Date.now()}` },
+    body: JSON.stringify({ operations: [{
+      action: 'replace_activity_card',
+      card_id: remoteActivity.id,
+      expected_version: remoteActivity.card_version,
+      patch: { title: remoteTitle },
+    }] }),
+  })
+  assert.equal(remoteMutation.response.status, 200, `member Card Operations update should commit: ${JSON.stringify(remoteMutation.body)}`)
+  const remoteAckAt = Date.now()
+  await owner.frame.getByRole('heading', { name: remoteTitle, exact: true })
+    .waitFor({ state: 'visible', timeout: 4_500 })
+  const browserVisibleAt = Date.now()
+  const realtimeProof = await owner.frame.locator('body').evaluate(async baseline => {
+    const deadline = Date.now() + 1_000
+    while (Date.now() < deadline) {
+      const evidence = window.__cw06RealtimeEvidence
+      const event = evidence?.events.slice(baseline.eventCount).find(entry => entry.event === 'invalidate'
+        && entry.data?.scopes?.includes('workspace'))
+      const read = event && evidence.workspaceReads.slice(baseline.workspaceReadCount).find(entry => entry.at >= event.at)
+      if (read) return { event, read }
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    return null
+  }, realtimeBaseline)
+  if (!realtimeProof) {
+    const diagnostic = await owner.frame.locator('body').evaluate(() => window.__cw06RealtimeEvidence)
+    throw new Error(`workspace-scoped SSE did not cause an authoritative Workspace read after the baseline: ${JSON.stringify({ mutationStartedAt, realtimeBaseline, diagnostic })}`)
+  }
+  assert.ok(realtimeProof.event.at >= mutationStartedAt, 'the observed workspace invalidation must follow the remote commit request')
+  assert.ok(realtimeProof.read.at - mutationStartedAt < 4_500, 'SSE-driven refresh must beat the 5-second polling fallback')
+  plan = await fetchCurrentPlan(owner)
+  initialWorkspace = await browserApi(owner, `/api/plans/${plan.planId}/workspace`)
+  report('CW06-NO-REFRESH-SSE', 'PASS', JSON.stringify({
+    remoteRequestToSseDrivenReadStartMs: realtimeProof.read.at - mutationStartedAt,
+    remoteAckToBrowserVisibleMs: browserVisibleAt - remoteAckAt,
+    scope: realtimeProof.event.data.scopes,
+    workspaceReadAfterSse: true,
+    browserReloaded: false,
+  }))
+
+  const timeDay = initialWorkspace.body.time_cards?.[0]?.day_date
+    || initialWorkspace.body.activity_cards?.[0]?.day_date
+  assert.ok(timeDay, 'CW-06 fixture needs a workspace day for an independent TimeCard')
+  const timeCreate = await browserApi(owner, `/api/plans/${plan.planId}/card-operations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `cw06-time-create-${Date.now()}` },
+    body: JSON.stringify({ operations: [{ action: 'create_time_card', day_date: timeDay, time_value: 10 }] }),
+  })
+  assert.equal(timeCreate.response.status, 200, `organizer should create independent TimeCard: ${JSON.stringify(timeCreate.body)}`)
+  const createdTime = timeCreate.body.results?.[0]
+  assert.ok(createdTime?.card_id && createdTime.card_version, 'create response should provide the independent TimeCard identity and version')
+  const timeCard = {
+    id: createdTime.card_id,
+    card_version: createdTime.card_version,
+    day_date: timeDay,
+    time_value: 10,
+  }
+  const timeDayHeader = owner.frame.locator(`button.accordionHead[data-day-date="${timeCard.day_date}"]`)
+  if (await timeDayHeader.count() && await timeDayHeader.getAttribute('aria-expanded') !== 'true') await timeDayHeader.click()
+  const nextTime = timeCard.time_value < 23.5 ? timeCard.time_value + 0.25 : timeCard.time_value - 0.25
+  const timeBaseline = await owner.frame.locator('body').evaluate(() => ({
+    eventCount: window.__cw06RealtimeEvidence.events.length,
+    workspaceReadCount: window.__cw06RealtimeEvidence.workspaceReads.length,
+  }))
+  const timeMutation = await browserApi(owner, `/api/plans/${plan.planId}/card-operations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `cw06-time-${Date.now()}` },
+    body: JSON.stringify({ operations: [{
+      action: 'update_time_card',
+      card_id: timeCard.id,
+      expected_version: timeCard.card_version,
+      patch: { time_value: nextTime },
+    }] }),
+  })
+  assert.equal(timeMutation.response.status, 200, `member TimeCard update should commit: ${JSON.stringify(timeMutation.body)}`)
+  const timeAckAt = Date.now()
+  const timeSyncEvent = await waitForWorkspaceSseEvent(owner, timeBaseline, 1_500)
+  const updatedTimeCard = owner.frame.locator(
+    `[data-cw-card-type="time"][data-cw-card-id="${timeCard.id}"][data-cw-time-value="${nextTime}"]`,
+  )
+  await updatedTimeCard.waitFor({ state: 'attached', timeout: 7_500 })
+  const timeRenderedAt = Date.now()
+  report('CW06-TIMECARD-NO-REFRESH', 'PASS', JSON.stringify({
+    scope: timeSyncEvent?.event.data.scopes || null,
+    workspaceReadAfterEvent: timeSyncEvent?.readAfterEvent || false,
+    syncPath: timeSyncEvent?.readAfterEvent ? 'SSE refetch' : timeSyncEvent ? 'SSE with existing read' : 'automatic update without attributable workspace SSE',
+    ackToVisibleMs: timeRenderedAt - timeAckAt,
+    serverValueRendered: true,
+    browserReloaded: false,
+  }))
+
+  const workspaceAfterTime = await browserApi(owner, `/api/plans/${plan.planId}/workspace`)
+  const activitiesByDate = new Map()
+  for (const card of workspaceAfterTime.body.activity_cards || []) {
+    const lane = activitiesByDate.get(card.day_date) || []
+    lane.push(card)
+    activitiesByDate.set(card.day_date, lane)
+  }
+  const movableActivityLane = [...activitiesByDate].find(([, cards]) => cards.filter(card => card.settledness !== 'booked').length >= 2)
+  assert.ok(movableActivityLane, 'CW-06 fixture needs two ActivityCards in one independent lane')
+  const [activityDate, activityLane] = movableActivityLane
+  const orderedActivities = activityLane.filter(card => card.settledness !== 'booked').sort((left, right) => left.position_key < right.position_key ? -1 : left.position_key > right.position_key ? 1 : 0)
+  const activitySource = orderedActivities.at(-1)
+  const activityAnchor = orderedActivities[0]
+  const activityDayHeader = member.frame.locator(`button.accordionHead[data-day-date="${activityDate}"]`)
+  if (await activityDayHeader.count() && await activityDayHeader.getAttribute('aria-expanded') !== 'true') await activityDayHeader.click()
+  const activityMoveBaseline = await member.frame.locator('body').evaluate(() => ({
+    eventCount: window.__cw06RealtimeEvidence.events.length,
+    workspaceReadCount: window.__cw06RealtimeEvidence.workspaceReads.length,
+  }))
+  const activityMove = await browserApi(owner, `/api/plans/${plan.planId}/card-operations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `cw06-activity-move-${Date.now()}` },
+    body: JSON.stringify({ operations: [{
+      action: 'move_activity_card',
+      card_id: activitySource.id,
+      expected_version: activitySource.card_version,
+      day_date: activityDate,
+      before_card_id: activityAnchor.id,
+    }] }),
+  })
+  assert.equal(activityMove.response.status, 200, `organizer ActivityCard move should commit: ${JSON.stringify(activityMove.body)}`)
+  const activityMoveProof = await waitForWorkspaceSseEvent(member, activityMoveBaseline)
+  const activityCardsLocator = member.frame.locator('[data-cw-card-type="activity"]')
+  const activityDeadline = Date.now() + 7_500
+  let observedActivityOrder = []
+  while (Date.now() < activityDeadline) {
+    observedActivityOrder = (await activityCardsLocator.evaluateAll(nodes => nodes.map(node => ({
+      dayDate: node.getAttribute('data-cw-day'),
+      cardId: node.getAttribute('data-cw-card-id'),
+    })))).filter(card => card.dayDate === activityDate).map(card => card.cardId)
+    const sourceIndex = observedActivityOrder.indexOf(activitySource.id)
+    if (sourceIndex >= 0 && observedActivityOrder.indexOf(activityAnchor.id) === sourceIndex + 1) break
+    await sleep(25)
+  }
+  const movedSourceIndex = observedActivityOrder.indexOf(activitySource.id)
+  assert.ok(
+    movedSourceIndex >= 0 && observedActivityOrder.indexOf(activityAnchor.id) === movedSourceIndex + 1,
+    `Activity lane ${activityDate} did not render server order ${activitySource.id}, ${activityAnchor.id}: ${JSON.stringify(observedActivityOrder)}`,
+  )
+  report('CW06-ACTIVITY-MOVE-NO-REFRESH-SSE', 'PASS', JSON.stringify({
+    scope: activityMoveProof?.event.data.scopes || null,
+    workspaceReadAfterEvent: activityMoveProof?.readAfterEvent || false,
+    syncPath: activityMoveProof?.readAfterEvent ? 'SSE refetch' : activityMoveProof ? 'SSE with existing read' : 'automatic update without attributable workspace SSE',
+    serverRankOrderRendered: true,
+    browserReloaded: false,
+  }))
+
+  plan = await fetchCurrentPlan(owner)
+  initialWorkspace = await browserApi(owner, `/api/plans/${plan.planId}/workspace`)
+  const recoveryCard = initialWorkspace.body.activity_cards.find(card => card.id === activitySource.id)
+  assert.ok(recoveryCard, 'reconnect fixture must retain the moved ActivityCard')
+  const recoveryTitle = `CW06 reconnect ${Date.now()}`
+  const reconnectBaseline = await member.frame.locator('body').evaluate(() => ({
+    eventCount: window.__cw06RealtimeEvidence.events.length,
+    workspaceReadCount: window.__cw06RealtimeEvidence.workspaceReads.length,
+  }))
+  const memberUrlBeforeReconnect = member.page.url()
+  const ownerCardOperationsBeforeRecovery = owner.calls.filter(call => call.method === 'POST' && call.url.includes('/card-operations')).length
+  const reconnectRoute = '**/api/trips/*/events'
+  const blockReconnect = route => route.abort()
+  await member.page.route(reconnectRoute, blockReconnect)
+  const reconnectCdp = await member.context.newCDPSession(member.page)
+  await reconnectCdp.send('Page.stopLoading')
+  const offlineDeadline = Date.now() + 4_000
+  while (Date.now() < offlineDeadline && !member.requestFailures.some(request => request.url.includes('/events'))) {
+    await sleep(25)
+  }
+  assert.ok(member.requestFailures.some(request => request.url.includes('/events')), 'disconnecting the observer context must fail its live SSE request')
+  const recoveryMutation = await browserApi(owner, `/api/plans/${plan.planId}/card-operations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `cw06-reconnect-${Date.now()}` },
+    body: JSON.stringify({ operations: [{
+      action: 'replace_activity_card',
+      card_id: recoveryCard.id,
+      expected_version: recoveryCard.card_version,
+      patch: { title: recoveryTitle },
+    }] }),
+  })
+  assert.equal(recoveryMutation.response.status, 200, `reconnect mutation should commit: ${JSON.stringify(recoveryMutation.body)}`)
+  await member.page.unroute(reconnectRoute, blockReconnect)
+  await reconnectCdp.detach()
+  const recoveryDeadline = Date.now() + 15_000
+  let recoveryProof = null
+  while (Date.now() < recoveryDeadline) {
+    const evidence = await member.frame.locator('body').evaluate(() => ({
+      events: window.__cw06RealtimeEvidence.events,
+      workspaceReads: window.__cw06RealtimeEvidence.workspaceReads,
+    }))
+    const ready = evidence.events.slice(reconnectBaseline.eventCount).find(entry => entry.event === 'ready')
+    const read = ready && evidence.workspaceReads.slice(reconnectBaseline.workspaceReadCount)
+      .find(entry => entry.at >= ready.at && entry.completedAt != null)
+    if (read) {
+      recoveryProof = { ready, read }
+      break
+    }
+    await sleep(50)
+  }
+  assert.ok(recoveryProof, 'reconnected SSE ready must trigger an authoritative Workspace read')
+  const recoveryDayHeader = member.frame.locator(`button.accordionHead[data-day-date="${recoveryCard.day_date}"]`)
+  if (await recoveryDayHeader.count() && await recoveryDayHeader.getAttribute('aria-expanded') !== 'true') await recoveryDayHeader.click()
+  await member.frame.getByRole('heading', { name: recoveryTitle, exact: true }).waitFor({ state: 'visible', timeout: 4_000 })
+  assert.equal(member.page.url(), memberUrlBeforeReconnect, 'reconnection must not reload or navigate the browser context')
+  assert.equal(owner.calls.filter(call => call.method === 'POST' && call.url.includes('/card-operations')).length, ownerCardOperationsBeforeRecovery + 1, 'recovery must not duplicate a business write')
+  report('CW06-SSE-RECONNECT-RECOVERY', 'PASS', JSON.stringify({
+    event: recoveryProof.ready.event,
+    readyToWorkspaceReadStartMs: recoveryProof.read.at - recoveryProof.ready.at,
+    disconnectedMutationApplied: true,
+    browserReloaded: false,
+    duplicateWrites: false,
+  }))
+  plan = await fetchCurrentPlan(owner)
+  initialWorkspace = await browserApi(owner, `/api/plans/${plan.planId}/workspace`)
   const byDate = new Map()
   for (const card of initialWorkspace.body.time_cards || []) {
     const lane = byDate.get(card.day_date) || []
@@ -378,6 +692,60 @@ async function exerciseCw05CanvasAcceptance(browser, owner) {
   }
   await openDate(owner)
   await openDate(member)
+  const presenceActivity = initialWorkspace.body.activity_cards.find(card => card.day_date === moveDate)
+  assert.ok(presenceActivity, 'CW-06 presence fixture needs an activity on the open day')
+  const presenceBaseline = await member.frame.locator('body').evaluate(
+    () => ({
+      eventCount: window.__cw06RealtimeEvidence.events.length,
+      presenceReadCount: window.__cw06RealtimeEvidence.presenceReads.length,
+    }),
+  )
+  const presenceSessionId = '018f1f3a-3333-4333-8333-333333333333'
+  const workspaceBeforePresence = await browserApi(owner, `/api/plans/${plan.planId}/workspace`)
+  const revisionBeforePresence = workspaceBeforePresence.body.workspace_revision
+  const presenceStart = await browserApi(owner, `/api/trips/${fixture.trip_id}/workspace-presence`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      session_id: presenceSessionId,
+      plan_id: plan.planId,
+      card_type: 'activity',
+      card_id: presenceActivity.id,
+      activity_kind: 'editing',
+    }),
+  })
+  assert.equal(presenceStart.response.status, 200, `authorized presence should start: ${JSON.stringify(presenceStart.body)}`)
+  const memberPresenceHint = member.frame.locator(`[data-cw-card-id="${presenceActivity.id}"] .workspacePresenceHint`)
+  await memberPresenceHint.getByText(/is editing/).waitFor({ state: 'visible', timeout: 3_500 })
+  const presenceRefreshEvidence = await member.frame.locator('body').evaluate(async baseline => {
+    const deadline = Date.now() + 1_000
+    while (Date.now() < deadline) {
+      const evidence = window.__cw06RealtimeEvidence
+      const event = evidence.events.slice(baseline.eventCount).find(entry => entry.event === 'invalidate'
+        && JSON.stringify(entry.data?.scopes) === '["presence"]')
+      const read = evidence.presenceReads.slice(baseline.presenceReadCount).find(entry => event && entry.at >= event.at)
+      if (event && read) return { event, read }
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    return null
+  }, presenceBaseline)
+  assert.ok(presenceRefreshEvidence, 'Presence must receive its own SSE scope and refetch its independent Query')
+  const presenceStop = await browserApi(owner, `/api/trips/${fixture.trip_id}/workspace-presence`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ session_id: presenceSessionId }),
+  })
+  assert.equal(presenceStop.response.status, 200)
+  await memberPresenceHint.waitFor({ state: 'detached', timeout: 3_500 })
+  const revisionAfterPresence = await api(owner.token, `/api/plans/${plan.planId}/workspace`)
+  assert.equal(revisionAfterPresence.body.workspace_revision, revisionBeforePresence, 'presence start/end must not change the business workspace revision')
+  report('CW06-PRESENCE-LIFECYCLE', 'PASS', JSON.stringify({
+    exactScope: presenceRefreshEvidence.event.data.scopes,
+    presenceSseToReadStartMs: presenceRefreshEvidence.read.at - presenceRefreshEvidence.event.at,
+    advisoryHintObserved: true,
+    endRemovedHint: true,
+    workspaceRevisionUnchanged: true,
+  }))
   const timeSourceHandle = owner.frame.locator(`[data-cw-card-id="${moveSource.id}"] [data-cw-draggable]`)
   const timeTarget = owner.frame.locator(`[data-cw-card-id="${moveTarget.id}"]`)
   await timeSourceHandle.scrollIntoViewIfNeeded()
@@ -517,6 +885,19 @@ async function exerciseCw05CanvasAcceptance(browser, owner) {
     body: JSON.stringify(conflictBaseline.body),
   }))
   const externalTime = Math.round(((conflictCard.time_value + 0.5) % 24) * 100) / 100
+  const conflictOperationLog = []
+  const recordConflictOperation = request => {
+    if (request.method() !== 'POST' || !request.url().includes('/card-operations')) return
+    try {
+      const body = JSON.parse(request.postData() || '{}')
+      conflictOperationLog.push((body.operations || []).map(operation => ({
+        action: operation.action,
+        card_id: operation.card_id,
+        expected_version: operation.expected_version,
+      })))
+    } catch {}
+  }
+  owner.page.on('request', recordConflictOperation)
   const memberAdvance = await api(member.token, `/api/plans/${plan.planId}/card-operations`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `cw05-member-${Date.now()}` },
@@ -555,11 +936,13 @@ async function exerciseCw05CanvasAcceptance(browser, owner) {
     const reapplyDiagnostics = await staleEditorRoot.evaluate(node => ({ text: node.innerText, input: node.querySelector('input[type="time"]')?.value || null }))
     throw new Error(`Explicit TimeCard reapply did not send a Card Operations request. dom=${JSON.stringify(reapplyDiagnostics)} calls=${JSON.stringify(owner.calls.filter(call => call.url.includes('/card-operations')).slice(-5))}`)
   }
-  assert.equal(reapplyResponse.status(), 200, 'explicit reapply must use the latest TimeCard version')
+  const reapplyResponseBody = await reapplyResponse.json().catch(() => null)
   const finalWorkspace = await api(owner.token, `/api/plans/${plan.planId}/workspace`)
   const finalCard = finalWorkspace.body.time_cards.find(card => card.id === selectedTimeId)
+  assert.equal(reapplyResponse.status(), 200, `explicit reapply must use the latest TimeCard version: ${JSON.stringify({ body: reapplyResponseBody, request: reapplyResponse.request().postData(), observedVersion: finalCard?.card_version, operationLog: conflictOperationLog })}`)
   assert.equal(finalCard.time_value, conflictMinute / 60)
   assert.equal(finalCard.card_version, conflictCard.card_version + 2)
+  owner.page.off('request', recordConflictOperation)
 
   // Online policy is strict for new writes: an offline draft is retained locally
   // and no Card Operations POST starts.

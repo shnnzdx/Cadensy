@@ -14,13 +14,14 @@ import os
 import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import or_, select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..agents import tools as agent_tools
@@ -42,6 +43,7 @@ from ..db.models import (
 from ..db.session import DATABASE_URL, SessionLocal, get_session
 from ..domain.access import ForeignTripAccess, ScopedResourceNotFound, for_membership
 from ..domain import auth as auth_service
+from ..domain import workspace_presence as workspace_presence_service
 from ..domain.membership_policy import current_participant_membership_clause
 from ..domain.chat import service as chat_service
 from ..domain.conversations import service as conversation_service
@@ -397,6 +399,22 @@ class ItemApprovalRequest(BaseModel):
 
     approved: bool
     item_content_version: int = Field(ge=1)
+
+
+class WorkspacePresenceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+    plan_id: str = Field(min_length=1, max_length=32)
+    card_type: Literal["time", "activity"]
+    card_id: str = Field(min_length=1, max_length=32)
+    activity_kind: Literal["editing", "moving"]
+
+
+class WorkspacePresenceEndRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
 
 class ItemChangeRequestIn(BaseModel):
@@ -1258,6 +1276,78 @@ def _authorize_realtime_subscription(
 
 def _sse_event(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n"
+
+
+@app.get("/api/trips/{trip_id}/workspace-presence")
+def get_workspace_presence(
+    trip_id: str,
+    plan_id: str = Query(min_length=1, max_length=32),
+    db: Session = Depends(get_session),
+    me: TripMembership = Depends(current_membership),
+) -> dict:
+    _require_scoped_trip(db, me, trip_id)
+    try:
+        entries = workspace_presence_service.list_active_presence(
+            db, trip_id=trip_id, plan_id=plan_id
+        )
+        # The bounded expiry cleanup is part of this read lifecycle; commit
+        # only those stale presence deletions, never workspace business state.
+        db.commit()
+    except workspace_presence_service.WorkspacePresenceError as exc:
+        raise HTTPException(404, "Presence not found") from exc
+    return {"trip_id": trip_id, "plan_id": plan_id, "entries": entries}
+
+
+@app.put("/api/trips/{trip_id}/workspace-presence")
+def renew_workspace_presence(
+    trip_id: str,
+    body: WorkspacePresenceRequest,
+    db: Session = Depends(get_session),
+    me: TripMembership = Depends(current_membership),
+) -> dict:
+    _require_scoped_trip(db, me, trip_id)
+    try:
+        entry = workspace_presence_service.start_or_renew_presence(
+            db,
+            trip_id=trip_id,
+            membership=me,
+            plan_id=body.plan_id,
+            session_id=body.session_id,
+            card_type=body.card_type,
+            card_id=body.card_id,
+            activity_kind=body.activity_kind,
+        )
+        db.commit()
+    except workspace_presence_service.WorkspacePresenceError as exc:
+        db.rollback()
+        raise HTTPException(404, "Presence target not found") from exc
+    return {
+        "trip_id": trip_id,
+        "plan_id": entry.plan_id,
+        "card_type": entry.card_type,
+        "card_id": entry.card_id,
+        "activity_kind": entry.activity_kind,
+        "expires_at": _utc_iso(entry.expires_at),
+    }
+
+
+@app.delete("/api/trips/{trip_id}/workspace-presence")
+def end_workspace_presence(
+    trip_id: str,
+    body: WorkspacePresenceEndRequest,
+    db: Session = Depends(get_session),
+    me: TripMembership = Depends(current_membership),
+) -> dict:
+    _require_scoped_trip(db, me, trip_id)
+    try:
+        removed = workspace_presence_service.end_presence(
+            db, trip_id=trip_id, membership=me, session_id=body.session_id
+        )
+        db.commit()
+    except workspace_presence_service.WorkspacePresenceError as exc:
+        db.rollback()
+        raise HTTPException(404, "Presence not found") from exc
+    return {"removed": removed}
 
 
 @app.get("/api/trips/{trip_id}/events")
