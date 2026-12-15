@@ -57,6 +57,7 @@ from .contracts import (
     TransportMode,
     TripPlanningBrief,
     ValidationReport,
+    VerificationLevel,
 )
 from .cost_model import aggregate_cost_intervals
 from .effective_facts import reproject_draft_with_effective_facts, resolve_effective_activity_facts
@@ -108,8 +109,13 @@ class PlanningWorkspace:
     last_validation: ValidationReport | None = None
     proposed_outcome: ProposedOutcome | None = None
     tool_call_names: list[str] = field(default_factory=list)
+    evidence_recovery_counts: dict[str, int] = field(default_factory=dict)
+    repeated_evidence_recoveries: int = 0
+    recently_recovered_evidence_ids: list[str] = field(default_factory=list)
     snapshot_stale: bool = False
     snapshot_stale_reason: str | None = None
+    invalid_tool_recovery_attempts: int = 0
+    invalid_tool_call_unrecovered: bool = False
     _commit_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def commit_if_active(
@@ -138,7 +144,11 @@ class SearchPlacesArgs(BaseModel):
     )
     category: str | None = Field(
         default=None,
-        description="Optional category filter (e.g., museum, park, restaurant, landmark, catering.restaurant).",
+        description=(
+            "Optional category filter. Supports natural categories (museum, zoo, landmark, "
+            "temple, park, restaurant, tour) or Geoapify dotted taxonomy (e.g. tourism.sights, "
+            "catering.restaurant). Omit to inspect all cached destination places."
+        ),
     )
     meal_only: bool | None = Field(
         default=None,
@@ -229,7 +239,10 @@ class RecordResearchFactArgs(BaseModel):
     value: Any = Field(description="Structured extracted value.")
     source_evidence_id: str | None = Field(
         default=None,
-        description="Exact server-minted evidence_id returned by search_web, read_web_page, or search_places.",
+        description=(
+            "Exact server-minted evidence_id returned by search_web or read_web_page. "
+            "Do NOT call record_research_fact to re-record facts already present in place effective_facts."
+        ),
     )
     supporting_excerpt: str = Field(
         description="Verbatim excerpt from the cited source supporting this value."
@@ -446,16 +459,20 @@ def build_planner_tools(
                 "status": "rejected",
                 "error": "Run is closed or cancelled; place search results not committed.",
             }
-        return cap_tool_output(
-            {
-                "status": status,
-                "destination": brief.destination,
-                "count": len(places),
-                "places": [_serialize_place(p) for p in places],
-                "errors": errors,
-            },
-            budget.max_tool_output_chars,
-        )
+        diag = dict(getattr(router, "last_place_search_diagnostics", {}) or {})
+        payload: dict[str, Any] = {
+            "status": status,
+            "destination": brief.destination,
+            "count": len(places),
+            "places": [
+                _serialize_place(p, brief=brief, evidence_store=workspace.evidence_store)
+                for p in places
+            ],
+            "errors": errors,
+        }
+        if diag:
+            payload["search_diagnostics"] = diag
+        return cap_tool_output(payload, budget.max_tool_output_chars)
 
     def _search_places_sync(
         query: str | None = None,
@@ -552,7 +569,11 @@ def build_planner_tools(
             {
                 "status": "found",
                 "verified": place.provenance.verified,
-                "place": _serialize_place(place),
+                "place": _serialize_place(
+                    place,
+                    brief=workspace.brief,
+                    evidence_store=workspace.evidence_store,
+                ),
                 "errors": errors,
             },
             budget.max_tool_output_chars,
@@ -852,8 +873,61 @@ def build_planner_tools(
         is_free: bool | None = None,
         subject_entity_name: str | None = None,
     ) -> dict[str, Any]:
-        """Record a structured candidate fact grounded in a server-minted source_evidence_id and verbatim excerpt."""
+        """Record a NEW structured fact from web/page research citing a server-minted source_evidence_id and verbatim excerpt. Do NOT use to re-record already-available place effective_facts."""
         workspace.tool_call_names.append("record_research_fact")
+        brief = _ensure_brief()
+
+        if fact_type.strip().casefold() == "price":
+            from .evidence import normalize_price_value
+            try:
+                value, metadata = normalize_price_value(
+                    value, currency=currency, unit=unit, audience=audience,
+                    applicable_date=applicable_date, applicable_days=applicable_days,
+                    is_free=is_free,
+                )
+            except ValueError as exc:
+                return {"status": "rejected", "error_code": str(exc).split(":", 1)[0],
+                        "message": str(exc), "action": "Regenerate using the declared price schema."}
+            currency, unit, audience = metadata["currency"], metadata["unit"], metadata["audience"]
+            applicable_date, applicable_days, is_free = (
+                metadata["applicable_date"], metadata["applicable_days"], metadata["is_free"]
+            )
+
+        # P03: Detect duplicate registration of an ALREADY verified & applicable fact
+        # (from structured Place Cache / Geoapify or existing EvidenceStore) without
+        # ever letting differing or unsourced values bypass verification/conflict rules.
+        existing_match = _find_existing_applicable_fact(
+            workspace=workspace,
+            brief=brief,
+            subject_place_id=subject_place_id,
+            fact_type=fact_type,
+            submitted_value=value,
+            submitted_currency=currency,
+            applicable_date=applicable_date,
+        )
+        if existing_match is not None and not is_estimate:
+            # If the caller is trying to cite a NEW web/page evidence_id (e.g., corroborating
+            # a web-researched price), let EvidenceStore record the web-sourced fact normally.
+            has_web_source = bool(
+                source_evidence_id
+                and source_evidence_id in getattr(workspace.evidence_store, "_raw_sources", {})
+            )
+            if not has_web_source:
+                return {
+                    "status": "already_available",
+                    "already_available": True,
+                    "subject_place_id": subject_place_id,
+                    "fact_type": fact_type,
+                    "value": existing_match["value"],
+                    "verification_level": existing_match["verification_level"],
+                    "existing_source_reference": existing_match["source_reference"],
+                    "verification_note": (
+                        "This fact is already verified and available in effective_facts "
+                        f"({existing_match['source_reference']}). No duplicate record_research_fact "
+                        "call is required; proceed using the existing structured fact."
+                    ),
+                }
+
         def _write_fact() -> tuple[Any, str]:
             verified_place = workspace.evidence_by_place_id.get(subject_place_id)
             if verified_place is not None and verified_place.provenance.verified:
@@ -1036,6 +1110,13 @@ def build_planner_tools(
     ) -> dict[str, Any]:
         """Selectively retrieve stored facts, places, routes, conflicts, and evidence artifacts from this run's Research Workspace with pagination (zero extra provider cost)."""
         workspace.tool_call_names.append("read_research_evidence")
+        recovery_key = evidence_id or (f"place:{subject_place_id}" if subject_place_id else None)
+        prior_reads = 0
+        if recovery_key:
+            prior_reads = workspace.evidence_recovery_counts.get(recovery_key, 0)
+            workspace.evidence_recovery_counts[recovery_key] = prior_reads + 1
+            if prior_reads >= 1:
+                workspace.repeated_evidence_recoveries += 1
         result = workspace.evidence_store.query(
             subject_place_id=subject_place_id,
             fact_type=fact_type,
@@ -1046,10 +1127,38 @@ def build_planner_tools(
             limit=limit,
             cursor=cursor,
         )
+        # P04: Register genuinely recovered Workspace evidence IDs for bounded active protection
+        if evidence_id:
+            store = workspace.evidence_store
+            valid_ev = (
+                evidence_id in getattr(store, "_raw_sources", {})
+                or evidence_id in store.facts_by_id
+                or evidence_id in workspace.route_evidence_by_id
+            )
+            if valid_ev and evidence_id not in workspace.recently_recovered_evidence_ids:
+                workspace.recently_recovered_evidence_ids.append(evidence_id)
+        # P04: Compact repeated identical recovery to prevent thrashing while never refusing recovery
+        if prior_reads >= 1 and evidence_id:
+            if isinstance(result.get("web_hits"), list):
+                for hit in result["web_hits"]:
+                    if isinstance(hit, dict) and isinstance(hit.get("snippet"), str):
+                        hit["snippet"], _ = truncate_text(hit["snippet"], 320)
+            if isinstance(result.get("extracted_pages"), list):
+                for page in result["extracted_pages"]:
+                    if isinstance(page, dict) and isinstance(page.get("content_excerpt"), str):
+                        page["content_excerpt"], _ = truncate_text(page["content_excerpt"], 320)
+            result["already_recovered_in_run"] = True
+            result["recovery_note"] = (
+                f"Evidence '{evidence_id}' was already recovered in this run and is protected "
+                "in the active working set. Use its facts to proceed to search_places, "
+                "record_research_fact, or update_draft_itinerary rather than re-reading."
+            )
         # FIX-04: Zero-cost recovery of stored Workspace places and routes by ID
         if subject_place_id and subject_place_id in workspace.evidence_by_place_id:
             result["stored_place"] = _serialize_place(
-                workspace.evidence_by_place_id[subject_place_id]
+                workspace.evidence_by_place_id[subject_place_id],
+                brief=workspace.brief,
+                evidence_store=workspace.evidence_store,
             )
         if evidence_id and evidence_id in workspace.route_evidence_by_id:
             r = workspace.route_evidence_by_id[evidence_id]
@@ -1412,8 +1521,156 @@ def _serialize_brief(brief: TripPlanningBrief) -> dict[str, Any]:
     }
 
 
-def _serialize_place(place: PlaceEvidence) -> dict[str, Any]:
+def _values_equivalent(existing: Any, submitted: Any) -> bool:
+    if isinstance(existing, (int, float)) and isinstance(submitted, (int, float)):
+        return abs(float(existing) - float(submitted)) <= 0.01
+    if isinstance(existing, str) and isinstance(submitted, str):
+        return " ".join(existing.casefold().split()) == " ".join(submitted.casefold().split())
+    return existing == submitted
+
+
+def _find_existing_applicable_fact(
+    *,
+    workspace: PlanningWorkspace,
+    brief: TripPlanningBrief,
+    subject_place_id: str,
+    fact_type: str,
+    submitted_value: Any,
+    submitted_currency: str | None,
+    applicable_date: str | None,
+) -> dict[str, Any] | None:
+    """Return existing verified & applicable fact if submitted value duplicates it."""
+    place = workspace.evidence_by_place_id.get(subject_place_id)
+    if place is None or not place.provenance.verified:
+        return None
+    ft = fact_type.strip().casefold()
+    check_date = date.fromisoformat(applicable_date) if applicable_date else (brief.start_date or date.today())
+    eff = resolve_effective_activity_facts(
+        place=place,
+        day_date=check_date,
+        trip_currency=brief.currency,
+        participant_count=max(1, brief.participant_count),
+        evidence_store=workspace.evidence_store,
+    )
+    if ft == "price":
+        if (
+            eff.cost.kind is not CostKind.UNKNOWN
+            and eff.cost.min_amount is not None
+            and eff.cost.min_amount == eff.cost.max_amount
+            and eff.price_verification_level is VerificationLevel.CONSTRAINT_ELIGIBLE
+        ):
+            if submitted_currency and eff.cost.currency and submitted_currency.upper() != eff.cost.currency.upper():
+                return None
+            if _values_equivalent(eff.cost.min_amount, submitted_value):
+                return {
+                    "value": eff.cost.min_amount,
+                    "verification_level": eff.price_verification_level.value,
+                    "source_reference": eff.cost.evidence_id or place.provenance.source_ref,
+                }
+    elif ft == "opening_hours":
+        if eff.opening_hours_verified and eff.opening_hours_schedule:
+            if _values_equivalent(eff.opening_hours_schedule, submitted_value):
+                return {
+                    "value": eff.opening_hours_schedule,
+                    "verification_level": VerificationLevel.CONSTRAINT_ELIGIBLE.value,
+                    "source_reference": eff.opening_hours_source_id or place.provenance.source_ref,
+                }
+    return None
+
+
+def _build_place_readiness(
+    place: PlaceEvidence,
+    *,
+    brief: TripPlanningBrief | None,
+    evidence_store: EvidenceStore | None,
+) -> dict[str, Any]:
+    """Compute Effective Facts, Task-relevant Research Gaps, and Readiness (P03)."""
+    day_date = (brief.start_date if brief and brief.start_date else date.today())
+    currency = brief.currency if brief else "USD"
+    participants = max(1, brief.participant_count) if brief else 2
+    eff = resolve_effective_activity_facts(
+        place=place,
+        day_date=day_date,
+        trip_currency=currency,
+        participant_count=participants,
+        evidence_store=evidence_store,
+    )
+
+    hc_kinds = {hc.kind for hc in (brief.hard_constraints if brief else ())}
+    has_budget_hc = "budget_ceiling" in hc_kinds
+    has_dietary_hc = "dietary" in hc_kinds
+
+    effective_facts: dict[str, Any] = {
+        "price": {
+            "value": (
+                eff.cost.min_amount
+                if eff.cost.kind is not CostKind.UNKNOWN and eff.cost.min_amount == eff.cost.max_amount
+                else None
+            ),
+            "min_amount": eff.cost.min_amount,
+            "max_amount": eff.cost.max_amount,
+            "kind": eff.cost.kind.value,
+            "currency": eff.cost.currency,
+            "status": "supported" if eff.cost.kind is not CostKind.UNKNOWN else "unknown",
+            "verification_level": eff.price_verification_level.value,
+            "source_reference": eff.cost.evidence_id or place.provenance.source_ref,
+        },
+        "opening_hours": {
+            "schedule": eff.opening_hours_schedule,
+            "verified": eff.opening_hours_verified,
+            "status": "supported" if eff.opening_hours_verified else "unknown",
+            "source_reference": eff.opening_hours_source_id or place.provenance.source_ref,
+        },
+    }
+    if place.is_meal_venue:
+        effective_facts["dietary"] = {
+            "tags": list(eff.dietary_tags),
+            "verified": eff.dietary_verified,
+            "status": "supported" if eff.dietary_verified else "unknown",
+            "source_reference": place.provenance.source_ref,
+        }
+
+    required_gaps: list[str] = []
+    optional_gaps: list[str] = []
+    if eff.cost.kind is CostKind.UNKNOWN or not eff.cost.reliable_upper_bound:
+        if has_budget_hc:
+            required_gaps.append("price")
+        else:
+            optional_gaps.append("price")
+    if not eff.opening_hours_verified:
+        required_gaps.append("opening_hours")
+    if place.is_meal_venue and not eff.dietary_verified:
+        if has_dietary_hc:
+            required_gaps.append("dietary")
+        else:
+            optional_gaps.append("dietary")
+
+    conflicting_facts = list(eff.unresolved_conflict_types)
+    research_required = bool(required_gaps or conflicting_facts)
+    if conflicting_facts:
+        readiness = "conflicting_fact"
+    elif required_gaps:
+        readiness = "required_gap"
+    else:
+        readiness = "sufficient_for_current_decision"
+
     return {
+        "effective_facts": effective_facts,
+        "research_gaps": required_gaps,
+        "optional_gaps": optional_gaps,
+        "conflicting_facts": conflicting_facts,
+        "research_required": research_required,
+        "fact_readiness": readiness,
+    }
+
+
+def _serialize_place(
+    place: PlaceEvidence,
+    *,
+    brief: TripPlanningBrief | None = None,
+    evidence_store: EvidenceStore | None = None,
+) -> dict[str, Any]:
+    out: dict[str, Any] = {
         "place_id": place.place_id,
         "name": place.name,
         "local_name": place.local_name,
@@ -1436,6 +1693,11 @@ def _serialize_place(place: PlaceEvidence) -> dict[str, Any]:
             "verified": place.provenance.verified,
         },
     }
+    if brief is not None or evidence_store is not None:
+        out.update(
+            _build_place_readiness(place, brief=brief, evidence_store=evidence_store)
+        )
+    return out
 
 
 def _serialize_validation(report: ValidationReport) -> dict[str, Any]:

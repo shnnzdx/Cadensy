@@ -263,6 +263,13 @@ class IndependentGradeReport:
     required_fact_recall: float | None = None
     evidence_traceability: float | None = None
     unsupported_claim_count: int = 0
+    grader_semantics_version: str = "pa02d_correction_v4"
+    historical_claim_accuracy: float | None = None
+    final_effective_fact_accuracy: float | None = None
+    fact_correction_success: bool | None = None
+    fact_correction_status: str | None = None
+    runtime_feasibility_disagreement: bool = False
+    research_goal_failure: bool = False
 
 
 @dataclass(frozen=True)
@@ -345,3 +352,13 @@ class DryRunPlan:
     global_budget: GlobalEvaluationBudget
     paid_calls_authorized: bool
     stop_conditions: tuple[str, ...]
+    thinking_mode: str = "disabled"
+    max_output_tokens: int = 2048
+    temperature: float = 0.2
+    max_retries: int = 0
+    max_planned_live_provider_requests: int = 0
+    conservative_max_cost_usd: float | None = None
+    context_profile: dict[str, Any] = field(default_factory=dict)
+    optimization_version: str = "pa02d_p02_p06_v1"
+    frozen_environment_version: str = "frozen_env_v1.0"
+    baseline_git_sha: str = ""

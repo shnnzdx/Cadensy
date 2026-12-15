@@ -28,6 +28,12 @@ from .contracts import (
     WebSearchHit,
 )
 from .evidence import EvidenceStore
+from .place_query import (
+    build_empty_search_diagnostics,
+    normalize_place_category,
+    normalize_place_query,
+    place_matches_category,
+)
 from .providers import (
     GeoPlacesProvider,
     ProviderAuthError,
@@ -56,6 +62,7 @@ class ResearchUsageCounters:
     web_search_requests: int = 0
     web_extract_requests: int = 0
     place_queries: int = 0
+    place_fallback_queries: int = 0
     route_queries: int = 0
     cache_hits: int = 0
     failovers: int = 0
@@ -124,6 +131,7 @@ class AdaptiveResearchRouter:
         self._route_cache: dict[tuple[Any, ...], RouteEvidence] = {}
         # Track which providers already ran for a normalized query (for supplementary mode)
         self._providers_tried_by_query: dict[str, list[str]] = {}
+        self.last_place_search_diagnostics: dict[str, Any] = {}
 
     def _effective_http_timeout(self) -> float:
         if self._lifecycle is not None:
@@ -1338,51 +1346,133 @@ class AdaptiveResearchRouter:
         errors: list[dict[str, str]] = []
         found: list[PlaceEvidence] = []
         seen_ids: set[str] = set()
+        norm_cat = normalize_place_category(category)
+        norm_q = normalize_place_query(query, destination=destination)
+        effective_query = norm_q.destination_stripped_query or norm_q.normalized_query or None
 
-        # 1. Local / detached Place Cache or deterministic fixture reader first
-        if self._place_reader is not None:
-            for p in self._place_reader.search_places(
-                destination=destination,
-                query=query,
-                category=category,
-                meal_only=meal_only,
-                tags=tags,
-                limit=limit,
-            ):
+        def _append_unique(items: Sequence[PlaceEvidence]) -> None:
+            for p in items:
                 if p.place_id not in seen_ids:
                     seen_ids.add(p.place_id)
                     found.append(p)
+
+        def _query_local(q_val: str | None, c_val: str | None) -> tuple[PlaceEvidence, ...]:
+            if self._place_reader is None:
+                return ()
+            return self._place_reader.search_places(
+                destination=destination,
+                query=q_val,
+                category=c_val,
+                meal_only=meal_only,
+                tags=tags,
+                limit=limit,
+            )
+
+        def _query_geo(q_val: str | None, cats: tuple[str, ...]) -> tuple[PlaceEvidence, ...]:
+            if (
+                self._geo_provider is None
+                or self._geo_provider.provider_name in self.usage.disabled_providers
+            ):
+                return ()
+            try:
+                raw_geo = self._geo_provider.search_places(
+                    destination=destination,
+                    categories=cats,
+                    query=q_val,
+                    latitude=latitude,
+                    longitude=longitude,
+                    radius_m=radius_m,
+                    limit=limit,
+                    timeout_seconds=self._budget.http_timeout_seconds,
+                )
+                return raw_geo
+            except ProviderAuthError as exc:
+                self.usage.disabled_providers.add(self._geo_provider.provider_name)
+                errors.append(
+                    {"provider": exc.provider, "code": exc.code, "message": exc.message}
+                )
+            except ProviderError as exc:
+                errors.append(
+                    {"provider": exc.provider, "code": exc.code, "message": exc.message}
+                )
+            return ()
+
+        # 1. Local / detached Place Cache or deterministic fixture reader first
+        _append_unique(_query_local(query, category))
 
         # 2. Optional live/mocked Geoapify Places v2 adapter when configured and needed
         if self._geo_provider is not None and (
             not found or (latitude is not None and longitude is not None)
         ):
-            if self._geo_provider.provider_name not in self.usage.disabled_providers:
-                geo_cats = (category,) if category else ()
-                try:
-                    geo_places = self._geo_provider.search_places(
-                        destination=destination,
-                        categories=geo_cats,
-                        query=query,
-                        latitude=latitude,
-                        longitude=longitude,
-                        radius_m=radius_m,
-                        limit=limit,
-                        timeout_seconds=self._budget.http_timeout_seconds,
-                    )
-                    for p in geo_places:
-                        if p.place_id not in seen_ids:
-                            seen_ids.add(p.place_id)
-                            found.append(p)
-                except ProviderAuthError as exc:
-                    self.usage.disabled_providers.add(self._geo_provider.provider_name)
-                    errors.append(
-                        {"provider": exc.provider, "code": exc.code, "message": exc.message}
-                    )
-                except ProviderError as exc:
-                    errors.append(
-                        {"provider": exc.provider, "code": exc.code, "message": exc.message}
-                    )
+            geo_cats = norm_cat.provider_categories if norm_cat.raw_category else ()
+            geo_results = _query_geo(effective_query, geo_cats)
+            if norm_cat.raw_category and not norm_cat.is_provider_taxonomy:
+                geo_results = tuple(
+                    p for p in geo_results if place_matches_category(p, norm_cat)[0]
+                )
+            _append_unique(geo_results)
+
+        # 3. At most ONE bounded technical fallback when strict search returns empty
+        #    (never relaxes destination, meal_only, tags, or explicit geo bounds).
+        fallback_used = False
+        fallback_reason: str | None = None
+        if not found and (
+            (norm_cat.raw_category and norm_cat.supported and norm_cat.canonical_category != "restaurant")
+            or (effective_query and len(norm_q.destination_stripped_tokens) >= 2)
+        ):
+            # Drop redundant category words from query (e.g., "Art Institute of Chicago museum" -> "Art Institute of Chicago")
+            stripped_cat_tokens = tuple(
+                t
+                for t in norm_q.destination_stripped_tokens
+                if t not in norm_cat.semantic_keywords
+            )
+            relaxed_q = (
+                " ".join(stripped_cat_tokens)
+                if stripped_cat_tokens and stripped_cat_tokens != norm_q.destination_stripped_tokens
+                else effective_query
+            )
+            relaxed_cat = None if (norm_cat.raw_category and relaxed_q) else category
+            if relaxed_q != query or relaxed_cat != category:
+                fallback_used = True
+                fallback_reason = "relaxed_category_or_query_tokens"
+                self.usage.place_fallback_queries += 1
+                _append_unique(_query_local(relaxed_q, relaxed_cat))
+                if (
+                    not found
+                    and self._geo_provider is not None
+                    and self.usage.place_queries < self._budget.max_place_queries
+                ):
+                    self.usage.place_queries += 1
+                    _append_unique(_query_geo(relaxed_q, ()))
+
+        diag_meta = {
+            "original_query": norm_q.raw_query,
+            "normalized_query": norm_q.normalized_query or None,
+            "destination_stripped_query": (
+                norm_q.destination_stripped_query
+                if norm_q.destination_stripped_query != norm_q.normalized_query
+                else None
+            ),
+            "raw_category": norm_cat.raw_category,
+            "canonical_category": norm_cat.canonical_category,
+            "mapped_provider_categories": list(norm_cat.provider_categories),
+            "category_supported": norm_cat.supported,
+            "fallback_used": fallback_used,
+            "fallback_reason": fallback_reason,
+            "query_mismatches": 1 if (not found and norm_q.raw_query) else 0,
+            "category_mismatches": 1 if (not found and norm_cat.raw_category) else 0,
+        }
+        if not found:
+            diag_meta.update(
+                build_empty_search_diagnostics(
+                    meta=diag_meta,
+                    meal_only=meal_only,
+                    tags=tags,
+                    fallback_used=fallback_used,
+                )
+            )
+        with self._lock:
+            self.last_place_search_diagnostics = diag_meta
 
         return tuple(found[:limit]), errors, ("ok" if found else "empty")
 
@@ -1465,97 +1555,178 @@ class AdaptiveResearchRouter:
         errors: list[dict[str, str]] = []
         found: list[PlaceEvidence] = []
         seen_ids: set[str] = set()
+        norm_cat = normalize_place_category(category)
+        norm_q = normalize_place_query(query, destination=destination)
+        effective_query = norm_q.destination_stripped_query or norm_q.normalized_query or None
 
-        # 1. Local / detached Place Cache via bounded sync worker pool
-        if self._place_reader is not None:
+        def _append_unique(items: Sequence[PlaceEvidence]) -> None:
+            for p in items:
+                if p.place_id not in seen_ids:
+                    seen_ids.add(p.place_id)
+                    found.append(p)
+
+        async def _aquery_local(q_val: str | None, c_val: str | None) -> tuple[PlaceEvidence, ...]:
+            if self._place_reader is None:
+                return ()
+
             def _read_local() -> Sequence[PlaceEvidence]:
                 return self._place_reader.search_places(  # type: ignore[union-attr]
                     destination=destination,
-                    query=query,
-                    category=category,
+                    query=q_val,
+                    category=c_val,
                     meal_only=meal_only,
                     tags=tags,
                     limit=limit,
                 )
 
             if self._lifecycle is not None:
-                local_places = await self._lifecycle.run_sync_db(_read_local)
-            else:
-                local_places = await asyncio.to_thread(_read_local)
-            for p in local_places:
-                if p.place_id not in seen_ids:
-                    seen_ids.add(p.place_id)
-                    found.append(p)
+                return tuple(await self._lifecycle.run_sync_db(_read_local))
+            return tuple(await asyncio.to_thread(_read_local))
+
+        async def _aquery_geo(q_val: str | None, cats: tuple[str, ...]) -> tuple[PlaceEvidence, ...]:
+            if (
+                self._geo_provider is None
+                or self._geo_provider.provider_name in self.usage.disabled_providers
+            ):
+                return ()
+            if self._lifecycle is not None:
+                self._lifecycle.check_active()
+            sem = (
+                self._lifecycle.get_io_semaphore()
+                if self._lifecycle is not None
+                else asyncio.Semaphore(4)
+            )
+            async with sem:
+                timeout_s = self._effective_http_timeout()
+                try:
+                    if hasattr(self._geo_provider, "asearch_places"):
+                        geo_places = await asyncio.wait_for(
+                            self._geo_provider.asearch_places(
+                                destination=destination,
+                                categories=cats,
+                                query=q_val,
+                                latitude=latitude,
+                                longitude=longitude,
+                                radius_m=radius_m,
+                                limit=limit,
+                                timeout_seconds=timeout_s,
+                            ),
+                            timeout=timeout_s,
+                        )
+                    else:
+                        geo_places = await asyncio.wait_for(
+                            asyncio.to_thread(
+                                self._geo_provider.search_places,
+                                destination=destination,
+                                categories=cats,
+                                query=q_val,
+                                latitude=latitude,
+                                longitude=longitude,
+                                radius_m=radius_m,
+                                limit=limit,
+                                timeout_seconds=timeout_s,
+                            ),
+                            timeout=timeout_s,
+                        )
+                    return tuple(geo_places)
+                except asyncio.TimeoutError:
+                    errors.append(
+                        {
+                            "provider": self._geo_provider.provider_name,
+                            "code": "timeout",
+                            "message": "Geoapify Places request timed out.",
+                        }
+                    )
+                    if self._lifecycle is not None and self._lifecycle.clock.is_expired():
+                        self._lifecycle.check_active()
+                except ProviderAuthError as exc:
+                    with self._lock:
+                        self.usage.disabled_providers.add(self._geo_provider.provider_name)
+                    errors.append(
+                        {"provider": exc.provider, "code": exc.code, "message": exc.message}
+                    )
+                except ProviderError as exc:
+                    errors.append(
+                        {"provider": exc.provider, "code": exc.code, "message": exc.message}
+                    )
+            return ()
+
+        # 1. Local / detached Place Cache via bounded sync worker pool
+        _append_unique(await _aquery_local(query, category))
 
         # 2. Optional async Geoapify Places v2 adapter
         if self._geo_provider is not None and (
             not found or (latitude is not None and longitude is not None)
         ):
-            if self._geo_provider.provider_name not in self.usage.disabled_providers:
-                if self._lifecycle is not None:
-                    self._lifecycle.check_active()
-                sem = (
-                    self._lifecycle.get_io_semaphore()
-                    if self._lifecycle is not None
-                    else asyncio.Semaphore(4)
+            geo_cats = norm_cat.provider_categories if norm_cat.raw_category else ()
+            geo_results = await _aquery_geo(effective_query, geo_cats)
+            if norm_cat.raw_category and not norm_cat.is_provider_taxonomy:
+                geo_results = tuple(
+                    p for p in geo_results if place_matches_category(p, norm_cat)[0]
                 )
-                geo_cats = (category,) if category else ()
-                async with sem:
-                    timeout_s = self._effective_http_timeout()
-                    try:
-                        if hasattr(self._geo_provider, "asearch_places"):
-                            geo_places = await asyncio.wait_for(
-                                self._geo_provider.asearch_places(
-                                    destination=destination,
-                                    categories=geo_cats,
-                                    query=query,
-                                    latitude=latitude,
-                                    longitude=longitude,
-                                    radius_m=radius_m,
-                                    limit=limit,
-                                    timeout_seconds=timeout_s,
-                                ),
-                                timeout=timeout_s,
-                            )
-                        else:
-                            geo_places = await asyncio.wait_for(
-                                asyncio.to_thread(
-                                    self._geo_provider.search_places,
-                                    destination=destination,
-                                    categories=geo_cats,
-                                    query=query,
-                                    latitude=latitude,
-                                    longitude=longitude,
-                                    radius_m=radius_m,
-                                    limit=limit,
-                                    timeout_seconds=timeout_s,
-                                ),
-                                timeout=timeout_s,
-                            )
-                        for p in geo_places:
-                            if p.place_id not in seen_ids:
-                                seen_ids.add(p.place_id)
-                                found.append(p)
-                    except asyncio.TimeoutError:
-                        errors.append(
-                            {
-                                "provider": self._geo_provider.provider_name,
-                                "code": "timeout",
-                                "message": "Geoapify Places request timed out.",
-                            }
-                        )
-                        if self._lifecycle is not None and self._lifecycle.clock.is_expired():
-                            self._lifecycle.check_active()
-                    except ProviderAuthError as exc:
-                        with self._lock:
-                            self.usage.disabled_providers.add(self._geo_provider.provider_name)
-                        errors.append(
-                            {"provider": exc.provider, "code": exc.code, "message": exc.message}
-                        )
-                    except ProviderError as exc:
-                        errors.append(
-                            {"provider": exc.provider, "code": exc.code, "message": exc.message}
-                        )
+            _append_unique(geo_results)
+
+        # 3. At most ONE bounded technical fallback when strict search returns empty
+        fallback_used = False
+        fallback_reason: str | None = None
+        if not found and (
+            (norm_cat.raw_category and norm_cat.supported and norm_cat.canonical_category != "restaurant")
+            or (effective_query and len(norm_q.destination_stripped_tokens) >= 2)
+        ):
+            stripped_cat_tokens = tuple(
+                t
+                for t in norm_q.destination_stripped_tokens
+                if t not in norm_cat.semantic_keywords
+            )
+            relaxed_q = (
+                " ".join(stripped_cat_tokens)
+                if stripped_cat_tokens and stripped_cat_tokens != norm_q.destination_stripped_tokens
+                else effective_query
+            )
+            relaxed_cat = None if (norm_cat.raw_category and relaxed_q) else category
+            if relaxed_q != query or relaxed_cat != category:
+                fallback_used = True
+                fallback_reason = "relaxed_category_or_query_tokens"
+                with self._lock:
+                    self.usage.place_fallback_queries += 1
+                _append_unique(await _aquery_local(relaxed_q, relaxed_cat))
+                if not found and self._geo_provider is not None:
+                    can_geo_fallback = False
+                    with self._lock:
+                        if self.usage.place_queries < self._budget.max_place_queries:
+                            self.usage.place_queries += 1
+                            can_geo_fallback = True
+                    if can_geo_fallback:
+                        _append_unique(await _aquery_geo(relaxed_q, ()))
+
+        diag_meta = {
+            "original_query": norm_q.raw_query,
+            "normalized_query": norm_q.normalized_query or None,
+            "destination_stripped_query": (
+                norm_q.destination_stripped_query
+                if norm_q.destination_stripped_query != norm_q.normalized_query
+                else None
+            ),
+            "raw_category": norm_cat.raw_category,
+            "canonical_category": norm_cat.canonical_category,
+            "mapped_provider_categories": list(norm_cat.provider_categories),
+            "category_supported": norm_cat.supported,
+            "fallback_used": fallback_used,
+            "fallback_reason": fallback_reason,
+            "query_mismatches": 1 if (not found and norm_q.raw_query) else 0,
+            "category_mismatches": 1 if (not found and norm_cat.raw_category) else 0,
+        }
+        if not found:
+            diag_meta.update(
+                build_empty_search_diagnostics(
+                    meta=diag_meta,
+                    meal_only=meal_only,
+                    tags=tags,
+                    fallback_used=fallback_used,
+                )
+            )
+        with self._lock:
+            self.last_place_search_diagnostics = diag_meta
 
         return tuple(found[:limit]), errors, ("ok" if found else "empty")
 

@@ -119,6 +119,7 @@ class ExecutionTerminationReason(str, Enum):
     DEADLINE_EXCEEDED = "deadline_exceeded"
     CALLER_CANCELLED = "caller_cancelled"
     BUDGET_EXHAUSTED = "budget_exhausted"
+    INVALID_TOOL_CALL_UNRECOVERED = "invalid_tool_call_unrecovered"
     CONTEXT_BUDGET_EXHAUSTED = "context_budget_exhausted"
     PROVIDER_UNAVAILABLE = "provider_unavailable"
     INTERNAL_ERROR = "internal_error"
@@ -664,6 +665,10 @@ class ContextBudgetConfig:
     summarization_trigger_ratio: float = 0.80
     keep_recent_tool_uses: int = 3
     max_anchored_state_chars: int = 3200
+    # P04: Bounded Active Evidence Working Set parameters (experimental, logged in manifest)
+    active_evidence_max_refs: int = 4
+    active_evidence_protection_turns: int = 2
+    active_evidence_max_tokens: int = 1200
 
     @property
     def effective_message_budget(self) -> int:
@@ -710,7 +715,7 @@ class PlannerBudget:
     max_model_calls: int = 12
     max_summary_model_calls: int = 3
     max_tool_calls: int = 24
-    recursion_limit: int = 80
+    recursion_limit: int = 120
     research: ResearchBudget = field(default_factory=ResearchBudget)
     context: ContextBudgetConfig = field(default_factory=ContextBudgetConfig)
     lifecycle: LifecycleConfig = field(default_factory=LifecycleConfig)
@@ -747,6 +752,8 @@ class ExecutionMetrics:
     termination_reason: ExecutionTerminationReason = (
         ExecutionTerminationReason.NORMAL_COMPLETION
     )
+    termination_detail: str | None = None
+    graph_recursion_limit: int | None = None
     cancellation_state: CancellationState = CancellationState.NONE
     main_model_calls: int = 0
     summary_model_calls: int = 0
@@ -766,6 +773,9 @@ class ExecutionMetrics:
     max_input_context_tokens: int = 0
     last_state_anchor_chars: int = 0
     context_budget_exhausted: bool = False
+    active_working_set_peak_size: int = 0
+    active_working_set_peak_tokens: int = 0
+    repeated_evidence_recoveries: int = 0
     web_search_requests: int = 0
     web_extract_requests: int = 0
     place_queries: int = 0
