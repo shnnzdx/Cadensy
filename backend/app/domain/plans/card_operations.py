@@ -181,6 +181,7 @@ def execute_card_operations(db: Session, command: CardCommand) -> CardCommandRes
 
     changed = initialized
     invalidated_ids: set[str] = set()
+    constraint_affected_ids: set[str] = set()
     results: list[dict[str, object]] = []
     for operation in command.operations:
         result, operation_changed, invalidated = _apply_operation(
@@ -189,6 +190,8 @@ def execute_card_operations(db: Session, command: CardCommand) -> CardCommandRes
         results.append(result)
         changed = changed or operation_changed
         invalidated_ids.update(invalidated)
+        if operation.action == "replace_activity_card" and operation_changed:
+            constraint_affected_ids.add(str(result["card_id"]))
         db.flush()
 
     activities_after = list(
@@ -213,6 +216,26 @@ def execute_card_operations(db: Session, command: CardCommand) -> CardCommandRes
     }
     after_by_id = {item.id: item for item in activities_after}
 
+    final_constraint_ids = schedule_affected | constraint_affected_ids
+    projected_after_by_id = {
+        entry.activity_card_id: entry for entry in after_projection.activities
+    }
+    for item_id in sorted(final_constraint_ids):
+        item = after_by_id.get(item_id)
+        projected = projected_after_by_id.get(item_id)
+        if item is None or projected is None:
+            continue
+        try:
+            _require_directly_editable(
+                db,
+                item,
+                actor,
+                {"day_date": projected.day_date, "start_hour": projected.time_value},
+                trip_total_after=known_total,
+            )
+        except direct_edits.DirectEditError as exc:
+            raise _translate_direct_edit_error(exc) from exc
+
     for item_id in sorted(schedule_affected):
         old_state = protections.get(item_id)
         item = after_by_id.get(item_id)
@@ -229,16 +252,6 @@ def execute_card_operations(db: Session, command: CardCommand) -> CardCommandRes
                 "This operation changes the projected schedule of a protected activity.",
             )
         projected_date, projected_time = after_signature[item_id]
-        try:
-            _require_directly_editable(
-                db,
-                item,
-                actor,
-                {"day_date": projected_date, "start_hour": projected_time},
-                trip_total_after=known_total,
-            )
-        except direct_edits.DirectEditError as exc:
-            raise _translate_direct_edit_error(exc) from exc
         if projected_time is not None and item.start_hour != projected_time:
             item.start_hour = projected_time
         original_card_version = original_activity_versions.get(item_id)
@@ -541,7 +554,6 @@ def _apply_operation(
         protections[item.id] = item_approvals.state_for_item(
             db, item, actor_membership_id=actor.id, lock=True
         )
-        _require_directly_editable(db, item, actor, {}, trip_total_after=trip_total_after)
         plan.workspace_cards_initialized = True
         return {"action": action, "card_id": item.id, "card_version": item.card_version}, True, invalidated
 
@@ -590,7 +602,12 @@ def _apply_operation(
                 except direct_edits.DirectEditError as exc:
                     raise _translate_direct_edit_error(exc) from exc
             _require_directly_editable(
-                db, item, actor, normalized, trip_total_after=trip_total_after
+                db,
+                item,
+                actor,
+                normalized,
+                trip_total_after=trip_total_after,
+                defer_time_window=True,
             )
             before = direct_edits._item_state(item)
             applied = direct_edits._apply_update(db, item, normalized)
@@ -616,7 +633,11 @@ def _apply_operation(
         if action == "move_activity_card":
             target_date = _required_date(operation.day_date)
             _validate_date_in_trip(trip, target_date)
-            _require_directly_editable(db, item, actor, {}, trip_total_after=trip_total_after)
+            if state.protected and actor.role != "organizer":
+                raise CardConflict(
+                    "protected_item",
+                    "This activity is protected and can only be changed by the organizer.",
+                )
             changed = _move_card(
                 db, PlanItem, item, target_date, operation.before_card_id, trip
             )
@@ -624,7 +645,12 @@ def _apply_operation(
                 item.card_version += 1
             return {"action": action, "card_id": item.id, "card_version": item.card_version}, changed, invalidated
         _require_directly_editable(
-            db, item, actor, {"remove": True}, trip_total_after=trip_total_after
+            db,
+            item,
+            actor,
+            {"remove": True},
+            trip_total_after=trip_total_after,
+            defer_time_window=True,
         )
         item.settledness = "removed"
         item.card_version += 1
@@ -655,13 +681,21 @@ def _require_directly_editable(
     patch: dict[str, object],
     *,
     trip_total_after: float | None,
+    defer_time_window: bool = False,
 ) -> None:
+    # Card commands validate TIME_WINDOW against their final independent-lane
+    # projection. Intermediate content patches and unpaired cards do not yet
+    # have an authoritative start/end time, so defer only that check here.
+    validation_patch = dict(patch)
+    if defer_time_window:
+        validation_patch["start_hour"] = None
+        validation_patch["duration_min"] = None
     try:
         direct_edits._require_directly_editable(
             db,
             item,
             actor,
-            patch,
+            validation_patch,
             trip_total_after=trip_total_after,
             check_schedule=False,
         )

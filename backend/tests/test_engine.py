@@ -7,7 +7,7 @@ from datetime import date
 
 import pytest
 
-from app.domain.constraints.engine import classify
+from app.domain.constraints.engine import classify, violates
 from app.domain.constraints.types import (
     Constraint,
     ConstraintKind,
@@ -146,6 +146,25 @@ def test_hard_constraint_beats_settledness():
         [required(ConstraintKind.TIME_WINDOW, {"earliest_hour": 9.0})],
     )
     assert result.path is Path.CONFIRM
+
+
+@pytest.mark.parametrize("start_hour, duration_min", [(20.0, None), (None, 90)])
+def test_unknown_time_window_facts_are_not_violations(start_hour, duration_min):
+    constraint = required(
+        ConstraintKind.TIME_WINDOW,
+        {"earliest_hour": 9.0, "latest_hour": 22.0},
+    )
+    projected = item(start_hour=start_hour, duration_min=duration_min)
+    assert not violates(constraint, change(projected, projected))
+
+
+def test_known_time_window_violations_remain_violations():
+    latest = required(ConstraintKind.TIME_WINDOW, {"latest_hour": 22.0})
+    earliest = required(ConstraintKind.TIME_WINDOW, {"earliest_hour": 9.0})
+    too_late = item(start_hour=21.5, duration_min=60)
+    too_early = item(start_hour=8.0)
+    assert violates(latest, change(too_late, too_late))
+    assert violates(earliest, change(too_early, too_early))
 
 
 def test_flexible_constraint_does_not_force_confirmation():

@@ -646,6 +646,216 @@ def test_time_card_projection_rechecks_hard_constraints_atomically(test_engine):
     assert retry is None
 
 
+def test_unpaired_activity_uses_unknown_time_not_placeholder_midnight(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.add(
+            MemberConstraint(
+                trip_membership_id=seed["organizer_id"],
+                kind="time_window",
+                importance="required",
+                params={"earliest_hour": 9.0, "latest_hour": 22.0},
+            )
+        )
+    with _client(test_engine, seed["organizer_id"]) as client:
+        response = client.post(
+            f"/api/plans/{seed['plan_id']}/card-operations",
+            headers={"Idempotency-Key": "unpaired-activity-unknown-time"},
+            json={"operations": [{
+                "action": "create_activity_card",
+                "day_date": "2026-12-21",
+                "title": "Time not chosen",
+            }]},
+        )
+        snapshot = client.get(f"/api/plans/{seed['plan_id']}/workspace")
+    assert response.status_code == 200, response.text
+    assert any(issue["code"] == "activity_without_time" for issue in response.json()["issues"])
+    assert snapshot.status_code == 200, snapshot.text
+    created_id = response.json()["results"][0]["card_id"]
+    projected = next(
+        row for row in snapshot.json()["projection"]
+        if row["activity_card_id"] == created_id
+    )
+    assert projected["time_value"] is None
+
+
+def test_create_activity_and_time_validate_the_final_projection_atomically(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.add(
+            MemberConstraint(
+                trip_membership_id=seed["organizer_id"],
+                kind="time_window",
+                importance="required",
+                params={"earliest_hour": 9.0},
+            )
+        )
+        starting_revision = db.get(Plan, seed["plan_id"]).revision
+        initial_activity_count = db.query(PlanItem).filter(
+            PlanItem.plan_id == seed["plan_id"]
+        ).count()
+        initial_time_count = db.query(TimeCard).filter(
+            TimeCard.plan_id == seed["plan_id"]
+        ).count()
+    with _client(test_engine, seed["organizer_id"]) as client:
+        response = client.post(
+            f"/api/plans/{seed['plan_id']}/card-operations",
+            headers={"Idempotency-Key": "paired-time-window-rollback"},
+            json={"operations": [
+                {
+                    "action": "create_time_card",
+                    "day_date": "2026-12-21",
+                    "time_value": 8.0,
+                },
+                {
+                    "action": "create_activity_card",
+                    "day_date": "2026-12-21",
+                    "title": "Known early start",
+                },
+            ]},
+        )
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "hard_constraint"
+    with factory() as db:
+        assert db.get(Plan, seed["plan_id"]).revision == starting_revision
+        assert db.query(PlanItem).filter(PlanItem.plan_id == seed["plan_id"]).count() == initial_activity_count
+        assert db.query(TimeCard).filter(TimeCard.plan_id == seed["plan_id"]).count() == initial_time_count
+        assert db.scalar(select(MutationIdempotency).where(
+            MutationIdempotency.idempotency_key == "paired-time-window-rollback"
+        )) is None
+
+
+def test_replacing_unpaired_activity_does_not_treat_stored_zero_as_its_time(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        created = card_operations.execute_card_operations(
+            db,
+            _command(seed, "replace-unpaired-create", card_operations.CardOperation(
+                action="create_activity_card",
+                day_date=date(2026, 12, 21),
+                title="Unpaired draft",
+            )),
+        )
+        created_id = created.payload["results"][0]["card_id"]
+    with factory.begin() as db:
+        db.add(
+            MemberConstraint(
+                trip_membership_id=seed["organizer_id"],
+                kind="time_window",
+                importance="required",
+                params={"earliest_hour": 9.0},
+            )
+        )
+    with factory.begin() as db:
+        result = card_operations.execute_card_operations(
+            db,
+            _command(seed, "replace-unpaired-title", _time(
+                "replace_activity_card", created_id,
+                patch={"title": "Still no time selected"},
+            )),
+        )
+    assert result.payload["results"][0]["card_id"] == created_id
+
+
+def test_removing_unpaired_activity_does_not_validate_its_placeholder_time(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        created = card_operations.execute_card_operations(
+            db,
+            _command(seed, "remove-unpaired-create", card_operations.CardOperation(
+                action="create_activity_card",
+                day_date=date(2026, 12, 21),
+                title="Unpaired draft",
+            )),
+        )
+        created_id = created.payload["results"][0]["card_id"]
+    with factory.begin() as db:
+        db.add(
+            MemberConstraint(
+                trip_membership_id=seed["organizer_id"],
+                kind="time_window",
+                importance="required",
+                params={"earliest_hour": 9.0},
+            )
+        )
+    with factory.begin() as db:
+        result = card_operations.execute_card_operations(
+            db,
+            _command(seed, "remove-unpaired-draft", _time(
+                "delete_activity_card", created_id,
+            )),
+        )
+        assert result.payload["results"][0]["deleted"] is True
+    with factory() as db:
+        assert db.get(PlanItem, created_id).settledness == "removed"
+
+
+def test_replacement_duration_is_checked_against_final_projected_start(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.add(
+            MemberConstraint(
+                trip_membership_id=seed["organizer_id"],
+                kind="time_window",
+                importance="required",
+                params={"latest_hour": 22.0},
+            )
+        )
+        original_duration = db.get(PlanItem, seed["second_activity_id"]).duration_min
+    with _client(test_engine, seed["organizer_id"]) as client:
+        response = client.post(
+            f"/api/plans/{seed['plan_id']}/card-operations",
+            headers={"Idempotency-Key": "final-duration-time-window"},
+            json={"operations": [{
+                "action": "replace_activity_card",
+                "card_id": seed["second_activity_id"],
+                "expected_version": 1,
+                "patch": {"duration_min": 660},
+            }]},
+        )
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "hard_constraint"
+    with factory() as db:
+        assert db.get(PlanItem, seed["second_activity_id"]).duration_min == original_duration
+
+
+def test_activity_move_validates_final_date_range_projection(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.add(
+            MemberConstraint(
+                trip_membership_id=seed["organizer_id"],
+                kind="date_range",
+                importance="required",
+                params={"start": "2026-12-20", "end": "2026-12-20"},
+            )
+        )
+        original_revision = db.get(Plan, seed["plan_id"]).revision
+    with _client(test_engine, seed["organizer_id"]) as client:
+        response = client.post(
+            f"/api/plans/{seed['plan_id']}/card-operations",
+            headers={"Idempotency-Key": "activity-move-date-window"},
+            json={"operations": [{
+                "action": "move_activity_card",
+                "card_id": seed["second_activity_id"],
+                "expected_version": 1,
+                "day_date": "2026-12-21",
+            }]},
+        )
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "hard_constraint"
+    with factory() as db:
+        moved = db.get(PlanItem, seed["second_activity_id"])
+        assert moved.day_date == date(2026, 12, 20)
+        assert db.get(Plan, seed["plan_id"]).revision == original_revision
+
+
 def test_legacy_direct_edit_invalidates_stale_activity_card_version(test_engine):
     seed = _seed(test_engine)
     factory = _factory(test_engine)

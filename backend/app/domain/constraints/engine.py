@@ -115,11 +115,11 @@ def violates(constraint: Constraint, change: ProposedChange) -> bool:
         earliest = params.get("earliest_hour")
         latest = params.get("latest_hour")
         if after.start_hour is None:
-            return earliest is not None or latest is not None
+            return False
         if earliest is not None and after.start_hour < earliest:
             return True
         if latest is not None:
-            return after.end_hour is None or after.end_hour > latest
+            return after.end_hour is not None and after.end_hour > latest
         return False
 
     if constraint.kind is ConstraintKind.BUDGET_CEILING:
