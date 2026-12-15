@@ -1,8 +1,12 @@
 import { createIdempotencyKey } from './directEditContract.js'
 
 const DAY_DATE = /^\d{4}-\d{2}-\d{2}$/
+const compareNativeStrings = (left, right) => left < right ? -1 : left > right ? 1 : 0
 
 const cardReference = (card, cardType) => {
+  if (card?.pending || String(card?.id || '').startsWith('pending:')) {
+    throw new TypeError(`A pending ${cardType} must finish saving before it can be changed.`)
+  }
   if (!card?.id || !Number.isInteger(Number(card.card_version)) || Number(card.card_version) < 1) {
     throw new TypeError(`A ${cardType} operation needs a card id and positive card version.`)
   }
@@ -22,6 +26,9 @@ const dateValue = value => {
 const anchorValue = value => {
   if (value != null && (typeof value !== 'string' || !value)) {
     throw new TypeError('A card insertion anchor must be a card id or null.')
+  }
+  if (String(value || '').startsWith('pending:')) {
+    throw new TypeError('A pending card cannot be used as an insertion anchor.')
   }
   return value ?? null
 }
@@ -204,21 +211,26 @@ export const cardOperationOverlay = (snapshot, attempts, scope = {}) => {
   }
   const reindexLane = (cards, dayDate, movingId, beforeCardId) => {
     const lane = cards.filter(card => card.day_date === dayDate && card.id !== movingId)
+      .slice().sort((left, right) => compareNativeStrings(String(left.position_key ?? ''), String(right.position_key ?? '')))
     const moving = cards.find(card => card.id === movingId)
     if (!moving) return cards
     const index = beforeCardId ? lane.findIndex(card => card.id === beforeCardId) : lane.length
     if (index < 0) return cards
     lane.splice(index, 0, { ...moving, day_date: dayDate })
-    const ids = new Set(lane.map(card => card.id))
-    const updated = lane.map((card, position) => ({ ...card, position_key: `a${String(position).padStart(4, '0')}` }))
-    return [...cards.filter(card => !ids.has(card.id)), ...updated]
+    const positions = new Map(lane.map((card, position) => [card.id, position]))
+    return cards.map(card => positions.has(card.id)
+      ? { ...card, day_date: card.id === movingId ? dayDate : card.day_date, preview_position: positions.get(card.id) }
+      : card)
   }
   for (const attempt of attempts) {
-    if (attempt.planId !== snapshot.plan_id || ['rejected', 'conflicted', 'confirmed'].includes(attempt.status)) continue
+    if (attempt.planId !== snapshot.plan_id || ['rejected', 'conflicted', 'confirmed', 'discarded', 'recovery_expired'].includes(attempt.status)) continue
+    if (attempt.status === 'acknowledged' && attempt.acknowledgedRevision != null
+      && Number.isFinite(Number(attempt.acknowledgedRevision))
+      && Number(snapshot.workspace_revision) >= Number(attempt.acknowledgedRevision)) continue
     if (scope.sessionIdentity && attempt.sessionIdentity !== scope.sessionIdentity) continue
     if (scope.membershipId && attempt.membershipId !== scope.membershipId) continue
     if (scope.tripId && attempt.tripId !== scope.tripId) continue
-    for (const operation of attempt.payload || []) {
+    for (const [operationIndex, operation] of (attempt.payload || []).entries()) {
       if (operation.action === 'update_time_card') {
         setCards('time_cards', cards => cards.map(card => card.id === operation.card_id
           ? { ...card, time_value: operation.patch.time_value }
@@ -238,18 +250,28 @@ export const cardOperationOverlay = (snapshot, attempts, scope = {}) => {
       } else if (operation.action === 'create_time_card' || operation.action === 'create_activity_card') {
         const isTime = operation.action === 'create_time_card'
         const field = isTime ? 'time_cards' : 'activity_cards'
-        const id = `pending:${attempt.id}:${isTime ? 'time' : 'activity'}`
+        const result = attempt.acknowledgement?.results?.[operationIndex]
+        const acknowledgedId = result?.action === operation.action && result?.card_id ? String(result.card_id) : null
+        if (acknowledgedId && (projected[field] || []).some(card => String(card.id) === acknowledgedId)) continue
+        if (attempt.baseRevision != null && Number.isFinite(Number(attempt.baseRevision))
+          && Number(snapshot.workspace_revision) > Number(attempt.baseRevision)) {
+          projected.pendingCardCreations = [...(projected.pendingCardCreations || []), { operationId: attempt.id, action: operation.action }]
+          changed = true
+          continue
+        }
+        const id = acknowledgedId || `pending:${attempt.id}:${isTime ? 'time' : 'activity'}`
         const card = isTime
           ? { id, day_date: operation.day_date, time_value: operation.time_value, position_key: '', card_version: 1, pending: true }
           : { id, day_date: operation.day_date, title: operation.title, place: operation.place, position_key: '', card_version: 1, content_version: 1, duration_min: null, pending: true }
         const current = projected[field] || []
         const dayEntries = current.filter(entry => entry.day_date === operation.day_date)
+          .slice().sort((left, right) => compareNativeStrings(String(left.position_key ?? ''), String(right.position_key ?? '')))
         const before = operation.before_card_id ? dayEntries.findIndex(entry => entry.id === operation.before_card_id) : -1
         const dayPosition = before >= 0 ? before : dayEntries.length
         const ordered = dayEntries.slice()
         ordered.splice(dayPosition, 0, card)
         const ids = new Set(ordered.map(entry => entry.id))
-        const positioned = ordered.map((entry, position) => ({ ...entry, position_key: `a${String(position).padStart(4, '0')}` }))
+        const positioned = ordered.map((entry, position) => ({ ...entry, preview_position: position }))
         setCards(field, cards => [...cards.filter(entry => !ids.has(entry.id)), ...positioned])
         if (!isTime) projected.projection = [...(projected.projection || []), { activity_card_id: id, time_card_id: null, day_date: operation.day_date, position: card.position_key, legacy_item: null }]
       } else if (operation.action === 'delete_time_card' || operation.action === 'delete_activity_card') {

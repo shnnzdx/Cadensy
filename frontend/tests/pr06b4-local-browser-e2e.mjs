@@ -300,32 +300,57 @@ async function fetchCurrentPlan(session) {
   };
 }
 
-async function dispatchTouchDrag(session, source, deltaY, { onOverlayVisible } = {}) {
+async function beginTouchDrag(session, source) {
   const cdp = await session.page.context().newCDPSession(session.page);
   const box = await source.boundingBox();
   assert.ok(box, 'touch drag handle must have a browser layout box');
   const startX = Math.round(box.x + box.width / 2);
   const startY = Math.round(box.y + box.height / 2);
-  const steps = 6;
   await cdp.send('Input.dispatchTouchEvent', {
     type: 'touchStart',
     touchPoints: [{ x: startX, y: startY, id: 1 }],
   });
+  await sleep(260); // Cadensy's configured 220ms long-press activation.
+  await session.frame.locator('.itineraryCanvas.isDragging').waitFor({ state: 'visible', timeout: 5_000 });
+  return { cdp, startX, startY };
+}
+
+async function dispatchTouchDrag(session, source, destination, { onOverlayVisible } = {}) {
+  const gesture = await beginTouchDrag(session, source);
+  const targetBox = typeof destination?.boundingBox === 'function' ? await destination.boundingBox() : null;
+  const end = targetBox
+    ? { x: Math.round(targetBox.x + targetBox.width / 2), y: Math.round(targetBox.y + targetBox.height / 2) }
+    : destination;
+  assert.ok(end && Number.isFinite(end.x) && Number.isFinite(end.y), 'touch drag needs a browser coordinate destination');
+  const steps = 7;
   for (let step = 1; step <= steps; step += 1) {
-    const nextY = Math.round(startY + (deltaY * step) / steps);
+    const nextX = Math.round(gesture.startX + ((end.x - gesture.startX) * step) / steps);
+    const nextY = Math.round(gesture.startY + ((end.y - gesture.startY) * step) / steps);
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
-      touchPoints: [{ x: startX, y: nextY, id: 1 }],
+      touchPoints: [{ x: nextX, y: nextY, id: 1 }],
     });
     await sleep(30);
   }
-  await session.frame.locator('.dragOverlay').waitFor({ state: 'visible', timeout: 5_000 });
+  await session.frame.locator('.itineraryCanvas.isDragging').waitFor({ state: 'visible', timeout: 5_000 });
   if (onOverlayVisible) await onOverlayVisible();
-  await cdp.send('Input.dispatchTouchEvent', {
+  await gesture.cdp.send('Input.dispatchTouchEvent', {
     type: 'touchEnd',
     touchPoints: [],
   });
-  await cdp.detach();
+  await gesture.cdp.detach();
+}
+
+async function cancelTouchDrag(session, source, destination) {
+  const gesture = await beginTouchDrag(session, source);
+  const end = destination || { x: gesture.startX + 4, y: gesture.startY + 4 };
+  await gesture.cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{ x: Math.round(end.x), y: Math.round(end.y), id: 1 }],
+  });
+  await sleep(320);
+  await gesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+  await gesture.cdp.detach();
 }
 
 async function exerciseCw05CanvasAcceptance(browser, owner) {
@@ -345,8 +370,8 @@ async function exerciseCw05CanvasAcceptance(browser, owner) {
   assert.ok(movableTimeLane, 'CW-05 fixture needs a date with two TimeCards')
   const [moveDate, moveLane] = movableTimeLane
   const orderedTimes = [...moveLane].sort((left, right) => left.position_key < right.position_key ? -1 : left.position_key > right.position_key ? 1 : 0)
-  const moveSource = orderedTimes[1]
-  const moveTarget = orderedTimes[0]
+  const moveSource = orderedTimes[0]
+  const moveTarget = orderedTimes[1]
   const openDate = async session => {
     const head = session.frame.locator(`button.accordionHead[data-day-date="${moveDate}"]`)
     if (await head.getAttribute('aria-expanded') !== 'true') await head.click()
@@ -376,13 +401,18 @@ async function exerciseCw05CanvasAcceptance(browser, owner) {
   assert.ok(frameBox)
   await timeSourceHandle.hover()
   await owner.page.mouse.down()
-  await owner.page.mouse.move(frameBox.x + localTargetBox.x + 10, frameBox.y + localTargetBox.y + 5, { steps: 8 })
+  await owner.page.mouse.move(frameBox.x + localTargetBox.x + 10, frameBox.y + localTargetBox.y + localTargetBox.height - 5, { steps: 8 })
   await sleep(120)
-  const retargetLocalBox = await timeTarget.evaluate(node => {
+  const liveTargetBox = await timeTarget.evaluate(node => {
     const rect = node.getBoundingClientRect()
-    return { x: rect.left, y: rect.top }
+    return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
   })
-  await owner.page.mouse.move(frameBox.x + retargetLocalBox.x + 10, frameBox.y + retargetLocalBox.y + 5, { steps: 2 })
+  const releaseTargetPoint = await timeTarget.evaluate(node => {
+    const rect = node.getBoundingClientRect()
+    const candidates = [0.6, 0.7, 0.8].map(fraction => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height * fraction }))
+    return candidates.find(point => document.elementFromPoint(point.x, point.y)?.closest?.('[data-cw-card-id]') === node) || candidates[0]
+  })
+  await owner.page.mouse.move(frameBox.x + releaseTargetPoint.x, frameBox.y + releaseTargetPoint.y, { steps: 2 })
   await owner.page.mouse.up()
   const moveResponse = await Promise.race([moveResponsePromise, sleep(2_500).then(() => null)])
   if (!moveResponse || moveResponse.waitError) {
@@ -393,7 +423,7 @@ async function exerciseCw05CanvasAcceptance(browser, owner) {
       sourceDraggable: node.querySelector('[data-cw-draggable]')?.draggable ?? null,
       feedback: node.querySelector('.canvasStatus')?.innerText || '',
     }))
-    throw new Error(`Pragmatic native DnD did not send a semantic operation. source=${moveSource.id} target=${moveTarget.id} layout=${JSON.stringify({ frameBox, sourceBox, targetBox, localTargetBox, retargetLocalBox })} diagnostics=${JSON.stringify(diagnostics)} requests=${JSON.stringify(dragDiagnostics)} errors=${JSON.stringify(owner.pageErrors)}`)
+    throw new Error(`Pragmatic native DnD did not send a semantic operation. source=${moveSource.id} target=${moveTarget.id} layout=${JSON.stringify({ frameBox, sourceBox, targetBox, liveTargetBox })} diagnostics=${JSON.stringify(diagnostics)} requests=${JSON.stringify(dragDiagnostics)} errors=${JSON.stringify(owner.pageErrors)}`)
   }
   assert.equal(moveResponse.status(), 200, 'same-lane TimeCard move must use the real Card Operations API')
   const moveBody = await moveResponse.json()
@@ -408,7 +438,13 @@ async function exerciseCw05CanvasAcceptance(browser, owner) {
   const movedLaneOrder = movedWorkspace.body.time_cards.filter(card => card.day_date === moveDate)
     .sort((left, right) => left.position_key < right.position_key ? -1 : left.position_key > right.position_key ? 1 : 0)
     .map(card => card.id)
-  assert.equal(movedLaneOrder[0], moveSource.id, 'the dropped TimeCard must persist at its actual release position')
+  const laneWithoutSource = orderedTimes.filter(card => card.id !== moveSource.id)
+  const dropTargetIndex = laneWithoutSource.findIndex(card => card.id === moveTarget.id)
+  const expectedBeforeId = laneWithoutSource[dropTargetIndex + 1]?.id || null
+  assert.equal(moveRequest.operations[0].before_card_id ?? null, expectedBeforeId, 'bottom-edge drop must use the authoritative next-card anchor')
+  const sourceIndex = movedLaneOrder.indexOf(moveSource.id)
+  const anchorIndex = expectedBeforeId ? movedLaneOrder.indexOf(expectedBeforeId) : movedLaneOrder.length
+  assert.equal(sourceIndex, anchorIndex - 1, `the dropped TimeCard must persist before its semantic anchor; body=${JSON.stringify(moveRequest.operations[0])} order=${JSON.stringify(movedLaneOrder)}`)
   await reloadWorkspace(member)
   await openPlanCanvas(member)
   await openDate(member)
@@ -732,74 +768,11 @@ async function exerciseCanvasBrowserAcceptance(session) {
   await visibleTimeEditor.focus();
   assert.equal(await visibleTimeEditor.evaluate(node => document.activeElement === node), true, 'time editing must focus the native time control');
 
-  // 1. Time drag: assert HTTP 200 AND authoritative Current Plan revision + start_hour change.
-  const planBeforeTime = await fetchCurrentPlan(session);
-  const initialWrites = session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
-  const timeHandle = firstTimeNode.locator('[data-drag-handle]');
-  const timeBox = await timeHandle.boundingBox();
-  assert.ok(timeBox);
-  await pointerDrag(session, timeHandle, { x: timeBox.x + timeBox.width / 2, y: timeBox.y + timeBox.height / 2 + 32 });
-  await session.frame.locator('.dragOverlay.is-time').waitFor({ state: 'visible' });
-  const timeLiftedPreview = await session.frame.locator('.dragOverlay.is-time').evaluate(node => {
-    const preview = node.querySelector('.dragPreviewTimeNode');
-    const shell = getComputedStyle(node);
-    const style = preview ? getComputedStyle(preview) : null;
-    const rect = preview?.getBoundingClientRect();
-    return { shellBackground: shell.backgroundColor, shellBorderWidth: shell.borderWidth, radius: style?.borderRadius, width: rect?.width || 0, height: rect?.height || 0 };
-  });
-  assert.equal(timeLiftedPreview.shellBackground, 'rgba(0, 0, 0, 0)', 'time drag must lift the circular node without an outer rectangular prompt');
-  assert.equal(timeLiftedPreview.shellBorderWidth, '0px');
-  assert.equal(timeLiftedPreview.radius, '50%');
-  assert.ok(Math.abs(timeLiftedPreview.width - timeLiftedPreview.height) < 1, 'lifted time preview must remain circular');
-  assert.equal(await firstTimeNode.evaluate(node => getComputedStyle(node).opacity), '0.42');
-  assert.equal(await firstStop.locator('.canvasActivity').evaluate(node => getComputedStyle(node).opacity), '1');
-  const timeWrite = session.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/direct-edits'));
-  await session.page.mouse.up();
-  assert.equal((await timeWrite).status(), 200);
-  await sleep(900);
-  const planAfterTime = await fetchCurrentPlan(session);
-  assert.equal(planAfterTime.revision, planBeforeTime.revision + 1, 'time drag must advance authoritative plan revision');
-  assert.notEqual(
-    planAfterTime.itemsById[firstItemId]?.start_hour,
-    planBeforeTime.itemsById[firstItemId]?.start_hour,
-    'time drag must update authoritative start_hour',
-  );
-
-  // 2. Activity atomic swap: assert HTTP 200 AND authoritative Current Plan swap + revision increment.
-  const planBeforeSwap = await fetchCurrentPlan(session);
-  const refreshedStops = session.frame.locator('.canvasStop');
-  const swapSourceId = await refreshedStops.nth(1).locator('.canvasActivity').getAttribute('data-item-id');
-  const swapTargetId = await refreshedStops.first().locator('.canvasActivity').getAttribute('data-item-id');
-  const activitySource = refreshedStops.nth(1).locator('.canvasActivity [data-drag-handle]');
-  const activityTarget = refreshedStops.first().locator('.canvasActivity');
-  const targetBox = await activityTarget.boundingBox();
-  assert.ok(targetBox);
-  await pointerDrag(session, activitySource, { x: targetBox.x + targetBox.width / 2, y: targetBox.y + targetBox.height / 2 });
-  await session.frame.locator('.dragOverlay.is-swap').waitFor({ state: 'visible' });
-  const activityLiftedPreview = session.frame.locator('.dragOverlay.is-swap .dragPreviewActivityCard');
-  assert.equal(await activityLiftedPreview.locator('.dragPreviewCardActions i').count(), 3, 'activity drag preview must retain card-like action affordances');
-  assert.equal(await activityLiftedPreview.evaluate(node => getComputedStyle(node).borderRadius), '14px', 'activity drag preview must retain the activity-card silhouette');
-  assert.equal(await activityTarget.evaluate(node => getComputedStyle(node).outlineStyle), 'solid');
-  const swapWrite = session.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/direct-edits'));
-  await session.page.mouse.up();
-  assert.equal((await swapWrite).status(), 200);
-  await sleep(900);
-  const planAfterSwap = await fetchCurrentPlan(session);
-  assert.equal(planAfterSwap.revision, planBeforeSwap.revision + 1, 'atomic swap must advance authoritative plan revision');
-  assert.equal(
-    planAfterSwap.itemsById[swapSourceId]?.start_hour,
-    planBeforeSwap.itemsById[swapTargetId]?.start_hour,
-    'atomic swap must move source item into target schedule slot',
-  );
-  assert.equal(
-    planAfterSwap.itemsById[swapTargetId]?.start_hour,
-    planBeforeSwap.itemsById[swapSourceId]?.start_hour,
-    'atomic swap must move target item into source schedule slot',
-  );
-
-  // 3. Native text selection: assert browser selection, zero writes, AND Canvas Selection & Map Focus unchanged.
+  // The retired combined Pointer Runtime is selection-only. Dedicated Pragmatic
+  // and touch acceptance below exercise actual independent semantic card moves.
+  const directWritesBeforePointerChecks = session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
   const selectionBeforeNative = await session.frame.locator('body').evaluate(() => ({
-    selectedBlocks: [...document.querySelectorAll('[data-canvas-block].isSelected')].map(n => `${n.dataset.canvasBlock}:${n.dataset.itemId}`),
+    selectedBlocks: [...document.querySelectorAll('[data-canvas-block].isSelected')].map(n => n.dataset.canvasBlock + ':' + n.dataset.itemId),
     mapFocused: document.querySelector('.canvasActivity.isMapSelected')?.dataset.itemId || null,
   }));
   const title = session.frame.locator('.canvasActivity h3').nth(1);
@@ -812,13 +785,12 @@ async function exerciseCanvasBrowserAcceptance(session) {
   const nativeSelection = await title.evaluate(() => window.getSelection()?.toString() || '');
   assert.ok(nativeSelection.trim().length > 0, 'card title must retain native text selection');
   const selectionAfterNative = await session.frame.locator('body').evaluate(() => ({
-    selectedBlocks: [...document.querySelectorAll('[data-canvas-block].isSelected')].map(n => `${n.dataset.canvasBlock}:${n.dataset.itemId}`),
+    selectedBlocks: [...document.querySelectorAll('[data-canvas-block].isSelected')].map(n => n.dataset.canvasBlock + ':' + n.dataset.itemId),
     mapFocused: document.querySelector('.canvasActivity.isMapSelected')?.dataset.itemId || null,
   }));
   assert.deepEqual(selectionAfterNative, selectionBeforeNative, 'native text selection must not change Canvas selection or Map focus');
-  assert.equal(session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length, initialWrites + 2);
+  assert.equal(session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length, directWritesBeforePointerChecks, 'card text selection must not write');
 
-  // 4. Marquee selection: drag on empty Day viewport space across two stops and verify multi-block selection.
   const vpBox = await firstViewport.boundingBox();
   const secondStopBox = await session.frame.locator('.canvasStop').nth(1).boundingBox();
   assert.ok(vpBox && secondStopBox);
@@ -829,160 +801,8 @@ async function exerciseCanvasBrowserAcceptance(session) {
   await session.page.mouse.up();
   await session.frame.locator('.marqueeBox').waitFor({ state: 'hidden', timeout: 5_000 });
   const marqueeSelectedCount = await session.frame.locator('[data-canvas-block].isSelected').count();
-  assert.ok(marqueeSelectedCount >= 2, `marquee selection must select multiple blocks (got ${marqueeSelectedCount})`);
-
-  // 5. Multi-source Combined Drag + Escape cancel: verify ALL source blocks show 0.42 placeholder, zero writes, pointer fully released.
-  const writesBeforeCombinedEscape = session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
-  const stop0 = session.frame.locator('.canvasStop').first();
-  const stop1 = session.frame.locator('.canvasStop').nth(1);
-  const stop0Id = await stop0.locator('.canvasActivity').getAttribute('data-item-id');
-  const stop1Id = await stop1.locator('.canvasActivity').getAttribute('data-item-id');
-  const stop0Time = timeNodeFor(stop0Id);
-  const stop1Time = timeNodeFor(stop1Id);
-  await session.frame.locator('body').evaluate(() => window.getSelection()?.removeAllRanges());
-  await stop0Time.click({ position: { x: 60, y: 12 } });
-  await stop0.locator('.canvasActivity').click({ modifiers: ['Control'], position: { x: 5, y: 5 } });
-  await stop1Time.click({ modifiers: ['Control'], position: { x: 60, y: 12 } });
-  await stop1.locator('.canvasActivity').click({ modifiers: ['Control'], position: { x: 5, y: 5 } });
-  for (const selectedBlock of [
-    session.frame.locator(`.timeBlock.isSelected[data-item-id="${stop0Id}"]`),
-    stop0.locator('.canvasActivity.isSelected'),
-    session.frame.locator(`.timeBlock.isSelected[data-item-id="${stop1Id}"]`),
-    stop1.locator('.canvasActivity.isSelected'),
-  ]) await selectedBlock.waitFor({ state: 'visible', timeout: 5_000 });
-  const combinedHandle = stop0.locator('.canvasActivity [data-drag-handle]');
-  const combinedBox = await combinedHandle.boundingBox();
-  assert.ok(combinedBox);
-  await pointerDrag(session, combinedHandle, { x: combinedBox.x + combinedBox.width / 2, y: combinedBox.y + combinedBox.height / 2 + 28 });
-  await session.frame.locator('.dragOverlay.is-combined').waitFor({ state: 'visible' });
-  for (const [sourceStop, sourceTime] of [[stop0, stop0Time], [stop1, stop1Time]]) {
-    assert.equal(await sourceTime.evaluate(node => getComputedStyle(node).opacity), '0.42', 'combined drag must placeholder every source timeCard');
-    assert.equal(await sourceStop.locator('.canvasActivity').evaluate(node => getComputedStyle(node).opacity), '0.42', 'combined drag must placeholder every source activity');
-  }
-  await combinedHandle.focus();
-  await combinedHandle.press('Escape');
-  await session.frame.locator('.dragOverlay').waitFor({ state: 'hidden' });
-  await session.page.mouse.up();
-  await session.page.mouse.move(combinedBox.x + 120, combinedBox.y + 120, { steps: 3 });
-  assert.equal(await session.frame.locator('.dragOverlay').count(), 0, 'pointer state must be completely released after Escape');
-  assert.equal(session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length, writesBeforeCombinedEscape);
-
-  // 6. Committed Cross-Day Move: select an editable Day 1 stop combined (time+activity), drag onto Day 2 header, assert HTTP 200 & day_date moved.
-  const dayHeads = session.frame.locator('[data-day-head]');
-  assert.ok(await dayHeads.count() >= 2, 'fixture must include at least 2 days for cross-day move');
-  const day2Head = dayHeads.nth(1);
-  const day2Date = await day2Head.getAttribute('data-day-date');
-  assert.ok(day2Date, 'Day 2 header must expose data-day-date');
-  const planBeforeCrossDay = await fetchCurrentPlan(session);
-  const day1Items = planBeforeCrossDay.days[0]?.items || [];
-  const day2Items = planBeforeCrossDay.days[1]?.items || [];
-  const overlapsDay2 = candidate => {
-    const start = Number(candidate.start_hour ?? candidate.startHour);
-    const end = start + Number(candidate.duration_min ?? candidate.durationMin ?? 60) / 60;
-    return day2Items.some(other => {
-      const oStart = Number(other.start_hour ?? other.startHour);
-      const oEnd = oStart + Number(other.duration_min ?? other.durationMin ?? 60) / 60;
-      return start < oEnd && oStart < end;
-    });
-  };
-  const crossDayCandidate = [...day1Items].reverse().find(item => !overlapsDay2(item)) || day1Items[day1Items.length - 1];
-  assert.ok(crossDayCandidate, 'Day 1 must have a stop to move across days');
-  const crossDayItemId = crossDayCandidate.id;
-  const crossDayStop = session.frame.locator(`.canvasStop:has([data-item-id="${crossDayItemId}"])`).first();
-  await session.frame.locator('body').evaluate(() => { window.scrollTo(0, 320); });
-  await sleep(100);
-  await crossDayStop.scrollIntoViewIfNeeded();
-  await timeNodeFor(crossDayItemId).click({ position: { x: 60, y: 12 } });
-  await crossDayStop.locator('.canvasActivity').click({ modifiers: ['Control'], position: { x: 80, y: 16 } });
-  const crossDayHandle = crossDayStop.locator('.canvasActivity [data-drag-handle]');
-  await crossDayHandle.hover();
-  const day2HeadBox = await day2Head.boundingBox();
-  assert.ok(day2HeadBox && day2HeadBox.y > 0 && day2HeadBox.y < 1060, `Day 2 header must be inside viewport (box=${JSON.stringify(day2HeadBox)})`);
-  await session.page.mouse.down();
-  await session.page.mouse.move(day2HeadBox.x + Math.min(140, day2HeadBox.width / 2), day2HeadBox.y + day2HeadBox.height / 2, { steps: 8 });
-  await session.frame.locator('.dragOverlay.is-cross-day').waitFor({ state: 'visible', timeout: 5_000 });
-  const crossDayWrite = session.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/direct-edits'));
-  await session.page.mouse.up();
-  let crossDayResponse;
-  try {
-    crossDayResponse = await crossDayWrite;
-  } catch (error) {
-    const dragState = await session.frame.locator('.dragOverlay').evaluateAll(nodes => nodes.map(node => ({ className: node.className, text: node.innerText }))).catch(() => []);
-    const bodyText = (await session.frame.locator('body').innerText().catch(() => '')).slice(-1_200);
-    const crossDayRequests = session.requests.filter(request => request.url.includes('/direct-edits'));
-    const crossDayResponses = session.calls.filter(call => call.url.includes('/direct-edits'));
-    throw new Error(`Cross-day move emitted no matching HTTP response. requests=${JSON.stringify(crossDayRequests)} failures=${JSON.stringify(session.requestFailures)} responses=${JSON.stringify(crossDayResponses)} dragState=${JSON.stringify(dragState)} pageErrors=${JSON.stringify(session.pageErrors)} visibleText=${JSON.stringify(bodyText)}`, { cause: error });
-  }
-  assert.equal(crossDayResponse.status(), 200, `committed cross-day move must succeed with HTTP 200; body=${await crossDayResponse.text().catch(() => '')}`);
-  await sleep(900);
-  const planAfterCrossDay = await fetchCurrentPlan(session);
-  assert.equal(planAfterCrossDay.revision, planBeforeCrossDay.revision + 1, 'cross-day move must advance authoritative plan revision');
-  assert.equal(planAfterCrossDay.itemsById[crossDayItemId]?.day_date, day2Date, 'cross-day move must persist new day_date on server');
-
-  // 7. Invalid empty-canvas drop makes no write.
-  const viewportBox = await firstViewport.boundingBox();
-  assert.ok(viewportBox);
-  const invalidHandle = session.frame.locator('.canvasStop').first().locator('.canvasActivity [data-drag-handle]');
-  const writesBeforeInvalid = session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
-  await pointerDrag(session, invalidHandle, { x: viewportBox.x + viewportBox.width - 12, y: viewportBox.y + viewportBox.height - 12 });
-  await session.frame.locator('.dragOverlay.is-invalid').waitFor({ state: 'visible' });
-  await session.page.mouse.up();
-  await sleep(250);
-  assert.equal(session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length, writesBeforeInvalid);
-
-  // 8. Protected item drag (participant session) makes no write.
-  const participant = await login(browser, fixture.member);
-  await openPlanCanvas(participant);
-  await participant.frame.locator('.dayCanvasViewport').first().evaluate(node => { node.scrollTop = 0; });
-  const participantProtectedStop = participant.frame.locator('.canvasStop').filter({ has: participant.frame.locator('.isProtected') }).first();
-  await participantProtectedStop.waitFor({ state: 'visible', timeout: 20_000 });
-  const protectedHandle = participantProtectedStop.locator('.canvasActivity [data-drag-handle]');
-  const protectedTarget = participant.frame.locator('.canvasStop').first().locator('.canvasActivity');
-  const protectedSourceId = await participantProtectedStop.locator('.canvasActivity').getAttribute('data-item-id');
-  const protectedTargetId = await protectedTarget.getAttribute('data-item-id');
-  const writesBeforeProtected = participant.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
-  await pointerDrag(participant, protectedHandle, protectedTarget);
-  const protectedOverlay = participant.frame.locator('.dragOverlay');
-  assert.match(await protectedOverlay.getAttribute('class') || '', /\bis-(?:protected|invalid)\b/, `a participant drag from a protected item must not preview a valid write (source ${protectedSourceId}, target ${protectedTargetId})`);
-  await participant.page.mouse.up();
-  await sleep(250);
-  assert.equal(participant.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length, writesBeforeProtected);
-  await participant.context.close();
-
-  // 9. In-drag stale revision: start a valid drag, mutate the plan externally while dragging, then drop.
-  const planBeforeStale = await fetchCurrentPlan(session);
-  const staleStop = session.frame.locator('.canvasStop').first();
-  const staleItemId = await staleStop.locator('.canvasActivity').getAttribute('data-item-id');
-  const staleHandle = timeNodeFor(staleItemId).locator('[data-drag-handle]');
-  await staleHandle.scrollIntoViewIfNeeded();
-  const staleHandleBox = await staleHandle.boundingBox();
-  assert.ok(staleHandleBox);
-  await pointerDrag(session, staleHandle, { x: staleHandleBox.x + staleHandleBox.width / 2, y: staleHandleBox.y + staleHandleBox.height / 2 + 32 });
-  await session.frame.locator('.dragOverlay.is-time').waitFor({ state: 'visible' });
-  const externalDuration = (planBeforeStale.itemsById[staleItemId]?.duration_min || 60) === 90 ? 60 : 90;
-  const externalWrite = await api(session.token, `/api/plans/${planBeforeStale.planId}/direct-edits`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Idempotency-Key': `e2e-in-drag-stale-${Date.now()}`,
-      'X-Expected-Plan-Revision': String(planBeforeStale.revision),
-    },
-    body: JSON.stringify({
-      operations: [{ action: 'update', item_id: staleItemId, patch: { duration_min: externalDuration } }],
-    }),
-  });
-  assert.equal(externalWrite.response.status, 200, 'external concurrent edit must advance server plan revision');
-  const staleWriteCallsBeforeDrop = session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
-  await session.page.mouse.up();
-  await sleep(400);
-  const staleDropCalls = session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).slice(staleWriteCallsBeforeDrop);
-  assert.ok(staleDropCalls.every(call => call.status === 409), `a stale drop may be rejected by the server, never committed: ${JSON.stringify(staleDropCalls)}`);
-  await session.frame.locator('.canvasConflict, .canvasFeedback.is-rejected').first().waitFor({ state: 'visible', timeout: 10_000 });
-  const planAfterStale = await fetchCurrentPlan(session);
-  assert.equal(planAfterStale.revision, planBeforeStale.revision + 1, 'stale in-drag drop must not overwrite the newer server revision');
-  const discardButton = session.frame.getByRole('button', { name: 'Discard', exact: true });
-  if (await discardButton.count()) await discardButton.click();
-  await sleep(300);
+  assert.ok(marqueeSelectedCount >= 2, 'marquee selection must select multiple blocks');
+  assert.equal(session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length, directWritesBeforePointerChecks, 'marquee selection must not enter Direct Edit');
 
   // 10. Independent Day scrolling (guaranteed scrollable fixture height — never conditionally skipped).
   await session.page.setViewportSize({ width: 1440, height: 640 });
@@ -1078,29 +898,83 @@ async function exerciseCanvasBrowserAcceptance(session) {
   await sleep(200);
   const mobileActivityShot = await capture(mobile.page, 'mobile-390-activity-block.png');
 
-  // Real touch drag on mobile time handle via CDP Input.dispatchTouchEvent.
-  const planBeforeTouch = await fetchCurrentPlan(mobile);
-  const mobileFirstStop = mobile.frame.locator('.canvasStop').first();
-  const mobileTouchItemId = await mobileFirstStop.locator('.canvasActivity').getAttribute('data-item-id');
-  const mobileTimeHandle = mobile.frame.locator(`.timeBlock[data-item-id="${mobileTouchItemId}"] [data-drag-handle]`);
+  // Chromium CDP touch input validates the custom long-press adapter and its
+  // semantic Card Operations route. This is simulated input, not handset evidence.
+  await mobile.page.setViewportSize({ width: 390, height: 640 });
+  const touchPlan = await fetchCurrentPlan(mobile);
+  const touchWorkspace = await browserApi(mobile, `/api/plans/${touchPlan.planId}/workspace`);
+  assert.equal(touchWorkspace.response.status, 200);
+  const touchLanes = new Map();
+  for (const card of touchWorkspace.body.time_cards || []) {
+    const cards = touchLanes.get(card.day_date) || [];
+    cards.push(card);
+    touchLanes.set(card.day_date, cards);
+  }
+  const touchLane = [...touchLanes].find(([, cards]) => cards.length >= 2);
+  assert.ok(touchLane, 'touch acceptance needs two independent TimeCards in one lane');
+  const [touchDate, touchCards] = touchLane;
+  const orderedTouchCards = [...touchCards].sort((a, b) => a.position_key < b.position_key ? -1 : a.position_key > b.position_key ? 1 : 0);
+  const touchSource = orderedTouchCards.at(-1);
+  const touchTarget = orderedTouchCards[0];
+  const touchDayHead = mobile.frame.locator(`button.accordionHead[data-day-date="${touchDate}"]`);
+  if (await touchDayHead.getAttribute('aria-expanded') !== 'true') await touchDayHead.click();
+  const touchSourceHandle = mobile.frame.locator(`[data-cw-card-id="${touchSource.id}"] [data-cw-draggable]`);
+  const touchTargetCard = mobile.frame.locator(`[data-cw-card-id="${touchTarget.id}"]`);
+  await touchSourceHandle.scrollIntoViewIfNeeded();
+  await touchTargetCard.evaluate(node => node.scrollIntoView({ block: 'center' }));
+
+  const mobileWrites = () => mobile.calls.filter(call => call.method === 'POST' && call.url.includes('/card-operations'));
+  const postsBeforeTouchCancel = mobileWrites().length;
+  const touchViewport = mobile.frame.locator(`.dayCanvasViewport[data-day-date="${touchDate}"]`);
+  const touchScrollMetrics = await touchViewport.evaluate(node => {
+    node.scrollTop = 0;
+    return { before: node.scrollTop, scrollHeight: node.scrollHeight, clientHeight: node.clientHeight };
+  });
+  if (touchScrollMetrics.scrollHeight > touchScrollMetrics.clientHeight + 1) {
+    const gesture = await beginTouchDrag(mobile, touchSourceHandle);
+    const viewportBox = await touchViewport.boundingBox();
+    assert.ok(viewportBox);
+    await gesture.cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: Math.round(viewportBox.x + viewportBox.width / 2), y: Math.round(viewportBox.y + viewportBox.height - 12), id: 1 }],
+    });
+    await sleep(360);
+    const scrolled = await touchViewport.evaluate(node => node.scrollTop);
+    assert.ok(scrolled > touchScrollMetrics.before, 'long-press touch drag must auto-scroll its active day viewport');
+    await gesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await gesture.cdp.detach();
+    await mobile.frame.locator('.itineraryCanvas.isDragging').waitFor({ state: 'hidden', timeout: 5_000 });
+    assert.equal(mobileWrites().length, postsBeforeTouchCancel, 'touch cancellation after auto-scroll must not submit a business mutation');
+  } else {
+    throw new Error(`Touch fixture must be scrollable for auto-scroll acceptance: ${JSON.stringify(touchScrollMetrics)}`);
+  }
+
+  const directWritesBeforeTouch = mobile.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
+  const touchMoveResponsePromise = mobile.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/card-operations'), { timeout: 8_000 }).catch(() => null);
   let mobileTouchShot = null;
-  const touchWritePromise = mobile.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/direct-edits'));
-  await dispatchTouchDrag(mobile, mobileTimeHandle, 36, {
+  await dispatchTouchDrag(mobile, touchSourceHandle, touchTargetCard, {
     onOverlayVisible: async () => {
-      await mobile.frame.locator('.dragOverlay.is-time').waitFor({ state: 'visible', timeout: 5_000 });
+      await mobile.frame.locator(`[data-cw-card-id="${touchSource.id}"].isSource`).waitFor({ state: 'visible', timeout: 5_000 });
       mobileTouchShot = await capture(mobile.page, 'mobile-390-touch-drag.png');
     },
   });
-  assert.equal((await touchWritePromise).status(), 200, 'mobile touch drag must commit via authoritative direct-edits API');
-  await sleep(900);
-  const planAfterTouch = await fetchCurrentPlan(mobile);
-  assert.equal(planAfterTouch.revision, planBeforeTouch.revision + 1, 'mobile touch drag must advance authoritative plan revision');
-  assert.notEqual(
-    planAfterTouch.itemsById[mobileTouchItemId]?.start_hour,
-    planBeforeTouch.itemsById[mobileTouchItemId]?.start_hour,
-    'mobile touch drag must update authoritative start_hour',
-  );
-  assert.deepEqual(mobile.pageErrors, [], 'mobile touch session must emit zero page errors');
+  const touchMoveResponse = await touchMoveResponsePromise;
+  if (!touchMoveResponse) {
+    throw new Error(`long-press touch release did not send Card Operations; requests=${JSON.stringify(mobile.calls.filter(call => call.url.includes('/card-operations')).slice(-4))} errors=${JSON.stringify(mobile.pageErrors)}`);
+  }
+  assert.equal(touchMoveResponse.status(), 200, 'mobile touch move must commit through semantic Card Operations');
+  const touchRequest = JSON.parse(touchMoveResponse.request().postData() || '{}');
+  assert.deepEqual(touchRequest.operations.map(operation => operation.action), ['move_time_card']);
+  assert.equal(touchRequest.operations[0].card_id, touchSource.id);
+  assert.equal(mobile.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length, directWritesBeforeTouch, 'touch card movement must never call legacy Direct Edit');
+  const touchAfterWorkspace = await browserApi(mobile, `/api/plans/${touchPlan.planId}/workspace`);
+  assert.equal(touchAfterWorkspace.response.status, 200);
+  const touchAfterLane = touchAfterWorkspace.body.time_cards.filter(card => card.day_date === touchDate)
+    .sort((a, b) => a.position_key < b.position_key ? -1 : a.position_key > b.position_key ? 1 : 0);
+  assert.equal(touchAfterLane[0].id, touchSource.id, 'touch release must persist the independent TimeCard at the selected rank');
+  assert.equal(touchAfterWorkspace.body.activity_cards.length, touchWorkspace.body.activity_cards.length, 'TimeCard touch movement must not mutate ActivityCards');
+  assert.deepEqual(mobile.pageErrors, [], 'mobile Chromium touch session must emit zero page errors');
+  await mobile.context.close();
   await mobile.context.close();
 
   // Exercise actual unmatched cards through the semantic API and verify that
@@ -1189,7 +1063,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
     selectedActivityMapSync, finalPlanCollapsed, finalPlanExpanded, assistantDrawerOpen,
     mobileHeaderShot, mobileActivityShot, mobileTouchShot,
   ].filter(Boolean);
-  report('CANVAS-BROWSER', 'PASS', `visual foundation & typography, time drag, atomic swap, native text selection, marquee, multi-source combined + Escape, committed cross-day move, invalid/protected no-write, in-drag stale revision, independent day scroll, keyboard edit, mobile 390px layout & real touch drag (${capturedShots.length} screenshots captured)`);
+  report('CANVAS-BROWSER', 'PASS', `visual foundation & typography, native text selection, marquee, independent day scroll, semantic keyboard edit, mobile 390px layout, and CDP-simulated long-press touch cancellation/auto-scroll/Card Operations move (${capturedShots.length} screenshots captured); physical handset NOT RUN`);
 }
 
 async function exercisePublicSignupToCreateTrip(browser) {

@@ -14,6 +14,7 @@ import {
   sendCardOperationAttempt,
   updateTimeCardOperation,
 } from '../src/final/plan-feature/cardOperationContract.js'
+import { previewCardMove } from '../src/final/plan-feature/cardDragContract.js'
 
 test('TimeCard commands use independent card identity and card version', () => {
   const card = { id: 'time-card-17', card_version: 4, time_value: 9.5 }
@@ -192,4 +193,62 @@ test('card operation builders reject invalid identities, times, dates, and ancho
   assert.throws(() => updateTimeCardOperation({ id: 'time-1', card_version: 1 }, 24), /between 00:00/)
   assert.throws(() => moveActivityCardOperation({ id: 'activity-1', card_version: 1 }, { dayDate: '12/20/2026' }), /YYYY-MM-DD/)
   assert.throws(() => createTimeCardOperation({ dayDate: '2026-12-20', timeValue: 10, beforeCardId: '' }), /anchor/)
+  assert.throws(() => updateTimeCardOperation({ id: 'pending:attempt:time', card_version: 1, pending: true }, 10), /finish saving/)
+  assert.throws(() => createActivityCardOperation({ dayDate: '2026-12-20', title: 'New', beforeCardId: 'pending:attempt:activity' }), /pending card/)
+})
+
+test('create reconciliation uses ACK identity and never overlays a duplicate after Query wins the race', () => {
+  const operation = createActivityCardOperation({ dayDate: '2026-12-20', title: 'Cafe', place: 'Cafe' })
+  const attempt = {
+    id: 'create-cafe', planId: 'plan-1', baseRevision: 3, status: 'unknown', payload: [operation],
+  }
+  const snapshotFirst = {
+    plan_id: 'plan-1', workspace_revision: 4,
+    activity_cards: [{ id: 'real-card-9', day_date: operation.day_date, position_key: 'a0V', card_version: 1, title: 'Cafe', place: 'Cafe' }],
+    projection: [],
+  }
+  const beforeAck = cardOperationOverlay(snapshotFirst, [attempt])
+  assert.deepEqual(beforeAck.activity_cards.map(card => card.id), ['real-card-9'], 'a newer Query snapshot must not retain an unidentified temp create')
+  assert.deepEqual(beforeAck.pendingCardCreations, [{ operationId: 'create-cafe', action: 'create_activity_card' }], 'the create stays visibly awaiting confirmation')
+
+  const ackFirst = {
+    ...attempt,
+    status: 'acknowledged',
+    acknowledgement: { workspace_revision: 4, results: [{ action: 'create_activity_card', card_id: 'real-card-9', card_version: 1 }] },
+  }
+  const beforeSnapshot = cardOperationOverlay({ ...snapshotFirst, workspace_revision: 3, activity_cards: [] }, [ackFirst])
+  assert.equal(beforeSnapshot.activity_cards.length, 1)
+  assert.equal(beforeSnapshot.activity_cards[0].id, 'real-card-9', 'ACK identity replaces the temporary identity without guessing from content')
+  assert.equal(beforeSnapshot.activity_cards[0].pending, true, 'an ACKed card remains non-editable until authority loads its rank')
+  const afterSnapshot = cardOperationOverlay(snapshotFirst, [ackFirst])
+  assert.deepEqual(afterSnapshot.activity_cards.map(card => card.id), ['real-card-9'])
+})
+
+test('temporary ordering preserves server rank keys and sorts by a lane-local preview rank', () => {
+  const snapshot = {
+    plan_id: 'plan-1', workspace_revision: 8,
+    time_cards: [
+      { id: 't-low', day_date: '2026-12-20', position_key: 'a0', card_version: 1 },
+      { id: 't-mixed', day_date: '2026-12-20', position_key: 'a0Z', card_version: 1 },
+      { id: 't-upper', day_date: '2026-12-20', position_key: 'a0a', card_version: 1 },
+    ],
+    activity_cards: [], projection: [],
+  }
+  const preview = previewCardMove(snapshot, { cardType: 'time', cardId: 't-upper', cardVersion: 1, dayDate: '2026-12-20' }, {
+    cardType: 'time', cardId: 't-low', dayDate: '2026-12-20', edge: 'top',
+  })
+  assert.deepEqual(preview.time_cards.map(card => card.position_key), ['a0', 'a0Z', 'a0a'], 'preview must not fabricate authoritative rank keys')
+  assert.deepEqual(preview.time_cards.sort((a, b) => a.preview_position - b.preview_position).map(card => card.id), ['t-upper', 't-low', 't-mixed'])
+})
+
+test('an acknowledged overlay stops applying once an equal or newer authoritative snapshot arrives', () => {
+  const snapshot = {
+    plan_id: 'plan-1', workspace_revision: 12,
+    time_cards: [{ id: 'time-1', day_date: '2026-12-20', time_value: 11.5, position_key: 'a0', card_version: 3 }],
+  }
+  const attempt = {
+    id: 'old-time-edit', planId: 'plan-1', status: 'acknowledged', acknowledgedRevision: 11,
+    payload: [{ action: 'update_time_card', card_id: 'time-1', patch: { time_value: 10 } }],
+  }
+  assert.equal(cardOperationOverlay(snapshot, [attempt]), snapshot, 'a member update after the ACK remains authoritative')
 })

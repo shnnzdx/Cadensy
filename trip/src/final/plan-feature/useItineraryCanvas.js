@@ -4,12 +4,9 @@ import {
   pointerEndAction,
   pointerGesturePolicy,
   resetWorkspaceEditingState,
-  resolveGestureFinish,
-  resolveTargetDay,
-  resolveTargetItem,
   workspaceIdentityChanged,
 } from './canvasGestureContract.js'
-import { itemCanEdit, liveEditPermissionRecheck } from './a2CollaborationContract.js'
+import { itemCanEdit } from './a2CollaborationContract.js'
 import {
   buildDateOperation,
   buildDeleteOperation,
@@ -20,10 +17,6 @@ import {
   conflictAfterSnapshotAdvance,
   conflictFromStaleAttempt,
   createWriteAttempt,
-  describeDrop,
-  dragModeFor,
-  dragSources,
-  hourFromDragDelta,
   hourFromTimeInput,
   localAttemptAfterWrite,
   reapplyExpectedRevision,
@@ -50,15 +43,12 @@ import { cardLaneKey, cardMoveIsNoop, createCardMoveOperation, normalizeCardDrop
 
 const emptySelection = () => ({ times: [], activities: [] })
 
-function dragDelta(mode, primary, deltaY, targetDay) {
-  if (mode === 'activity') return 0
-  if (mode === 'combined' && targetDay?.dayDate && targetDay.dayDate !== primary.dayDate) return 0
-  const nextHour = hourFromDragDelta(primary.startHour, deltaY)
-  if (nextHour == null) return 0
-  return Math.round((nextHour - Number(primary.startHour)) * 100) / 100
-}
-
-const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+const editingScopeFor = app => ({
+  sessionIdentity: app?.hasAccountSession ? `account:${app.membershipId || ''}` : `membership:${app?.membershipId || ''}`,
+  membershipId: app?.membershipId || null,
+  tripId: app?.activeTripId || null,
+  planId: app?.planId || null,
+})
 
 const hasNativeTextSelection = itemId => {
   const selected = window.getSelection?.()
@@ -173,19 +163,10 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     if (confirmRemoveId && !ids.has(confirmRemoveId)) setConfirmRemoveId(null)
   }, [confirmRemoveId, itemsById, replaceItemId, requestChangeItemId])
 
-  const workspaceRef = useRef({ tripId: app.activeTripId, planId: app.planId })
-  const identityRef = useRef({
-    tripId: app.activeTripId,
-    planId: app.planId,
-    planRevision: app.planRevision,
-  })
+  const workspaceRef = useRef(editingScopeFor(app))
   const appRef = useRef(app)
-  identityRef.current = {
-    tripId: app.activeTripId,
-    planId: app.planId,
-    planRevision: app.planRevision,
-  }
   appRef.current = app
+  const scopeIsCurrent = scope => !workspaceIdentityChanged(scope, editingScopeFor(appRef.current))
 
   const beginCardDrag = useCallback(data => {
     const liveApp = appRef.current
@@ -244,6 +225,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       return null
     }
     const liveApp = appRef.current
+    const operationScope = editingScopeFor(liveApp)
     const snapshot = liveApp.renderedWorkspaceSnapshot || liveApp.workspaceSnapshot
     const operation = createCardMoveOperation(snapshot, active.source, rawTarget)
     if (!operation) {
@@ -261,11 +243,13 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       ],
     })
     const result = await submitted?.result
+    if (!scopeIsCurrent(operationScope)) return result
     if (!result || result.outcome === 'rejected' || result.outcome === 'conflicted') {
       setFeedback({ tone: 'rejected', text: result?.failure?.message || 'The card position was not saved.' })
       if (result?.outcome === 'conflicted') {
         setCardConflict({
           kind: 'move', cardType: active.source.cardType, cardId: active.source.cardId,
+          operationId: submitted?.id,
           dayDate: operation.day_date, beforeCardId: operation.before_card_id,
           message: result.failure?.message || 'This card changed elsewhere. Refresh before reapplying the move.',
         })
@@ -289,6 +273,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
 
   const moveCardBy = useCallback(async (cardType, cardId, delta) => {
     const liveApp = appRef.current
+    const operationScope = editingScopeFor(liveApp)
     const snapshot = liveApp.renderedWorkspaceSnapshot || liveApp.workspaceSnapshot
     const allCards = cardType === 'time' ? snapshot?.time_cards : snapshot?.activity_cards
     const currentCard = allCards?.find(card => card.id === cardId)
@@ -311,10 +296,11 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     if (!operation) return null
     const submitted = liveApp.submitCardOperations?.([operation], { resources: [`card:${cardType}:${cardId}`, cardLaneKey(cardType, card.day_date)] })
     const result = await submitted?.result
+    if (!scopeIsCurrent(operationScope)) return result
     if (result?.outcome === 'rejected' || result?.outcome === 'conflicted') {
       setFeedback({ tone: 'rejected', text: result.failure?.message || 'The card position was not saved.' })
       if (result.outcome === 'conflicted') {
-        setCardConflict({ kind: 'move', cardType, cardId, dayDate: operation.day_date, beforeCardId: operation.before_card_id, message: result.failure?.message || 'This card changed elsewhere.' })
+        setCardConflict({ kind: 'move', cardType, cardId, operationId: submitted?.id, dayDate: operation.day_date, beforeCardId: operation.before_card_id, message: result.failure?.message || 'This card changed elsewhere.' })
         await liveApp.refreshPlan?.().catch(() => null)
       }
     }
@@ -323,6 +309,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
 
   const moveCardToDate = useCallback(async (cardType, cardId, dayDate) => {
     const liveApp = appRef.current
+    const operationScope = editingScopeFor(liveApp)
     const snapshot = liveApp.renderedWorkspaceSnapshot || liveApp.workspaceSnapshot
     const cards = cardType === 'time' ? snapshot?.time_cards : snapshot?.activity_cards
     const card = cards?.find(candidate => candidate.id === cardId)
@@ -334,10 +321,11 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       resources: [`card:${cardType}:${cardId}`, cardLaneKey(cardType, card.day_date), cardLaneKey(cardType, dayDate)],
     })
     const result = await submitted?.result
+    if (!scopeIsCurrent(operationScope)) return result
     if (result?.outcome === 'rejected' || result?.outcome === 'conflicted') {
       setFeedback({ tone: 'rejected', text: result.failure?.message || 'The card date was not changed.' })
       if (result.outcome === 'conflicted') {
-        setCardConflict({ kind: 'move', cardType, cardId, dayDate, beforeCardId: null, message: result.failure?.message || 'This card changed elsewhere.' })
+        setCardConflict({ kind: 'move', cardType, cardId, operationId: submitted?.id, dayDate, beforeCardId: null, message: result.failure?.message || 'This card changed elsewhere.' })
         await liveApp.refreshPlan?.().catch(() => null)
       }
     }
@@ -348,11 +336,13 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     const unresolved = cardConflict
     if (!unresolved) return null
     const liveApp = appRef.current
+    const operationScope = editingScopeFor(liveApp)
     const snapshot = liveApp.workspaceSnapshot
     const cards = unresolved.cardType === 'time' ? snapshot?.time_cards : snapshot?.activity_cards
     const card = cards?.find(candidate => candidate.id === unresolved.cardId)
     if (!card) {
       setFeedback({ tone: 'rejected', text: 'This card no longer exists. The saved move was discarded.' })
+      if (unresolved.operationId) liveApp.dismissCardOperation?.(unresolved.operationId)
       setCardConflict(null)
       return null
     }
@@ -367,14 +357,25 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     if (!submitted?.result) return null
     setCardConflict(null)
     const result = await submitted.result
+    if (!scopeIsCurrent(operationScope)) return result
+    if (unresolved.operationId && unresolved.operationId !== submitted.id) liveApp.dismissCardOperation?.(unresolved.operationId)
     if (result?.outcome === 'conflicted') {
-      setCardConflict({ ...unresolved, message: result.failure?.message || 'The card changed again.' })
+      setCardConflict({ ...unresolved, operationId: submitted.id, message: result.failure?.message || 'The card changed again.' })
       await liveApp.refreshPlan?.().catch(() => null)
     } else if (result?.outcome === 'rejected') setFeedback({ tone: 'rejected', text: result.failure?.message || 'The reapply was rejected.' })
+    else if (result?.outcome === 'acknowledged') {
+      if (unresolved.operationId) liveApp.dismissCardOperation?.(unresolved.operationId)
+      setFeedback({ tone: 'committed', text: 'Card position saved.' })
+      window.setTimeout(() => setFeedback(current => current?.tone === 'committed' ? null : current), 1400)
+    }
     return result
   }, [cardConflict])
 
-  const discardCardConflict = useCallback(() => setCardConflict(null), [])
+  const discardCardConflict = useCallback(() => {
+    if (cardConflict?.operationId) appRef.current.dismissCardOperation?.(cardConflict.operationId)
+    setCardConflict(null)
+    setFeedback(current => current?.tone === 'rejected' ? null : current)
+  }, [cardConflict])
 
   const previewSnapshot = useMemo(() => {
     if (!cardDrag?.target) return null
@@ -389,16 +390,16 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
 
   useEffect(() => {
     const previous = workspaceRef.current
-    if (workspaceIdentityChanged(previous, { tripId: app.activeTripId, planId: app.planId })) {
+    const next = editingScopeFor(app)
+    if (workspaceIdentityChanged(previous, next)) {
       resetEditingSurfaces()
     }
-    workspaceRef.current = { tripId: app.activeTripId, planId: app.planId }
-  }, [app.activeTripId, app.planId, resetEditingSurfaces])
+    workspaceRef.current = next
+  }, [app.activeTripId, app.hasAccountSession, app.membershipId, app.planId, resetEditingSurfaces])
 
   const outcomeBelongsHere = attempt => (
     attempt
-    && attempt.tripId === appRef.current.activeTripId
-    && attempt.planId === appRef.current.planId
+    && !workspaceIdentityChanged(editingScopeFor(attempt), editingScopeFor(appRef.current))
   )
 
   const applyWriteResult = useCallback((attempt, result) => {
@@ -496,78 +497,6 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     scrollLoopRef.current = window.requestAnimationFrame(autoScroll)
   }, [])
 
-  const readHover = (x, y, frozen) => {
-    const hit = document.elementFromPoint(x, y)
-    const block = hit?.closest?.('[data-canvas-block]')
-    const viewport = hit?.closest?.('[data-day-viewport]')
-    const head = hit?.closest?.('[data-day-head]')
-    const dayId = block?.dataset.dayId || viewport?.dataset.dayId || head?.dataset.dayId || null
-    const liveDays = Object.fromEntries((daysRef.current || []).map(day => [day.id, day]))
-    const targetDay = resolveTargetDay(dayId, frozen, liveDays)
-    const targetItem = resolveTargetItem(block?.dataset.itemId, frozen)
-    return { targetItem, targetDay }
-  }
-
-  const describeFromGesture = (gesture, x, y) => {
-    const frozen = gesture.frozen
-    const primary = frozen?.itemsById?.[gesture.itemId]
-    if (!primary) return null
-    const mode = dragModeFor(frozen.selection, gesture.itemId, gesture.blockType)
-      || (gesture.blockType === 'time' ? 'time' : 'activity')
-    const sources = dragSources(mode, frozen.selection, frozen.itemsById, gesture.itemId)
-    const hover = readHover(x, y, frozen)
-    const deltaHours = dragDelta(mode, primary, y - gesture.startY, hover.targetDay)
-    const drop = describeDrop({
-      mode,
-      sources,
-      primary,
-      targetItem: hover.targetItem,
-      targetDay: hover.targetDay,
-      deltaHours,
-    })
-    return {
-      itemId: primary.id,
-      title: primary.title,
-      mode,
-      sourceItemIds: sources.map(item => item.id),
-      sourceItems: sources.map(item => ({
-        id: item.id,
-        title: item.title,
-        place: item.place,
-        startHour: item.startHour,
-        durationMin: item.durationMin,
-      })),
-      // Keep the pointer in view instead of covering it with the lifted preview.
-      x: x + 14,
-      y: y + 14,
-      originX: gesture.originX,
-      originY: gesture.originY,
-      type: drop.type,
-      label: drop.label,
-      operations: drop.operations,
-      targetItemId: hover.targetItem?.id || null,
-      targetDayId: hover.targetDay?.id || null,
-      phase: 'dragging',
-      drop,
-    }
-  }
-
-  const updateDrag = useCallback((gesture, x, y) => {
-    const latest = describeFromGesture(gesture, x, y)
-    if (!latest) return
-    const headId = document.elementFromPoint(x, y)?.closest?.('[data-day-head]')?.dataset.dayId
-    if (headId && !openDaysRef.current.includes(headId)) {
-      if (expandTimerRef.current?.id !== headId) {
-        clearExpandTimer()
-        const timer = window.setTimeout(() => {
-          setOpenDays(current => current.includes(headId) ? current : [...current, headId])
-        }, 280)
-        expandTimerRef.current = { id: headId, timer }
-      }
-    }
-    setDrag(latest)
-  }, [setOpenDays])
-
   useEffect(() => {
     const onMove = event => {
       const gesture = gestureRef.current
@@ -592,8 +521,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
         })
         return
       }
-      event.preventDefault()
-      updateDrag(gesture, event.clientX, event.clientY)
+      return
     }
     const finishSelection = (itemId, blockType, additive) => {
       setSelection(current => {
@@ -612,20 +540,6 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
         }
       })
       selectPlanItem?.(itemId)
-    }
-    const returnOverlay = (latest, gesture) => {
-      const delay = reducedMotion() ? 0 : 180
-      setDrag({
-        ...latest,
-        phase: 'returning',
-        x: gesture.originX,
-        y: gesture.originY,
-      })
-      clearReturnTimer()
-      returnTimerRef.current = window.setTimeout(() => {
-        setDrag(current => (current?.phase === 'returning' ? null : current))
-        returnTimerRef.current = 0
-      }, delay)
     }
     const onCommit = event => {
       const gesture = gestureRef.current
@@ -661,7 +575,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
         setMarquee(null)
         return
       }
-      if (!gesture.canDrag) {
+      if (gesture.kind === 'block' || !gesture.canDrag) {
         // Selecting text in a card is a native browser interaction. It must
         // not also change the Canvas selection or move map focus on release.
         if (hasNativeTextSelection(gesture.itemId)) {
@@ -672,78 +586,9 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
         setDrag(null)
         return
       }
-      const latest = describeFromGesture(gesture, event.clientX, event.clientY)
-      const finish = resolveGestureFinish({
-        action: 'commit',
-        gesture,
-        drop: latest?.drop,
-        liveIdentity: identityRef.current,
-      })
-      if (finish.kind === 'select') {
-        finishSelection(gesture.itemId, gesture.blockType, gesture.additive)
-        setDrag(null)
-        return
-      }
-      if (finish.kind === 'abandoned') {
-        setDrag(null)
-        setFeedback({ tone: 'preview', text: 'This trip changed, so the drag was discarded.' })
-        window.setTimeout(() => setFeedback(currentFeedback => currentFeedback?.text === 'This trip changed, so the drag was discarded.' ? null : currentFeedback), 1600)
-        return
-      }
-      if (finish.kind === 'stale') {
-        setDrag(null)
-        if (finish.operations?.length) {
-          setConflict(conflictFromStaleAttempt({
-            payload: finish.operations,
-            tripId: gesture.frozen?.identity?.tripId || identityRef.current.tripId,
-            planId: gesture.frozen?.identity?.planId || identityRef.current.planId,
-          }, {
-            message: 'The plan changed while you were dragging. Review the latest itinerary, then reapply this edit if you still want it.',
-          }))
-        }
-        setFeedback({ tone: 'rejected', text: 'The plan changed. Review, then reapply if you still want this.' })
-        return
-      }
-      if (finish.kind === 'protected') {
-        returnOverlay(latest, gesture)
-        setFeedback({ tone: 'rejected', text: finish.label || latest.label })
-        window.setTimeout(() => setFeedback(currentFeedback => currentFeedback?.text === (finish.label || latest.label) ? null : currentFeedback), 1800)
-        return
-      }
-      if (finish.kind !== 'submit') {
-        returnOverlay(latest, gesture)
-        if (latest?.type === 'noop' || latest?.type === 'invalid') {
-          setFeedback({ tone: 'preview', text: latest.label })
-          window.setTimeout(() => setFeedback(currentFeedback => currentFeedback?.text === latest.label ? null : currentFeedback), 1200)
-        }
-        return
-      }
-      const liveCheck = liveEditPermissionRecheck({
-        operations: finish.operations,
-        liveItemsById: itemsRef.current,
-        frozenItemsById: gesture.frozen?.itemsById,
-      })
-      if (liveCheck.kind === 'blocked') {
-        returnOverlay(latest, gesture)
-        setFeedback({ tone: 'rejected', text: liveCheck.label })
-        window.setTimeout(() => setFeedback(currentFeedback => currentFeedback?.text === liveCheck.label ? null : currentFeedback), 1800)
-        return
-      }
-      if (liveCheck.kind === 'stale') {
-        setDrag(null)
-        if (finish.operations?.length) {
-          setConflict(conflictFromStaleAttempt({
-            payload: finish.operations,
-            tripId: gesture.frozen?.identity?.tripId || identityRef.current.tripId,
-            planId: gesture.frozen?.identity?.planId || identityRef.current.planId,
-          }, { message: liveCheck.label }))
-        }
-        setFeedback({ tone: 'rejected', text: liveCheck.label })
-        return
-      }
+      // The legacy combined Pointer Runtime is selection-only. Card writes are
+      // owned by the independent-card drag runtime and Card Operations.
       setDrag(null)
-      setFeedback({ tone: 'preview', text: latest.label })
-      submitOperations(finish.operations, finish.attempt)
     }
     const onCancel = event => {
       const gesture = gestureRef.current
@@ -762,7 +607,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       window.removeEventListener('pointercancel', onCancel)
       window.removeEventListener('lostpointercapture', onCancel)
     }
-  }, [autoScroll, cancelActiveGesture, selectPlanItem, submitOperations, updateDrag])
+  }, [autoScroll, cancelActiveGesture, selectPlanItem])
 
   useEffect(() => {
     const onKey = event => {
@@ -823,7 +668,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       moved: false,
       // A drag must begin from the dedicated handle. Card text remains selectable
       // and form controls retain their native interaction.
-      canDrag: gesturePolicy === 'drag',
+      canDrag: false,
       additive: event.shiftKey || event.metaKey || event.ctrlKey,
       frozen: freezeGestureContext({
         tripId: app.activeTripId,
@@ -911,6 +756,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     }
     writeTimeDraft(cardId, committed.draft)
     const app = appRef.current
+    const operationScope = editingScopeFor(app)
     const card = (app.renderedWorkspaceSnapshot?.time_cards || []).find(candidate => candidate.id === cardId)
     const dayDate = card?.day_date || null
     const queued = app.submitCardOperations?.([committed.operation], {
@@ -932,9 +778,11 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     }
     writeTimeDraft(cardId, submitted)
     const outcome = await queued.result
+    if (!scopeIsCurrent(operationScope)) return outcome
     const latest = timeDraftsRef.current[cardId]
     if (!latest || latest.operationId !== queued.id) return outcome
     if (outcome.outcome === 'acknowledged') {
+      if (draft.operationId) app.dismissCardOperation?.(draft.operationId)
       writeTimeDraft(cardId, null)
       setSavedTimeCards(current => ({ ...current, [cardId]: true }))
       const timer = timeSaveTimersRef.current.get(cardId)
@@ -978,9 +826,9 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     const draft = timeDraftFor(cardId)
     const app = appRef.current
     if (!draft || draft.status !== 'conflict') return null
-    const identity = `${app.activeTripId}:${app.planId}:${app.membershipId}`
+    const identity = editingScopeFor(app)
     const refreshed = await app.refreshPlan?.().catch(() => null)
-    if (`${appRef.current.activeTripId}:${appRef.current.planId}:${appRef.current.membershipId}` !== identity) return null
+    if (workspaceIdentityChanged(identity, editingScopeFor(appRef.current))) return null
     const card = (refreshed?.workspace?.time_cards || appRef.current.workspaceSnapshot?.time_cards || [])
       .find(candidate => candidate.id === cardId)
     if (!card || !card.card_version) {
@@ -997,6 +845,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     if (!queued?.result) return null
     writeTimeDraft(cardId, { ...draft, submitted: true, status: 'sending', operationId: queued.id, error: '' })
     const outcome = await queued.result
+    if (!scopeIsCurrent(identity)) return outcome
     const latest = timeDraftsRef.current[cardId]
     if (!latest || latest.operationId !== queued.id) return outcome
     if (outcome.outcome === 'acknowledged') {
@@ -1013,11 +862,17 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     return outcome
   }, [timeDraftFor, writeTimeDraft])
 
-  const discardTimeConflict = useCallback(cardId => writeTimeDraft(cardId, null), [writeTimeDraft])
+  const discardTimeConflict = useCallback(cardId => {
+    const draft = timeDraftsRef.current[cardId]
+    if (draft?.operationId) appRef.current.dismissCardOperation?.(draft.operationId)
+    writeTimeDraft(cardId, null)
+  }, [writeTimeDraft])
 
   const retryTimeCard = useCallback(async (cardId, operationId) => {
     const app = appRef.current
+    const operationScope = editingScopeFor(app)
     const result = await app.retryCardOperation?.(operationId)
+    if (!scopeIsCurrent(operationScope)) return result
     const draft = timeDraftFor(cardId)
     if (!draft || draft.operationId !== operationId) return result
     if (result?.outcome === 'acknowledged') {
@@ -1067,11 +922,13 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     const operation = moveActivityCardOperation(card, { dayDate, beforeCardId: null })
     if (!operation) return
     const app = appRef.current
+    const operationScope = editingScopeFor(app)
     const submitted = app.submitCardOperations?.([operation], { resources: [`card:activity:${card.id}`, cardLaneKey('activity', card.day_date), cardLaneKey('activity', dayDate)] })
     void submitted?.result.then(result => {
+      if (!scopeIsCurrent(operationScope)) return
       if (result?.outcome === 'rejected' || result?.outcome === 'conflicted') setFeedback({ tone: 'rejected', text: result.failure?.message || 'The activity date was not changed.' })
       if (result?.outcome === 'conflicted') {
-        setCardConflict({ kind: 'move', cardType: 'activity', cardId: card.id, dayDate, beforeCardId: null, message: result.failure?.message || 'This activity changed elsewhere.' })
+        setCardConflict({ kind: 'move', cardType: 'activity', cardId: card.id, operationId: submitted?.id, dayDate, beforeCardId: null, message: result.failure?.message || 'This activity changed elsewhere.' })
         void appRef.current.refreshPlan?.().catch(() => null)
       }
     })
@@ -1087,11 +944,14 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     const operation = card ? deleteActivityCardOperation(card) : null
     setConfirmRemoveId(null)
     if (!operation) return
-    const submitted = appRef.current.submitCardOperations?.([operation], { resources: [`card:activity:${card.id}`, cardLaneKey('activity', card.day_date)] })
+    const app = appRef.current
+    const operationScope = editingScopeFor(app)
+    const submitted = app.submitCardOperations?.([operation], { resources: [`card:activity:${card.id}`, cardLaneKey('activity', card.day_date)] })
     void submitted?.result.then(result => {
+      if (!scopeIsCurrent(operationScope)) return
       if (result?.outcome === 'rejected' || result?.outcome === 'conflicted') setFeedback({ tone: 'rejected', text: result.failure?.message || 'The activity was not removed.' })
       if (result?.outcome === 'conflicted') {
-        setCardConflict({ kind: 'delete', cardType: 'activity', cardId: card.id, dayDate: card.day_date, beforeCardId: null, message: result.failure?.message || 'This activity changed elsewhere.' })
+        setCardConflict({ kind: 'delete', cardType: 'activity', cardId: card.id, operationId: submitted?.id, dayDate: card.day_date, beforeCardId: null, message: result.failure?.message || 'This activity changed elsewhere.' })
         void appRef.current.refreshPlan?.().catch(() => null)
       }
     })

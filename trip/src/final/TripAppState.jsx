@@ -606,7 +606,6 @@ export function TripAppProvider({ children }) {
         body: { detail: { code: 'workspace_identity_changed' } },
       })
     }
-    assertWorkspaceWriteOnline()
     return sendCardOperationAttempt({
       requestJson: (path, options) => workspaceWriteMutation.mutateAsync({ path, options }),
       attempt,
@@ -1819,6 +1818,7 @@ export function TripAppProvider({ children }) {
     const input = {
       operations,
       idempotencyKey,
+      baseRevision: workspaceSnapshot?.workspace_revision,
       sessionIdentity: workspaceQueryIdentity({ hasAccountSession, membershipId: currentMembershipId }),
       membershipId: currentMembershipId,
       tripId,
@@ -1827,25 +1827,78 @@ export function TripAppProvider({ children }) {
     if (!semanticMutationQueueRef.current) {
       semanticMutationQueueRef.current = new SemanticMutationQueue({
         transport: attempt => cardOperationTransportRef.current(attempt),
+        beforeSend: async attempt => {
+          const currentScope = {
+            sessionIdentity: workspaceQueryIdentity({
+              hasAccountSession: technicalSessionFactsRef.current?.accountAuth === true,
+              membershipId: membershipIdRef.current,
+            }),
+            membershipId: membershipIdRef.current,
+            tripId: activeTripIdRef.current,
+            planId: planIdRef.current,
+          }
+          if (attempt.sessionIdentity !== currentScope.sessionIdentity
+            || attempt.membershipId !== currentScope.membershipId
+            || attempt.tripId !== currentScope.tripId
+            || attempt.planId !== currentScope.planId) {
+            throw Object.assign(new Error('The workspace changed before this edit was sent.'), {
+              status: 409,
+              body: { detail: { code: 'workspace_identity_changed' } },
+            })
+          }
+          assertWorkspaceWriteOnline()
+        },
+        getCurrentScope: () => ({
+          sessionIdentity: workspaceQueryIdentity({
+            hasAccountSession: technicalSessionFactsRef.current?.accountAuth === true,
+            membershipId: membershipIdRef.current,
+          }),
+          membershipId: membershipIdRef.current,
+          tripId: activeTripIdRef.current,
+          planId: planIdRef.current,
+        }),
         onChange: setPendingCardOperations,
         onAcknowledged: async attempt => {
           const currentFacts = technicalSessionFactsRef.current
           const stillCurrent = attempt.sessionIdentity === workspaceQueryIdentity({
-            hasAccountSession: currentFacts.hasAccountSession,
+            hasAccountSession: currentFacts.accountAuth === true,
             membershipId: currentFacts.membershipId,
           }) && attempt.membershipId === currentFacts.membershipId
+            && attempt.tripId === activeTripIdRef.current && attempt.planId === planIdRef.current
+          if (stillCurrent) await refreshPlanRef.current?.().catch(() => null)
+        },
+        onRecoveryExpired: async attempt => {
+          const currentFacts = technicalSessionFactsRef.current
+          const stillCurrent = attempt.sessionIdentity === workspaceQueryIdentity({
+            hasAccountSession: currentFacts?.accountAuth === true,
+            membershipId: currentFacts?.membershipId,
+          }) && attempt.membershipId === currentFacts?.membershipId
             && attempt.tripId === activeTripIdRef.current && attempt.planId === planIdRef.current
           if (stillCurrent) await refreshPlanRef.current?.().catch(() => null)
         },
       })
     }
     return semanticMutationQueueRef.current.submit(input, { resources })
-  }, [hasAccountSession, membershipId])
+  }, [hasAccountSession, membershipId, workspaceSnapshot])
+
+  useEffect(() => {
+    if (!semanticMutationQueueRef.current) return
+    const currentScope = {
+      sessionIdentity: workspaceQueryIdentity({ hasAccountSession, membershipId }),
+      membershipId,
+      tripId: activeTripId,
+      planId,
+    }
+    semanticMutationQueueRef.current.discardScope(currentScope)
+    semanticMutationQueueRef.current.publish()
+  }, [activeTripId, hasAccountSession, membershipId, planId])
 
   const retryCardOperation = useCallback(id => {
     if (!semanticMutationQueueRef.current) return Promise.resolve(null)
     return semanticMutationQueueRef.current.retrySameKey(id)
   }, [])
+
+  const dismissCardOperation = useCallback(id => semanticMutationQueueRef.current?.dismiss(id) || false, [])
 
   useEffect(() => {
     if (!workspaceSnapshot || !semanticMutationQueueRef.current) return
@@ -2351,6 +2404,7 @@ export function TripAppProvider({ children }) {
     submitDirectEdit,
     submitCardOperations,
     retryCardOperation,
+    dismissCardOperation,
     retryPendingA1Write,
     refreshPlan,
     refreshPlanRecovery,
@@ -2403,7 +2457,7 @@ export function TripAppProvider({ children }) {
     preferencesSubmittedFor,
     submitPreferencesFor: tripId => setPreferencesSubmittedFor(current => current.includes(tripId) ? current : [...current, tripId]),
     notify,
-  }), [createTrip, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, changeRequestEpoch, collaborationSeq, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, workspaceSnapshot, renderedWorkspaceSnapshot, pendingCardOperations, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, lastA1WriteResult, loading, logout, membershipId, notices, pendingA1Write, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, refreshPlan, refreshPlanRecovery, retryPendingA1Write, retryCardOperation, submitCardOperations, setItemBooked, setItemApproval, createChangeRequest, listChangeRequests, markChangeRequestHandled, getOfflineChangeSummary, acknowledgeOfflineChangeSummary, generatePlan, remindMember, loadMyPreferences, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus])
+  }), [createTrip, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, changeRequestEpoch, collaborationSeq, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, workspaceSnapshot, renderedWorkspaceSnapshot, pendingCardOperations, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, lastA1WriteResult, loading, logout, membershipId, notices, pendingA1Write, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, refreshPlan, refreshPlanRecovery, retryPendingA1Write, retryCardOperation, dismissCardOperation, submitCardOperations, setItemBooked, setItemApproval, createChangeRequest, listChangeRequests, markChangeRequestHandled, getOfflineChangeSummary, acknowledgeOfflineChangeSummary, generatePlan, remindMember, loadMyPreferences, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus])
 
   if (!currentUser) {
     const isJoinRoute = window.location.hash.startsWith('#/join/')

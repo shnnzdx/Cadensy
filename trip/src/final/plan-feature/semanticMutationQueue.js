@@ -15,11 +15,31 @@ const resultVersions = acknowledgement => new Map((acknowledgement?.results || [
   .filter(result => result?.card_id && Number.isInteger(Number(result.card_version)))
   .map(result => [result.card_id, Number(result.card_version)]))
 
+const sameScope = (record, scope) => Boolean(scope)
+  && record.sessionIdentity === scope.sessionIdentity
+  && record.membershipId === scope.membershipId
+  && record.tripId === scope.tripId
+  && record.planId === scope.planId
+
 export class SemanticMutationQueue {
-  constructor({ transport, onChange = () => {}, onAcknowledged = () => {} }) {
+  constructor({
+    transport,
+    beforeSend = async () => {},
+    getCurrentScope = () => null,
+    onChange = () => {},
+    onAcknowledged = () => {},
+    onRecoveryExpired = async () => {},
+    now = () => Date.now(),
+    retentionMs = 24 * 60 * 60 * 1000,
+  }) {
     this.transport = transport
+    this.beforeSend = beforeSend
+    this.getCurrentScope = getCurrentScope
     this.onChange = onChange
     this.onAcknowledged = onAcknowledged
+    this.onRecoveryExpired = onRecoveryExpired
+    this.now = now
+    this.retentionMs = retentionMs
     this.records = new Map()
     this.lastByResource = new Map()
     this.inflight = new Map()
@@ -32,17 +52,33 @@ export class SemanticMutationQueue {
   }
 
   publish() {
-    this.onChange(this.snapshot())
+    const scope = this.getCurrentScope()
+    this.onChange(this.snapshot().filter(record => sameScope(record, scope)))
+  }
+
+  pruneTerminal() {
+    const referenced = new Set([...this.records.values()]
+      .filter(record => ['queued', 'sending', 'unknown'].includes(record.status))
+      .flatMap(record => record.dependencies || []))
+    for (const record of this.records.values()) {
+      if (!['confirmed', 'rejected', 'conflicted', 'discarded'].includes(record.status) || referenced.has(record.id)) continue
+      this.records.delete(record.id)
+      for (const resource of record.resources) {
+        if (this.lastByResource.get(resource) === record.id) this.lastByResource.delete(resource)
+      }
+    }
   }
 
   submit(input, { resources = [] } = {}) {
     const touchedCardIds = [...new Set(input.operations.flatMap(operation => operation.card_id ? [operation.card_id] : []))]
+    const scopeKey = [input.sessionIdentity, input.membershipId, input.tripId, input.planId].join('\u001f')
     const allResources = [...new Set([...resources, ...touchedCardIds.map(id => `card:${id}`)])]
+      .map(resource => `${scopeKey}\u001f${resource}`)
     const dependencies = [...new Set(allResources
       .map(resource => this.lastByResource.get(resource))
       .filter(id => {
         const previous = id && this.records.get(id)
-        return previous && !['rejected', 'conflicted', 'confirmed', 'discarded'].includes(previous.status)
+        return previous && !['rejected', 'conflicted', 'confirmed', 'discarded', 'recovery_expired'].includes(previous.status)
       }))]
     const attempt = createCardOperationAttempt({ ...input, dependencies })
     const settled = defer()
@@ -56,6 +92,8 @@ export class SemanticMutationQueue {
       failure: null,
       acknowledgedRevision: null,
       sent: false,
+      sentAt: null,
+      baseRevision: Number.isFinite(Number(input.baseRevision)) ? Number(input.baseRevision) : null,
       settled,
       resultPromise: completion.promise,
       resolveResult: completion.resolve,
@@ -78,6 +116,7 @@ export class SemanticMutationQueue {
           const dependency = this.records.get(dependencyId)
           if (!dependency) continue
           const outcome = await dependency.settled.promise
+          if (record.status === 'discarded') return record
           if (outcome.kind !== 'acknowledged') {
             return this.finish(record, 'conflicted', {
               kind: 'dependency_conflict',
@@ -100,7 +139,27 @@ export class SemanticMutationQueue {
             idempotencyKey: record.idempotencyKey,
           }).payload
         }
+        record.dependencies = []
+        this.pruneTerminal()
+        if (record.status === 'discarded') return record
+        const currentScope = this.getCurrentScope()
+        if (currentScope && !sameScope(record, currentScope)) {
+          return this.finish(record, 'discarded', null)
+        }
+        try {
+          await this.beforeSend(record)
+        } catch (error) {
+          const failure = classifyCardOperationError(error)
+          return this.finish(record, 'rejected', {
+            ...failure,
+            kind: error?.code === 'workspace-write-offline' ? 'offline' : failure.kind,
+            retrySameKey: false,
+          })
+        }
+        const afterPreflightScope = this.getCurrentScope()
+        if (afterPreflightScope && !sameScope(record, afterPreflightScope)) return this.finish(record, 'discarded', null)
         record.sent = true
+        record.sentAt = this.now()
       }
       record.status = 'sending'
       record.failure = null
@@ -134,8 +193,10 @@ export class SemanticMutationQueue {
   finish(record, status, failure) {
     record.status = status
     record.failure = failure
+    record.dependencies = []
     record.settled.resolve({ kind: status, failure })
     record.resolveResult({ outcome: status, failure })
+    this.pruneTerminal()
     this.publish()
     return record
   }
@@ -143,6 +204,22 @@ export class SemanticMutationQueue {
   retrySameKey(id) {
     const record = this.records.get(id)
     if (!record || record.status !== 'unknown') return Promise.resolve(null)
+    const currentScope = this.getCurrentScope()
+    if (currentScope && !sameScope(record, currentScope)) return Promise.resolve(null)
+    if (!Number.isFinite(record.sentAt) || this.now() - record.sentAt >= this.retentionMs) {
+      const result = Promise.resolve(this.onRecoveryExpired(record)).then(() => {
+        record.status = 'recovery_expired'
+        record.failure = {
+          kind: 'recovery_expired',
+          retrySameKey: false,
+          message: 'The safe retry window expired. The latest workspace was refreshed; review it and decide what to do next.',
+        }
+        record.settled.resolve({ kind: 'recovery_expired', failure: record.failure })
+        this.publish()
+        return { outcome: 'recovery_expired', failure: record.failure }
+      })
+      return result
+    }
     const completion = defer()
     record.resultPromise = completion.promise
     record.resolveResult = completion.resolve
@@ -153,20 +230,28 @@ export class SemanticMutationQueue {
     const record = this.records.get(id)
     if (!record || record.status !== 'acknowledged') return false
     record.status = 'confirmed'
+    this.pruneTerminal()
+    this.publish()
+    return true
+  }
+
+  dismiss(id) {
+    const record = this.records.get(id)
+    if (!record || !['recovery_expired', 'rejected', 'conflicted', 'discarded', 'confirmed'].includes(record.status)) return false
+    this.records.delete(id)
+    for (const resource of record.resources) {
+      if (this.lastByResource.get(resource) === id) this.lastByResource.delete(resource)
+    }
     this.publish()
     return true
   }
 
   discardScope({ sessionIdentity, membershipId, tripId, planId }) {
+    const scope = { sessionIdentity, membershipId, tripId, planId }
     for (const record of this.records.values()) {
-      const sameScope = record.sessionIdentity === sessionIdentity
-        && record.membershipId === membershipId
-        && record.tripId === tripId
-        && record.planId === planId
-      if (sameScope || record.sent || ['acknowledged', 'unknown'].includes(record.status)) continue
-      record.status = 'discarded'
-      record.settled.resolve({ kind: 'discarded' })
-      record.resolveResult({ outcome: 'discarded' })
+      if (sameScope(record, scope) || record.sent || ['acknowledged', 'unknown'].includes(record.status)) continue
+      if (['confirmed', 'rejected', 'conflicted', 'discarded', 'recovery_expired'].includes(record.status)) continue
+      this.finish(record, 'discarded', null)
     }
     this.publish()
   }

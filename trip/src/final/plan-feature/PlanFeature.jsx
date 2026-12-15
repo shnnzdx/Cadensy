@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTripApp } from '../TripAppState.jsx'
 import TripMap from '../TripMap.jsx'
@@ -162,6 +162,9 @@ function AddStopDialog({ context, app, onClose }) {
   const [saving, setSaving] = useState(false)
   const [warning, setWarning] = useState('')
   const [attempt, setAttempt] = useState(null)
+  const scopeKey = `${app.hasAccountSession ? 'account' : 'membership'}:${app.membershipId || ''}:${app.activeTripId || ''}:${app.planId || ''}`
+  const currentScopeRef = useRef(scopeKey)
+  currentScopeRef.current = scopeKey
   const locked = Boolean(attempt)
   const requestBody = manualAddRequestBody({
     title,
@@ -193,6 +196,12 @@ function AddStopDialog({ context, app, onClose }) {
     setWarning('')
   }, [context?.dayDate, context?.day?.dayDate, context?.position, context?.afterItem?.id, context?.beforeItem?.id])
 
+  useEffect(() => {
+    setSaving(false)
+    setWarning('')
+    setAttempt(null)
+  }, [scopeKey])
+
   if (!context) return null
 
   const add = async event => {
@@ -200,9 +209,12 @@ function AddStopDialog({ context, app, onClose }) {
     if (!requestBody || saving) return
     setSaving(true)
     setWarning('')
+    const actionScope = currentScopeRef.current
+    const stillCurrent = () => currentScopeRef.current === actionScope
     try {
       if (attempt?.status === 'unknown' && attempt.id) {
         const result = await app.retryCardOperation?.(attempt.id)
+        if (!stillCurrent()) return
         if (result?.outcome === 'acknowledged') {
           app.notify(`${requestBody.title} added to the plan`)
           onClose()
@@ -222,6 +234,7 @@ function AddStopDialog({ context, app, onClose }) {
       if (!submitted?.result) throw new Error('The new cards could not be queued.')
       setAttempt({ id: submitted.id, status: 'sending' })
       const result = await submitted.result
+      if (!stillCurrent()) return
       if (result?.outcome === 'acknowledged') {
         app.notify(`${requestBody.title} added to the plan`)
         onClose()
@@ -232,9 +245,9 @@ function AddStopDialog({ context, app, onClose }) {
         setWarning(result?.failure?.message || 'Could not add these cards.')
       }
     } catch (error) {
-      setWarning(error.message || addStopWarningText(error) || 'Could not add this stop.')
+      if (stillCurrent()) setWarning(error.message || addStopWarningText(error) || 'Could not add this stop.')
     } finally {
-      setSaving(false)
+      if (stillCurrent()) setSaving(false)
     }
   }
 

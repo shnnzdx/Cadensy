@@ -49,15 +49,20 @@ export const createCardMoveOperation = (snapshot, source, rawTarget) => {
 const withTemporaryPositions = (cards, sourceId, target, sourceDayDate) => {
   const source = cards.find(card => card.id === sourceId)
   if (!source) return cards
-  const sourceLane = cards.filter(card => card.day_date === sourceDayDate && card.id !== sourceId)
-  const targetLane = cards.filter(card => card.day_date === target.dayDate && card.id !== sourceId)
+  const byAuthoritativeRank = (left, right) => {
+    const a = String(left.position_key ?? '')
+    const b = String(right.position_key ?? '')
+    return a < b ? -1 : a > b ? 1 : 0
+  }
+  const sourceLane = cards.filter(card => card.day_date === sourceDayDate && card.id !== sourceId).slice().sort(byAuthoritativeRank)
+  const targetLane = cards.filter(card => card.day_date === target.dayDate && card.id !== sourceId).slice().sort(byAuthoritativeRank)
   const insertionIndex = target.beforeCardId ? targetLane.findIndex(card => card.id === target.beforeCardId) : targetLane.length
   if (insertionIndex < 0) return cards
   targetLane.splice(insertionIndex, 0, { ...source, day_date: target.dayDate })
   const positions = new Map()
-  targetLane.forEach((card, index) => positions.set(card.id, { day_date: target.dayDate, position_key: `a${String(index).padStart(4, '0')}` }))
+  targetLane.forEach((card, index) => positions.set(card.id, { day_date: target.dayDate, preview_position: index }))
   if (sourceDayDate !== target.dayDate) {
-    sourceLane.forEach((card, index) => positions.set(card.id, { day_date: sourceDayDate, position_key: `a${String(index).padStart(4, '0')}` }))
+    sourceLane.forEach((card, index) => positions.set(card.id, { day_date: sourceDayDate, preview_position: index }))
   }
   return cards.map(card => positions.has(card.id) ? { ...card, ...positions.get(card.id) } : card)
 }
