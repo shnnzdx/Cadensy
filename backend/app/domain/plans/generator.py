@@ -38,6 +38,7 @@ from ..membership_policy import (
 )
 from ..places import service as place_service
 from ..places.service import normalize_destination
+from .workspace_cards import initialize_workspace_cards
 
 MIN_DAY_ACTIVITIES = planner.MIN_DAY_ACTIVITIES
 MAX_DAY_ACTIVITIES = planner.MAX_DAY_ACTIVITIES
@@ -1784,6 +1785,9 @@ def _write_items(
         record_first_plan_change(db, plan_id=plan.id, origin=origin)
         items.append(row)
     db.flush()
+    # Candidate publication is the sole legacy-to-workspace conversion seam.
+    # It does not give Planner code a mutation path for existing card lanes.
+    initialize_workspace_cards(db, plan=plan, activities=items)
     return tuple(items)
 
 

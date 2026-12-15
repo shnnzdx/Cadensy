@@ -22,6 +22,15 @@ from tests._db_test_harness import quote_ident, require_safe_test_database_name
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 V035_HEAD = "d4e5f6a7b8c9"
 V040_HEAD = "e5f6a7b8c9d0"
+# This test intentionally validates the historical e5 schema rather than the
+# current Alembic head.  CW-01's later independent-card table/columns belong
+# to their own migration regression and must not make this archive check claim
+# that e5 had future schema.
+_POST_V040_COLUMNS = {
+    "plan": {"workspace_cards_initialized"},
+    "plan_item": {"position_key", "card_version"},
+}
+_POST_V040_TABLES = {"time_card"}
 
 
 def _base_test_url():
@@ -223,9 +232,11 @@ def test_empty_to_v035_and_v040_schema_parity_triggers_and_realtime():
                 assert retired not in tables
             # All ORM tables exist with exact column parity (Check 5)
             for table_name, table in Base.metadata.tables.items():
+                if table_name in _POST_V040_TABLES:
+                    continue
                 assert table_name in tables, f"missing table {table_name}"
                 actual_cols = {c["name"] for c in insp.get_columns(table_name)}
-                orm_cols = {c.name for c in table.columns}
+                orm_cols = {c.name for c in table.columns} - _POST_V040_COLUMNS.get(table_name, set())
                 assert orm_cols.issubset(actual_cols), (
                     f"{table_name} missing ORM columns: {orm_cols - actual_cols}"
                 )

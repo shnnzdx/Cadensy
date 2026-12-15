@@ -22,11 +22,11 @@ Dependency direction is API to domain to persistence. Keep business policy out o
 
 ## 2. Product rules and integrity
 
-The planned collaboration V2 contract, concurrency work, A0 findings and SSE roadmap live in the [single task home](../tasks/governed-realtime-collaboration/README.md). V2 is not yet implemented; the current repository behavior below remains the existing architecture. A0 is accepted; use the smallest A1 mutation seam, not another broad architecture review or enterprise transaction migration.
+Collaborative Workspace V2's live contract and slice evidence are in the [single CW task home](../tasks/collaborative-workspace-v2/README.md); the earlier [governed collaboration record](../tasks/governed-realtime-collaboration/README.md) remains milestone history. CW-01 provides independent TimeCard/ActivityCard storage and projection. CW-02 adds the authenticated workspace snapshot and semantic card-operation runtime, card-level optimistic concurrency, server ordering, projection-based protection checks and advisory schedule conflicts. The existing Direct Edit API and Current Plan/Chat reads remain compatibility surfaces over the same card rows. CW-03 still owns the frontend state/API cutover; scoped invalidation, presence and final validation/export are later slices.
 
 The [product contract](../product/PRODUCT.md) defines one living Current Plan. Deterministic classification and decision orchestration own Notice, Round, Reopened Round and Confirm. AI proposes and explains; validated changes go through authoritative decision paths.
 
-PostgreSQL protects identity, trip membership, decision and ledger relationships. Domain transaction kernels own supported protected mutation paths; do not assume all legacy writers have migrated. Honor trip scope and current membership before mutation. Keep private raw wording separate from decision-safe facts.
+PostgreSQL is the workspace business authority. Card commands lock Trip/Plan, recheck current membership and card versions, project before and after changes, and commit the batch atomically. `Plan.revision`, `PlanItem.card_version`, `PlanItem.content_version` and `Plan.itinerary_revision` retain separate responsibilities. Ordinary overlap is returned as a current-data warning; protected or booked projected schedule changes remain enforced. Legacy writers are compatibility paths and must preserve these same protection and projection rules. Keep private raw wording separate from decision-safe facts.
 
 ## 3. AI and durable state
 

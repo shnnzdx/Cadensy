@@ -41,7 +41,7 @@ BEGIN
             FROM member_constraint constraint_row
             JOIN trip_membership membership ON membership.id = constraint_row.trip_membership_id
             WHERE constraint_row.id = source_id;
-        WHEN 'plan_item', 'plan_change' THEN
+        WHEN 'plan_item', 'plan_change', 'time_card' THEN
             source_id := row_data ->> 'plan_id';
             SELECT trip_id INTO trip_id_value FROM plan WHERE id = source_id;
         WHEN 'item_approval', 'plan_item_change_request', 'plan_item_comment' THEN
@@ -70,6 +70,7 @@ DROP TRIGGER IF EXISTS cadensy_realtime_member_constraint_private ON member_cons
 DROP TRIGGER IF EXISTS cadensy_realtime_plan ON plan;
 DROP TRIGGER IF EXISTS cadensy_realtime_mutation_idempotency ON mutation_idempotency;
 DROP TRIGGER IF EXISTS cadensy_realtime_plan_item ON plan_item;
+DROP TRIGGER IF EXISTS cadensy_realtime_time_card ON time_card;
 DROP TRIGGER IF EXISTS cadensy_realtime_item_approval ON item_approval;
 DROP TRIGGER IF EXISTS cadensy_realtime_change_request ON plan_item_change_request;
 DROP TRIGGER IF EXISTS cadensy_realtime_plan_change_seen ON trip_plan_change_seen;
@@ -87,6 +88,7 @@ CREATE TRIGGER cadensy_realtime_member_constraint_private AFTER INSERT OR UPDATE
 CREATE TRIGGER cadensy_realtime_plan AFTER INSERT OR UPDATE OR DELETE ON plan FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
 CREATE TRIGGER cadensy_realtime_mutation_idempotency AFTER INSERT OR UPDATE OR DELETE ON mutation_idempotency FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
 CREATE TRIGGER cadensy_realtime_plan_item AFTER INSERT OR UPDATE OR DELETE ON plan_item FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
+CREATE TRIGGER cadensy_realtime_time_card AFTER INSERT OR UPDATE OR DELETE ON time_card FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
 CREATE TRIGGER cadensy_realtime_item_approval AFTER INSERT OR UPDATE OR DELETE ON item_approval FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
 CREATE TRIGGER cadensy_realtime_change_request AFTER INSERT OR UPDATE OR DELETE ON plan_item_change_request FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();
 CREATE TRIGGER cadensy_realtime_plan_change_seen AFTER INSERT OR UPDATE OR DELETE ON trip_plan_change_seen FOR EACH ROW EXECUTE FUNCTION cadensy_notify_trip_change();

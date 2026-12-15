@@ -10,10 +10,11 @@ from threading import Barrier, Thread
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from app.api import main as api
-from app.db.models import MemberConstraint, Plan, PlanChange, PlanItem, Trip, TripMembership, User
+from app.db.models import MemberConstraint, Plan, PlanChange, PlanItem, TimeCard, Trip, TripMembership, User
 from app.domain.plans import direct_edits
 from tests._db_test_harness import purge_roots_created_since, snapshot_root_ids
 
@@ -106,6 +107,37 @@ def _seed(engine) -> DirectEditSeed:
         )
 
 
+def _empty_seed(engine) -> DirectEditSeed:
+    stamp = f"{datetime.now(timezone.utc).timestamp():.6f}"
+    factory = _factory(engine)
+    with factory.begin() as db:
+        user = User(name="Empty direct editor", email=f"empty-direct-{stamp}@example.com")
+        db.add(user)
+        db.flush()
+        trip = Trip(
+            name="Empty direct edit trip",
+            destination="Chicago",
+            created_by_user_id=user.id,
+            preferred_start_date=date(2026, 8, 15),
+            preferred_end_date=date(2026, 8, 17),
+        )
+        db.add(trip)
+        db.flush()
+        membership = TripMembership(
+            trip_id=trip.id, user_id=user.id, role="organizer", status="joined"
+        )
+        plan = Plan(trip_id=trip.id)
+        db.add_all((membership, plan))
+        db.flush()
+        return DirectEditSeed(
+            trip_id=trip.id,
+            plan_id=plan.id,
+            membership_id=membership.id,
+            item_id="",
+            second_item_id="",
+        )
+
+
 @contextmanager
 def _client(engine, membership_id: str):
     factory = _factory(engine)
@@ -149,6 +181,29 @@ def test_member_can_directly_change_an_ordinary_item_time(test_engine):
     assert response.status_code == 200, response.text
     assert response.json()["plan_revision"] == 1
     assert response.json()["items"][0]["start_hour"] == 11.5
+
+
+def test_first_manual_add_initializes_an_empty_workspace_once(test_engine):
+    seed = _empty_seed(test_engine)
+    with _client(test_engine, seed.membership_id) as client:
+        first = client.post(
+            f"/api/plans/{seed.plan_id}/direct-edits",
+            headers={"Idempotency-Key": "empty-first-add", "X-Expected-Plan-Revision": "0"},
+            json={"operations": [{"action": "add", "title": "First stop", "day_date": "2026-08-15", "start_hour": 10.0, "duration_min": 60}]},
+        )
+        assert first.status_code == 200, first.text
+        item_id = first.json()["items"][0]["id"]
+        second = client.post(
+            f"/api/plans/{seed.plan_id}/direct-edits",
+            headers={"Idempotency-Key": "empty-follow-up", "X-Expected-Plan-Revision": "1"},
+            json={"operations": [{"action": "update", "item_id": item_id, "patch": {"start_hour": 11.0}}]},
+        )
+        assert second.status_code == 200, second.text
+
+    with _factory(test_engine)() as db:
+        plan = db.get(Plan, seed.plan_id)
+        assert plan.workspace_cards_initialized is True
+        assert len(db.scalars(select(TimeCard).where(TimeCard.plan_id == plan.id)).all()) == 1
 
 
 def test_direct_edit_allows_two_ordinary_items_to_exchange_times(test_engine):
@@ -221,7 +276,7 @@ def test_direct_edit_allows_multiple_moves_when_only_the_intermediate_state_over
     assert [item["start_hour"] for item in response.json()["items"]] == [14.0, 18.0, 10.0]
 
 
-def test_direct_edit_rejects_a_final_time_conflict_and_rolls_back_every_operation(test_engine):
+def test_direct_edit_saves_a_final_time_conflict_and_returns_a_persistent_warning(test_engine):
     seed = _seed(test_engine)
 
     with _client(test_engine, seed.membership_id) as client:
@@ -239,10 +294,11 @@ def test_direct_edit_rejects_a_final_time_conflict_and_rolls_back_every_operatio
         )
         current = client.get(f"/api/trips/{seed.trip_id}/plans/current")
 
-    assert response.status_code == 409, response.text
-    assert response.json()["detail"]["code"] == "schedule_conflict"
-    assert current.json()["plan_revision"] == 0
-    assert [item["start_hour"] for item in current.json()["days"][0]["items"]] == [10.0, 14.0]
+    assert response.status_code == 200, response.text
+    assert any(issue["code"] == "schedule_overlap" for issue in response.json()["issues"])
+    assert current.json()["plan_revision"] == 1
+    assert any(issue["code"] == "schedule_overlap" for issue in current.json()["issues"])
+    assert [item["start_hour"] for item in current.json()["days"][0]["items"]] == [14.0, 14.0]
 
 
 def test_direct_edit_replays_a_retry_and_rejects_a_stale_revision(test_engine):
@@ -357,6 +413,58 @@ def test_direct_edit_can_replace_place_and_change_date_and_duration(test_engine)
     assert item["day_date"] == "2026-08-16"
     assert item["day_index"] == 2
     assert item["duration_min"] == 120
+
+
+def test_legacy_cross_day_move_skips_retained_destination_position_keys(test_engine):
+    seed = _seed(test_engine)
+    factory = _factory(test_engine)
+    with factory.begin() as db:
+        db.add(
+            PlanItem(
+                plan_id=seed.plan_id,
+                day_index=2,
+                day_date=date(2026, 8, 16),
+                position_key="a0",
+                start_hour=8.0,
+                duration_min=30,
+                title="Removed history",
+                place="Old place",
+                settledness="removed",
+            )
+        )
+    with _client(test_engine, seed.membership_id) as client:
+        response = client.post(
+            f"/api/plans/{seed.plan_id}/direct-edits",
+            headers={
+                "Idempotency-Key": "legacy-cross-day-history-key",
+                "X-Expected-Plan-Revision": "0",
+            },
+            json={"operations": [{
+                "action": "update",
+                "item_id": seed.item_id,
+                "patch": {"day_date": "2026-08-16"},
+            }]},
+        )
+    assert response.status_code == 200, response.text
+    with factory() as db:
+        moved = db.get(PlanItem, seed.item_id)
+        historical = db.scalar(
+            select(PlanItem).where(
+                PlanItem.plan_id == seed.plan_id,
+                PlanItem.day_date == date(2026, 8, 16),
+                PlanItem.settledness == "removed",
+            )
+        )
+        active_keys = db.scalars(
+            select(PlanItem.position_key).where(
+                PlanItem.plan_id == seed.plan_id,
+                PlanItem.day_date == date(2026, 8, 16),
+                PlanItem.settledness != "removed",
+            )
+        ).all()
+    assert moved.day_date == date(2026, 8, 16)
+    assert moved.position_key != historical.position_key
+    assert len(active_keys) == len(set(active_keys))
 
 
 def test_direct_edit_rejects_a_date_outside_the_trip_window(test_engine):
@@ -939,7 +1047,10 @@ def test_direct_item_change_advances_the_option_c_itinerary_revision(test_engine
 
     assert response.status_code == 200, response.text
     with factory() as db:
-        assert db.get(Plan, seed.plan_id).itinerary_revision == before + 1
+        # A legacy plan is converted to independently persisted lanes on its
+        # first direct edit.  Those activity/time writes are real itinerary
+        # changes and each trigger intentionally advances the revision.
+        assert db.get(Plan, seed.plan_id).itinerary_revision > before
 
 
 # ---------------------------------------------------------------------------
@@ -1021,8 +1132,6 @@ def test_manual_add_rejects_invalid_placement_without_writing(test_engine):
         "outside-window": ({"day_date": "2026-08-20"}, 422, "invalid_direct_edit"),
         "before-window": ({"day_date": "2026-08-14"}, 422, "invalid_direct_edit"),
         "past-midnight": ({"start_hour": 23.5, "duration_min": 60}, 422, "invalid_direct_edit"),
-        "overlap-start": ({"start_hour": 10.5, "duration_min": 30}, 409, "schedule_conflict"),
-        "overlap-tail": ({"start_hour": 9.0, "duration_min": 90}, 409, "schedule_conflict"),
     }
     with _client(test_engine, seed.membership_id) as client:
         for key, (override, status, code) in cases.items():
@@ -1047,6 +1156,18 @@ def test_manual_add_rejects_invalid_placement_without_writing(test_engine):
     assert legacy.status_code == 422
     assert current["plan_revision"] == 0
     assert len(current["days"][0]["items"]) == 2
+
+
+def test_manual_add_allows_and_reports_an_ordinary_time_overlap(test_engine):
+    seed = _seed(test_engine)
+    with _client(test_engine, seed.membership_id) as client:
+        added = _add(client, seed, "add-overlap", start_hour=10.5, duration_min=30)
+        current = _current(client, seed)
+
+    assert added.status_code == 200, added.text
+    assert any(issue["code"] == "schedule_overlap" for issue in added.json()["issues"])
+    assert current["plan_revision"] == 1
+    assert any(issue["code"] == "schedule_overlap" for issue in current["issues"])
 
 
 def test_manual_add_allows_a_stop_that_touches_its_neighbour(test_engine):
