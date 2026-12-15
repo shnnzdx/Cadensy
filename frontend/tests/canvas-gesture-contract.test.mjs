@@ -165,6 +165,10 @@ test('trip switch and same-trip plan replacement clear editing state', () => {
     { tripId: 'trip-1', planId: 'plan-2' },
   ), true)
   assert.equal(workspaceIdentityChanged(
+    { tripId: 'trip-1', planId: 'plan-1', membershipId: 'member-a' },
+    { tripId: 'trip-1', planId: 'plan-1', membershipId: 'member-b' },
+  ), true)
+  assert.equal(workspaceIdentityChanged(
     { tripId: 'trip-1', planId: 'plan-1' },
     { tripId: 'trip-1', planId: 'plan-1' },
   ), false)

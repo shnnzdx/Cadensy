@@ -94,7 +94,9 @@ export const normalizeWorkspacePlan = (currentPlan, snapshot) => {
 const compareNativeStrings = (left, right) => left < right ? -1 : left > right ? 1 : 0
 
 const byPositionKey = (left, right) => (
-  compareNativeStrings(String(left.position_key ?? ''), String(right.position_key ?? ''))
+  (Number.isFinite(Number(left.preview_position)) && Number.isFinite(Number(right.preview_position))
+    ? Number(left.preview_position) - Number(right.preview_position)
+    : compareNativeStrings(String(left.position_key ?? ''), String(right.position_key ?? '')))
   || compareNativeStrings(String(left.id), String(right.id))
 )
 
@@ -144,6 +146,7 @@ export const independentWorkspaceLanes = (days, snapshot) => {
     const item = itemById.get(card.id) || {
       id: card.id,
       activityCardId: card.id,
+      pending: Boolean(card.pending),
       timeCardId: null,
       kind: 'plan',
       title: card.title || 'Untitled activity',
