@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { draggable, dropTargetForElements, monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter'
+import { autoScrollForElements } from '@atlaskit/pragmatic-drag-and-drop-auto-scroll/element'
+import { attachClosestEdge, extractClosestEdge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge'
 import {
   itemMapCoords,
   pendingWriteForWorkspace,
@@ -19,6 +22,7 @@ import {
 import ActivityApprovalControl from './ActivityApprovalControl.jsx'
 import RequestChangeComposer from './RequestChangeComposer.jsx'
 import { independentWorkspaceLanes } from '../workspaceSnapshot.js'
+import { replaceActivityCardOperation } from './cardOperationContract.js'
 
 const cx = (...classes) => classes.filter(Boolean).join(' ')
 
@@ -97,6 +101,34 @@ const endTimeFor = item => {
   return endHour <= 24 ? timeInputFromHour(endHour) : null
 }
 
+const cardTargetAtPoint = (x, y) => {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null
+  const hit = document.elementFromPoint(x, y)
+  const card = hit?.closest?.('[data-cw-card-id]')
+  if (card) {
+    const rect = card.getBoundingClientRect()
+    return {
+      cardType: card.dataset.cwCardType,
+      cardId: card.dataset.cwCardId,
+      dayDate: card.dataset.cwDay,
+      edge: y > rect.top + rect.height / 2 ? 'bottom' : 'top',
+    }
+  }
+  const lane = hit?.closest?.('[data-cw-lane]')
+  return lane ? { cardType: lane.dataset.cwType, cardId: null, dayDate: lane.dataset.cwDay } : null
+}
+
+const cardTargetFromLocation = location => {
+  const target = location?.current?.dropTargets?.[0]?.data
+  if (!target) return null
+  return { ...target, edge: extractClosestEdge(target) }
+}
+
+const readCardRectangles = root => new Map([...root.querySelectorAll('[data-cw-card-id]')].map(node => {
+  const rect = node.getBoundingClientRect()
+  return [node.dataset.cwCardId, { left: rect.left, top: rect.top }]
+}))
+
 function ReplacePopover({ item, app, onClose }) {
   const [query, setQuery] = useState('')
   const [candidates, setCandidates] = useState([])
@@ -128,52 +160,44 @@ function ReplacePopover({ item, app, onClose }) {
   }, [item.id])
 
   useEffect(() => {
-    const pending = pendingWriteForWorkspace(app.pendingA1Write, { tripId: app.activeTripId, planId: app.planId })
-    if (pending?.kind === 'replace' && pending.status === 'unknown') {
-      setAttempt(pending)
-      const pendingItemId = pending.payload?.[0]?.item_id
-      setError(pendingItemId && pendingItemId !== item.id
-        ? 'Finish or retry the current edit first.'
-        : 'The plan did not confirm this replacement. Retry sends the same request.')
-      return
+    const pending = attempt?.id && app.pendingCardOperations?.find(entry => entry.id === attempt.id)
+    if (pending?.status === 'unknown') {
+      setAttempt(current => current?.id === pending.id ? { ...current, status: 'unknown' } : current)
+      setError('The result is unknown. Retry sends the same operation key.')
+    } else if (pending?.status === 'conflicted') {
+      setAttempt(current => current?.id === pending.id ? { ...current, status: 'conflicted' } : current)
+      setError(pending.failure?.message || 'This activity changed elsewhere. Refresh before replacing it.')
     }
-    setAttempt(current => syncLocalAttemptWithPending(pending, current, { tripId: app.activeTripId, planId: app.planId }))
-    setError(current => current.includes('Retry sends the same request') || current === 'Finish or retry the current edit first.' ? '' : current)
-  }, [app.activeTripId, app.pendingA1Write, app.planId, item.id])
+  }, [app.pendingCardOperations, attempt?.id])
 
   const apply = async () => {
     if (!selected) return
     const patch = replacementPatch(selected)
-    const operation = replaceOperation(item.id, patch)
+    const card = (app.workspaceSnapshot?.activity_cards || []).find(candidate => candidate.id === (item.activityCardId || item.id))
+    const operation = card && replaceActivityCardOperation(card, patch)
     if (!operation) {
       setError('Choose a place with a name and location.')
       return
     }
-    const decision = seedWorkspaceAttempt(app.pendingA1Write, attempt, {
-      kind: 'replace',
-      tripId: attempt && !attempt.done ? attempt.tripId : app.activeTripId,
-      planId: attempt && !attempt.done ? attempt.planId : app.planId,
-      expectedRevision: attempt && !attempt.done ? attempt.expectedRevision : app.planRevision,
-      payload: [operation],
-    })
-    if (decision.blocked) {
-      setError(decision.reason === 'snapshot_pending'
-        ? 'Refresh the itinerary before replacing this place.'
-        : 'Finish or retry the current edit first.')
+    setError('')
+    if (attempt?.status === 'unknown' && attempt.id) {
+      const result = await app.retryCardOperation?.(attempt.id)
+      if (result?.outcome === 'acknowledged') {
+        setAttempt(null)
+        app.notify?.('Place replaced')
+        onClose()
+      } else setError(result?.failure?.message || 'The replacement result is still unknown.')
       return
     }
-    const nextAttempt = decision.attempt
-    setAttempt(nextAttempt)
-    setError('')
-    const result = await app.submitDirectEdit({
-      operations: nextAttempt.payload,
-      idempotencyKey: nextAttempt.idempotencyKey,
-      expectedRevision: nextAttempt.expectedRevision,
-      tripId: nextAttempt.tripId,
-      planId: nextAttempt.planId,
-      kind: nextAttempt.kind,
-    })
-    if (result?.outcome === 'committed' || result?.outcome === 'replayed') {
+    const submitted = app.submitCardOperations?.([operation], { resources: [`card:activity:${card.id}`, `activity:${card.day_date || ''}`] })
+    if (!submitted?.result) {
+      setError('The replacement could not be queued.')
+      return
+    }
+    setAttempt({ id: submitted.id, status: 'sending' })
+    const result = await submitted.result
+    if (result?.outcome === 'acknowledged') {
+      setAttempt(null)
       app.notify?.('Place replaced')
       onClose()
       return
@@ -182,7 +206,13 @@ function ReplacePopover({ item, app, onClose }) {
       setError(result.failure?.message || 'The plan did not confirm this replacement.')
       return
     }
-    setAttempt({ ...nextAttempt, done: true })
+    if (result?.outcome === 'conflicted') {
+      setAttempt({ status: 'conflicted' })
+      await app.refreshPlan?.().catch(() => null)
+      setError(result.failure?.message || 'This activity changed elsewhere. Review the latest version, then reapply if you still want this replacement.')
+      return
+    }
+    setAttempt(null)
     setError(result?.failure?.message || 'The place was not changed.')
   }
 
@@ -202,56 +232,77 @@ function ReplacePopover({ item, app, onClose }) {
       </button>)}
       {!loading && candidates.length === 0 && <p>No places found. Try a broader word.</p>}
     </div>
-    <button type="button" className="canvasPrimary" disabled={!selected} onClick={apply}>{attempt && !attempt.done ? 'Retry same replacement' : 'Replace place'}</button>
+    <button type="button" className="canvasPrimary" disabled={!selected} onClick={apply}>{attempt?.status === 'unknown' ? 'Retry same replacement' : attempt?.status === 'conflicted' ? 'Reapply replacement' : 'Replace place'}</button>
   </div>
 }
 
-const TimeCardLaneItem = ({ card, day, canvas }) => {
-  const [timeEditing, setTimeEditing] = useState(false)
+const TimeCardLaneItem = ({ card, day, dayOptions, canvas }) => {
   const timeInputRef = useRef(null)
   const item = card.compatibilityItem
   const knownTime = card.time_value != null && Number.isFinite(Number(card.time_value))
-  const canEdit = Boolean(item && knownTime && itemCanEdit(item))
-  const isDragSource = Boolean(item && canvas.drag?.sourceItemIds?.includes(item.id))
+  const canEdit = item ? itemCanEdit(item) : Boolean(canvas.canEditIndependentTime)
+  const isDragSource = canvas.cardDrag?.cardId === card.id || Boolean(item && canvas.drag?.sourceItemIds?.includes(item.id))
   const selected = item ? canvas.isSelected(item.id, 'time') : false
   const timeText = knownTime ? timeInputFromHour(card.time_value) : 'Time unavailable'
+  const draft = canvas.timeDraft(card.id)
+  const timeEditing = Boolean(draft && ['editing', 'invalid', 'rejected', 'queued', 'sending'].includes(draft.status))
+  const saveState = canvas.timeCardSaveState(card.id)
 
   useEffect(() => {
-    if (timeEditing) timeInputRef.current?.focus()
-  }, [timeEditing])
+    if (timeEditing && draft?.focused) timeInputRef.current?.focus()
+  }, [draft?.focused, timeEditing])
 
-  return <div className={cx('independentTimeCard', timeEditing && 'isEditing', isDragSource && 'isSource', isDragSource && canvas.drag?.mode && `is-${canvas.drag.mode}`)} data-time-card-id={card.id} data-card-id={card.id} onPointerDown={!item ? event => event.stopPropagation() : undefined}>
+  return <div className={cx('independentTimeCard', timeEditing && 'isEditing', isDragSource && 'isSource', isDragSource && canvas.cardDrag?.cardType && `is-${canvas.cardDrag.cardType}`, isDragSource && canvas.drag?.mode && `is-${canvas.drag.mode}`)} data-time-card-id={card.id} data-card-id={card.id} data-cw-card-id={card.id} data-cw-card-type="time" data-cw-day={card.day_date}>
     <div
       className={cx('timeBlock', selected && 'isSelected', itemIsProtected(item || {}) && 'isProtected')}
       data-canvas-block={item ? 'time' : undefined}
       data-item-id={item?.id}
       data-day-id={day.id}
-      onPointerDown={item ? event => canvas.beginPointer(event, { kind: 'block', blockType: 'time', itemId: item.id, dayId: day.id }) : undefined}
+      onPointerDown={item ? event => {
+        if (event.target.closest?.('[data-cw-draggable]')) return
+        canvas.beginPointer(event, { kind: 'block', blockType: 'time', itemId: item.id, dayId: day.id })
+      } : undefined}
     >
-      {canEdit && <button type="button" className="timeDragHandle" data-drag-handle aria-label={`Drag time card ${timeText}`} onPointerDown={event => { event.stopPropagation(); canvas.beginPointer(event, { kind: 'block', blockType: 'time', itemId: item.id, dayId: day.id }) }}><Icon name="grip" /></button>}
+      {canEdit && <button type="button" className="timeDragHandle" data-drag-handle data-cw-draggable aria-label={`Drag time card ${timeText}`}><Icon name="grip" /></button>}
       <div className="timeLabel">
         {timeEditing ? <input
           ref={timeInputRef}
           className="activityStartTime independentTimeInput"
           type="time"
           step="60"
-          aria-label={`Start time for ${item.title}`}
-          value={timeInputFromHour(card.time_value)}
-          onBlur={() => setTimeEditing(false)}
-          onChange={event => canvas.onTimeInput(item, event.target.value)}
+          aria-label={`Start time for ${item?.title || 'time card'}`}
+          aria-invalid={draft.status === 'invalid' || draft.status === 'rejected'}
+          readOnly={draft.submitted}
+          aria-describedby={draft.error ? `time-card-error-${card.id}` : undefined}
+          value={draft.value}
+          onFocus={() => canvas.setTimeFocus(card.id, true)}
+          onBlur={() => { canvas.setTimeFocus(card.id, false); void canvas.commitTimeEdit(card.id) }}
+          onChange={event => canvas.onTimeInput(card, event.target.value)}
+          onCompositionStart={() => canvas.setTimeComposition(card.id, true)}
+          onCompositionEnd={event => { canvas.setTimeComposition(card.id, false); canvas.onTimeInput(card, event.currentTarget.value) }}
           onKeyDown={event => {
-            if (event.key === 'Escape') setTimeEditing(false)
-            canvas.onTimeKeyDown(event, item)
+            canvas.onTimeKeyDown(event, card)
           }}
-        /> : canEdit ? <button type="button" className="timeEditButton timeNodeStart" aria-label={`Edit start time for ${item.title}`} onPointerDown={event => event.stopPropagation()} onClick={() => setTimeEditing(true)}>{timeText}</button> : <span className="timeNodeStart">{timeText}</span>}
+        /> : canEdit ? <button type="button" className="timeEditButton timeNodeStart" aria-label={`Edit start time for ${item?.title || 'time card'}`} onPointerDown={event => event.stopPropagation()} onClick={() => canvas.beginTimeEdit(card)}>{timeText}</button> : <span className="timeNodeStart">{timeText}</span>}
         {item && <span className="timeNodeEnd">{endTimeFor(item) ? `Ends ${endTimeFor(item)}` : 'End time unavailable'}</span>}
       </div>
     </div>
+    {draft?.error && draft.status !== 'conflict' && <p id={`time-card-error-${card.id}`} className="timeCardSaveFeedback isError" role="alert">{draft.error}</p>}
+    {saveState?.status === 'saving' && <p className="timeCardSaveFeedback" role="status">Saving time…</p>}
+    {saveState?.status === 'saved' && <p className="timeCardSaveFeedback" role="status">Saved</p>}
+    {saveState?.status === 'unknown' && <p className="timeCardSaveFeedback isError" role="alert">Connection lost. {saveState.message} <button type="button" onClick={() => canvas.retryTimeCard(card.id, saveState.operationId)}>Retry same save</button></p>}
+    {saveState?.status === 'conflict' && draft?.status === 'conflict' && <div className="timeCardSaveFeedback isError" role="alert"><span>{saveState.message} Your time: {draft.value || '—'}.</span><button type="button" onClick={() => canvas.reapplyTimeConflict(card.id)}>Reapply my time</button><button type="button" onClick={() => canvas.discardTimeConflict(card.id)}>Use latest time</button></div>}
+    {saveState?.status === 'rejected' && !timeEditing && !draft?.error && <p className="timeCardSaveFeedback isError" role="alert">{saveState.message}</p>}
+    {canEdit && <div className="cardMoveControls" aria-label={`Keyboard movement for ${item?.title || 'time card'}`}>
+      <button type="button" onClick={() => canvas.moveCardBy('time', card.id, -1)}>Move earlier</button>
+      <button type="button" onClick={() => canvas.moveCardBy('time', card.id, 1)}>Move later</button>
+      <label className="visuallyHidden">Move time card to date<select value={card.day_date || ''} onChange={event => canvas.moveCardToDate('time', card.id, event.target.value)}><option value={card.day_date || ''}>Current date</option>{dayOptions.filter(date => date !== card.day_date).map(date => <option key={date} value={date}>{date}</option>)}</select></label>
+    </div>}
     {card.issues?.map((issue, index) => <p className="cardAdvisoryIssue" role="note" key={`${issue.code}-${index}`}>{issue.label}</p>)}
   </div>
 }
 
-function CanvasRow({ item, day, index, nextItem, view, actions, canvas, issues = [] }) {
+function CanvasRow({ item, day, dayOptions, index, nextItem, view, actions, canvas, issues = [] }) {
   const { app } = view
   const protectedItem = itemIsProtected(item)
   const canEdit = itemCanEdit(item)
@@ -259,7 +310,7 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas, issues =
   const canRequestChange = itemCanRequestChange(item)
   const protectionLabel = protectionReasonLabel(item)
   const activitySelected = canvas.isSelected(item.id, 'activity')
-  const isDragSource = canvas.drag?.sourceItemIds?.includes(item.id)
+  const isDragSource = canvas.cardDrag?.cardId === (item.activityCardId || item.id) || canvas.drag?.sourceItemIds?.includes(item.id)
   const dropType = canvas.drag?.mode === 'activity' && canvas.drag?.targetItemId === item.id
     ? canvas.drag.type
     : null
@@ -268,19 +319,25 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas, issues =
   const comments = view.comments[item.id] || []
   const history = view.changeHistory[item.id] || []
 
-  return <div className={cx('canvasStop', 'is-independent-activity', isDragSource && 'isSource', isDragSource && canvas.drag?.mode && `is-${canvas.drag.mode}`)}>
+  return <div className={cx('canvasStop', 'is-independent-activity', isDragSource && 'isSource', isDragSource && canvas.cardDrag?.cardType && `is-${canvas.cardDrag.cardType}`, isDragSource && canvas.drag?.mode && `is-${canvas.drag.mode}`)}>
     <div className="canvasRow canvasRowActivityOnly">
       <article
         id={`trip-item-${item.id}`}
         className={cx('canvasActivity', item.isMeal && 'isMeal', protectedItem && 'isProtected', activitySelected && 'isSelected', view.selectedTripItemId === item.id && 'isMapSelected', view.highlightedItemId === item.id && 'isHighlighted', dropType && `drop-${dropType}`)}
         data-canvas-block="activity"
         data-card-id={item.activityCardId || item.id}
+        data-cw-card-id={item.activityCardId || item.id}
+        data-cw-card-type="activity"
+        data-cw-day={item.dayDate || day.dayDate || ''}
         data-projected-time-card-id={item.timeCardId || undefined}
         data-item-id={item.id}
         data-day-id={day.id}
-        onPointerDown={event => canvas.beginPointer(event, { kind: 'block', blockType: 'activity', itemId: item.id, dayId: day.id })}
+        onPointerDown={event => {
+          if (event.target.closest?.('[data-cw-draggable]')) return
+          canvas.beginPointer(event, { kind: 'block', blockType: 'activity', itemId: item.id, dayId: day.id })
+        }}
       >
-        <button type="button" className="dragHandle" data-drag-handle aria-label={`Drag activity ${item.title}`} onPointerDown={event => { event.stopPropagation(); canvas.beginPointer(event, { kind: 'block', blockType: 'activity', itemId: item.id, dayId: day.id }) }}><Icon name="grip" /></button>
+        {canEdit && <button type="button" className="dragHandle" data-drag-handle data-cw-draggable aria-label={`Drag activity ${item.title}`}><Icon name="grip" /></button>}
         <div className="canvasActivityBody">
           <div className="canvasTitleLine">
             <h3><span className="canvasActivityIndex" aria-hidden="true">{index + 1}</span>{placeDisplayName(item.title)}</h3>
@@ -304,6 +361,9 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas, issues =
             <button type="button" className="canvasAction" aria-label={`Discuss ${item.title}`} title="Discuss" onClick={() => actions.toggleCommentComposer(item.id)}><Icon name="discuss" /><span className="canvasActionLabel">Discuss</span>{comments.length > 0 && <i>{comments.length}</i>}</button>
             <button type="button" className="canvasAction" aria-label={`Ask Cadensy about ${item.title}`} title="Ask Cadensy" onClick={() => actions.openDrawer(item, 'ask', day)}><Icon name="spark" /><span className="canvasActionLabel">Ask Cadensy</span></button>
             {canEdit && <button type="button" className="canvasAction" aria-label={`Replace place for ${item.title}`} title="Replace place" onClick={() => canvas.openReplace(canvas.replaceItemId === item.id ? null : item.id)}><Icon name="replace" /><span className="canvasActionLabel">Replace</span></button>}
+            <button type="button" className="canvasAction cardMoveKeyboard" aria-label={`Move ${item.title} earlier`} title="Move earlier" onClick={() => canvas.moveCardBy('activity', item.activityCardId || item.id, -1)}>↑<span className="canvasActionLabel">Move earlier</span></button>
+            <button type="button" className="canvasAction cardMoveKeyboard" aria-label={`Move ${item.title} later`} title="Move later" onClick={() => canvas.moveCardBy('activity', item.activityCardId || item.id, 1)}>↓<span className="canvasActionLabel">Move later</span></button>
+            <label className="visuallyHidden">Move activity to date<select value={item.dayDate || ''} onChange={event => canvas.moveCardToDate('activity', item.activityCardId || item.id, event.target.value)}><option value={item.dayDate || ''}>Current date</option>{dayOptions.filter(date => date !== item.dayDate).map(date => <option key={date} value={date}>{date}</option>)}</select></label>
             {canManageBooking && <button type="button" className="canvasAction" aria-label={item.booked ? `Remove booked status for ${item.title}` : `Mark ${item.title} as booked`} title={item.booked ? 'Booked' : 'Mark booked'} disabled={app.loading.action} onClick={() => actions.toggleBooked(item)}><Icon name="book" /><span className="canvasActionLabel">{item.booked ? 'Booked' : 'Book'}</span></button>}
             <button type="button" className="canvasAction" aria-label={`View history for ${item.title}`} title="History" disabled={!history.length} onClick={() => actions.toggleHistory(item.id)}><Icon name="history" /><span className="canvasActionLabel">History</span></button>
             {canEdit && <button type="button" className="canvasAction canvasRemove" aria-label={`Remove ${item.title}`} title="Remove" onClick={() => canvas.requestRemove(item.id)}><Icon name="remove" /><span className="canvasActionLabel">Remove</span></button>}
@@ -338,6 +398,10 @@ function CanvasRow({ item, day, index, nextItem, view, actions, canvas, issues =
 }
 
 export default function ItineraryCanvas({ view, actions, canvas }) {
+  const rootRef = useRef(null)
+  const priorRectsRef = useRef(new Map())
+  const hoveredDropTargetRef = useRef(null)
+  const activeDragSourceRef = useRef(null)
   useEffect(() => {
     const nodes = [...document.querySelectorAll('.itineraryCanvas [data-day-viewport]')]
     const stops = nodes.map(node => {
@@ -366,13 +430,160 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
     return () => stops.forEach(stop => stop())
   }, [canvas.restoreScroll, view.days, view.openDays])
 
-  const laneDays = independentWorkspaceLanes(view.days, view.app.workspaceSnapshot)
+  const laneDays = independentWorkspaceLanes(view.days, canvas.previewSnapshot || view.app.renderedWorkspaceSnapshot || view.app.workspaceSnapshot)
   const selectionCount = canvas.selection.times.length + canvas.selection.activities.length
+  const dayOptions = laneDays.map(day => day.dayDate).filter(Boolean)
+  const unknownCardOperation = (view.app.pendingCardOperations || []).find(operation => operation.status === 'unknown')
 
-  return <div className={cx('itineraryCanvas', 'accordionPlan', canvas.drag && 'isDragging')}>
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) return undefined
+    const cleanups = [monitorForElements({
+      element: root,
+      onDragStart({ source }) {
+        hoveredDropTargetRef.current = null
+        activeDragSourceRef.current = source.data
+        canvas.beginCardDrag(source.data)
+      },
+      onDrag({ location }) {
+        const input = location?.current?.input
+        const hasPoint = Number.isFinite(input?.clientX) && Number.isFinite(input?.clientY)
+        const locationTarget = cardTargetFromLocation(location)
+        const pointTarget = hasPoint ? cardTargetAtPoint(input.clientX, input.clientY) : null
+        const target = locationTarget || pointTarget
+        const activeSource = activeDragSourceRef.current
+        const isPreviewSource = target?.cardId && target.cardId === activeSource?.cardId && target.cardType === activeSource?.cardType
+        if (!target) hoveredDropTargetRef.current = null
+        else if (!isPreviewSource) hoveredDropTargetRef.current = target
+        if (!isPreviewSource) canvas.hoverCardTarget(target)
+      },
+      onDrop({ location }) {
+        const input = location?.current?.input
+        const pointTarget = cardTargetAtPoint(input?.clientX, input?.clientY)
+        const locationTarget = cardTargetFromLocation(location)
+        const rawTarget = locationTarget || pointTarget
+        const activeSource = activeDragSourceRef.current
+        const isPreviewSource = rawTarget?.cardId && rawTarget.cardId === activeSource?.cardId && rawTarget.cardType === activeSource?.cardType
+        const hasDropTarget = (location?.current?.dropTargets || []).length > 0
+        const target = isPreviewSource && hasDropTarget ? hoveredDropTargetRef.current : rawTarget
+        hoveredDropTargetRef.current = null
+        activeDragSourceRef.current = null
+        void canvas.finishCardDrag(target, false)
+      },
+    })]
+    const scrollRegion = root.querySelector('[data-day-viewport]') || root
+    cleanups.push(autoScrollForElements({ element: scrollRegion }))
+    for (const handle of root.querySelectorAll('[data-cw-draggable]')) {
+      const card = handle.closest('[data-cw-card-id]')
+      if (!card) continue
+      const data = {
+        cardId: card.dataset.cwCardId,
+        cardType: card.dataset.cwCardType,
+        dayDate: card.dataset.cwDay,
+      }
+      cleanups.push(draggable({
+        element: handle,
+        getInitialData: () => data,
+        onGenerateDragPreview({ nativeSetDragImage }) { nativeSetDragImage(card, 18, 18) },
+      }))
+    }
+    for (const lane of root.querySelectorAll('[data-cw-lane]')) {
+      cleanups.push(dropTargetForElements({
+        element: lane,
+        canDrop: ({ source }) => source.data.cardType === lane.dataset.cwType,
+        getData: () => ({ cardType: lane.dataset.cwType, cardId: null, dayDate: lane.dataset.cwDay }),
+      }))
+    }
+    for (const card of root.querySelectorAll('[data-cw-card-id]')) {
+      const data = { cardType: card.dataset.cwCardType, cardId: card.dataset.cwCardId, dayDate: card.dataset.cwDay }
+      cleanups.push(dropTargetForElements({
+        element: card,
+        canDrop: ({ source }) => source.data.cardType === data.cardType,
+        getData: ({ input, element }) => attachClosestEdge(data, { element, input, allowedEdges: ['top', 'bottom'] }),
+      }))
+    }
+
+    // Pragmatic supplies native drag activation and target tracking. Touch long-press is
+    // the small Cadensy adapter retained from CW-04 for platforms without native DnD.
+    let touch = null
+    const onTouchDown = event => {
+      if (event.pointerType !== 'touch' || event.button !== 0) return
+      const handle = event.target.closest?.('[data-cw-draggable]')
+      const card = handle?.closest?.('[data-cw-card-id]')
+      if (!card) return
+      const data = { cardId: card.dataset.cwCardId, cardType: card.dataset.cwCardType, dayDate: card.dataset.cwDay }
+      touch = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, data, started: false, timer: 0, handle }
+      try { handle.setPointerCapture(event.pointerId) } catch {}
+      touch.timer = window.setTimeout(() => {
+        if (!touch || touch.pointerId !== event.pointerId) return
+        touch.started = canvas.beginCardDrag(data)
+      }, 220)
+    }
+    const onTouchMove = event => {
+      if (!touch || touch.pointerId !== event.pointerId) return
+      if (!touch.started && Math.hypot(event.clientX - touch.x, event.clientY - touch.y) > 8) {
+        window.clearTimeout(touch.timer)
+        touch = null
+        return
+      }
+      if (!touch.started) return
+      event.preventDefault()
+      canvas.hoverCardTarget(cardTargetAtPoint(event.clientX, event.clientY))
+    }
+    const onTouchUp = event => {
+      if (!touch || touch.pointerId !== event.pointerId) return
+      window.clearTimeout(touch.timer)
+      if (touch.started) void canvas.finishCardDrag(cardTargetAtPoint(event.clientX, event.clientY), false)
+      touch = null
+    }
+    const onTouchCancel = event => {
+      if (!touch || (event.pointerId != null && touch.pointerId !== event.pointerId)) return
+      window.clearTimeout(touch.timer)
+      if (touch.started) canvas.cancelCardDrag()
+      touch = null
+    }
+    root.addEventListener('pointerdown', onTouchDown, true)
+    root.addEventListener('pointermove', onTouchMove, { capture: true, passive: false })
+    root.addEventListener('pointerup', onTouchUp, true)
+    root.addEventListener('pointercancel', onTouchCancel, true)
+    cleanups.push(() => {
+      root.removeEventListener('pointerdown', onTouchDown, true)
+      root.removeEventListener('pointermove', onTouchMove, true)
+      root.removeEventListener('pointerup', onTouchUp, true)
+      root.removeEventListener('pointercancel', onTouchCancel, true)
+      if (touch) window.clearTimeout(touch.timer)
+    })
+    return () => cleanups.reverse().forEach(cleanup => cleanup())
+  }, [canvas.beginCardDrag, canvas.cancelCardDrag, canvas.finishCardDrag, canvas.hoverCardTarget, view.app.renderedWorkspaceSnapshot, view.app.workspaceSnapshot, view.openDays])
+
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    const previous = priorRectsRef.current
+    const current = readCardRectangles(root)
+    if (!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+      for (const [id, rect] of current) {
+        const old = previous.get(id)
+        if (!old) continue
+        const dx = old.left - rect.left
+        const dy = old.top - rect.top
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue
+        const node = root.querySelector(`[data-cw-card-id="${CSS.escape(id)}"]`)
+        node?.animate?.([
+          { transform: `translate(${dx}px, ${dy}px)` },
+          { transform: 'translate(0, 0)' },
+        ], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' })
+      }
+    }
+    priorRectsRef.current = current
+  }, [canvas.previewSnapshot])
+
+  return <div ref={rootRef} className={cx('itineraryCanvas', 'accordionPlan', (canvas.drag || canvas.cardDrag) && 'isDragging')}>
     <div className="canvasStatus" role="status" aria-live="polite">
       {selectionCount > 0 && <span>{selectionCount} selected · Esc clears</span>}
       {canvas.feedback && <span className={`canvasFeedback is-${canvas.feedback.tone}`}>{canvas.feedback.text}</span>}
+      {unknownCardOperation && <span className="canvasRecoveryAction" role="alert">A card save has an unknown result. <button type="button" onClick={() => view.app.retryCardOperation?.(unknownCardOperation.id)}>Retry same operation</button></span>}
+      {canvas.cardConflict && <span className="canvasConflict" role="alert"><span>{canvas.cardConflict.message}</span><button type="button" onClick={canvas.reapplyCardConflict}>Reapply to latest card</button><button type="button" onClick={canvas.discardCardConflict}>Discard</button></span>}
       {canvas.recovery?.type === 'refresh' && <button type="button" onClick={canvas.refreshItinerary}>{canvas.recovery.label}</button>}
       {canvas.recovery?.type === 'retry' && <button type="button" onClick={canvas.retry}>{canvas.recovery.label}</button>}
       {canvas.conflict && <span className="canvasConflict">
@@ -417,25 +628,22 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
             onScroll={event => canvas.onDayScroll(day.id, event.currentTarget)}
             onPointerDown={event => canvas.beginPointer(event, { kind: 'marquee', dayId: day.id })}
           >
-            {day.empty && <div className="canvasEmptyDay">
-              <p>No stops on this day yet.</p>
-              <button type="button" onClick={() => actions.openAddStop(day, { position: 'empty' })}><Icon name="add" />Add stop</button>
-            </div>}
-            {!day.empty && <div className="independentCardLanes" data-independent-card-lanes>
-              <section className="timeCardLane" aria-label={`Time cards for ${day.label}`}>
+            <div className="independentCardLanes" data-independent-card-lanes>
+              <section className="timeCardLane" aria-label={`Time cards for ${day.label}`} data-cw-lane data-cw-type="time" data-cw-day={day.dayDate || ''}>
                 <span className="independentLaneLabel">Time cards</span>
-                {day.timeCards.map(card => <TimeCardLaneItem key={card.id} card={card} day={day} canvas={canvas} />)}
+                {day.timeCards.map(card => <TimeCardLaneItem key={card.id} card={card} day={day} dayOptions={dayOptions} canvas={canvas} />)}
+                {day.timeCards.length === 0 && <div className="canvasEmptyDay"><p>No time cards on this day.</p></div>}
               </section>
-              <section className="activityCardLane" aria-label={`Activity cards for ${day.label}`}>
+              <section className="activityCardLane" aria-label={`Activity cards for ${day.label}`} data-cw-lane data-cw-type="activity" data-cw-day={day.dayDate || ''}>
                 <span className="independentLaneLabel">Activities</span>
                 {day.activityCards.length > 0 && <div className="canvasConnector canvasDayStart">
                   <span>Start of day</span>
                   <button type="button" onClick={() => actions.openAddStop(day, { position: 'before', beforeItem: day.activityCards[0].item })}><Icon name="add" />Add stop</button>
                 </div>}
                 {day.activityCards.length === 0 && <div className="canvasEmptyDay"><p>No activity cards on this day.</p><button type="button" onClick={() => actions.openAddStop(day, { position: 'empty' })}><Icon name="add" />Add stop</button></div>}
-                {day.activityCards.map(({ card, item, issues = [] }, index) => <CanvasRow key={card.id} item={item} day={day} index={index} nextItem={day.activityCards[index + 1]?.item} view={view} actions={actions} canvas={canvas} issues={issues} />)}
+                {day.activityCards.map(({ card, item, issues = [] }, index) => <CanvasRow key={card.id} item={item} day={day} dayOptions={dayOptions} index={index} nextItem={day.activityCards[index + 1]?.item} view={view} actions={actions} canvas={canvas} issues={issues} />)}
               </section>
-            </div>}
+            </div>
           </div>
         </div></div>}
       </section>

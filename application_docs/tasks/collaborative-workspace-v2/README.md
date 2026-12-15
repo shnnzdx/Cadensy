@@ -2,8 +2,8 @@
 
 *Independent cards. Natural editing. Shared decisions.*
 
-Status: **CW-01/#112, CW-02/#113, and CW-03/#114 are merged. CW-04 has selected Pragmatic Drag and Drop with Live Layout Preview + FLIP; implementation, dependency cleanup, and final review are tracked in existing PR [#116](https://github.com/shnnzdx/Cadensy/pull/116). CW-05 is handed off but not started. No merge, production migration, or release is authorized here.**
-Updated: 2026-12-15 (America/Chicago). CW-04 base / current Main: [d4518d4](https://github.com/shnnzdx/Cadensy/commit/d4518d499d5e1d6909d1834406b7e3858db25e74), the CW-03 merge commit; latest remote Main was rechecked during closeout and had no newer Planner commits.
+Status: **CW-01/#112 through CW-04/#116 are merged. CW-05 production Canvas integration and collaborative editing runtime are under final verification on `feat/cw05-collaborative-editing-runtime`; Draft PR and final CI are pending. No merge, production migration, or release is authorized here.**
+Updated: 2026-12-15 (America/Chicago). CW-05 started from Main [0784287](https://github.com/shnnzdx/Cadensy/commit/0784287e098efef7f47cf8642b755a36dce44bec). Main advanced with documentation-only PR #117 to [f01c87a](https://github.com/shnnzdx/Cadensy/commit/f01c87a); it is being integrated without Planner source changes.
 
 [Application index](../../README.md) · [Engineering Harness](../../../harness/README.md) · [Planner workstream](../../../AI_enhanced/next-generation-agent/README.md) · [Prior governed collaboration](../governed-realtime-collaboration/README.md)
 
@@ -127,8 +127,8 @@ Use one useful vertical slice at a time. Status here is planned, not implementat
 | CW-01 — MERGED in PR #112 | Independent card persistence, rank implementation, migration, initializer and projection. | Accepted head `bd13ac5`; merge commit `12cff8d`. PR #112 records 12 passing checks. No production migration or release. |
 | CW-02 — MERGED in PR #113 | Semantic card commands and snapshot, card OCC, ordered moves, projection governance, advisory conflicts, and legacy read/write compatibility. | Accepted head `b43928c`; merged into Main at `1391e05`. Stabilization evidence is recorded below; no production migration or release. |
 | CW-03 — MERGED in PR #114 | Gradually extract workspace Query/Zustand state, preserve session/navigation/Plan boundary and legacy callers until switched; remove Duration UI in bounded slice. | Final integration evidence and merge are recorded below. No unrelated UI redesign. |
-| CW-04 — DRAFT PR #116; Owner comparison pending | Drag A/B using the same fixture and domain intent adapter; compare actual browser behavior. | Two reproducible demos, same browser/fixture, production-build measurements, keyboard/touch/cancel/scroll and safety behavior. Owner selects the framework after hands-on review; remove the other dependency only in the authorized integration change. |
-| CW-05 — after CW-02/03/04 | Wire winner, drafts, optimistic overlay, automatic commit, queue and conflict recovery. | Two-member browser scenario with latency, failed/unknown save, duplicate Enter/blur, no flicker/draft loss, independent cards and no write on cancel/offline. |
+| CW-04 — MERGED in PR #116 | Compared the two prototypes and selected Pragmatic DnD + Live Layout Preview + FLIP. | Final decision and evidence are recorded below. |
+| CW-05 — implementation in final verification | Production Canvas integration, local drafts, semantic-operation queue, optimistic overlay, autosave, and conflict/unknown recovery. | Two-member browser scenario with latency, failed/unknown save, duplicate Enter/blur, no flicker/draft loss, independent cards and no write on cancel/offline. Final evidence is recorded below. |
 | CW-06 — after CW-02; integrate CW-05 | Scoped SSE, presence TTL and recovery, safe coalescing and permission rechecks. | Cross-process PostgreSQL notification + SSE, multi-scope burst, reconnect/missed notifications, revoked membership, presence expiry and no business revision bump. |
 | CW-07 — after CW-05/06 | Final validation/export gate, projection-based governance, coordinated cutover, end-to-end acceptance. | Approval/validation/export same version, overlap blocks export but not editing, new edits invalidate readiness, migration/release plan and required CI; no deployment without authorization. |
 
@@ -314,9 +314,9 @@ The selected Pragmatic reference retains these CW-05 contracts:
 
 The touch adapter is custom Cadensy code: 220 ms long-press activation, 8 px movement tolerance, pointer capture, `elementFromPoint` target resolution, and lane-leave clearing. These are maintenance responsibilities outside Pragmatic's native adapter guarantee. The prior touch evidence used Chromium CDP emulation only. Physical devices have not been tested; CW-05 must verify real phone long-press, scrolling, drag targeting and cancellation before shipping.
 
-### CW-05 handoff — not started
+### CW-05 handoff — superseded by the implementation below
 
-CW-04 has completed framework selection and interaction-mechanism validation. CW-05 owns production Canvas integration and must replace the mock executor with the real Card Operations API. Its acceptance scope includes:
+At CW-04 closeout, framework selection and interaction-mechanism validation were complete. The handoff asked CW-05 to replace the prototype executor with the real Card Operations API and cover:
 
 - TimeCard edit and autosave.
 - A card-level optimistic overlay; pending mutations and their dependency ordering.
@@ -325,7 +325,7 @@ CW-04 has completed framework selection and interaction-mechanism validation. CW
 - Preview state stays separate from authoritative Workspace Query data until server confirmation.
 - Physical-device touch tests for long-press, scroll and drag cancellation.
 
-Do not implement this scope as part of CW-04 closeout.
+The implementation and current evidence follow below.
 
 ### Independent security maintenance — React Router
 
@@ -341,4 +341,16 @@ The current `npm audit --omit=dev` reports one high and one moderate aggregate f
  
 Prior lesson-level Python sorting and SQLite OCC demonstrations were simplified models, not Cadensy PostgreSQL or browser acceptance evidence. Do not treat them as production performance or framework selection proof.
 
-Next: Owner reviews Ready for Review PR #116 and decides whether to merge. CW-05 remains a separate, not-started task; PA proceeds independently.
+Next: complete CW-05 final backend regression, integrate current Main, obtain final GitHub CI, and open a Draft PR for Owner review. Do not merge, deploy, or run a production migration. PA proceeds independently.
+
+### CW-05 — collaborative editing runtime (2026-12-15)
+
+**Scope implemented:** the production Canvas uses the selected Pragmatic drag adapter with independent TimeCard / ActivityCard IDs, preview-only lane reordering, real-height card placeholders and FLIP transitions. Accepted releases create one semantic move command; cancellation, no-op and invalid targets create no write. Keyboard movement remains available; the existing Cadensy touch pointer adapter remains in place. Canvas create, update, move, replace and delete operations use the existing Card Operations API. Existing non-Canvas consumers of Direct Edit, approval and booking retain their established seams.
+
+Time editing now captures a card version in a local draft, commits on Enter or Blur once, retains an unknown duration/time as unknown, and does not update Query-confirmed data during typing. A card-scoped optimistic overlay derives from the confirmed Query snapshot. The semantic queue serializes operations with shared cards or lane dependencies, advances a dependent card version only from a prior server acknowledgement, and allows independent cards to proceed separately. Unknown outcomes keep the immutable idempotency key and payload for explicit retry. A stale version keeps the user's draft, refreshes current data and offers an explicit reapply; the server remains authoritative for the new expected version. New writes are refused while offline.
+
+**Verified locally:** `frontend` `npm test` passed **334 tests**, including the embedded Trip Preview integration tests. Canvas Acceptance passed against the Harness-owned disposable PostgreSQL database with real Chromium and two member contexts: server-confirmed independent TimeCard movement, retained in-flight draft, Enter/Blur de-duplication, commit-with-lost-response/same-key retry, stale-version rejection/reapply, no-op and offline no-write. Product Wide Browser Acceptance passed across 1440, 1280 and 390 px. Both browser drivers rebuilt and synchronized the embedded Trip Preview. The local non-fatal python-dotenv warning at backend `.env` line 39 was observed; no environment file was changed. Backend full regression and final-head CI are recorded after they complete.
+
+**Remaining acceptance:** physical phone long-press, scrolling, movement and cancellation have not been tested. No schema migration was added or applied; no Planner source or paid provider was touched. This work does not implement CW-06 presence/SSE changes or CW-07 final validation/export.
+
+**Delivery:** branch `feat/cw05-collaborative-editing-runtime`, base Main `0784287e098efef7f47cf8642b755a36dce44bec`; current Main has advanced to `f01c87a` through documentation-only PR #117 and is being integrated before final delivery. Draft PR number, final HEAD, backend regression, CI and review state will be filled in after the final commit.

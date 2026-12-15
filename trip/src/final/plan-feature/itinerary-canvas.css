@@ -742,6 +742,32 @@
   gap:5px;
   min-width:0;
 }
+.cardMoveControls{display:flex;justify-content:center;gap:4px}
+.cardMoveControls button{border:0;background:transparent;color:var(--ink-secondary,#526775);font:inherit;font-size:.7rem;text-decoration:underline;cursor:pointer}
+.timeDragHandle,.dragHandle{touch-action:none}
+.independentTimeCard.isSource.is-time,.canvasStop.isSource.is-activity{opacity:.48}
+.timeCardLane[data-cw-lane],.activityCardLane[data-cw-lane]{min-height:28px}
+.visuallyHidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+.timeCardSaveFeedback{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:.35rem .6rem;
+  margin:.35rem 0 0;
+  color:var(--ink-secondary,#526775);
+  font-size:.76rem;
+}
+.timeCardSaveFeedback.isError{color:#9b3d32}
+.timeCardSaveFeedback button{
+  border:0;
+  padding:0;
+  color:inherit;
+  background:transparent;
+  font:inherit;
+  text-decoration:underline;
+  cursor:pointer;
+}
 .independentTimeInput{
   position:absolute;
   width:1px;

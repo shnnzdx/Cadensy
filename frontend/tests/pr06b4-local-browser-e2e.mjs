@@ -328,6 +328,225 @@ async function dispatchTouchDrag(session, source, deltaY, { onOverlayVisible } =
   await cdp.detach();
 }
 
+async function exerciseCw05CanvasAcceptance(browser, owner) {
+  const member = await login(browser, fixture.member)
+  await openPlanCanvas(owner)
+  await openPlanCanvas(member)
+  const plan = await fetchCurrentPlan(owner)
+  const initialWorkspace = await browserApi(owner, `/api/plans/${plan.planId}/workspace`)
+  assert.equal(initialWorkspace.response.status, 200)
+  const byDate = new Map()
+  for (const card of initialWorkspace.body.time_cards || []) {
+    const lane = byDate.get(card.day_date) || []
+    lane.push(card)
+    byDate.set(card.day_date, lane)
+  }
+  const movableTimeLane = [...byDate].find(([, cards]) => cards.length >= 2)
+  assert.ok(movableTimeLane, 'CW-05 fixture needs a date with two TimeCards')
+  const [moveDate, moveLane] = movableTimeLane
+  const orderedTimes = [...moveLane].sort((left, right) => left.position_key < right.position_key ? -1 : left.position_key > right.position_key ? 1 : 0)
+  const moveSource = orderedTimes[1]
+  const moveTarget = orderedTimes[0]
+  const openDate = async session => {
+    const head = session.frame.locator(`button.accordionHead[data-day-date="${moveDate}"]`)
+    if (await head.getAttribute('aria-expanded') !== 'true') await head.click()
+  }
+  await openDate(owner)
+  await openDate(member)
+  const timeSourceHandle = owner.frame.locator(`[data-cw-card-id="${moveSource.id}"] [data-cw-draggable]`)
+  const timeTarget = owner.frame.locator(`[data-cw-card-id="${moveTarget.id}"]`)
+  await timeSourceHandle.scrollIntoViewIfNeeded()
+  await timeTarget.evaluate(node => node.scrollIntoView({ block: 'center', inline: 'nearest' }))
+  const cardOpsPath = `/api/plans/${plan.planId}/card-operations`
+  const writes = () => owner.calls.filter(call => call.method === 'POST' && call.url.includes('/card-operations'))
+  const dragDiagnostics = []
+  owner.page.on('request', request => {
+    if (request.method() === 'POST' && request.url().includes('/card-operations')) dragDiagnostics.push({ url: request.url(), body: request.postData() })
+  })
+  const directWritesBefore = owner.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length
+  const moveResponsePromise = owner.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/card-operations')).catch(error => ({ waitError: error.message }))
+  const sourceBox = await timeSourceHandle.boundingBox()
+  const targetBox = await timeTarget.boundingBox()
+  const frameBox = await owner.page.locator('iframe[title="TripSync workspace"]').boundingBox()
+  const localTargetBox = await timeTarget.evaluate(node => {
+    const rect = node.getBoundingClientRect()
+    return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
+  })
+  assert.ok(sourceBox && targetBox)
+  assert.ok(frameBox)
+  await timeSourceHandle.hover()
+  await owner.page.mouse.down()
+  await owner.page.mouse.move(frameBox.x + localTargetBox.x + 10, frameBox.y + localTargetBox.y + 5, { steps: 8 })
+  await sleep(120)
+  const retargetLocalBox = await timeTarget.evaluate(node => {
+    const rect = node.getBoundingClientRect()
+    return { x: rect.left, y: rect.top }
+  })
+  await owner.page.mouse.move(frameBox.x + retargetLocalBox.x + 10, frameBox.y + retargetLocalBox.y + 5, { steps: 2 })
+  await owner.page.mouse.up()
+  const moveResponse = await Promise.race([moveResponsePromise, sleep(2_500).then(() => null)])
+  if (!moveResponse || moveResponse.waitError) {
+    const diagnostics = await owner.frame.locator('.itineraryCanvas').evaluate(node => ({
+      dragClass: node.className,
+      sourceCount: node.querySelectorAll('[data-cw-draggable]').length,
+      sourceType: node.querySelector('[data-cw-draggable]')?.closest('[data-cw-card-id]')?.dataset.cwCardType || null,
+      sourceDraggable: node.querySelector('[data-cw-draggable]')?.draggable ?? null,
+      feedback: node.querySelector('.canvasStatus')?.innerText || '',
+    }))
+    throw new Error(`Pragmatic native DnD did not send a semantic operation. source=${moveSource.id} target=${moveTarget.id} layout=${JSON.stringify({ frameBox, sourceBox, targetBox, localTargetBox, retargetLocalBox })} diagnostics=${JSON.stringify(diagnostics)} requests=${JSON.stringify(dragDiagnostics)} errors=${JSON.stringify(owner.pageErrors)}`)
+  }
+  assert.equal(moveResponse.status(), 200, 'same-lane TimeCard move must use the real Card Operations API')
+  const moveBody = await moveResponse.json()
+  const moveRequest = JSON.parse(moveResponse.request().postData() || '{}')
+  assert.deepEqual(moveRequest.operations.map(operation => operation.action), ['move_time_card'])
+  assert.equal(moveRequest.operations[0].card_id, moveSource.id)
+  assert.equal(moveRequest.operations[0].expected_version, moveSource.card_version)
+  assert.equal(owner.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length, directWritesBefore, 'Canvas card movement must not use the legacy direct-edits endpoint')
+  assert.equal(Number(moveBody.workspace_revision), plan.revision + 1)
+  const movedWorkspace = await api(owner.token, `/api/plans/${plan.planId}/workspace`)
+  assert.equal(movedWorkspace.response.status, 200)
+  const movedLaneOrder = movedWorkspace.body.time_cards.filter(card => card.day_date === moveDate)
+    .sort((left, right) => left.position_key < right.position_key ? -1 : left.position_key > right.position_key ? 1 : 0)
+    .map(card => card.id)
+  assert.equal(movedLaneOrder[0], moveSource.id, 'the dropped TimeCard must persist at its actual release position')
+  await reloadWorkspace(member)
+  await openPlanCanvas(member)
+  await openDate(member)
+  await member.frame.locator(`[data-cw-card-id="${moveSource.id}"]`).waitFor({ state: 'visible', timeout: 10_000 })
+  assert.equal(await member.frame.locator(`[data-cw-card-id="${moveSource.id}"]`).evaluate(node => node.dataset.cwCardType), 'time', 'the second member must load the same independent TimeCard identity')
+  report('CW05-TWO-MEMBER-MOVE', 'PASS', 'Owner moved one TimeCard through Card Operations; PostgreSQL lane order changed; a second real member context reloaded the same card without a paired Activity mutation')
+
+  // The keyboard path shares the same semantic operation and is a no-op at a lane edge.
+  const writeCountBeforeNoop = writes().length
+  const firstTimeRoot = owner.frame.locator(`.timeCardLane[data-cw-day="${moveDate}"] [data-cw-card-id]`).first()
+  await firstTimeRoot.getByRole('button', { name: 'Move earlier' }).click()
+  await sleep(100)
+  assert.equal(writes().length, writeCountBeforeNoop, 'moving the first TimeCard earlier is a no-op with no server request')
+
+  // A delayed response keeps the local editor stable; aborting the response after
+  // the database commits exercises unknown-outcome recovery with an identical key.
+  const selectedTimeRoot = owner.frame.locator(`.timeCardLane[data-cw-day="${moveDate}"] [data-cw-card-id]`).nth(1)
+  const selectedTimeId = await selectedTimeRoot.getAttribute('data-cw-card-id')
+  const routeAttempts = []
+  let abortFirstResponse = true
+  await owner.page.route(/\/api\/plans\/[^/]+\/card-operations$/, async route => {
+    const request = route.request()
+    routeAttempts.push({ key: request.headers()['idempotency-key'], body: request.postData() })
+    const response = await route.fetch()
+    await response.body()
+    if (abortFirstResponse) {
+      abortFirstResponse = false
+      await sleep(450)
+      await route.abort('failed')
+    } else await route.fulfill({ response })
+  })
+  const timeEdit = selectedTimeRoot.getByRole('button', { name: /Edit start time/ })
+  await timeEdit.click()
+  const timeInput = selectedTimeRoot.locator('input[type="time"]')
+  await timeInput.waitFor({ state: 'visible' })
+  const oldValue = await timeInput.inputValue()
+  const [oldHour, oldMinute] = oldValue.split(':').map(Number)
+  const nextMinuteTotal = (oldHour * 60 + oldMinute + 15) % (24 * 60)
+  const editedTime = `${String(Math.floor(nextMinuteTotal / 60)).padStart(2, '0')}:${String(nextMinuteTotal % 60).padStart(2, '0')}`
+  await timeInput.fill(editedTime)
+  const firstTimePost = owner.page.waitForRequest(request => request.method() === 'POST' && request.url().includes('/card-operations'))
+  await timeInput.press('Enter')
+  await firstTimePost
+  await sleep(120)
+  assert.equal(await timeInput.isVisible(), true, 'the local draft stays mounted while the delayed save is unresolved')
+  assert.equal(await timeInput.inputValue(), editedTime, 'the draft value does not flicker during a delayed response')
+  await timeInput.evaluate(node => node.blur())
+  await selectedTimeRoot.getByText(/Connection lost/, { exact: false }).waitFor({ state: 'visible', timeout: 8_000 })
+  assert.equal(routeAttempts.length, 1, 'Enter followed by Blur submits exactly one request')
+  const retryResponse = owner.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/card-operations'))
+  await selectedTimeRoot.getByRole('button', { name: 'Retry same save' }).click()
+  assert.equal((await retryResponse).status(), 200)
+  assert.equal(routeAttempts.length, 2)
+  assert.equal(routeAttempts[0].key, routeAttempts[1].key, 'unknown-outcome retry reuses the original idempotency key')
+  assert.equal(routeAttempts[0].body, routeAttempts[1].body, 'unknown-outcome retry resends the identical immutable payload')
+  await owner.page.unroute(/\/api\/plans\/[^/]+\/card-operations$/)
+  const afterRetry = await api(owner.token, `/api/plans/${plan.planId}/workspace`)
+  assert.equal(afterRetry.body.time_cards.find(card => card.id === selectedTimeId).time_value, nextMinuteTotal / 60)
+
+  // Real two-member stale-card conflict: freeze the Owner's confirmed snapshot,
+  // let Member advance the same card version, then explicitly reapply after refresh.
+  await reloadWorkspace(owner)
+  await openPlanCanvas(owner)
+  const conflictBaseline = await api(owner.token, `/api/plans/${plan.planId}/workspace`)
+  const conflictCard = conflictBaseline.body.time_cards.find(card => card.id === selectedTimeId)
+  assert.ok(conflictCard)
+  await owner.page.route(/\/api\/plans\/[^/]+\/workspace$/, route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(conflictBaseline.body),
+  }))
+  const externalTime = Math.round(((conflictCard.time_value + 0.5) % 24) * 100) / 100
+  const memberAdvance = await api(member.token, `/api/plans/${plan.planId}/card-operations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `cw05-member-${Date.now()}` },
+    body: JSON.stringify({ operations: [{
+      action: 'update_time_card', card_id: conflictCard.id,
+      expected_version: conflictCard.card_version, patch: { time_value: externalTime },
+    }] }),
+  })
+  assert.equal(memberAdvance.response.status, 200, 'second member must be able to advance the card version')
+  const staleEditorRoot = owner.frame.locator(`[data-cw-card-id="${selectedTimeId}"]`)
+  await staleEditorRoot.getByRole('button', { name: /Edit start time/ }).click()
+  const staleInput = staleEditorRoot.locator('input[type="time"]')
+  await staleInput.waitFor({ state: 'visible' })
+  const conflictValue = (externalTime + 0.25) % 24
+  const conflictMinute = Math.round(conflictValue * 60)
+  const conflictText = `${String(Math.floor(conflictMinute / 60)).padStart(2, '0')}:${String(conflictMinute % 60).padStart(2, '0')}`
+  await staleInput.fill(conflictText)
+  const conflictResponsePromise = owner.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/card-operations'), { timeout: 8_000 }).catch(() => null)
+  await staleInput.press('Enter')
+  const conflictResponse = await conflictResponsePromise
+  if (!conflictResponse) {
+    const conflictDiagnostics = await staleEditorRoot.evaluate(node => ({
+      text: node.innerText,
+      input: node.querySelector('input[type="time"]')?.value || null,
+      inputStatus: node.querySelector('input[type="time"]')?.getAttribute('aria-invalid') || null,
+    }))
+    throw new Error(`Stale TimeCard edit did not send a Card Operations request. dom=${JSON.stringify(conflictDiagnostics)} calls=${JSON.stringify(owner.calls.filter(call => call.url.includes('/card-operations')).slice(-5))}`)
+  }
+  assert.equal(conflictResponse.status(), 409, 'stale card version must be rejected by PostgreSQL Card Operations')
+  await staleEditorRoot.getByRole('button', { name: 'Reapply my time' }).waitFor({ state: 'visible', timeout: 8_000 })
+  await owner.page.unroute(/\/api\/plans\/[^/]+\/workspace$/)
+  const reapplyResponsePromise = owner.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/card-operations'), { timeout: 8_000 }).catch(() => null)
+  await staleEditorRoot.getByRole('button', { name: 'Reapply my time' }).click()
+  const reapplyResponse = await reapplyResponsePromise
+  if (!reapplyResponse) {
+    const reapplyDiagnostics = await staleEditorRoot.evaluate(node => ({ text: node.innerText, input: node.querySelector('input[type="time"]')?.value || null }))
+    throw new Error(`Explicit TimeCard reapply did not send a Card Operations request. dom=${JSON.stringify(reapplyDiagnostics)} calls=${JSON.stringify(owner.calls.filter(call => call.url.includes('/card-operations')).slice(-5))}`)
+  }
+  assert.equal(reapplyResponse.status(), 200, 'explicit reapply must use the latest TimeCard version')
+  const finalWorkspace = await api(owner.token, `/api/plans/${plan.planId}/workspace`)
+  const finalCard = finalWorkspace.body.time_cards.find(card => card.id === selectedTimeId)
+  assert.equal(finalCard.time_value, conflictMinute / 60)
+  assert.equal(finalCard.card_version, conflictCard.card_version + 2)
+
+  // Online policy is strict for new writes: an offline draft is retained locally
+  // and no Card Operations POST starts.
+  const postsBeforeOffline = writes().length
+  const offlineRoot = owner.frame.locator(`[data-cw-card-id="${selectedTimeId}"]`)
+  await offlineRoot.getByRole('button', { name: /Edit start time/ }).click()
+  const offlineInput = offlineRoot.locator('input[type="time"]')
+  await offlineInput.waitFor({ state: 'visible' })
+  await owner.context.setOffline(true)
+  const offlineMinute = (conflictMinute + 15) % (24 * 60)
+  await offlineInput.fill(`${String(Math.floor(offlineMinute / 60)).padStart(2, '0')}:${String(offlineMinute % 60).padStart(2, '0')}`)
+  await offlineInput.press('Enter')
+  await sleep(200)
+  assert.equal(writes().length, postsBeforeOffline, 'offline edit must not start a server mutation')
+  await owner.context.setOffline(false)
+  await offlineRoot.locator('input[type="time"]').press('Escape').catch(() => null)
+
+  assert.equal(owner.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length, directWritesBefore, 'all tested Canvas edits must stay on semantic Card Operations')
+  assert.deepEqual(owner.pageErrors, [], 'CW-05 Canvas browser session must not emit page errors')
+  report('CW05-TWO-MEMBER-CANVAS', 'PASS', 'real PostgreSQL Card move, delayed draft, Enter/Blur de-duplication, unknown same-key recovery, two-member stale-version conflict and explicit reapply, no-op and offline no-write verified; physical handset touch remains NOT RUN')
+  await member.context.close()
+}
+
 async function exerciseCanvasBrowserAcceptance(session) {
   const canvas = await openPlanCanvas(session);
   const firstViewport = session.frame.locator('.dayCanvasViewport').first();
@@ -1276,7 +1495,7 @@ try {
     await exerciseProductWideAcceptance(browser);
   } else if (canvasOnly) {
     const session = await login(browser, fixture.organizer);
-    await exerciseCanvasBrowserAcceptance(session);
+    await exerciseCw05CanvasAcceptance(browser, session);
     await session.context.close();
   } else if (runtimeOff) {
     const session = await login(browser, fixture.organizer);
