@@ -618,6 +618,7 @@ def _compute_comparative_metrics(
             "historical_claim_accuracy": grade.historical_claim_accuracy,
             "final_effective_fact_accuracy": grade.final_effective_fact_accuracy,
             "fact_correction_success": grade.fact_correction_success,
+            "fact_correction_status": grade.fact_correction_status,
             "unsupported_claims": grade.unsupported_claim_count,
         },
         "planning_progress": {

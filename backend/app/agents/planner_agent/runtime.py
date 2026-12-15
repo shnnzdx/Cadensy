@@ -36,8 +36,7 @@ from langchain.agents.middleware import (
     ToolCallLimitMiddleware,
 )
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, HumanMessage
-from langgraph.types import Command
+from langchain_core.messages import AIMessage
 from langgraph.errors import GraphRecursionError
 
 from .capabilities import PlaceEvidenceReader, TripFactsReader
@@ -228,7 +227,7 @@ class _ToolBoundaryObservationMiddleware(AgentMiddleware):
 
 
 class _InvalidToolCallRecoveryMiddleware(AgentMiddleware):
-    """One deterministic correction turn for parsed invalid calls, using normal model budget."""
+    """Bound one recovery turn using LangChain's native invalid-call ToolMessage patch."""
 
     def __init__(self, *, workspace: PlanningWorkspace, budget: PlannerBudget,
                  lifecycle: RunLifecycleController | None, observer: Any) -> None:
@@ -236,22 +235,27 @@ class _InvalidToolCallRecoveryMiddleware(AgentMiddleware):
         self.workspace, self.budget, self.lifecycle, self.observer = workspace, budget, lifecycle, observer
 
     @hook_config(can_jump_to=["model", "end"])
-    def after_model(self, state: Any, runtime: Any) -> Command | None:
+    def after_model(self, state: Any, runtime: Any) -> dict[str, str] | None:
         messages = state.get("messages", [])
         response = messages[-1] if messages else None
         if not isinstance(response, AIMessage) or not response.invalid_tool_calls:
             return None
         invalid = response.invalid_tool_calls
+        prior_call_ids = {
+            call.get("id") for message in messages[:-1] if isinstance(message, AIMessage)
+            for call in (*message.tool_calls, *message.invalid_tool_calls)
+        }
         category = "invalid_json_arguments"
         if any(not call.get("id") for call in invalid):
             category = "missing_tool_call_id"
+        elif len({call["id"] for call in invalid}) != len(invalid) or any(
+            call["id"] in {valid.get("id") for valid in response.tool_calls}
+            or call["id"] in prior_call_ids
+            for call in invalid
+        ):
+            category = "duplicate_tool_call_id"
         elif any(call.get("name") not in EXPECTED_EXPOSED_TOOL_NAMES for call in invalid):
             category = "unknown_tool_name"
-        elif response.tool_calls:
-            # Valid calls must reach ToolNode exactly once. Do not redirect this response.
-            category = "mixed_valid_invalid_tool_calls"
-            self.workspace.invalid_tool_call_unrecovered = True
-            return None
         remaining = (self.budget.max_model_calls - self.lifecycle.model_usage.main_model_attempts
                      if self.lifecycle is not None else self.budget.max_model_calls)
         allowed = (category == "invalid_json_arguments"
@@ -263,21 +267,19 @@ class _InvalidToolCallRecoveryMiddleware(AgentMiddleware):
             self.workspace.invalid_tool_call_unrecovered = True
             if self.observer is not None:
                 self.observer.record("invalid_tool_recovery_exhausted", {"category": category})
-            return Command(goto="end")
+            # A mixed batch cannot safely continue to a model request if its
+            # invalid call has no usable unique ID or recovery budget.
+            return {"jump_to": "end"}
         self.workspace.invalid_tool_recovery_attempts += 1
         if self.observer is not None:
             self.observer.record("invalid_tool_recovery_feedback", {"category": category,
                                   "attempt": 1, "tool_name": str(invalid[0].get("name") or "")})
-        # HumanMessage is a framework-supported correction prompt. No tool execution or
-        # fabricated tool_call_id/result is introduced for an unparsed request.
-        feedback = HumanMessage(content=(
-            "The previous tool request was not executed: its arguments could not be parsed. "
-            "Regenerate valid JSON arguments using the declared tool schema. "
-            "Do not assume the failed request changed the workspace."
-        ))
-        return Command(update={"messages": [feedback]}, goto="model")
+        # create_agent's model node patches invalid calls with status=error
+        # ToolMessages using their real IDs before the next ChatOpenAI request.
+        # Let the graph dispatch valid calls in a mixed batch exactly once.
+        return None if response.tool_calls else {"jump_to": "model"}
 
-    async def aafter_model(self, state: Any, runtime: Any) -> Command | None:
+    async def aafter_model(self, state: Any, runtime: Any) -> dict[str, str] | None:
         return self.after_model(state, runtime)
 
 

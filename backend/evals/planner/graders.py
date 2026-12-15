@@ -39,7 +39,7 @@ from .contracts import (
     PlannerEvalCase,
 )
 
-PLANNER_GRADER_VERSION = "pa02d_correction_v3"
+PLANNER_GRADER_VERSION = "pa02d_correction_v4"
 
 
 def _find_oracle_route(
@@ -808,6 +808,43 @@ def grade_grounding(
     )
 
 
+def _correction_status(
+    *, oracle: HiddenOracle, grounding: dict[str, Any], final_facts: list[dict[str, Any]],
+) -> str | None:
+    """Classify every historical error against the actually selected fact relation."""
+    raw_sources = grounding.get("raw_sources") or {}
+    facts = grounding.get("facts") or []
+
+    def independently_correct(fact: dict[str, Any]) -> bool | None:
+        one = grade_grounding(oracle=oracle, grounding={
+            "facts": [fact], "raw_sources": raw_sources,
+        })
+        return None if one.fact_precision is None else one.fact_precision == 1.0
+
+    # A change in entity, kind or applicable condition is a different fact,
+    # even if its independently verified value happens to be correct.
+    condition_fields = ("subject_place_id", "fact_type", "currency", "unit",
+                        "audience", "applicable_date", "applicable_days")
+
+    def relation(fact: dict[str, Any]) -> tuple[str, ...]:
+        return tuple(str(fact.get(field) or "").casefold() for field in condition_fields)
+
+    errors = [fact for fact in facts if fact.get("status") == "supported"
+              and independently_correct(fact) is False]
+    if not errors:
+        return None
+    if any(not conflict.get("resolved") for conflict in grounding.get("conflicts", [])):
+        return "unresolved"
+    selected_ids = {fact.get("evidence_id") for fact in final_facts}
+    if any(fact.get("evidence_id") in selected_ids for fact in errors):
+        return "unresolved"
+    final_correct_relations = {relation(fact) for fact in final_facts
+                               if fact.get("status") == "supported"
+                               and independently_correct(fact) is True}
+    return ("corrected" if all(relation(fact) in final_correct_relations for fact in errors)
+            else "discarded")
+
+
 def grade_planner_run(
     *,
     case: PlannerEvalCase,
@@ -840,13 +877,10 @@ def grade_planner_run(
     final_grade = grade_grounding(oracle=oracle, grounding=final_grounding)
     historical_claim_accuracy = grounding_grade.fact_precision
     final_effective_fact_accuracy = final_grade.fact_precision
-    historical_errors = bool(grounding_grade.incorrect_claims)
-    fact_correction_success = (
-        historical_errors and not final_grade.incorrect_claims
-        and bool(final_grounding["facts"])
-        and final_grade.fact_precision == 1.0
-        and not any(not c.get("resolved") for c in (grounding or {}).get("conflicts", []))
+    fact_correction_status = _correction_status(
+        oracle=oracle, grounding=grounding or {}, final_facts=final_grounding["facts"],
     )
+    fact_correction_success = fact_correction_status == "corrected"
 
     cs_feas_ok = all(
         r.status in {"passed", "not_applicable"}
@@ -970,6 +1004,7 @@ def grade_planner_run(
         historical_claim_accuracy=historical_claim_accuracy,
         final_effective_fact_accuracy=final_effective_fact_accuracy,
         fact_correction_success=fact_correction_success,
+        fact_correction_status=fact_correction_status,
         runtime_feasibility_disagreement=feasibility_disagreement,
         research_goal_failure=research_goal_failure,
     )
