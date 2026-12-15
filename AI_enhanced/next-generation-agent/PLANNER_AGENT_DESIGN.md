@@ -4,7 +4,7 @@
 
 **Date:** 2026-12-12  
 **Updated:** 2026-12-15 UTC
-**Status:** PA-02D merged. PA-03A Adaptive Planning Foundation implemented locally against Main `f01c87ad3c16f0e87f7db28dfea73204ddccf3c5` for Architect review; no push or production generation connection.
+**Status:** PA-02D merged. PA-03A Adaptive Planning Foundation is on `codex/pa03a-adaptive-planning-foundation` against Main `f01c87ad3c16f0e87f7db28dfea73204ddccf3c5` for Draft PR review; no production generation connection.
 **Priority:** Planner first, Chat second.  
 **Resume:** [Living research record](README.md) · [AI engineering index](../README.md) · [Previous optimization evidence](../archive/README.md).
 
