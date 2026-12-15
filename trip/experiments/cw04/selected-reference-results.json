@@ -1,0 +1,144 @@
+{
+  "status": "PASS",
+  "framework": "Pragmatic Drag and Drop",
+  "interaction": "Live Layout Preview with real-height temporary placeholder and FLIP transitions",
+  "url": "http://127.0.0.1:4174/",
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36",
+  "viewport": "1440x1000",
+  "productionBuild": true,
+  "initialFixture": {
+    "cards": 36,
+    "activities": 20,
+    "times": 16,
+    "days": 3
+  },
+  "fixtureSizes": [
+    {
+      "size": "typical",
+      "activities": 50,
+      "times": 40,
+      "days": 5
+    },
+    {
+      "size": "stress",
+      "activities": 150,
+      "times": 120,
+      "days": 10
+    }
+  ],
+  "scenariosVerified": [
+    {
+      "framework": "pragmatic-drag-and-drop",
+      "name": "reorder",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "activity-004"
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "noOp",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "activity-002"
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "targetVersion",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-004",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "activity-003"
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "tail",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-009",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": null
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "crossDay",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-11",
+        "beforeCardId": "activity-011"
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "emptyLane",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-12",
+        "beforeCardId": null
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "timeLane",
+      "intent": {
+        "cardType": "time",
+        "cardId": "time-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "time-003"
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "bottomEdge",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "activity-004"
+      }
+    }
+  ],
+  "safetyChecks": [
+    "protected move rejected",
+    "mock rejection recovered",
+    "unrelated remote update committed",
+    "stale dragged-card version rejected",
+    "Escape cancellation created no intent",
+    "cross-lane drop after valid hover created no intent",
+    "release outside after valid hover discarded target",
+    "no-op preserved card data and versions",
+    "bottom-edge normalized once",
+    "successful move advanced the affected target card version",
+    "deleted/moved targets settled safely"
+  ],
+  "keyboardMove": [
+    "pragmatic"
+  ],
+  "browserErrors": []
+}

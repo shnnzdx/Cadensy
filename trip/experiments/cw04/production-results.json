@@ -1,0 +1,513 @@
+{
+  "status": "PASS",
+  "url": "http://127.0.0.1:4174/",
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36",
+  "viewport": "1440x1000",
+  "productionBuild": true,
+  "initialFixture": {
+    "cards": 36,
+    "activities": 20,
+    "times": 16,
+    "days": 3
+  },
+  "fixtureSizes": [
+    {
+      "size": "typical",
+      "activities": 50,
+      "times": 40,
+      "days": 5
+    },
+    {
+      "size": "stress",
+      "activities": 150,
+      "times": 120,
+      "days": 10
+    }
+  ],
+  "alternatingReorderBenchmark": {
+    "repetitionsPerEngine": 10,
+    "warmupPerEngine": 1,
+    "runs": {
+      "dnd-kit": [
+        {
+          "sample": {
+            "engine": "dnd-kit",
+            "pickupResponseMs": 7.5,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.8,
+            "longFramePct": 26.3,
+            "longTaskCount": 0,
+            "dropSettlingMs": 33.600000001490116,
+            "reactRenders": 7,
+            "sampleSize": 19
+          }
+        },
+        {
+          "sample": {
+            "engine": "dnd-kit",
+            "pickupResponseMs": 8.2,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.7,
+            "longFramePct": 31.6,
+            "longTaskCount": 0,
+            "dropSettlingMs": 33.899999998509884,
+            "reactRenders": 7,
+            "sampleSize": 19
+          }
+        },
+        {
+          "sample": {
+            "engine": "dnd-kit",
+            "pickupResponseMs": 6.9,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.8,
+            "longFramePct": 26.3,
+            "longTaskCount": 0,
+            "dropSettlingMs": 32.19999999552965,
+            "reactRenders": 7,
+            "sampleSize": 19
+          }
+        },
+        {
+          "sample": {
+            "engine": "dnd-kit",
+            "pickupResponseMs": 8.1,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.7,
+            "longFramePct": 5.3,
+            "longTaskCount": 0,
+            "dropSettlingMs": 33.100000001490116,
+            "reactRenders": 7,
+            "sampleSize": 19
+          }
+        },
+        {
+          "sample": {
+            "engine": "dnd-kit",
+            "pickupResponseMs": 6.3,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.8,
+            "longFramePct": 10.5,
+            "longTaskCount": 0,
+            "dropSettlingMs": 31.30000000447035,
+            "reactRenders": 7,
+            "sampleSize": 19
+          }
+        },
+        {
+          "sample": {
+            "engine": "dnd-kit",
+            "pickupResponseMs": 6.9,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.7,
+            "longFramePct": 31.6,
+            "longTaskCount": 0,
+            "dropSettlingMs": 32.599999994039536,
+            "reactRenders": 7,
+            "sampleSize": 19
+          }
+        },
+        {
+          "sample": {
+            "engine": "dnd-kit",
+            "pickupResponseMs": 6.2,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.7,
+            "longFramePct": 47.4,
+            "longTaskCount": 0,
+            "dropSettlingMs": 32.600000001490116,
+            "reactRenders": 7,
+            "sampleSize": 19
+          }
+        },
+        {
+          "sample": {
+            "engine": "dnd-kit",
+            "pickupResponseMs": 6.7,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.7,
+            "longFramePct": 47.4,
+            "longTaskCount": 0,
+            "dropSettlingMs": 32.19999999552965,
+            "reactRenders": 7,
+            "sampleSize": 19
+          }
+        },
+        {
+          "sample": {
+            "engine": "dnd-kit",
+            "pickupResponseMs": 6.3,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.8,
+            "longFramePct": 35.3,
+            "longTaskCount": 0,
+            "dropSettlingMs": 31.899999998509884,
+            "reactRenders": 7,
+            "sampleSize": 17
+          }
+        },
+        {
+          "sample": {
+            "engine": "dnd-kit",
+            "pickupResponseMs": 7.6,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.8,
+            "longFramePct": 31.6,
+            "longTaskCount": 0,
+            "dropSettlingMs": 32.100000001490116,
+            "reactRenders": 7,
+            "sampleSize": 19
+          }
+        }
+      ],
+      "pragmatic": [
+        {
+          "sample": {
+            "engine": "pragmatic",
+            "pickupResponseMs": 3.3,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.7,
+            "longFramePct": 33.3,
+            "longTaskCount": 0,
+            "dropSettlingMs": 30.299999997019768,
+            "reactRenders": 3,
+            "sampleSize": 6
+          }
+        },
+        {
+          "sample": {
+            "engine": "pragmatic",
+            "pickupResponseMs": 3.6,
+            "frameP50Ms": 16.6,
+            "frameP95Ms": 16.7,
+            "longFramePct": 0,
+            "longTaskCount": 0,
+            "dropSettlingMs": 29.5,
+            "reactRenders": 3,
+            "sampleSize": 6
+          }
+        },
+        {
+          "sample": {
+            "engine": "pragmatic",
+            "pickupResponseMs": 3.3,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.7,
+            "longFramePct": 0,
+            "longTaskCount": 0,
+            "dropSettlingMs": 32.70000000298023,
+            "reactRenders": 3,
+            "sampleSize": 6
+          }
+        },
+        {
+          "sample": {
+            "engine": "pragmatic",
+            "pickupResponseMs": 3.1,
+            "frameP50Ms": 16.6,
+            "frameP95Ms": 16.8,
+            "longFramePct": 16.7,
+            "longTaskCount": 0,
+            "dropSettlingMs": 32.70000000298023,
+            "reactRenders": 3,
+            "sampleSize": 6
+          }
+        },
+        {
+          "sample": {
+            "engine": "pragmatic",
+            "pickupResponseMs": 3.2,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.7,
+            "longFramePct": 16.7,
+            "longTaskCount": 0,
+            "dropSettlingMs": 33.600000001490116,
+            "reactRenders": 3,
+            "sampleSize": 6
+          }
+        },
+        {
+          "sample": {
+            "engine": "pragmatic",
+            "pickupResponseMs": 3,
+            "frameP50Ms": 16.6,
+            "frameP95Ms": 16.7,
+            "longFramePct": 33.3,
+            "longTaskCount": 0,
+            "dropSettlingMs": 31.69999999552965,
+            "reactRenders": 4,
+            "sampleSize": 6
+          }
+        },
+        {
+          "sample": {
+            "engine": "pragmatic",
+            "pickupResponseMs": 2.9,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.8,
+            "longFramePct": 50,
+            "longTaskCount": 0,
+            "dropSettlingMs": 30.5,
+            "reactRenders": 4,
+            "sampleSize": 6
+          }
+        },
+        {
+          "sample": {
+            "engine": "pragmatic",
+            "pickupResponseMs": 3.3,
+            "frameP50Ms": 16.7,
+            "frameP95Ms": 16.7,
+            "longFramePct": 40,
+            "longTaskCount": 0,
+            "dropSettlingMs": 31.80000000447035,
+            "reactRenders": 3,
+            "sampleSize": 5
+          }
+        },
+        {
+          "sample": {
+            "engine": "pragmatic",
+            "pickupResponseMs": 3.6,
+            "frameP50Ms": 16.6,
+            "frameP95Ms": 16.7,
+            "longFramePct": 20,
+            "longTaskCount": 0,
+            "dropSettlingMs": 33.100000001490116,
+            "reactRenders": 3,
+            "sampleSize": 5
+          }
+        },
+        {
+          "sample": {
+            "engine": "pragmatic",
+            "pickupResponseMs": 3,
+            "frameP50Ms": 16.6,
+            "frameP95Ms": 16.7,
+            "longFramePct": 16.7,
+            "longTaskCount": 0,
+            "dropSettlingMs": 32.399999998509884,
+            "reactRenders": 4,
+            "sampleSize": 6
+          }
+        }
+      ]
+    },
+    "summary": {
+      "dnd-kit": {
+        "pickupResponseMs": {
+          "n": 10,
+          "median": 6.9,
+          "p95": 8.2,
+          "min": 6.2,
+          "max": 8.2
+        },
+        "frameP50Ms": {
+          "n": 10,
+          "median": 16.7,
+          "p95": 16.7,
+          "min": 16.7,
+          "max": 16.7
+        },
+        "frameP95Ms": {
+          "n": 10,
+          "median": 16.7,
+          "p95": 16.8,
+          "min": 16.7,
+          "max": 16.8
+        },
+        "longFramePct": {
+          "n": 10,
+          "median": 31.6,
+          "p95": 47.4,
+          "min": 5.3,
+          "max": 47.4
+        },
+        "longTaskCount": {
+          "n": 10,
+          "median": 0,
+          "p95": 0,
+          "min": 0,
+          "max": 0
+        },
+        "dropSettlingMs": {
+          "n": 10,
+          "median": 32.2,
+          "p95": 33.9,
+          "min": 31.30000000447035,
+          "max": 33.899999998509884
+        },
+        "reactRenders": {
+          "n": 10,
+          "median": 7,
+          "p95": 7,
+          "min": 7,
+          "max": 7
+        }
+      },
+      "pragmatic": {
+        "pickupResponseMs": {
+          "n": 10,
+          "median": 3.2,
+          "p95": 3.6,
+          "min": 2.9,
+          "max": 3.6
+        },
+        "frameP50Ms": {
+          "n": 10,
+          "median": 16.6,
+          "p95": 16.7,
+          "min": 16.6,
+          "max": 16.7
+        },
+        "frameP95Ms": {
+          "n": 10,
+          "median": 16.7,
+          "p95": 16.8,
+          "min": 16.7,
+          "max": 16.8
+        },
+        "longFramePct": {
+          "n": 10,
+          "median": 16.7,
+          "p95": 50,
+          "min": 0,
+          "max": 50
+        },
+        "longTaskCount": {
+          "n": 10,
+          "median": 0,
+          "p95": 0,
+          "min": 0,
+          "max": 0
+        },
+        "dropSettlingMs": {
+          "n": 10,
+          "median": 31.8,
+          "p95": 33.6,
+          "min": 29.5,
+          "max": 33.600000001490116
+        },
+        "reactRenders": {
+          "n": 10,
+          "median": 3,
+          "p95": 4,
+          "min": 3,
+          "max": 4
+        }
+      }
+    }
+  },
+  "scenariosVerified": [
+    {
+      "engine": "dnd-kit",
+      "name": "tail",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-009",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": null
+      }
+    },
+    {
+      "engine": "dnd-kit",
+      "name": "crossDay",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-11",
+        "beforeCardId": "activity-012"
+      }
+    },
+    {
+      "engine": "dnd-kit",
+      "name": "emptyLane",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-12",
+        "beforeCardId": null
+      }
+    },
+    {
+      "engine": "dnd-kit",
+      "name": "timeLane",
+      "intent": {
+        "cardType": "time",
+        "cardId": "time-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "time-003"
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "tail",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-009",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": null
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "crossDay",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-11",
+        "beforeCardId": "activity-011"
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "emptyLane",
+      "intent": {
+        "cardType": "activity",
+        "cardId": "activity-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-12",
+        "beforeCardId": null
+      }
+    },
+    {
+      "engine": "pragmatic",
+      "name": "timeLane",
+      "intent": {
+        "cardType": "time",
+        "cardId": "time-001",
+        "expectedVersion": 1,
+        "sourceDayDate": "2026-09-10",
+        "targetDayDate": "2026-09-10",
+        "beforeCardId": "time-003"
+      }
+    }
+  ],
+  "safetyChecks": [
+    "protected move rejected",
+    "mock rejection recovered",
+    "unrelated remote update committed",
+    "stale dragged-card version rejected",
+    "Escape cancellation created no intent",
+    "cross-lane drop created no intent",
+    "deleted/moved targets settled safely"
+  ],
+  "keyboardMove": [
+    "dnd-kit",
+    "pragmatic"
+  ],
+  "browserErrors": []
+}

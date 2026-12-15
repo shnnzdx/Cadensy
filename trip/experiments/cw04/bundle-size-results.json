@@ -1,0 +1,58 @@
+{
+  "method": "isolated Vite production probe; same React shell and CSS, each candidate uses its actual package APIs; excludes the A/B lab UI and shared product code",
+  "vite": "5.4.21",
+  "candidates": {
+    "dnd-kit": {
+      "files": [
+        {
+          "file": "assets/dnd-kit-BIFDlc0j.js",
+          "rawBytes": 249202,
+          "gzipBytes": 81327
+        },
+        {
+          "file": "assets/dnd-kit-Cxz1il8Z.css",
+          "rawBytes": 1560,
+          "gzipBytes": 669
+        }
+      ],
+      "totalRawBytes": 250762,
+      "totalGzipBytes": 81996,
+      "deltaRawBytes": 106402,
+      "deltaGzipBytes": 35485
+    },
+    "pragmatic": {
+      "files": [
+        {
+          "file": "assets/pragmatic-CK41Wk3Y.js",
+          "rawBytes": 176110,
+          "gzipBytes": 55342
+        },
+        {
+          "file": "assets/pragmatic-Cxz1il8Z.css",
+          "rawBytes": 1560,
+          "gzipBytes": 669
+        }
+      ],
+      "totalRawBytes": 177670,
+      "totalGzipBytes": 56011,
+      "deltaRawBytes": 33310,
+      "deltaGzipBytes": 9500
+    }
+  },
+  "baseline": {
+    "files": [
+      {
+        "file": "assets/baseline-B8HUZKCA.js",
+        "rawBytes": 142800,
+        "gzipBytes": 45842
+      },
+      {
+        "file": "assets/baseline-Cxz1il8Z.css",
+        "rawBytes": 1560,
+        "gzipBytes": 669
+      }
+    ],
+    "totalRawBytes": 144360,
+    "totalGzipBytes": 46511
+  }
+}
