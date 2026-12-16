@@ -463,6 +463,9 @@ def build_planner_tools(
         place_reader=place_reader,
         lifecycle=lifecycle,
     )
+    # EvidenceStore writes performed inside the Router share the same lock as
+    # optimizer snapshots and all other workspace state transitions.
+    router._state_lock = workspace._commit_lock
 
     def _can_commit() -> bool:
         return True if lifecycle is None else bool(lifecycle.can_commit_state())
