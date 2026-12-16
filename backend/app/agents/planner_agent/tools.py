@@ -2090,7 +2090,7 @@ def _build_place_readiness(
         research_required = False
         readiness = (
             "irrelevant_gap" if decision_status == "discarded" else "optional_gap"
-        ) if decision_gaps or conflicting_facts else "sufficient_for_current_decision"
+        ) if decision_gaps or optional_gaps or conflicting_facts else "sufficient_for_current_decision"
         if decision_status == "discarded":
             irrelevant_gaps = [*decision_gaps, *optional_gaps]
             optional_gaps = []
