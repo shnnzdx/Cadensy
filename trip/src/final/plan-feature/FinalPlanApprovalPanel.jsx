@@ -35,7 +35,7 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
     const next = await app.loadFinalPlan(tripId)
     setStatus(next)
     return next
-  }, [app, tripId])
+  }, [app?.loadFinalPlan, tripId])
 
   useEffect(() => {
     let cancelled = false
@@ -53,14 +53,14 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
     setBusy(true)
     setNotice('')
     try {
-      const result = await app.approveFinalPlan(tripId, status.itinerary_revision)
+      const result = await app.approveFinalPlan(tripId, status.plan_id, status.itinerary_revision)
       const next = await reload()
-      const closed = result.final_plan_approved || next?.final_plan_approved
-      setNotice(closed
+      const inviteClosed = result.invite_closed || next?.invite_closed
+      setNotice(inviteClosed
         ? 'You approved this itinerary. The invite link is now closed.'
         : 'You approved this itinerary.')
     } catch (error) {
-      if (error.message === 'itinerary_revision_stale') {
+      if (error.message === 'final_plan_stale') {
         await reload().catch(() => {})
         setNotice('The itinerary changed since you last looked — please review and approve again.')
       } else if (error.message === 'final_plan_not_ready') {
@@ -73,6 +73,24 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
       } else {
         setNotice(error.message || 'Could not approve this itinerary.')
       }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const exportItinerary = async () => {
+    setBusy(true)
+    setNotice('')
+    try {
+      await app.exportFinalPlan(tripId)
+      setNotice('The validated itinerary download has started.')
+    } catch (error) {
+      setNotice(error.message === 'final_approval_pending'
+        ? 'All current participants must approve this itinerary version before export.'
+        : error.message === 'final_validation_blocked'
+          ? 'Resolve the blocking validation issues before export.'
+          : error.message || 'Could not export this itinerary.')
+      await reload().catch(() => {})
     } finally {
       setBusy(false)
     }
@@ -93,10 +111,11 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
   const totalCount = participants.length
   const approvedCount = participants.filter(row => row.approval_state === 'approved_current').length
   const reapprovalCount = participants.filter(row => row.approval_state === 'approved_earlier').length
-  const closed = status.final_plan_approved
-  const ready = status.ready && !closed
-  const disabledReason = closed ? '' : reasonText(status.reasons)
-  const progressLabel = closed
+  const inviteClosed = status.invite_closed
+  const complete = status.approval_complete
+  const ready = status.ready
+  const disabledReason = reasonText(status.reasons)
+  const progressLabel = complete
     ? `Approved (${totalCount}/${totalCount})`
     : `${approvedCount} of ${totalCount} approved`
 
@@ -105,12 +124,12 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
       <div className="finalPlanPanelTitle">
         <div className="finalPlanPanelTitleRow">
           <h2>Final Plan Approval</h2>
-          <span className={`finalPlanProgressBadge ${closed ? 'isClosed' : reapprovalCount > 0 ? 'needsReview' : ''}`}>
+          <span className={`finalPlanProgressBadge ${complete ? 'isClosed' : reapprovalCount > 0 ? 'needsReview' : ''}`}>
             {progressLabel}
           </span>
         </div>
-        {closed ? (
-          <p>Final plan approved by all participants on {formatApprovedOn(status.final_plan_approved_at)}. The invite remains closed. Later edits do not reopen it.</p>
+        {complete ? (
+          <p>All current participants approved this itinerary version.{inviteClosed ? ` The invite remains closed (since ${formatApprovedOn(status.final_plan_approved_at)}).` : ''}</p>
         ) : (
           <p>
             {ready
@@ -130,18 +149,35 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
         >
           {expanded ? 'Hide approval details' : 'View approval details'}
         </button>
-        {!closed && (
+        {!status.self_approved && (
           <button
             type="button"
             className="finalPlanApproveBtn"
-            disabled={!ready || busy}
+            disabled={!ready || busy || !status.plan_id}
             onClick={approve}
           >
             {busy ? 'Approving…' : 'Approve'}
           </button>
         )}
+        <button
+          type="button"
+          className="finalPlanExportBtn"
+          disabled={!status.approval_complete || status.validation?.validation_status !== 'passed' || busy}
+          onClick={exportItinerary}
+        >
+          {busy ? 'Preparing…' : 'Download itinerary'}
+        </button>
       </div>
     </div>
+
+    {status.validation && (
+      <div className="finalPlanValidation" aria-label="Final itinerary validation">
+        <strong>{status.validation.validation_status === 'passed' ? 'Validation passed' : 'Validation blocked'}</strong>
+        <ul>{(status.validation.issues || []).map((issue, index) => (
+          <li key={`${issue.code}-${index}`} data-severity={issue.severity}>{issue.message}</li>
+        ))}</ul>
+      </div>
+    )}
 
     {expanded && (
       <ul className="finalPlanRoster" aria-label="Member approval status">

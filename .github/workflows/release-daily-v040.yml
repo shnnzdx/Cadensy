@@ -71,7 +71,7 @@ env:
   FRONTEND_SERVICE: tripsync-frontend-service
   BACKEND_CONTAINER: tripsync-backend
   FRONTEND_CONTAINER: tripsync-frontend
-  V040_ALEMBIC_HEAD: e5f6a7b8c9d0
+  CURRENT_ALEMBIC_HEAD: d31f07b4c82a
   PRODUCTION_URL: https://app.cadensy.top
 
 jobs:
@@ -335,12 +335,10 @@ jobs:
           expected_db_name="$(cat /tmp/expected-db-name.txt)"
           if [[ "${IS_DESTRUCTIVE}" == true ]]; then
             task_env="$(jq -nc --arg host "${expected_db_host}" --arg db "${expected_db_name}" '[{"name":"CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL","value":"1"},{"name":"EXPECTED_DATABASE_HOST","value":$host},{"name":"EXPECTED_DATABASE_NAME","value":$db}]')"
-            command='echo "[v040-migration] starting release_v040_schema.py --apply" && python scripts/cd01/release_v040_schema.py --apply && echo "[v040-migration] release_v040_schema.py succeeded; verifying catalog e5f6a7b8c9d0" && python scripts/cd01/verify_pr06b_schema.py --expected-head e5f6a7b8c9d0 && echo "[v040-migration] catalog verification succeeded"'
           else
-            # Same-schema release: strictly read-only verification without --apply.
             task_env="$(jq -nc --arg host "${expected_db_host}" --arg db "${expected_db_name}" '[{"name":"EXPECTED_DATABASE_HOST","value":$host},{"name":"EXPECTED_DATABASE_NAME","value":$db}]')"
-            command='echo "[v040-verify] starting read-only release_v040_schema.py" && python scripts/cd01/release_v040_schema.py && echo "[v040-verify] verifying catalog e5f6a7b8c9d0" && python scripts/cd01/verify_pr06b_schema.py --expected-head e5f6a7b8c9d0 && echo "[v040-verify] catalog verification succeeded"'
           fi
+          command='echo "[schema-decision] verifying or applying reviewed additive CW-07 schema target" && python scripts/cd01/release_v040_schema.py --apply && echo "[schema-decision] verifying catalog d31f07b4c82a" && python scripts/cd01/verify_pr06b_schema.py --expected-head d31f07b4c82a && echo "[schema-decision] catalog verification succeeded"'
 
           overrides="$(jq -nc --arg name "${BACKEND_CONTAINER}" --arg command "${command}" --argjson env "${task_env}" '{containerOverrides:[{name:$name,command:["sh","-eu","-c",$command],environment:$env}]}')"
           network="$(jq -c '{awsvpcConfiguration:.services[0].networkConfiguration.awsvpcConfiguration}' /tmp/backend-service.json)"

@@ -362,7 +362,7 @@ def test_same_schema_compatibility_blocks_v035_live_profile_and_allows_v040():
 
 
 def test_release_v040_schema_delegates_apply_to_advisory_locked_runner(monkeypatch):
-    revisions = iter([_schema_mod.V035_HEAD, _schema_mod.V040_HEAD])
+    revisions = iter([_schema_mod.V035_HEAD, _schema_mod.CURRENT_HEAD])
     monkeypatch.setattr(_schema_mod, "current_revision", lambda _url: next(revisions))
     monkeypatch.setattr(
         _schema_mod,
@@ -390,11 +390,11 @@ def test_release_v040_schema_delegates_apply_to_advisory_locked_runner(monkeypat
         expected_db_host="approved.rds.local",
         locked_runner=FakeLockedRunner,
     )
-    assert outcome == "migrated-v035-to-v040"
+    assert outcome == "migrated-v035-to-cw07"
     assert calls == [
         {
             "expected_start": _schema_mod.V035_HEAD,
-            "target": _schema_mod.V040_HEAD,
+            "target": _schema_mod.CURRENT_HEAD,
             "timeout_seconds": 900,
         }
     ]

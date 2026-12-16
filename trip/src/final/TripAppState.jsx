@@ -1520,11 +1520,26 @@ export function TripAppProvider({ children }) {
     return requestJson(`/api/trips/${tripId}/final-plan`)
   }, [requestJson])
 
-  const approveFinalPlan = useCallback(async (tripId, itineraryRevision) => {
+  const approveFinalPlan = useCallback(async (tripId, planId, itineraryRevision) => {
     return requestJson(`/api/trips/${tripId}/final-plan/approve`, {
       method: 'POST',
-      body: JSON.stringify({ itinerary_revision: itineraryRevision }),
+      body: JSON.stringify({ plan_id: planId, itinerary_revision: itineraryRevision }),
     })
+  }, [requestJson])
+
+  const exportFinalPlan = useCallback(async tripId => {
+    const result = await requestJson(`/api/trips/${tripId}/final-plan/export`)
+    const blob = new Blob([result.html], { type: result.content_type || 'text/html' })
+    const url = URL.createObjectURL(blob)
+    try {
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = result.filename || 'itinerary.html'
+      anchor.click()
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+    return result
   }, [requestJson])
 
   const getInvite = useCallback(async token => {
@@ -2542,6 +2557,7 @@ export function TripAppProvider({ children }) {
     revokeInvite,
     loadFinalPlan,
     approveFinalPlan,
+    exportFinalPlan,
     getInvite,
     joinInvite,
     joinAccountInvite,

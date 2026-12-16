@@ -296,11 +296,20 @@ class FinalPlanApproval(Base):
             name="fk_final_plan_approval_membership_same_trip",
             ondelete="CASCADE",
         ),
+        ForeignKeyConstraint(
+            ["bound_plan_id", "trip_id"],
+            ["plan.id", "plan.trip_id"],
+            name="fk_final_plan_approval_bound_plan_trip",
+            ondelete="CASCADE",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     trip_id: Mapped[str] = mapped_column(String(32), nullable=False)
     membership_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    # NULL is retained for historical approvals whose Plan identity was never
+    # recorded; those rows require an explicit new approval and are never guessed.
+    bound_plan_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     bound_itinerary_revision: Mapped[int] = mapped_column(BigInteger, nullable=False)
 

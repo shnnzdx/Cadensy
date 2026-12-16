@@ -27,10 +27,12 @@ from app.db.models import (
     Preference,
     Trip,
     TripMembership,
+    TimeCard,
     User,
 )
 from app.domain.preferences.service import PreferenceData, save_mine
 from app.domain.trips.final_plan import FinalPlanNotParticipant, approve_final_plan
+from app.domain.plans.workspace_cards import initialize_workspace_cards
 from tests._db_test_harness import quote_ident, require_safe_test_database_name
 
 
@@ -186,14 +188,16 @@ def test_readiness_reasons_and_early_close(client: TestClient, api_session: Sess
     blocked = client.post(
         f"/api/trips/{trip.id}/final-plan/approve",
         headers=headers,
-        json={"itinerary_revision": 0},
+        json={"plan_id": plan.id, "itinerary_revision": 0},
     )
     assert blocked.status_code == 409
     assert blocked.json()["detail"] == "final_plan_not_ready"
     assert "plan_not_active" in blocked.json()["reasons"]
 
+
     plan.status = "active"
     item = _item(api_session, plan)
+    initialize_workspace_cards(api_session, plan=plan)
     api_session.flush()
     revision = _revision(api_session, plan.id)
     ready = client.get(f"/api/trips/{trip.id}/final-plan", headers=headers)
@@ -204,22 +208,22 @@ def test_readiness_reasons_and_early_close(client: TestClient, api_session: Sess
     stale = client.post(
         f"/api/trips/{trip.id}/final-plan/approve",
         headers=headers,
-        json={"itinerary_revision": revision + 99},
+        json={"plan_id": plan.id, "itinerary_revision": revision + 99},
     )
     assert stale.status_code == 409
-    assert stale.json()["detail"] == "itinerary_revision_stale"
+    assert stale.json()["detail"] == "final_plan_stale"
 
     first = client.post(
         f"/api/trips/{trip.id}/final-plan/approve",
         headers=headers,
-        json={"itinerary_revision": revision},
+        json={"plan_id": plan.id, "itinerary_revision": revision},
     )
     assert first.status_code == 200, first.text
     assert first.json()["final_plan_approved"] is False
     again = client.post(
         f"/api/trips/{trip.id}/final-plan/approve",
         headers=headers,
-        json={"itinerary_revision": revision},
+        json={"plan_id": plan.id, "itinerary_revision": revision},
     )
     assert again.status_code == 200
     created = client.post(f"/api/trips/{trip.id}/invite", headers=headers)
@@ -227,17 +231,17 @@ def test_readiness_reasons_and_early_close(client: TestClient, api_session: Sess
     second = client.post(
         f"/api/trips/{trip.id}/final-plan/approve",
         headers=participant_headers,
-        json={"itinerary_revision": revision},
+        json={"plan_id": plan.id, "itinerary_revision": revision},
     )
     assert second.status_code == 200, second.text
     assert second.json()["final_plan_approved"] is True
     closed = client.post(
         f"/api/trips/{trip.id}/final-plan/approve",
         headers=headers,
-        json={"itinerary_revision": revision},
+        json={"plan_id": plan.id, "itinerary_revision": revision},
     )
-    assert closed.status_code == 409
-    assert closed.json()["detail"] == "invite_closed"
+    assert closed.status_code == 200
+    assert closed.json()["invite_closed"] is True
     joined = client.post(
         f"/api/invites/{created.json()['token']}/join",
         json={"display_name": "Late Guest"},
@@ -250,6 +254,177 @@ def test_readiness_reasons_and_early_close(client: TestClient, api_session: Sess
         )
         == 2
     )
+
+
+def test_workspace_and_final_plan_select_same_plan_with_multiple_rows(
+    client: TestClient, api_session: Session
+):
+    """Pin the existing first-published Plan contract across both read paths."""
+    from tests.test_invites import _member_headers, _trip
+
+    trip, organizer, _participant = _trip(api_session)
+    headers = _member_headers(client, organizer, trip)
+    first_inserted = Plan(
+        trip_id=trip.id,
+        currency="USD",
+        status="active",
+        created_at=datetime(2026, 8, 15, tzinfo=timezone.utc),
+    )
+    first_published = Plan(
+        trip_id=trip.id,
+        currency="USD",
+        status="active",
+        created_at=datetime(2026, 8, 14, tzinfo=timezone.utc),
+    )
+    api_session.add(first_inserted)
+    api_session.flush()
+    api_session.add(first_published)
+    api_session.flush()
+
+    workspace = client.get(f"/api/trips/{trip.id}/plans/current", headers=headers)
+    final_plan = client.get(f"/api/trips/{trip.id}/final-plan", headers=headers)
+
+    assert workspace.status_code == 200
+    assert final_plan.status_code == 200
+    assert workspace.json()["plan_id"] == first_published.id
+    assert final_plan.json()["plan_id"] == first_published.id
+
+
+def test_version_bound_approval_and_export_use_only_current_plan(
+    client: TestClient, api_session: Session
+):
+    from tests.test_invites import _member_headers, _trip
+
+    trip, organizer, participant = _trip(api_session)
+    organizer_headers = _member_headers(client, organizer, trip)
+    participant_headers = _member_headers(client, participant, trip)
+    current = Plan(
+        trip_id=trip.id,
+        currency="USD",
+        status="active",
+        created_at=datetime(2026, 8, 14, tzinfo=timezone.utc),
+    )
+    replacement = Plan(
+        trip_id=trip.id,
+        currency="USD",
+        status="active",
+        created_at=datetime(2026, 8, 15, tzinfo=timezone.utc),
+    )
+    api_session.add_all([current, replacement])
+    api_session.flush()
+    current_item = _item(api_session, current, "<Museum & Park>")
+    initialize_workspace_cards(api_session, plan=current)
+    _item(api_session, replacement, "Wrong plan")
+    initialize_workspace_cards(api_session, plan=replacement)
+    api_session.flush()
+    revision = _revision(api_session, current.id)
+
+    status = client.get(f"/api/trips/{trip.id}/final-plan", headers=organizer_headers)
+    assert status.status_code == 200
+    assert status.json()["plan_id"] == current.id
+    assert status.json()["validation"] is None
+    assert client.get(f"/api/trips/{trip.id}/final-plan/export", headers=organizer_headers).status_code == 409
+
+    wrong_plan = client.post(
+        f"/api/trips/{trip.id}/final-plan/approve",
+        headers=organizer_headers,
+        json={"plan_id": replacement.id, "itinerary_revision": revision},
+    )
+    assert wrong_plan.status_code == 409
+    assert wrong_plan.json()["detail"] == "final_plan_stale"
+    current_status = client.get(f"/api/trips/{trip.id}/final-plan", headers=organizer_headers)
+    assert current_status.json()["plan_id"] == current.id
+    assert current_status.json()["itinerary_revision"] == revision
+
+    approved_a = client.post(
+        f"/api/trips/{trip.id}/final-plan/approve",
+        headers=organizer_headers,
+        json={"plan_id": current.id, "itinerary_revision": revision},
+    )
+    assert approved_a.status_code == 200, approved_a.text
+    assert approved_a.json()["approval_complete"] is False
+    assert client.get(f"/api/trips/{trip.id}/final-plan/validate", headers=organizer_headers).json()["validation_status"] == "pending_approval"
+    assert client.get(f"/api/trips/{trip.id}/final-plan/export", headers=organizer_headers).status_code == 409
+    approved_b = client.post(
+        f"/api/trips/{trip.id}/final-plan/approve",
+        headers=participant_headers,
+        json={"plan_id": current.id, "itinerary_revision": revision},
+    )
+    assert approved_b.status_code == 200
+    assert approved_b.json()["approval_complete"] is True
+
+    exported = client.get(f"/api/trips/{trip.id}/final-plan/export", headers=organizer_headers)
+    assert exported.status_code == 200, exported.text
+    assert exported.json()["filename"] == f"itinerary-{current.id}-r{revision}.html"
+    assert "&lt;Museum &amp; Park&gt;" in exported.json()["html"]
+    assert "Wrong plan" not in exported.json()["html"]
+
+    current_item.title = "Edited after approval"
+    api_session.flush()
+    stale_export = client.get(f"/api/trips/{trip.id}/final-plan/export", headers=organizer_headers)
+    assert stale_export.status_code == 409
+    assert stale_export.json()["detail"] == "final_approval_pending"
+
+
+def test_final_validation_accepts_adjacent_and_blocks_known_overlap(
+    client: TestClient, api_session: Session
+):
+    from tests.test_invites import _member_headers, _trip
+
+    trip, organizer, _participant = _trip(api_session)
+    headers = _member_headers(client, organizer, trip)
+    from tests.test_invites import _member_headers as member_headers
+    participant = api_session.scalar(
+        select(TripMembership).where(
+            TripMembership.trip_id == trip.id,
+            TripMembership.id != organizer.id,
+        )
+    )
+    assert participant is not None
+    participant_headers = member_headers(client, participant, trip)
+    plan = Plan(trip_id=trip.id, currency="USD", status="active")
+    api_session.add(plan)
+    api_session.flush()
+    _item(api_session, plan, "First")
+    _item(api_session, plan, "Second")
+    initialize_workspace_cards(api_session, plan=plan)
+    time_cards = list(
+        api_session.scalars(
+            select(TimeCard).where(TimeCard.plan_id == plan.id).order_by(TimeCard.position_key)
+        ).all()
+    )
+    assert len(time_cards) == 2
+    time_cards[0].time_value = 10.0
+    time_cards[1].time_value = 11.0
+    api_session.flush()
+    revision = _revision(api_session, plan.id)
+
+    for member_headers_value in (headers, participant_headers):
+        approved = client.post(
+            f"/api/trips/{trip.id}/final-plan/approve",
+            headers=member_headers_value,
+            json={"plan_id": plan.id, "itinerary_revision": revision},
+        )
+        assert approved.status_code == 200, approved.text
+
+    adjacent = client.get(f"/api/trips/{trip.id}/final-plan/validate", headers=headers)
+    assert adjacent.status_code == 200
+    assert adjacent.json()["validation_status"] == "passed"
+
+    time_cards[1].time_value = 10.5
+    api_session.flush()
+    revision = _revision(api_session, plan.id)
+    for member_headers_value in (headers, participant_headers):
+        approved = client.post(
+            f"/api/trips/{trip.id}/final-plan/approve",
+            headers=member_headers_value,
+            json={"plan_id": plan.id, "itinerary_revision": revision},
+        )
+        assert approved.status_code == 200, approved.text
+    overlapping = client.get(f"/api/trips/{trip.id}/final-plan/validate", headers=headers)
+    assert overlapping.status_code == 200
+    assert overlapping.json()["validation_status"] == "blocked"
+    assert any(issue["code"] == "schedule_overlap" for issue in overlapping.json()["blocking_issues"])
 
 
 def _database_url(suffix: str) -> URL:
@@ -401,7 +576,7 @@ def test_approve_waiting_on_the_trip_lock_rejects_a_removed_member(test_engine):
                 membership = db.get(TripMembership, membership_id)
                 assert membership is not None
                 assert membership.status == "joined"
-                outcome["result"] = approve_final_plan(db, trip_id, membership, revision)
+                outcome["result"] = approve_final_plan(db, trip_id, membership, plan_id, revision)
                 db.commit()
         except BaseException as exc:  # noqa: BLE001
             outcome["error"] = exc

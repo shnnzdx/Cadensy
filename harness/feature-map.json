@@ -3,7 +3,7 @@
   "features": [
     {
       "id": "delivery.v040-release-contract",
-      "purpose": "Build and release controls use one locked dependency closure, explicit CI provenance, a controlled V040 schema decision, and digest-pinned rollback-aware deployment.",
+      "purpose": "Build and release controls use one locked dependency closure, explicit CI provenance, a controlled CW-07 forward schema decision, and digest-pinned rollback-aware deployment.",
       "entrypoints": [
         {
           "path": ".github/workflows/release-daily-v040.yml",
@@ -13,7 +13,7 @@
         {
           "path": "backend/scripts/cd01/release_v040_schema.py",
           "needle": "def decide_action",
-          "role": "equal-head skip, authorized v0.3.5 forward migration, and fail-closed catalog decision"
+          "role": "current-head verification, approved V040/CW forward migration, explicit legacy disposal, and fail-closed catalog decision"
         },
         {
           "path": "backend/requirements.lock.txt",
@@ -43,8 +43,8 @@
         }
       ],
       "invariants": [
-        "An equal V040 catalog is verified without a migration.",
-        "Only the recognized v0.3.5 head can migrate forward, with explicit disposal authorization.",
+        "The current CW-07 catalog is verified without a migration.",
+        "Recognized V040/CW heads migrate forward; the legacy V035 head still requires explicit disposal authorization.",
         "Frontend-only promotion cannot invoke a database migration.",
         "Artifact publication requires exact successful CI provenance and main ancestry."
       ],
@@ -172,6 +172,72 @@
         "A protected or pending-decision item cannot be silently changed through this route."
       ],
       "recovery": "On stale revision, refresh authoritative Current Plan and construct a new attempt; only unknown network outcomes retry the same idempotency key."
+    },
+    {
+      "id": "plan.finalization",
+      "purpose": "Current members approve one persisted Plan version; the backend independently validates and authorizes a version-fenced printable export.",
+      "entrypoints": [
+        {
+          "path": "backend/app/domain/trips/final_plan.py",
+          "needle": "def lock_finalization_context",
+          "role": "Trip, electorate, and current Plan lock boundary"
+        },
+        {
+          "path": "backend/app/domain/trips/final_validation.py",
+          "needle": "def validate_current_plan",
+          "role": "deterministic persisted-projection validator"
+        },
+        {
+          "path": "backend/app/api/main.py",
+          "needle": "@app.get(\"/api/trips/{trip_id}/final-plan/export\")",
+          "role": "authenticated approval and validation fenced export"
+        },
+        {
+          "path": "backend/alembic/versions/d31f07b4c82a_cw07_bind_final_approval_to_plan.py",
+          "needle": "bound_plan_id",
+          "role": "nullable same-Trip approval Plan identity"
+        }
+      ],
+      "tests": [
+        {
+          "path": "backend/tests/test_option_c_final_plan_postgres.py",
+          "needle": "test_version_bound_approval_and_export_use_only_current_plan",
+          "purpose": "real PostgreSQL current-Plan, approval, HTML export and stale-version contract"
+        },
+        {
+          "path": "backend/tests/test_option_c_final_plan_postgres.py",
+          "needle": "test_final_validation_accepts_adjacent_and_blocks_known_overlap",
+          "purpose": "approval-gated validator accepts adjacency and blocks known overlap"
+        },
+        {
+          "path": "frontend/tests/final-plan-approval-panel.test.mjs",
+          "needle": "Download itinerary",
+          "purpose": "approval/version-bound export UI contract"
+        }
+      ],
+      "checks": [
+        {
+          "id": "postgres-finalization-regression",
+          "kind": "targeted-test",
+          "command": ["python", "-m", "pytest", "-q", "backend/tests/test_option_c_final_plan_postgres.py"],
+          "requires": ["canonical backend dependencies", "safe TEST_DATABASE_URL for PostgreSQL"],
+          "evidence": "real PostgreSQL approval identity, validation gate and authoritative export behavior"
+        },
+        {
+          "id": "frontend-finalization-contract",
+          "kind": "targeted-test",
+          "command": ["node", "--test", "frontend/tests/final-plan-approval-panel.test.mjs"],
+          "requires": ["Node 18+"],
+          "evidence": "member approval and export affordance contract"
+        }
+      ],
+      "invariants": [
+        "An approval counts only for its Trip Membership, current Plan ID, and exact itinerary revision.",
+        "Invitation closure is terminal and independent of current-version approval completion.",
+        "Final validation starts only after the current eligible roster approves the same version.",
+        "Export requires current authorization, complete approvals, and a fresh passing persisted-projection validation."
+      ],
+      "recovery": "After an edit or Plan replacement, reload authoritative status and obtain approvals for the newly reported Plan ID and revision. A blocked validation leaves Workspace editing available; never retry export with stale approval evidence."
     },
     {
       "id": "assistant.durable-conversation",
