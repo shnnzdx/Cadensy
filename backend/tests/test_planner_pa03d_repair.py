@@ -277,3 +277,20 @@ def test_inflight_attempt_cannot_authorize_escalation(monkeypatch):
         finally:
             release.set()
         assert future.result()["status"] == "accepted"
+
+def test_hard_budget_repair_records_group_tradeoff():
+    _, p, draft, _, _, _, _ = setup_case("budget")
+    members = tuple(AnonymousMemberPreference(f"slot{i}", (tag,))
+                    for i, tag in enumerate(("nature", "nature", "culture")))
+    places = dict(p.places)
+    places["a"] = replace(places["a"], category="nature", tags=("nature",))
+    p = replace(p, brief=replace(p.brief, member_preferences=members, participant_count=3), places=places)
+    report = repair.report_for(p, draft, p.brief)
+    _, bounds = repair.bounds_for(draft, repair.diagnose(report))
+    result = optimize_itinerary(replace(p, repair_bounds=bounds), use_solver=True)
+    assert result.draft
+    candidate = replace(result.draft, optimization_source_fingerprint=p.fingerprint)
+    status, old, new, _, regression = repair.assess(p, draft, candidate, bounds, p.brief)
+    assert status == "accepted" and not old.is_valid and new.is_valid and regression
+    before, after = repair.group_comparison(p, draft, candidate)
+    assert before["coverage"].mean > after["coverage"].mean
