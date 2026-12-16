@@ -17,7 +17,7 @@
 | [assets/](assets/) | Presentation assets |
 | [_archive/](_archive/README.md) | Historical proposals, handoffs, standalone evidence |
 
-Start with [repository rules](../AGENTS.md), [documentation rules](AGENTS.md), [root handoff](../HANDOFF.md) and the relevant contract. [Product logic](product/PRODUCT.md) and [project description](product/PROJECT_DESCRIPTION.md) contain older decision examples; newer accepted task contracts and source take precedence. [GitHub presentation](designs/github-presentation/README.md) defines public presentation.
+Start with [repository rules](../AGENTS.md), [documentation rules](AGENTS.md), [root handoff](../HANDOFF.md) and the relevant contract. [Product strategy & business blueprint](product/PRODUCT_STRATEGY.md) records Owner-confirmed directions and the roadmap; [product logic](product/PRODUCT.md) describes current repository behavior and [project description](product/PROJECT_DESCRIPTION.md) summarizes positioning. Accepted implementation contracts and source govern current behavior; roadmap approval does not establish implementation or deployment. [GitHub presentation](designs/github-presentation/README.md) defines public presentation.
 
 ## Task homes
 

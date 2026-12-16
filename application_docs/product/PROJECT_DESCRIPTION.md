@@ -1,87 +1,56 @@
 # Cadensy Project Description
 
-Cadensy is an AI-powered coordination system for group travel. It helps groups turn different preferences, budgets, constraints, and planning rhythms into one shared itinerary that everyone can agree on.
+*One plan. Every voice.*
 
-Unlike a simple itinerary generator, Cadensy focuses on the decision process behind group planning. It keeps trip facts, member preferences, constraints, comments, and proposed changes connected to the current plan, so the group can revise the itinerary without restarting the whole planning conversation.
+[Current product logic](PRODUCT.md) · [Product strategy & business blueprint](PRODUCT_STRATEGY.md)
 
-The system combines a React trip workspace, a FastAPI backend, PostgreSQL persistence, provider-backed place data, and AI-assisted planning/chat flows. AI helps explain, generate, and repair plans, while deterministic backend rules decide whether a proposed change should be applied directly, sent to a vote, reopened for discussion, or confirmed by affected members.
+Cadensy is an AI-powered **pre-trip group travel coordinator**. It helps friends plan together by bringing personal needs, grounded itinerary generation and collaborative decisions into one shared workspace. It aims to reduce the Organizer's coordination burden while giving every traveler a voice.
 
-## Planned V2 direction
+Cadensy began as a graduate capstone and continues as an independent pre-launch project. This is a repository-level product summary, not a claim of live feature availability or validated adoption.
 
-[Collaboration V2](../tasks/governed-realtime-collaboration/README.md) targets shared direct editing, item-level majority consensus, private hard-constraint protection and audited Organizer changes. The description below and legacy decision examples above describe existing behavior, not a claim that V2 is deployed. External positioning remains Owner's decision.
+## Short description
 
-## Short Description
+Cadensy helps groups build, discuss and adapt a shared travel plan before departure, with AI-assisted planning and privacy-aware collaboration.
 
-Cadensy is an AI-powered group travel coordination system that helps travelers build, discuss, and adapt one shared trip plan.
+## Demo pitch
 
-## Demo Pitch
+Create a trip, invite friends or Guests, express preferences and constraints, and start from an AI-generated itinerary. Edit together, review alternatives and protect activities the group has agreed on. The application validates important changes; travelers stay in control. This describes the core journey, not a claim that the planned public Interactive Demo exists.
 
-Cadensy turns group travel planning from scattered discussion into a shared decision workflow. Members can express preferences and constraints, the system builds a living itinerary around them, and AI-assisted plan changes stay grounded in backend validation before the group approves them.
+## Problem and target users
 
-## Problem Fit
+Small independent leisure groups often coordinate through scattered chats, maps and documents. One Organizer bears much of the research and reconciliation effort, while less vocal travelers may have important preferences or restrictions. Cadensy aims to reduce that burden and preserve individual needs without unnecessary disclosure. Target audience and benefits are hypotheses awaiting real-user validation.
 
-Group trips often fail at the coordination layer: one person collects opinions, another remembers constraints, and decisions get buried across chats. Cadensy gives those moving pieces a shared home so planning can stay collaborative without becoming chaotic.
+## Current product behavior
 
-## AI Safety Notes
+- Organizer creates the trip and invites account users or Guests; members submit dates, budget, pace, interests and structured requirements.
+- AI supplies a grounded first draft; humans edit the authoritative itinerary directly. Ordinary edits do not require voting or an AI call.
+- Collaborative Workspace V2 uses independent time/activity cards, realtime synchronization, version-aware editing and advisory overlap warnings. Strict-majority activity approval provides durable protection; explicit protected edits and booking markers remain governed by backend rules.
+- Final approval refers to the current itinerary version, with validation for final export. Existing Option C participant invitation closure remains terminal even if existing members edit and re-approve.
+- Chat suggestions are scoped, advisory and applied through explicit authorized domain actions. Retired Round/Vote/Proposal/Objection/Settlement is not the current product.
 
-Cadensy treats AI as an assistant, not the final authority. The model can suggest and explain plan changes, but backend services validate candidate places, protect private constraints, classify decision paths, and require user approval before the current plan changes.
+## Trust and implementation
 
-## Privacy Boundary
+AI proposes; rules protect; humans decide. React, FastAPI and PostgreSQL support the shared workspace; provider-backed places, validated candidate identities and the official PydanticAI Chat Runtime ground suggestions. Next-generation Planner engineering is separate from the current generation path until authorized integration. Unknown facts are not verified facts; successful offline evaluation is not proof of production quality.
 
-Cadensy separates private constraint handling from group-facing explanations. Sensitive requirement wording can influence planning and validation without being copied into shared updates, keeping the group informed without exposing details members did not intend to publish.
+Private constraints can influence planning without exposing owners or raw details. Sharing is subject to visibility policy; absolute anonymity cannot be promised in small groups. Backend validation, authorization and auditability remain essential.
 
-## Data Grounding
+See [CW V2](../tasks/collaborative-workspace-v2/README.md) and [AI engineering](../../AI_enhanced/next-generation-agent/README.md) for evidence and implementation boundaries.
 
-AI suggestions are grounded in the current trip state, saved preferences, validated place candidates, and provider-backed venue data. This keeps recommendations tied to real planning context instead of letting the assistant invent standalone itinerary ideas.
+## Future direction — not yet delivered
 
-## Place Data Strategy
+- Lower-friction onboarding and destination-aware preference discovery, including high-priority Must-do experiences.
+- Individual preference modeling, whole-trip fairness and bounded incremental replanning when members or requirements change.
+- Individual, subgroup and shared experiences in one coordinated trip, including member-level conflict and meeting-point feasibility.
+- Personal Travel Profile and Guest account binding for easier subsequent planning.
+- Authorized read-only viewers after final approval and a simpler user-facing confirmation concept; preserve current invitation and booking protection until changes are designed.
+- Interactive demo and later exploration of trip-based monetization.
 
-Cadensy uses provider-backed place results and cached venue records so planning can work with real candidates instead of fictional attractions. The cache improves repeat lookups while still allowing fresh destination coverage when the existing place library is not enough.
+Current focus is travel planning before departure. Travel Mode and in-trip adaptive assistance are longer-term directions. No flights, hotels, external booking transactions, continuous tracking or payment management are part of the current scope.
 
-## Replacement Suggestions
+## Success
 
-When the assistant proposes replacing a venue, candidates should come from validated backend place results rather than free-form model imagination. This keeps replacement suggestions tied to the trip destination, current plan context, and real venue identities.
-
-## Planner Role
-
-The planner turns trip facts, member preferences, and real place candidates into a starting itinerary that the group can inspect and refine. Its job is to create a usable shared plan, not to make every later decision on behalf of the travelers.
-
-## Decision Flow
-
-Plan changes move through a structured path instead of a free-form chat promise. Simple updates can become notices, contested changes can become voting rounds, settled decisions can be reopened, and booked or hard-constrained items can require confirmation from affected members.
-
-## Change Request Flow
-
-When a traveler asks to adjust the plan, Cadensy turns the request into a structured proposal before anything changes. The assistant can gather options and explain tradeoffs, while backend validation decides whether the proposal is safe to present for apply, vote, or confirmation.
-
-## Collaboration Model
-
-Cadensy keeps humans in the decision loop. The assistant can reduce planning effort by preparing structured options, while the group still chooses what to accept and the backend records how each meaningful change was handled.
-
-## Auditability
-
-Every meaningful plan update is designed to leave context behind: what changed, why it changed, and which decision path handled it. This makes the itinerary easier to trust because the group can understand the reasoning instead of only seeing the final result.
-
-## Success Metrics
-
-Cadensy is successful when groups reach an agreed itinerary faster, accept useful plan suggestions with fewer conflicts, and continue adapting the same current plan instead of moving decisions back into scattered group chats.
-
-## User Value
-
-Cadensy helps travelers avoid losing important constraints in long message threads. The shared plan stays visible, editable, and connected to the reasons behind each decision, so the group can keep moving without asking one person to manually coordinate every tradeoff.
-
-## Frontend Experience
-
-The trip workspace brings the current plan, map context, comments, member updates, and assistant drawer into one place. This makes planning feel like editing a shared product surface instead of switching between a chatbot, a spreadsheet, and a map.
-
-## Backend Reliability
-
-The backend keeps AI-assisted changes tied to explicit rules, validated place data, and structured decision records. This makes the system easier to debug because a proposed update can be traced through tools, validation, classification, and final user approval.
-
-## Implementation Focus
-
-The project emphasizes practical coordination over generic content generation. AI outputs are connected to trip state, place data, and backend decision rules, so suggestions can become traceable product actions instead of isolated chat messages.
+The core test is whether real groups create, coordinate and adopt useful plans with less Organizer effort and better consideration of individual needs. Track feasibility, preference coverage, stability, latency and lifecycle cost without equating coverage with satisfaction. Product and commercial metrics remain candidates until real-user evidence is collected.
 
 ## 中文简介
 
-Cadensy 是一款面向团体旅行的 AI 协调系统，帮助不同偏好、预算、限制和旅行节奏的成员共同制定一个可以持续调整、让所有人都能接受的共享行程。
+Cadensy 是一款专注于旅行前规划的 AI 多人旅行协调平台。它理解每位成员的偏好和约束，由 AI 提供初始行程，再由旅行者共同编辑、协调和确认。长期方向是在统一旅行计划中兼顾个人、小组与共同体验，并通过个人旅行档案和增量规划降低重复操作与协调成本。上述长期能力不代表已经上线。
