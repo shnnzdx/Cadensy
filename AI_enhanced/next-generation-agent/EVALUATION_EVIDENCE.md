@@ -1,0 +1,18 @@
+# Planner evaluation evidence index
+
+[Archive index](README.md) · [Evaluation source](../../backend/evals/) · [Previous optimization evidence](../archive/README.md)
+
+Keep original manifests, summaries, failure analyses, cases and traces immutable. Do not copy raw traces or local secrets into documentation.
+
+| Evidence | Location |
+| --- | --- |
+| PA-01–02C regression | [PA-01](phases/PA-01_FOUNDATION.md), [PA-02A](phases/PA-02A_AGENTIC_SEARCH.md), [PA-02B](phases/PA-02B_FACTS_AND_ROUTING.md), [PA-02C](phases/PA-02C_CONTEXT_AND_LIFECYCLE.md) |
+| PA-02D evaluation and controlled pilots | [Harness](phases/PA-02D_EVALUATION_HARNESS.md) · [Pilots](phases/PA-02D_PILOT_EXPERIMENTS.md); local raw artifacts not copied |
+| PA-03A | [PR #119](https://github.com/shnnzdx/Cadensy/pull/119) · [Phase record](phases/PA-03A_ADAPTIVE_PLANNING.md); 12/16 scripted offline |
+| PA-03B | [pa03b_offline_v1](../../backend/evals/reports/pa03b_offline_v1/) · [pa03b_offline_v2](../../backend/evals/reports/pa03b_offline_v2/) · [pa03b_offline_v3](../../backend/evals/reports/pa03b_offline_v3/) · [pa03b_offline_v4](../../backend/evals/reports/pa03b_offline_v4/) · [pa03b_offline_v5](../../backend/evals/reports/pa03b_offline_v5/) · [pa03b_synthetic_v1](../../backend/evals/reports/pa03b_synthetic_v1/) · [pa03b_synthetic_v2](../../backend/evals/reports/pa03b_synthetic_v2/) |
+| PA-03C initial | [pa03c_group_v1](../../backend/evals/reports/pa03c_group_v1/) · [pa03c_offline_v1](../../backend/evals/reports/pa03c_offline_v1/) · [pa03c_offline_v2](../../backend/evals/reports/pa03c_offline_v2/) · [pa03c_offline_v3](../../backend/evals/reports/pa03c_offline_v3/) · [pa03c_offline_v4](../../backend/evals/reports/pa03c_offline_v4/) · [pa03c_offline_v5](../../backend/evals/reports/pa03c_offline_v5/) |
+| PA-03C closeout | [pa03c_closeout_offline_v1](../../backend/evals/reports/pa03c_closeout_offline_v1/) · [pa03c_closeout_offline_v2](../../backend/evals/reports/pa03c_closeout_offline_v2/) · [pa03c_group_closeout_v2](../../backend/evals/reports/pa03c_group_closeout_v2/) · [pa03c_group_closeout_v3](../../backend/evals/reports/pa03c_group_closeout_v3/) · [Canonical closeout](../../application_docs/tasks/pa03c-integrity-closeout.md) |
+
+## Unresolved evidence
+
+Final offline closeout (code `389c386801d9aebcb9469bbd1f205ded1c905237`): 12/16 passed, 9 full planning successes, one false completion, two research-goal failures, zero reported safety violations, no infrastructure errors. [Failure analysis](../../backend/evals/reports/pa03c_closeout_offline_v2/failure_analysis.md) retains S03 (runtime accepted, Oracle rejected), K01 (budget ceiling), K03 and H01 (further review). Preserve cases and grader versions; 75% scripted pass rate is not live-model accuracy. Group v3 minimum exact coverage 1.0 in all modes. Pilot 01/02/03 are single samples with different graders; live invalid-tool recovery and summarization not observed in Pilot 03. No real-user satisfaction, statistically significant gain or production readiness claim.
