@@ -45,11 +45,11 @@ Do not duplicate Plan state or move policy back into arbitrary components. The f
 
 ## 3. State, API and invite flow
 
-Account and guest sessions use the established shared runtime. Do not manually reconstruct identity and trip headers in arbitrary components. Refresh and deep links preserve authorized destinations according to navigation policy. See [known navigation issues](../known-issues/navigation-known-wrong-behavior.md) and the [pinned trip-context note](trip-independent-x-trip-id.md).
+Account and guest sessions use the established shared runtime. Do not manually reconstruct identity and trip headers in arbitrary components. Refresh and deep links preserve authorized destinations according to navigation policy. See [known navigation issues](../maintenance/KNOWN_ISSUES.md) and the [pinned trip-context note](trip-independent-x-trip-id.md).
 
 The Trip workspace uses authenticated fetch-based SSE as an invalidation signal only; authoritative card and Presence data are re-read through REST. Workspace and Presence use distinct Query keys. Presence rows are advisory, expire after 30 seconds and renew every ten seconds while a card is being edited or moved. Polling remains the fallback for missed notifications and disconnected listeners; a reconnect fetches current authority rather than replaying a durable event log. The Canvas renders Presence hints without treating them as edit locks.
 
-Option C in the merged repository retrieves the same active HMAC invite across devices, separates explicit create and replace from page load, and exposes final-plan readiness and approval. Public preview/join prefer body/header tokens; legacy path fallback is limited to the compatibility conditions in the [Option C specification](../designs/option-c-invite/README.md). No automatic regeneration. The backend is authoritative for authorization, expiry, approval revision and closure. Production rollout remains a separate gate.
+Option C in the merged repository retrieves the same active HMAC invite across devices, separates explicit create and replace from page load, and exposes final-plan readiness and approval. Public preview/join prefer body/header tokens; legacy path fallback is limited to the compatibility conditions in the [Option C specification](../tasks/option-c-invite/README.md). No automatic regeneration. The backend is authoritative for authorization, expiry, approval revision and closure. Production rollout remains a separate gate.
 
 ## 4. Build and development
 
@@ -69,4 +69,4 @@ Option C in the merged repository retrieves the same active HMAC invite across d
   - `frontend.product-browser-acceptance` — All seven primary workspace pages, auxiliary surfaces, multi-trip Collection + `CartographicPlaceholder`, core product journeys, and 1440px/1280px/390px responsive checks.
   - `assistant.durable-conversation` — Durable private conversation lifecycle, quarantine, and runtime-off behavior.
 
-[Backend architecture](backend-architecture.md) · [Repository rules](../../AGENTS.md) · [Product rules](../product/PRODUCT.md) · [Historical frontend handoffs](../frontend/README.md).
+[Backend architecture](backend-architecture.md) · [Repository rules](../../AGENTS.md) · [Product rules](../product/PRODUCT.md) · [Historical frontend handoffs](../_archive/frontend/README.md).

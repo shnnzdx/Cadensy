@@ -3,7 +3,7 @@
 Status: current contract
 Last reviewed: 2026-12-08 (repository contract)
 
-> **Status note (added 2026-12-08 by Cadensy_Docs):** the production-state statements below ("That head is not the production schema", "Production migration … has not been run", and "The last recorded production revision is `c8e1d4a90b27`; current live state has not been independently rechecked here") predate the Option C release. GitHub Actions run 48183774715 (Gate M, 2026-12-08 17:08–17:11 CST) targeting `c0b2f9e5a6d3` succeeded with `MIGRATION_STATUS: verified-pr06b-head`; see the [Option C close-out record](../delivery-records/option-c-invite/OPTION-C-CLOSEOUT-2026-12-08.md). Live state has still not been independently rechecked, and production persistence of funnel events remains NOT VERIFIED; see the [P0 close-out follow-up](../delivery-records/P0-ACTIVATION-FUNNEL-CLOSEOUT-2026-12-08.md). The text below is otherwise unchanged.
+> **Status note (added 2026-12-08 by Cadensy_Docs):** the production-state statements below ("That head is not the production schema", "Production migration … has not been run", and "The last recorded production revision is `c8e1d4a90b27`; current live state has not been independently rechecked here") predate the Option C release. GitHub Actions run 48183774715 (Gate M, 2026-12-08 17:08–17:11 CST) targeting `c0b2f9e5a6d3` succeeded with `MIGRATION_STATUS: verified-pr06b-head`; see the [Option C close-out record](../tasks/option-c-invite/archive/OPTION-C-CLOSEOUT-2026-12-08.md). Live state has still not been independently rechecked, and production persistence of funnel events remains NOT VERIFIED; see the [P0 close-out follow-up](../tasks/product-analytics/archive/P0-ACTIVATION-FUNNEL-CLOSEOUT-2026-12-08.md). The text below is otherwise unchanged.
 
 This is the P0 measurement contract for trip creation, invites, joins, first
 preferences, the first generated plan, settled group decisions, and notice
@@ -156,7 +156,7 @@ numerator and denominator are the plain counts:
 
 ## Invite reuse
 
-In the merged Option C repository, opening the invite page reads `GET /api/trips/{trip_id}/invite` and never mints a token. An authorized organizer can recover the same active HMAC token; explicit create establishes the immutable 180-day window, and explicit replace creates a new invite ID and token without extending it. Revocation preserves historical invite IDs and events. Non-HMAC links are retired at cutover. These lifecycle changes do not redefine the event or metric dedup keys. See the [Option C design and addendum](../designs/option-c-invite/README.md). The earlier 30-day random-token flow is historical.
+In the merged Option C repository, opening the invite page reads `GET /api/trips/{trip_id}/invite` and never mints a token. An authorized organizer can recover the same active HMAC token; explicit create establishes the immutable 180-day window, and explicit replace creates a new invite ID and token without extending it. Revocation preserves historical invite IDs and events. Non-HMAC links are retired at cutover. These lifecycle changes do not redefine the event or metric dedup keys. See the [Option C design and addendum](../tasks/option-c-invite/README.md). The earlier 30-day random-token flow is historical.
 
 Public lookup failures are distinct and contain no trip details:
 `invite_invalid` (404), `invite_revoked` (410), and `invite_expired` (410).

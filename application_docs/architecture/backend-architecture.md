@@ -38,7 +38,7 @@ The server-owned conversation lifecycle handles context, persistence, idempotenc
 
 ## 4. Option C and analytics
 
-The merged repository implements HMAC invite recovery, one unrevoked invite per trip, a fixed 180-day window anchored at first HMAC invite creation, explicit replacement, and approval against a dedicated itinerary revision. Early invite closure is terminal. See the [Option C design and addendum](../designs/option-c-invite/README.md).
+The merged repository implements HMAC invite recovery, one unrevoked invite per trip, a fixed 180-day window anchored at first HMAC invite creation, explicit replacement, and approval against a dedicated itinerary revision. Early invite closure is terminal. See the [Option C design and addendum](../tasks/option-c-invite/README.md).
 
 Schema revisions c0a1e8d4b5f2 and c0b2f9e5a6d3 require an authorized maintenance window; repository head does not demonstrate a production migration. See [AWS cleanup runbook](../../AWS/runbooks/option-c-invite/CLEANUP-RUNBOOK.md). Never expose invite tokens in logs or analytics.
 

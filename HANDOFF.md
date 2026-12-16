@@ -1,20 +1,20 @@
 # Cadensy Current Handoff
 
-Status: current operational handoff
+Status: operational entry; dated contributions and release snapshots below are historical
 Last reviewed: 2026-11-20
 Release evidence baseline: Cadensy v0.3.0
 
 This file summarizes the state recorded in the repository. It is not a fresh live-AWS inspection. For documentation ownership and evidence rules, start at [`application_docs/README.md`](application_docs/README.md).
 
-## Active development direction (2026-12-09)
+## Current continuation
 
-Small pre-launch team, no real users (Owner-confirmed). [Collaboration V2 task home](application_docs/tasks/governed-realtime-collaboration/README.md) is the current feature handoff: A0 accepted, A1 next; ChatGPT leads backend and Codex implementation, Frontend Section owns UI. PM-reviewed rules and lean delivery live there. Earlier recorded release evidence remains historical; [Option C closeout](application_docs/delivery-records/option-c-invite/OPTION-C-CLOSEOUT-2026-12-08.md) is the newer release record, not a live inspection. No new deployment is implied.
+Use the [application maintenance handoff](application_docs/maintenance/HANDOFF.md), [application index](application_docs/README.md), and relevant current source. CW-00–07 are merged and in maintenance; release readiness and production deployment are separate. Dated contributions and v0.3.0 evidence below are historical, not current production claims.
 
 ## Contribution log
 
 ### 2026-12-08 — Option C repository merge and documentation map
 
-- PR #66 merged at `ed2fbd282b5b1d6c3a24e2e443a0fd96f4d4fca5`; the tree matches the reviewed RC. PRs #63–#65 are closed as superseded. See [delivery evidence](application_docs/delivery-records/option-c-invite/README.md).
+- PR #66 merged at `ed2fbd282b5b1d6c3a24e2e443a0fd96f4d4fca5`; the tree matches the reviewed RC. PRs #63–#65 are closed as superseded. See [delivery evidence](application_docs/tasks/option-c-invite/README.md).
 - Repository head is c0b2f9e5a6d3. This documentation update does not establish current production database, artifact or deployment status.
 - **Do not scale to zero for Gate M.** The earlier suggestion below is superseded. Both revisions require an approved maintenance window that stops writes while retaining the required active running backend. See the [cleanup runbook](AWS/runbooks/option-c-invite/CLEANUP-RUNBOOK.md).
 - Use [application documentation](application_docs/README.md) for the consolidated architecture and product map. Existing release evidence remains bound to its original reviewed source and image digests.
@@ -82,7 +82,7 @@ Small pre-launch team, no real users (Owner-confirmed). [Collaboration V2 task h
 - Confirmed the post-merge CI Regression Gates run and both immutable backend/frontend artifact runs completed successfully.
 - No ECS deployment, database migration, or production data mutation was performed as part of this contribution.
 
-## Recorded production state
+## Historical recorded production state (v0.3.0)
 
 - Release `v0.3.0` targets commit `ea7c9e3c8c4da3c4a518e47ffc528df5ed199233`.
 - Backend task definition: `tripsync-backend:31`.
@@ -114,7 +114,7 @@ If `trip/` changes and the embedded `/trip` experience must reflect it, run `cd 
 - Historical AI reports are organized in [`AI_enhanced/README.md`](AI_enhanced/README.md). Reports retain their original conclusions, so old “Legacy active” or “not authorized” statements are historical.
 - The implementation map is [`backend/app/agents/AI_AGENT_SUMMARY.md`](backend/app/agents/AI_AGENT_SUMMARY.md).
 
-## Known gaps
+## Historical known gaps (recheck current source)
 
 - Product-to-workspace login/signup handoff still carries only a safe-normalized internal `next` destination rather than a complete structured return intent.
 - The host `/trip` shell still defaults to the iframe path; host-owned workspace restoration is not the sole entry model.
@@ -124,7 +124,7 @@ If `trip/` changes and the embedded `/trip` experience must reflect it, run `cd 
   frontend promotion remain separate owner-gated operations; source or image
   evidence alone is not deployment evidence.
 
-The first two items are tracked in [`application_docs/known-issues/navigation-known-wrong-behavior.md`](application_docs/known-issues/navigation-known-wrong-behavior.md).
+The first two items are tracked in [`application_docs/maintenance/KNOWN_ISSUES.md`](application_docs/maintenance/KNOWN_ISSUES.md).
 
 ## Safe continuation workflow
 
