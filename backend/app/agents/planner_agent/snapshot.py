@@ -246,6 +246,8 @@ def export_run_snapshot(
             "first_skeleton_turn": workspace.first_skeleton_turn,
             "first_draft_turn": workspace.first_draft_turn,
             "last_progress_turn": workspace.last_progress_turn,
+            "repair_active": workspace.repair_active,
+            "repair_history": list(workspace.repair_history),
         },
     )
 
@@ -421,6 +423,8 @@ def restore_workspace_from_snapshot(
     ws.first_skeleton_turn = state.get("first_skeleton_turn")
     ws.first_draft_turn = state.get("first_draft_turn")
     ws.last_progress_turn = state.get("last_progress_turn")
+    ws.repair_active = bool(state.get("repair_active", False))
+    ws.repair_history = [dict(h) for h in (state.get("repair_history") or [])[:4]]
 
     def _norm_ws(text: str) -> str:
         return " ".join(text.casefold().split())

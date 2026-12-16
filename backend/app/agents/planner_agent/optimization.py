@@ -39,6 +39,14 @@ class OptimizationStatus(str, Enum):
 
 
 @dataclass(frozen=True)
+class RepairBounds:
+    frozen: tuple[tuple[str, int, int, int], ...]
+    days: tuple[int, ...]
+    original: tuple[tuple[str, int, int, int], ...]
+    mutable_limit: int | None = None
+
+
+@dataclass(frozen=True)
 class OptimizationProblem:
     brief: TripPlanningBrief
     places: Mapping[str, PlaceEvidence]
@@ -47,6 +55,7 @@ class OptimizationProblem:
     decisions: Mapping[str, str]
     evidence_store: object | None = None
     group_aware: bool = True
+    repair_bounds: RepairBounds | None = None
 
     @property
     def fingerprint(self) -> str:
@@ -57,6 +66,8 @@ class OptimizationProblem:
         payload = repr((self.brief, tuple(sorted(self.places.items())),
                         tuple(sorted(self.routes.items())), self.skeleton,
                         tuple(sorted(self.decisions.items())), fact_rows, self.group_aware))
+        if self.repair_bounds is not None:
+            payload += repr(self.repair_bounds)
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:20]
 
 
@@ -281,6 +292,11 @@ def _options(problem: OptimizationProblem, should_stop: Callable[[], bool] = lam
             candidate_step = 5 if eff.opening_hours_schedule else step_min
             candidate_starts = list(range((earliest + candidate_step - 1) // candidate_step * candidate_step,
                                           latest - duration + 1, candidate_step))
+            if problem.repair_bounds:
+                candidate_starts = sorted(set(candidate_starts) | {
+                    r[2] for r in problem.repair_bounds.original
+                    if r[0] == pid and r[1] == day_index and earliest <= r[2] <= latest - duration
+                })
             open_starts: list[int] = []
             unknown_starts: list[int] = []
             for minute in candidate_starts:
@@ -307,6 +323,9 @@ def _options(problem: OptimizationProblem, should_stop: Callable[[], bool] = lam
                 gaps.append(f"opening_hours:{pid}:{day_date.isoformat()}")
             anchor_targets = [target for _, anchor_start, anchor_end in anchors_by_day.get(day_index, ())
                               for target in (anchor_start - duration, anchor_end)]
+            if problem.repair_bounds:
+                anchor_targets.extend(r[2] for r in problem.repair_bounds.original
+                                      if r[0] == pid and r[1] == day_index)
             sampled_starts, sample_limited = _sample_feasible_starts(
                 domain_starts, step_min=candidate_step, anchor_targets=anchor_targets
             )
@@ -391,6 +410,16 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
     chosen: list[_Option] = []
     by_day = {i: list(anchors.get(i, ())) for i in range(1, len(problem.brief.planned_dates) + 1)}
     used: set[str] = set()
+    bounds = problem.repair_bounds
+    if bounds:
+        for pid, day, start, duration in bounds.frozen:
+            row = next((o for o in options if (o.place_id, o.day_index, o.start_min, o.duration_min)
+                        == (pid, day, start, duration)), None)
+            if row is None:
+                return []
+            chosen.append(row)
+            used.add(pid)
+            by_day[day].append((pid, start, start + duration))
     target = _pace_target(problem)
     group_enabled = problem.group_aware
     group_pace = group_enabled and any(
@@ -434,6 +463,8 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
             return chosen
         best: tuple[float, _Option] | None = None
         for option_index, opt in enumerate(options):
+            if bounds and bounds.mutable_limit is not None and len(chosen) - len(bounds.frozen) >= bounds.mutable_limit:
+                break
             if option_index % 16 == 0 and should_stop():
                 return chosen
             if opt.place_id in used or not _compatible(problem, opt, by_day[opt.day_index]):
@@ -527,6 +558,8 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
             return chosen
         improved = False
         for index, current in enumerate(tuple(chosen)):
+            if bounds and current.place_id in {r[0] for r in bounds.frozen}:
+                continue
             if should_stop():
                 return chosen
             other = chosen[:index] + chosen[index + 1:]
@@ -581,6 +614,16 @@ def _solve(problem: OptimizationProblem, options: list[_Option],
         model.add(sum(vars_[i] for i in indices) <= 1)
         if problem.decisions.get(pid) == "selected":
             model.add(sum(vars_[i] for i in indices) == 1)
+    if problem.repair_bounds:
+        bounds = problem.repair_bounds
+        frozen_ids = {r[0] for r in bounds.frozen}
+        for row in bounds.frozen:
+            matches = [vars_[i] for i, o in enumerate(options)
+                       if (o.place_id, o.day_index, o.start_min, o.duration_min) == row]
+            model.add(sum(matches) == 1)
+        if bounds.mutable_limit is not None:
+            model.add(sum(vars_[i] for i, o in enumerate(options) if o.place_id not in frozen_ids)
+                      <= bounds.mutable_limit)
     # The independent Validator requires each trip day to contain an activity
     # or a protected commitment.
     for day in range(1, len(problem.brief.planned_dates) + 1):
@@ -762,6 +805,27 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
         return OptimizationResult(OptimizationStatus.UNKNOWN, None, token, "preflight", 0,
                                   len(problem.places), 0, (), tuple(anchor_blockers))
     options, gaps = _options(problem, should_stop=stopped)
+    if problem.repair_bounds:
+        from dataclasses import replace
+        bounds = problem.repair_bounds
+        frozen = {r[0]: r for r in bounds.frozen}
+        original = {r[0]: r for r in bounds.original}
+        filtered = []
+        for o in options:
+            row = (o.place_id, o.day_index, o.start_min, o.duration_min)
+            if o.place_id in frozen and row != frozen[o.place_id]:
+                continue
+            if o.place_id not in frozen and o.day_index not in bounds.days:
+                continue
+            old = original.get(o.place_id)
+            bonus = (100 + 30 * (old[1] == row[1]) + 15 * (old[2] == row[2])
+                     + 5 * (old[3] == row[3])) if old else 0
+            filtered.append(replace(o, score=o.score + bonus))
+        options = filtered
+        if any(not any((o.place_id, o.day_index, o.start_min, o.duration_min) == r for o in options)
+               for r in bounds.frozen):
+            return OptimizationResult(OptimizationStatus.UNKNOWN, None, token, "repair_preflight", 0,
+                                      len(problem.places), 0, (), ("frozen_row_unavailable",))
     if stopped():
         return OptimizationResult(OptimizationStatus.UNKNOWN, None, token, "option_generation", 0,
                                   len(problem.places), 0, (), ("deadline_or_cancelled",), tuple(gaps))
