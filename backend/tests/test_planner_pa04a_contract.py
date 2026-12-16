@@ -368,3 +368,17 @@ def test_runtime_required_fact_feedback_and_recovery():
     model = ScriptedChatModel(responses=responses[:3] + [responses[6], AIMessage(content="Done")])
     result = run_planner_agent(request, model=model, trip_reader=reader, place_reader=places)
     assert result.status is PlannerOutcomeStatus.INCOMPLETE
+
+
+def test_equal_numbers_with_different_currencies_do_not_prove_price():
+    _, p, _, _, _, ws, _ = setup_case("valid")
+    name = p.places["a"].name
+    for host, currency in (("first", "USD"), ("second", "EUR")):
+        text = f"{name} adult admission is 32 {currency} per person. {host} ticket office."
+        hit = ws.evidence_store.register_web_hit(title=name, url=f"https://{host}.example/price",
+            snippet=text, source_provider="search")
+        ws.evidence_store.record_candidate_fact(subject_place_id="a", fact_type="price", value=32,
+            source_evidence_id=hit.evidence_id, supporting_excerpt=text, currency=currency,
+            unit="per_person", audience="adult", subject_entity_name=name, verified_entity_names=(name,))
+    checks = completion.evaluate_requirements((GoalRequirement("fact", name, "price", 1, "adult"),), ws)
+    assert checks[0].status is Status.INSUFFICIENT_DATA
