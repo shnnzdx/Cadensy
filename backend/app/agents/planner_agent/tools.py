@@ -478,7 +478,11 @@ def build_planner_tools(
                 trip_id=workspace.trip_id,
                 actor_membership_id=workspace.actor_membership_id,
             )
+        workspace.protected_registry.register_group(workspace.brief)
         return workspace.brief
+
+    def safe_text(value: str) -> str:
+        return workspace.protected_registry.redact(value)
 
     def _serialize_workspace_place(place: PlaceEvidence, brief: TripPlanningBrief) -> dict[str, Any]:
         result = _serialize_place(place)
@@ -522,8 +526,8 @@ def build_planner_tools(
             if any(pid not in workspace.evidence_by_place_id for pid in day.candidate_place_ids):
                 return {"status": "rejected", "error": "Day intent references an undiscovered place."}
             parsed_days.append(PlanningDayIntent(
-                day_date=day_date, theme=day.theme.strip(),
-                unfilled_slots=tuple(s.strip() for s in day.unfilled_slots if s.strip()),
+                day_date=day_date, theme=safe_text(day.theme.strip()),
+                unfilled_slots=tuple(safe_text(s.strip()) for s in day.unfilled_slots if s.strip()),
                 candidate_place_ids=tuple(day.candidate_place_ids),
             ))
         if len({d.day_date for d in parsed_days}) != len(parsed_days):
@@ -540,10 +544,10 @@ def build_planner_tools(
         pace = pace_planning_considerations(brief.member_preferences)
         next_revision = 1 if workspace.planning_skeleton is None else workspace.planning_skeleton.revision + 1
         skeleton = PlanningSkeleton(
-            objectives=tuple(s.strip() for s in objectives if s.strip()),
+            objectives=tuple(safe_text(s.strip()) for s in objectives if s.strip()),
             days=tuple(parsed_days),
-            required_experiences=tuple(s.strip() for s in required_experiences or () if s.strip()),
-            outstanding_blockers=tuple(s.strip() for s in outstanding_blockers or () if s.strip()),
+            required_experiences=tuple(safe_text(s.strip()) for s in required_experiences or () if s.strip()),
+            outstanding_blockers=tuple(safe_text(s.strip()) for s in outstanding_blockers or () if s.strip()),
             pace_considerations=pace,
             fixed_commitments=brief.protected_commitments,
             revision=next_revision,
@@ -1410,7 +1414,7 @@ def build_planner_tools(
                             start_hour=float(act.start_hour),
                             duration_min=act.duration_min,
                             is_meal=False,
-                            rationale=act.rationale,
+                            rationale=safe_text(act.rationale),
                             price_per_person=None,
                             source="unverified",
                             unknown_fields=("unverified_place",),
@@ -1445,7 +1449,7 @@ def build_planner_tools(
                                 else evidence.duration_min
                             ),
                             is_meal=evidence.is_meal_venue,
-                            rationale=act.rationale,
+                            rationale=safe_text(act.rationale),
                             price_per_person=resolved_price,
                             source=evidence.provenance.source.value,
                             unknown_fields=eff.missing_fields,
@@ -1467,7 +1471,7 @@ def build_planner_tools(
                 DraftDay(
                     day_index=day_obj.day_index,
                     day_date=parsed_date,
-                    theme=day_obj.theme,
+                    theme=safe_text(day_obj.theme),
                     activities=tuple(draft_activities),
                     planned_legs=planned_legs,
                 )
@@ -1479,8 +1483,8 @@ def build_planner_tools(
             days=tuple(parsed_days),
             estimated_known_cost_per_person=None,
             has_unknown_prices=True,
-            assumptions=tuple(assumptions or ()),
-            tradeoffs=tuple(tradeoffs or ()),
+            assumptions=tuple(safe_text(s) for s in assumptions or ()),
+            tradeoffs=tuple(safe_text(s) for s in tradeoffs or ()),
             optimization_source_fingerprint=(workspace.draft_itinerary.optimization_source_fingerprint
                                               if workspace.draft_itinerary else None),
             optimization_required_validation=bool(workspace.draft_itinerary and
@@ -1749,11 +1753,11 @@ def build_planner_tools(
         outcome_status = PlannerOutcomeStatus(status)
         proposed = ProposedOutcome(
             status=outcome_status,
-            summary=summary.strip(),
-            clarifying_questions=tuple(clarifying_questions or ()),
-            blockers=tuple(blockers or ()),
-            assumptions=tuple(assumptions or ()),
-            tradeoffs=tuple(tradeoffs or ()),
+            summary=safe_text(summary.strip()),
+            clarifying_questions=tuple(safe_text(s) for s in clarifying_questions or ()),
+            blockers=tuple(safe_text(s) for s in blockers or ()),
+            assumptions=tuple(safe_text(s) for s in assumptions or ()),
+            tradeoffs=tuple(safe_text(s) for s in tradeoffs or ()),
         )
         committed, _ = workspace.commit_if_active(
             lifecycle, lambda: setattr(workspace, "proposed_outcome", proposed)

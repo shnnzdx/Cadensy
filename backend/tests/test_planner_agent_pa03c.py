@@ -119,6 +119,10 @@ def test_private_values_do_not_enter_model_tools_snapshot_trace_or_provider():
     for surface in surfaces:
         for value in (secret, "private-slot-123", "other-slot-456", "1379.42"):
             assert value.casefold() not in surface.casefold()
+    tools["submit_planner_outcome"].invoke({"status": "incomplete", "summary": f"Consider {secret}",
+                                            "tradeoffs": ["Budget $1379.42"]})
+    assert secret not in repr(ws.proposed_outcome)
+    assert "1379.42" not in repr(ws.proposed_outcome)
     with pytest.raises(SecurityBoundaryError):
         sanitize_and_guard_outbound_query(f"Kyoto {secret}", protected_registry=registry)
 
