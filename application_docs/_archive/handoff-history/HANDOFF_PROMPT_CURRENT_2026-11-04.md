@@ -1,6 +1,8 @@
 # Current Continuation Prompt
 
-Status: current
+> Historical prompt; do not use as current instructions. See the [current maintenance handoff](../../maintenance/HANDOFF.md).
+
+Status: historical; superseded by application maintenance guidance
 Last reviewed: 2026-11-04
 
 Use this prompt when handing the repository to another engineering agent:
