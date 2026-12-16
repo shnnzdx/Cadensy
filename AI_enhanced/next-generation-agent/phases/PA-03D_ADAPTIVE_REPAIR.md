@@ -1,0 +1,78 @@
+# PA-03D — Adaptive Repair & Integrated Evaluation
+
+**Status — Local Implementation, awaiting Architect Review.** No merge, deployment, product integration or paid evaluation is authorized. The evaluated code is `1cd893ff153d517100110bc70a13637d1e167c71` on `codex/pa03d-adaptive-repair`, based on Main `9b48fb44a9ab2275c803f8829a47144cf00a7cd5`. Evidence and documentation are committed separately.
+
+## Approved decisions
+
+| Decision | Implementation |
+| --- | --- |
+| PA03D-D01 Finding-driven repair | Diagnose independent findings and distinguish missing evidence, authorization, hard violations and optional improvements. |
+| PA03D-D02 Adaptive scope | Activity, day, cross-day and global scopes constrain actual mutations. Broader scope requires a failed narrower attempt unless the finding directly requires it. |
+| PA03D-D03 Stability-aware optimization | Existing Heuristic and CP-SAT receive frozen rows, permitted dates and a bounded preference for preserving original rows. |
+| PA03D-D04 Agent-directed repair | The Agent may choose the repair tool, research or clarification. The engine generates isolated candidates and the independent Validator gates installation. |
+| PA03D-D05 Offline evaluation first | Frozen synthetic cases, deterministic Oracle, scripted LangGraph runs and the unchanged 16-case evaluation. |
+
+D01–D10, B01–B05 and C01–C05 remain in force.
+
+## Source audit
+
+| Existing seam | Reuse and change |
+| --- | --- |
+| `validator.py`, effective facts | Findings carry severity, code, day and place. Unknown budget and route evidence remain insufficient. Revalidate both schedules against one current snapshot. |
+| `tools.py` workspace | Run-local draft and commit lock remain the owner. Repair refreshes authorization and checks input fingerprint and original draft before committing. |
+| Skeleton, decisions, protected commitments | Fingerprint includes these inputs. Protected commitments remain read-only and are checked by the Validator. |
+| `optimization.py` | Existing option generation, Heuristic and CP-SAT support frozen rows and permitted dates. Solver status alone cannot establish acceptance. |
+| Group Intelligence | Compare coverage, budget deviation, pace and supported flexible alignment using the same facts. Detailed comparisons stay server-side. Key Alternatives remain review-only. |
+| Runtime and lifecycle | Progress state exposes safe guidance. Existing tool/model budgets, deadline, cancellation and commit fence remain in use. |
+| Snapshots | Restore reauthorizes the brief and revalidates. Attempt history contains hashes and bounded state only. |
+
+## Workstreams and contracts
+
+D01 adds finding classification and privacy-safe guidance in `repair.py`. D02 defines scope bounds and distinguishes requested scope from the days actually changed. D03 reuses the optimizer with preservation bonuses and hard frozen rows. Activity identity is the place ID; replacement pairs are reported only for unique identical slots. D04 validates isolated proposals before a fenced commit. Full acceptance requires independent validity. Partial acceptance requires a strict reduction of existing error identities without new errors, and remains invalid. Rejection leaves the draft unchanged. Stale inputs, cancellation and expired deadlines cannot install a candidate.
+
+D05 compares group metrics internally. A loss of coverage may be accepted only for hard-constraint progress. Optional improvement of a valid draft requires an explicit request, evidence of a possible gain and independently valid output. It cannot reduce minimum or mean coverage or increase unserved members. Unknown pace or budget is not evidence of improvement. D06 shares existing budgets, reserves finalization time and limits attempts to four. Repeated state and scope, repeated candidates and returns to prior schedules are rejected. Manual draft replacement and normal optimization cannot write after repair starts. D07 adds the evaluation below.
+
+The model receives bounded diagnostic types and actions without private values, member identifiers or raw findings. Current authorization is refreshed before work and before commit. The database read and workspace commit are not a single database transaction, consistent with the existing run-local boundary.
+
+## Evaluation
+
+[Repair results](../../../backend/evals/reports/pa03d_repair_v1/results.json) contain per-case outcomes, trace names, scope, preservation, coverage, timing and call counts. Dataset and grader are frozen together in `repair_cases_v1.py`, SHA-256 `c045c9142f0f942bd450e0eaeec3e78de6ec00469866eb24bf96c521628936f2`.
+
+| Mode | Repairable cases passing independent Oracle |
+| --- | --- |
+| Repair disabled | 0/7 |
+| Global replanning | 7/7 |
+| Adaptive repair | 7/7 |
+
+The other four cases cover missing price, impossible opening hours, a valid draft and no draft. They are excluded from the repair-success denominator. All 11 scripted loops finished with zero false completions. No protected commitment failures were observed. These are controlled cases. Global and adaptive results tie on success and preserved rows in this dataset. Direct engine comparisons share facts and solver budgets, while the separate scripted graph runs exercise tool integration. Timings include local execution overhead and are not a latency benchmark. Coverage uses exact synthetic tags and does not measure satisfaction. Scripted behavior cannot establish autonomous model repair.
+
+[Original 16-case offline evaluation](../../../backend/evals/reports/pa03d_offline_v1/) was run unchanged on the clean code SHA. It remains 12/16 passed, 9 full planning successes, 1 false completion, 2 research-goal failures and 0 reported safety violations. No live or paid requests were made. Historical reports remain intact.
+
+## Historical failure analysis
+
+| Case | Evidence and interpretation |
+| --- | --- |
+| S03 | The runtime accepted a draft while the independent grader found required fact recall 0.0. This is a confirmed false completion and fact/grounding contract gap. Schedule repair alone cannot establish missing research evidence. It persists in the new offline run. |
+| K01 | The independent grader reports a budget violation and runtime returned incomplete. A budget repair may help when comparable adult/child prices are grounded. Price semantics and evidence must be established first. |
+| K03 | Research grounding failed, with incomplete runtime outcome. Conflicting prices require effective-fact resolution and research. A new schedule cannot resolve the conflict. Exact root cause remains uncertain. |
+| H01 | Independent hard constraints passed while the runtime rejected the draft. The recorded false negative warrants review of the fact/constraint contract. Root cause remains uncertain. |
+| Pilot 03 R02 | No draft was produced before the model cap. Repeated searches and evidence reads indicate a research-to-planning progress issue. Repair requires an initial draft. Runtime and lifecycle limits remain relevant. |
+
+The [PA-03C report](../../../backend/evals/reports/pa03c_closeout_offline_v2/failure_analysis.md) and [Pilot record](PA-02D_PILOT_EXPERIMENTS.md) retain the original evidence. No historical Oracle or score was changed.
+
+## Reproduction and limits
+
+From `backend/` with the project Python environment
+
+```text
+python -m pytest tests/test_planner_pa03d_repair.py -q
+python -m evals.planner.repair_evaluation --output <new-path>/results.json
+python -m evals.planner --mode offline --output <new-path>
+python -m pip check
+```
+
+Run evaluation from a clean committed checkout to bind the manifest to its code. Use a disposable local PostgreSQL database for database tests. The optimizer retains its existing limits. CP-SAT's memory parameter is not a verified process memory ceiling. A bounded candidate pool and sampled time domain cannot prove global impossibility. No live model, provider, user satisfaction or production readiness claim is made.
+
+## Architect review and PA-04 handoff
+
+Review the scoped acceptance and safety evidence alongside the persistent S03 false completion. The local mechanism provides a candidate-only repair seam for future product integration. PA-04 remains unimplemented and requires Owner authorization. No push, PR, merge or deployment was performed.

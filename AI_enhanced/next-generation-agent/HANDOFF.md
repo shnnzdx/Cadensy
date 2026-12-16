@@ -15,3 +15,7 @@ D01–D10, B01–B05 and C01–C05 remain approved historical decisions. Start f
 Research inputs: S03/K01/K03/H01 offline failures; R02 planning-progress gap; no observed live summarization/invalid-tool recovery in Pilot 03; no demonstrated group fairness advantage or satisfaction metric; subgroup scheduling and PA-04 product integration remain future work. Do not restart settled phases or treat dated local checkpoints as current Main.
 
 This handoff does not authorize PA-03D implementation, Pilot 04, paid calls, deployment or merge. The exact original conversation is not fully recoverable from repository documentation; consult the Owner if a consequential decision is not recorded.
+
+## PA-03D local review
+
+The [local phase record](phases/PA-03D_ADAPTIVE_REPAIR.md) documents bounded repair and evidence at code SHA 1cd893ff153d517100110bc70a13637d1e167c71. Review the persistent S03 grounding failure and the controlled comparison limits. PA-04 is a future Owner decision. No product integration, merge, deployment or paid experiment has been performed.
