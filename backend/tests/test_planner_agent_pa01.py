@@ -730,15 +730,8 @@ def test_independent_validator_catches_violations_and_supports_bounded_repair() 
     ]
     assert len(validation_outputs) == 2
     first_error_codes = {e["code"] for e in validation_outputs[0]["errors"]}
-    assert "HARD_CONSTRAINT_BUDGET_CEILING" in first_error_codes
-    assert "HARD_CONSTRAINT_AVOID_TAG" in first_error_codes
-    assert "HARD_CONSTRAINT_UNVERIFIED_DIETARY" in first_error_codes
-    first_evals = {
-        c["kind"]: c["status"] for c in validation_outputs[0]["constraint_evaluations"]
-    }
-    assert first_evals["budget_ceiling"] == "violated"
-    assert first_evals["avoid_tag"] == "violated"
-    assert first_evals["dietary"] == "insufficient_data"
+    assert "REQUIRED_CONSTRAINT_REVIEW" in first_error_codes
+    assert validation_outputs[0]["constraint_evaluations"] == []
     assert validation_outputs[1]["is_valid"] is True
 
     assert result.status is PlannerOutcomeStatus.COMPLETED

@@ -205,8 +205,7 @@ class SqlAlchemyTripFactsReader:
                     )
 
                 submitted_ids = {m.id for m in active_members if m.status == "preferences_submitted"}
-                submitted_prefs = [p for p in prefs if p.submitted_at is not None
-                                   and p.trip_membership_id in submitted_ids]
+                submitted_prefs = [p for p in prefs if p.trip_membership_id in submitted_ids]
                 hard_constraints = _aggregate_hard_constraints(
                     raw_constraints=[row for row in raw_constraints if row.importance == "required"],
                     prefs=submitted_prefs, trip_currency=trip.currency or "USD",
@@ -594,8 +593,9 @@ def _member_profiles(members, prefs, constraints, visibility) -> tuple[Anonymous
     result = []
     for member in members:
         pref = by_member.get(member.id)
-        submitted = bool(pref and pref.submitted_at is not None
-                         and member.status == "preferences_submitted")
+        # Legacy submitted rows may lack a timestamp. Membership status is
+        # the product's authoritative submission state.
+        submitted = bool(pref and member.status == "preferences_submitted")
         rows = [r for r in constraints if r.trip_membership_id == member.id]
         flexible = tuple(
             replace(_aggregate_flexible_constraints([r])[0], visibility=visibility.get(r.id, "planning_only"))
