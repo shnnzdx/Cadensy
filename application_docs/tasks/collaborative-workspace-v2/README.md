@@ -2,12 +2,12 @@
 
 *Independent cards. Natural editing. Shared decisions.*
 
-Status: **CW-00 through CW-06 are integrated in Main at CW-07 start `e6bad08f4fbe7dc44ecfea05e2fe7000debf82b2`. CW-07 finalization, version-bound export, and release readiness are being implemented on `feat/cw07-finalization-release-readiness`. The CW-07 changes are not merged, deployed, or production-migrated.**
-Updated: 2026-12-16 (America/Chicago). CW-05 started from Main [0784287](https://github.com/shnnzdx/Cadensy/commit/0784287e098efef7f47cf8642b755a36dce44bec); documentation-only PR #117 advanced Main to [f01c87a](https://github.com/shnnzdx/Cadensy/commit/f01c87a) and is integrated below. Start new sessions with [the recovery checkpoint](#6-context-recovery-checkpoint--2026-12-15), then read applicable current source and historical evidence below.
+Status: **CW-00 through CW-07 are complete and merged in Main. The planned Collaborative Workspace V2 implementation cycle is closed; maintenance mode begins. Release readiness is not complete, and production deployment is not verified for CW V2.**
+Updated: 2026-12-15 (America/Chicago). Final integrated product baseline: [69af17e](https://github.com/shnnzdx/Cadensy/commit/69af17ec8e2778b245c80d8d0cbd019cf8ffb924), PR #121 merged. For future sessions, start with [the final archive and maintenance handoff](#7-final-archive-and-maintenance-handoff). Section 6 and earlier evidence are historical checkpoints, not current assignments.
 
 [Application index](../../README.md) · [Engineering Harness](../../../harness/README.md) · [Planner workstream](../../../AI_enhanced/next-generation-agent/README.md) · [Prior governed collaboration](../governed-realtime-collaboration/README.md)
 
-This is the single living task home for **CW**: product direction, technical design, task contracts, handoff and evidence. Keep the historical v0.3.5 collaboration and v0.4.0 records unchanged. Update actual product/architecture contracts and Harness entries when implementation changes their behavior, not to imply that this proposal is already running.
+This is the single task archive and maintenance reference for **CW**: product direction, technical design, task contracts, handoff and evidence. Keep the historical v0.3.5 collaboration and v0.4.0 records unchanged. Update actual product/architecture contracts and Harness entries when implementation changes their behavior, not to imply that this proposal is already running.
 
 ## 1. Scope and parallel ownership
 
@@ -123,14 +123,14 @@ Use one useful vertical slice at a time. Status here summarizes the current chec
 
 | ID / status | Work and dependencies | Acceptance / handoff |
 | --- | --- | --- |
-| CW-00 — MERGED in PR #110 | This design, projection/protection defaults, source dependency inventory, coordinate PA boundary; no code. | Design accepted at `ba02694`; subsequent implementation and evidence are recorded below. Proposed final-export details remain subject to CW-07 review. |
+| CW-00 — MERGED in PR #110 | This design, projection/protection defaults, source dependency inventory, coordinate PA boundary; no code. | Design accepted at `ba02694`; subsequent implementation and evidence are recorded below. Final-export implementation and remaining evidence limits are recorded in section 7. |
 | CW-01 — MERGED in PR #112 | Independent card persistence, rank implementation, migration, initializer and projection. | Accepted head `bd13ac5`; merge commit `12cff8d`. PR #112 records 12 passing checks. No production migration or release. |
 | CW-02 — MERGED in PR #113 | Semantic card commands and snapshot, card OCC, ordered moves, projection governance, advisory conflicts, and legacy read/write compatibility. | Accepted head `b43928c`; merged into Main at `1391e05`. Stabilization evidence is recorded below; no production migration or release. |
 | CW-03 — MERGED in PR #114 | Gradually extract workspace Query/Zustand state, preserve session/navigation/Plan boundary and legacy callers until switched; remove Duration UI in bounded slice. | Final integration evidence and merge are recorded below. No unrelated UI redesign. |
 | CW-04 — MERGED in PR #116 | Drag A/B, interaction fidelity follow-up and selected-reference cleanup. | Pragmatic DnD + Live Layout Preview + FLIP selected; merge `0784287`; dnd-kit removed; physical touch verification pending. |
-| CW-05 — Draft PR #118; CI passed, Owner review pending | Production Canvas integration, independent semantic operations, local TimeCard drafts, optimistic overlay, autosave, queue and conflict recovery. | Two-member PostgreSQL browser acceptance; 335 frontend and 1222 backend local tests; all six GitHub CI gates pass. |
-| CW-06 — after CW-02; integrate CW-05 | Scoped SSE, presence TTL and recovery, safe coalescing and permission rechecks. | Cross-process PostgreSQL notification + SSE, multi-scope burst, reconnect/missed notifications, revoked membership, presence expiry and no business revision bump. |
-| CW-07 — after CW-05/06 | Final validation/export gate, projection-based governance, coordinated cutover, end-to-end acceptance. | Approval/validation/export same version, overlap blocks export but not editing, new edits invalidate readiness, migration/release plan and required CI; no deployment without authorization. |
+| CW-05 — MERGED in PR #118 | Production Canvas, independent semantic edits, local drafts, overlays, autosave and recovery. | Accepted head `69f440a`; merge `a4be261`; final CI 6/6; physical handset pending. |
+| CW-06 — MERGED in PR #120 | Scoped SSE, PostgreSQL presence, coalescing, reconnection and authorization. | Accepted head `71c508f`; merge `e6bad08`; final CI 6/6; transport evidence limits retained. |
+| CW-07 — MERGED in PR #121 | Version-bound approval, independent validation, gated export, forward schema/release contract. | Accepted head `6a8261d`; merge `69af17e`; final CI 6/6; separate release blockers remain. |
 
 Backend estimated duration stays throughout these tasks. Existing route/fixture names are not required to survive changed semantics, but invariant coverage must. Do not implement all tasks in one PR. A single short task report per meaningful increment suffices; do not create a new review packet for each routine change.
 
@@ -552,3 +552,92 @@ Time edits capture the original value/version in a local draft and commit once o
 Release blockers remain the React Router 6.30.4 high/moderate advisory upgrade and Navigation/Session/Product Wide regression; physical handset touch acceptance (**NOT RUN**); Owner-authorized production schema read-only verification; and separately authorized migration/deployment. Before release, test on an actual iOS/Android phone: scroll the Plan normally; long-press the drag handle; move within and across days; test edge auto-scroll, empty lane, compatible target, outside drop, and OS-interrupted cancel; confirm only the intended independent card persists for two authorized members; test stale conflict and keyboard alternative. Chromium/CDP is not handset evidence. Required walking-distance evidence remains a product capability gap as described above.
 
 **Final delivery evidence.** Full local Backend Regression: **1252 passed** (10 existing Alembic deprecation warnings). Final implementation HEAD `05efb0994a209fbf70070d5495789c62065ddad4` passed all six GitHub CI gates: [run 49707989593](https://github.com/shnnzdx/Cadensy/actions/runs/49707989593), with **1248 Backend Full Regression tests passed** in CI. The documentation-only task-record HEAD `87f69eec2d7f6cac2f1dfec32852656724c1eb42` also passed all six PR gates: [run 49708576024](https://github.com/shnnzdx/Cadensy/actions/runs/49708576024); its Backend Full Regression gate passed. Matching local Canvas and Product Wide Browser Acceptance both passed on the implementation source. PR #121 is being marked Ready for Review; Owner decides whether to merge. Release blockers remain independent of merge readiness.
+
+## 7. Final archive and maintenance handoff
+
+*Closure checkpoint — 2026-12-15, America/Chicago. This section supersedes older pending/draft/next-task statuses without rewriting their original evidence.*
+
+### 7.1 Final delivery state
+
+The Owner confirmed the final CW-07 merge and closed the planned CW development cycle. GitHub metadata confirms every planned milestone is merged. The integrated product baseline is [69af17ec8e2778b245c80d8d0cbd019cf8ffb924](https://github.com/shnnzdx/Cadensy/commit/69af17ec8e2778b245c80d8d0cbd019cf8ffb924). This is a source pin, not an assertion about the live deployment.
+
+| Phase | Merged PR | Accepted branch HEAD | Merge commit | Final evidence |
+| --- | --- | --- | --- | --- |
+| CW-00 | [#110](https://github.com/shnnzdx/Cadensy/pull/110) | `657157f1685e1d59063ae1271f835dfef5bee154` | `ba02694` | Architecture and product contract |
+| CW-01 | [#112](https://github.com/shnnzdx/Cadensy/pull/112) | `bd13ac502009a0e456a3b81f43d2139a562049f0` | `12cff8d` | [CI](https://github.com/shnnzdx/Cadensy/actions/runs/49414815061) |
+| CW-02 | [#113](https://github.com/shnnzdx/Cadensy/pull/113) | `b43928c06be571e2b4fdb8bb4be2ae02bc8e81ff` | `1391e05` | [CI](https://github.com/shnnzdx/Cadensy/actions/runs/49447565578) |
+| CW-03 | [#114](https://github.com/shnnzdx/Cadensy/pull/114) | `54a6146b6c0dd53e8a208d2fc83b57e6adbffb74` | `d4518d4` | [CI](https://github.com/shnnzdx/Cadensy/actions/runs/49468423765) |
+| CW-04 | [#116](https://github.com/shnnzdx/Cadensy/pull/116) | `87ad4c275eef72cd8ea3b80382f8ad23681c14d1` | `0784287` | [CI](https://github.com/shnnzdx/Cadensy/actions/runs/49606714023) |
+| CW-05 | [#118](https://github.com/shnnzdx/Cadensy/pull/118) | `69f440aff46b80b50ad85441aaa2649248b08d24` | `a4be261` | [CI](https://github.com/shnnzdx/Cadensy/actions/runs/49649756737), 6/6 |
+| CW-06 | [#120](https://github.com/shnnzdx/Cadensy/pull/120) | `71c508f6825ed6e635c0163e3fa315a3219c0852` | `e6bad08` | [CI](https://github.com/shnnzdx/Cadensy/actions/runs/49683915204), 6/6 |
+| CW-07 | [#121](https://github.com/shnnzdx/Cadensy/pull/121) | `6a8261dd1157e390be00777c48a84f65033b1485` | `69af17e` | [CI](https://github.com/shnnzdx/Cadensy/actions/runs/49709123509), 6/6 |
+
+The intermediate context-recovery archive [PR #117](https://github.com/shnnzdx/Cadensy/pull/117) was merged at `f01c87a`; it was documentation-only and not an extra feature phase. Section 6 preserves this history, including CW-05's earlier assignment and subsequent closeouts. Do not interpret those earlier instructions as pending work.
+
+| Readiness dimension | Final state |
+| --- | --- |
+| Implementation | COMPLETE — 8/8 planned phases |
+| Software acceptance | PASSED at accepted source; limitations below |
+| Main integration | MERGED — 8/8 |
+| Release readiness | NOT READY — separate gates remain |
+| CW V2 production deployment | NOT PERFORMED in this workstream; current production schema UNKNOWN |
+| Next CW phase | None planned; maintenance only |
+
+### 7.2 Frozen product and architecture decisions
+
+The goal is group travel coordination that supports both personal and shared experiences: **AI proposes. Rules protect. Humans decide.**
+
+- Independent TimeCard and ActivityCard lanes, paired by same-day rank only at projection time. Unmatched cards stay visible. Moving one lane does not silently move the other. Backend duration is retained as a planning fact, not a normal frontend edit control.
+- PostgreSQL owns authoritative cards, server-generated fractional ranks, version fencing and permission/protection checks. ASCII Base62/C collation; no locale-sensitive rank sort. Same-version conflicting writes follow first successful server commit; valid sequential edits and independent legal operations remain possible.
+- React + TanStack Query + Zustand: confirmed Workspace has one server-state owner; pending overlay, local draft and transient drag preview are distinct. Enter/blur autosave, one semantic intent per valid drop, no routine Save button, no global rollback or stale overwrite. Pragmatic DnD with real-height preview and FLIP was selected after actual A/B experiments and Owner hands-on evaluation; do not reopen the framework comparison.
+- HTTP semantic Card Operations, dependency-aware queue, card-level OCC and 24-hour same-key unknown-result recovery. Unsent offline operations are not replayed automatically; offline remains read-only. Scope fencing prevents late responses from contaminating a new session/workspace. Temporary create identities never become real API IDs.
+- SSE scoped invalidation + PostgreSQL LISTEN/NOTIFY; bounded scope union or broad recovery; authoritative GET after subscribe/reconnect; polling fallback remains. PostgreSQL Presence is advisory, not locking: 10s heartbeat, 30s server TTL, isolated tabs, bounded expiry cleanup, no business revision bump or pointer broadcast.
+- Overlap is advisory during editing. Final approval is tied to current eligible Membership, Plan ID and itinerary revision; invitation closure preserves its first timestamp. After all approve, deterministic persisted-state validation blocks known conflicts and missing required evidence. An authorized export revalidates under the transaction fence and emits escaped printable HTML for the captured Plan/revision. Subsequent edits invalidate readiness, not previously downloaded files.
+- Preserve session/navigation, PlanFeature, existing protection/booking and assistant seams. No new WebSocket, Redis, CRDT/OT, offline-first editing, durable event replay, PDF platform or global realtime cursor system without new product evidence and Owner approval.
+
+Canonical references: [frontend architecture](../../architecture/frontend-architecture.md), [backend architecture](../../architecture/backend-architecture.md), [finalization contract](../../architecture/final-plan-finalization.md), [release schema readiness](../../architecture/release-schema-readiness.md), [Harness](../../../harness/README.md). The actual source and current architecture contracts take precedence over historical prompt examples.
+
+### 7.3 Final acceptance and lessons
+
+At CW-07 implementation HEAD `05efb0994a209fbf70070d5495789c62065ddad4`, the development session reported local Backend Regression **1252 passed**, Frontend Regression **348 passed**, finalization Harness **13 PostgreSQL + 5 frontend**, direct-editing **82 PostgreSQL + 78 frontend**, release-contract **8**, Canvas two-member and Product Wide browser acceptance, and Trip Preview build. The final accepted HEAD `6a8261dd1157e390be00777c48a84f65033b1485` has six successful CI gates, with **1248** backend tests reported in the final PR. The archive author checked merged PR metadata and the CW-05/06/07 final CI jobs; local runtime tests were not rerun for this docs-only archive. Keep test counts attributed to their own execution environments.
+
+Carry forward these lessons rather than re-running past reviews:
+
+- Preserve native rank ordering, unknown-time semantics and controlled A/B/C evidence for shared Constraint Engine regressions; CW must not modify Planner strategy to make collaboration tests green.
+- A successful ACK is not the latest confirmed snapshot; reconcile overlays without erasing unrelated remote changes. Do not treat an unsent operation as ambiguous or retry an expired key.
+- No-reload visibility is not automatically SSE attribution. Activity title and approval changes have direct browser SSE evidence; the CW-07 TimeCard trace used polling fallback, and the Activity Move trace did not establish SSE attribution. Real dual-process PostgreSQL/SSE integration and reconnect recovery passed. Retain these distinctions.
+- Approval is not validation; validation is not authorization. Protect the precise persisted projection and membership/fact context, rather than a UI preview or a cached pass flag.
+- Merge, artifact creation, migration and release are separate. Do not infer production behavior from local or CI passes.
+
+### 7.4 Shared-fact handoff — walking-distance evidence
+
+This is the known outstanding product capability gap, not a new CW phase. Required `walk_limit` cannot pass final validation today because the persisted projection contains no trusted walking-distance facts and there is no in-place product evidence entry flow. [Final Validator](../../../backend/app/domain/trips/final_validation.py) intentionally emits `walking_distance_unknown`. Keep fail-closed behavior. An authorized member can review/change the requirement through existing policy; do not silently weaken it, fabricate a distance, or claim that the original requirement was satisfied.
+
+Owner-approved direction: hand off to the Planner Agent/shared Fact Contract follow-up, not CW-08. This is a recorded handoff, not authorization to alter the parallel Planner PR or call a paid provider.
+
+- Inspect existing [routing](../../../backend/app/agents/planner_agent/routing.py), [effective facts](../../../backend/app/agents/planner_agent/effective_facts.py) and [Planner validator](../../../backend/app/agents/planner_agent/validator.py) before designing a shared seam.
+- Planner/Routing obtains trustworthy route and distance evidence; the shared persistence contract records provenance, travel mode, applicability, freshness and known/unknown status. Candidate evidence is not automatically valid for the authoritative Workspace.
+- Workspace edits (time or order, date, create/delete/replace, location/mode changes when relevant) must invalidate or re-evaluate affected evidence based on actual dependencies. A route fact from the initial AI itinerary cannot silently certify a revised route. Reuse unaffected facts where their identity and applicability still hold.
+- Final Validator consumes only eligible current evidence, checks the required daily walking limit deterministically, and blocks missing/stale or violated requirements. No independent CW Routing Engine, no network call while holding finalization locks, no private requirement disclosure.
+- Acceptance should distinguish valid under-limit, proven over-limit, missing/stale, changed route and unrelated edit; verify export and version fencing. The exact fact schema, evidence refresh UX, provider/cost policy and any alternative user-attestation or requirement policy remain future decisions. Do not claim this feature is implemented.
+
+See the [Planner workstream](../../../AI_enhanced/next-generation-agent/README.md); coordinate the shared contract when that workstream reaches integration. [PA-03B PR #122](https://github.com/shnnzdx/Cadensy/pull/122) is separate work, not a dependency that authorizes changes here.
+
+### 7.5 Release and maintenance register
+
+| Outstanding item | Status and ownership |
+| --- | --- |
+| React Router security advisories | OPEN; independent security maintenance. Verify current advisories/versions, use supported upgrade, navigation/session/product-wide regression. No forced untested major upgrade. See release schema readiness contract. |
+| Physical handset drag/touch | NOT RUN; Owner/device acceptance before release; actual iOS/Android long press, scrolling, cross-day/empty-lane moves, auto-scroll, outside/OS cancel and exact persisted intent. CDP is not device evidence. |
+| Production schema | UNKNOWN; separate Owner-authorized read-only verification. No production DB access in this archive. |
+| Forward migration / deployment | NOT RUN in CW; target `d31f07b4c82a`; retain recognized start/head checks, advisory lock, backup/recovery, source/digest binding, legacy disposal safeguards, protected manual release workflow. Separate authorization required; no stamp/downgrade or bypass. |
+| SSE attribution for TimeCard/Activity Move | Recorded reliability observation, not proven sync failure. Investigate upon reproducible failure or release smoke-test evidence, not repeated benchmarks. |
+| Walking-distance evidence | Shared-fact/Planner integration follow-up; current Required constraint remains blocking when evidence is missing. |
+
+The schema chain is V040 `e5f6a7b8c9d0` → CW-01 `aa1c0d1e0001` → CW-06 `b6c06f4e1a20` → CW-07 `d31f07b4c82a`. No historical final approvals were guessed/backfilled. Recheck latest migration DAG and actual production head before any release. The release workflow is manual; this archive is not a release authorization.
+
+### 7.6 Resume policy
+
+For future sessions: read section 7 first, then actual Main/PR/CI and the affected current architecture contract. Use the earlier sections only for historical rationale and targeted recovery. CW-00–07 are closed; do not issue another generic CW implementation or stabilization prompt. Work on actual defects, security/device/release gates, and explicitly approved shared integration or user-driven changes. Reuse existing `plan.finalization`, `plan.direct-editing`, `plan.canvas-browser-acceptance`, `frontend.product-browser-acceptance` and `delivery.v040-release-contract` Harness slices as relevant. Preserve Owner merge/release authority and isolated disposable test environments. No production migration, deployment, cloud spend, paid provider call or Planner change is authorized by this record.
+
+The next product priority is Planner quality, shared fact validity after human edits, and actual group travel experience. Keep this README as the sole CW task archive; add a concise maintenance entry only when a meaningful new result exists.
