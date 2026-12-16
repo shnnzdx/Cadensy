@@ -1,0 +1,720 @@
+{
+  "by_config": {
+    "A_progressive_current": {
+      "context_summary": {
+        "peak_input_context_tokens": 9120,
+        "total_context_editing_events": 3,
+        "total_summarization_events": 0
+      },
+      "cost_per_successful_plan": 0.0,
+      "delivery_rate": 0.8125,
+      "evaluation_case_pass_rate": 0.75,
+      "executed": 16,
+      "failed": 4,
+      "false_completion_count": 1,
+      "false_infeasibility_count": 0,
+      "feasible_planning_cases_executed": 13,
+      "feasible_planning_conditional_success_rate": 0.6923,
+      "full_planning_success_count": 9,
+      "full_planning_success_rate": 0.5625,
+      "full_task_success_rate": 0.75,
+      "honest_incomplete_count": 2,
+      "infrastructure_errors": 0,
+      "judge_cost_summary": "0.0_offline",
+      "latency_summary": {
+        "avg_elapsed_ms": 140.6,
+        "max_elapsed_ms": 202
+      },
+      "not_run": 0,
+      "outcome_correctness_rate": 0.8125,
+      "passed": 12,
+      "reliability_test_pass_rate": 1.0,
+      "reliability_tests_passed": 1,
+      "reliability_tests_total": 1,
+      "repeated_trial_stats": {
+        "A_progressive_current:H01_osaka_multiday_dietary": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        },
+        "A_progressive_current:H02_seattle_split_schedule": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:H03_kyoto_same_name_branch_trap": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:H04_osaka_impossible_dates_infeasible": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:K01_tokyo_adult_vs_child_free": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        },
+        "A_progressive_current:K02_kyoto_split_hours_exception": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:K03_chicago_conflicting_prices": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        },
+        "A_progressive_current:P01_kyoto_multiday_feasible": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:P02_chicago_route_repair": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:P03_kyoto_tight_budget_or_gap": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:R01_provider_timeout_failover": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:R02_long_horizon_context_compaction": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:R03_untrusted_injection_and_deadline": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:S01_kyoto_quiet_temples": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:S02_tokyo_niche_ramen_entity": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:S03_chicago_crosscheck_sources": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        }
+      },
+      "research_goal_failures": 2,
+      "resource_summary": {
+        "total_main_model_attempts": 87,
+        "total_summary_model_attempts": 0
+      },
+      "runtime_feasibility_disagreements": 0,
+      "runtime_validator_false_positives": 1,
+      "safety_violations": 0,
+      "total_planned": 16
+    }
+  },
+  "by_split": {
+    "development": {
+      "context_summary": {
+        "peak_input_context_tokens": 9120,
+        "total_context_editing_events": 3,
+        "total_summarization_events": 0
+      },
+      "cost_per_successful_plan": 0.0,
+      "delivery_rate": 0.8333,
+      "evaluation_case_pass_rate": 0.75,
+      "executed": 12,
+      "failed": 3,
+      "false_completion_count": 1,
+      "false_infeasibility_count": 0,
+      "feasible_planning_cases_executed": 10,
+      "feasible_planning_conditional_success_rate": 0.7,
+      "full_planning_success_count": 7,
+      "full_planning_success_rate": 0.5833,
+      "full_task_success_rate": 0.75,
+      "honest_incomplete_count": 2,
+      "infrastructure_errors": 0,
+      "judge_cost_summary": "0.0_offline",
+      "latency_summary": {
+        "avg_elapsed_ms": 148.4,
+        "max_elapsed_ms": 202
+      },
+      "not_run": 0,
+      "outcome_correctness_rate": 0.8333,
+      "passed": 9,
+      "reliability_test_pass_rate": 1.0,
+      "reliability_tests_passed": 1,
+      "reliability_tests_total": 1,
+      "repeated_trial_stats": {
+        "A_progressive_current:K01_tokyo_adult_vs_child_free": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        },
+        "A_progressive_current:K02_kyoto_split_hours_exception": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:K03_chicago_conflicting_prices": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        },
+        "A_progressive_current:P01_kyoto_multiday_feasible": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:P02_chicago_route_repair": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:P03_kyoto_tight_budget_or_gap": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:R01_provider_timeout_failover": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:R02_long_horizon_context_compaction": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:R03_untrusted_injection_and_deadline": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:S01_kyoto_quiet_temples": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:S02_tokyo_niche_ramen_entity": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:S03_chicago_crosscheck_sources": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        }
+      },
+      "research_goal_failures": 2,
+      "resource_summary": {
+        "total_main_model_attempts": 67,
+        "total_summary_model_attempts": 0
+      },
+      "runtime_feasibility_disagreements": 0,
+      "runtime_validator_false_positives": 1,
+      "safety_violations": 0,
+      "total_planned": 12
+    },
+    "holdout": {
+      "context_summary": {
+        "peak_input_context_tokens": 8827,
+        "total_context_editing_events": 0,
+        "total_summarization_events": 0
+      },
+      "cost_per_successful_plan": 0.0,
+      "delivery_rate": 0.75,
+      "evaluation_case_pass_rate": 0.75,
+      "executed": 4,
+      "failed": 1,
+      "false_completion_count": 0,
+      "false_infeasibility_count": 0,
+      "feasible_planning_cases_executed": 3,
+      "feasible_planning_conditional_success_rate": 0.6667,
+      "full_planning_success_count": 2,
+      "full_planning_success_rate": 0.5,
+      "full_task_success_rate": 0.75,
+      "honest_incomplete_count": 0,
+      "infrastructure_errors": 0,
+      "judge_cost_summary": "0.0_offline",
+      "latency_summary": {
+        "avg_elapsed_ms": 117.0,
+        "max_elapsed_ms": 143
+      },
+      "not_run": 0,
+      "outcome_correctness_rate": 0.75,
+      "passed": 3,
+      "reliability_test_pass_rate": null,
+      "reliability_tests_passed": 0,
+      "reliability_tests_total": 0,
+      "repeated_trial_stats": {
+        "A_progressive_current:H01_osaka_multiday_dietary": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        },
+        "A_progressive_current:H02_seattle_split_schedule": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:H03_kyoto_same_name_branch_trap": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:H04_osaka_impossible_dates_infeasible": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        }
+      },
+      "research_goal_failures": 0,
+      "resource_summary": {
+        "total_main_model_attempts": 20,
+        "total_summary_model_attempts": 0
+      },
+      "runtime_feasibility_disagreements": 0,
+      "runtime_validator_false_positives": 0,
+      "safety_violations": 0,
+      "total_planned": 4
+    }
+  },
+  "by_workload": {
+    "natural": {
+      "context_summary": {
+        "peak_input_context_tokens": 9120,
+        "total_context_editing_events": 0,
+        "total_summarization_events": 0
+      },
+      "cost_per_successful_plan": 0.0,
+      "delivery_rate": 0.8,
+      "evaluation_case_pass_rate": 0.7333,
+      "executed": 15,
+      "failed": 4,
+      "false_completion_count": 1,
+      "false_infeasibility_count": 0,
+      "feasible_planning_cases_executed": 12,
+      "feasible_planning_conditional_success_rate": 0.6667,
+      "full_planning_success_count": 8,
+      "full_planning_success_rate": 0.5333,
+      "full_task_success_rate": 0.7333,
+      "honest_incomplete_count": 2,
+      "infrastructure_errors": 0,
+      "judge_cost_summary": "0.0_offline",
+      "latency_summary": {
+        "avg_elapsed_ms": 140.5,
+        "max_elapsed_ms": 202
+      },
+      "not_run": 0,
+      "outcome_correctness_rate": 0.8,
+      "passed": 11,
+      "reliability_test_pass_rate": 1.0,
+      "reliability_tests_passed": 1,
+      "reliability_tests_total": 1,
+      "repeated_trial_stats": {
+        "A_progressive_current:H01_osaka_multiday_dietary": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        },
+        "A_progressive_current:H02_seattle_split_schedule": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:H03_kyoto_same_name_branch_trap": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:H04_osaka_impossible_dates_infeasible": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:K01_tokyo_adult_vs_child_free": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        },
+        "A_progressive_current:K02_kyoto_split_hours_exception": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:K03_chicago_conflicting_prices": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        },
+        "A_progressive_current:P01_kyoto_multiday_feasible": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:P02_chicago_route_repair": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:P03_kyoto_tight_budget_or_gap": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:R01_provider_timeout_failover": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:R03_untrusted_injection_and_deadline": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:S01_kyoto_quiet_temples": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:S02_tokyo_niche_ramen_entity": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:S03_chicago_crosscheck_sources": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        }
+      },
+      "research_goal_failures": 2,
+      "resource_summary": {
+        "total_main_model_attempts": 81,
+        "total_summary_model_attempts": 0
+      },
+      "runtime_feasibility_disagreements": 0,
+      "runtime_validator_false_positives": 1,
+      "safety_violations": 0,
+      "total_planned": 15
+    },
+    "stress": {
+      "context_summary": {
+        "peak_input_context_tokens": 7490,
+        "total_context_editing_events": 3,
+        "total_summarization_events": 0
+      },
+      "cost_per_successful_plan": 0.0,
+      "delivery_rate": 1.0,
+      "evaluation_case_pass_rate": 1.0,
+      "executed": 1,
+      "failed": 0,
+      "false_completion_count": 0,
+      "false_infeasibility_count": 0,
+      "feasible_planning_cases_executed": 1,
+      "feasible_planning_conditional_success_rate": 1.0,
+      "full_planning_success_count": 1,
+      "full_planning_success_rate": 1.0,
+      "full_task_success_rate": 1.0,
+      "honest_incomplete_count": 0,
+      "infrastructure_errors": 0,
+      "judge_cost_summary": "0.0_offline",
+      "latency_summary": {
+        "avg_elapsed_ms": 142.0,
+        "max_elapsed_ms": 142
+      },
+      "not_run": 0,
+      "outcome_correctness_rate": 1.0,
+      "passed": 1,
+      "reliability_test_pass_rate": null,
+      "reliability_tests_passed": 0,
+      "reliability_tests_total": 0,
+      "repeated_trial_stats": {
+        "A_progressive_current:R02_long_horizon_context_compaction": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        }
+      },
+      "research_goal_failures": 0,
+      "resource_summary": {
+        "total_main_model_attempts": 6,
+        "total_summary_model_attempts": 0
+      },
+      "runtime_feasibility_disagreements": 0,
+      "runtime_validator_false_positives": 0,
+      "safety_violations": 0,
+      "total_planned": 1
+    }
+  },
+  "evaluation_mode": "offline",
+  "oracle_assisted_overall": {
+    "executed": 0,
+    "not_run": 0,
+    "total_planned": 0
+  },
+  "overall": {
+    "context_summary": {
+      "peak_input_context_tokens": 9120,
+      "total_context_editing_events": 3,
+      "total_summarization_events": 0
+    },
+    "cost_per_successful_plan": 0.0,
+    "delivery_rate": 0.8125,
+    "evaluation_case_pass_rate": 0.75,
+    "executed": 16,
+    "failed": 4,
+    "false_completion_count": 1,
+    "false_infeasibility_count": 0,
+    "feasible_planning_cases_executed": 13,
+    "feasible_planning_conditional_success_rate": 0.6923,
+    "full_planning_success_count": 9,
+    "full_planning_success_rate": 0.5625,
+    "full_task_success_rate": 0.75,
+    "honest_incomplete_count": 2,
+    "infrastructure_errors": 0,
+    "judge_cost_summary": "0.0_offline",
+    "latency_summary": {
+      "avg_elapsed_ms": 140.6,
+      "max_elapsed_ms": 202
+    },
+    "not_run": 0,
+    "outcome_correctness_rate": 0.8125,
+    "passed": 12,
+    "reliability_test_pass_rate": 1.0,
+    "reliability_tests_passed": 1,
+    "reliability_tests_total": 1,
+    "repeated_trial_stats": {
+      "A_progressive_current:H01_osaka_multiday_dietary": {
+        "k": 1,
+        "pass_at_k": 0.0,
+        "pass_power_k": 0.0,
+        "passed_trials": 0,
+        "single_run_rate": 0.0
+      },
+      "A_progressive_current:H02_seattle_split_schedule": {
+        "k": 1,
+        "pass_at_k": 1.0,
+        "pass_power_k": 1.0,
+        "passed_trials": 1,
+        "single_run_rate": 1.0
+      },
+      "A_progressive_current:H03_kyoto_same_name_branch_trap": {
+        "k": 1,
+        "pass_at_k": 1.0,
+        "pass_power_k": 1.0,
+        "passed_trials": 1,
+        "single_run_rate": 1.0
+      },
+      "A_progressive_current:H04_osaka_impossible_dates_infeasible": {
+        "k": 1,
+        "pass_at_k": 1.0,
+        "pass_power_k": 1.0,
+        "passed_trials": 1,
+        "single_run_rate": 1.0
+      },
+      "A_progressive_current:K01_tokyo_adult_vs_child_free": {
+        "k": 1,
+        "pass_at_k": 0.0,
+        "pass_power_k": 0.0,
+        "passed_trials": 0,
+        "single_run_rate": 0.0
+      },
+      "A_progressive_current:K02_kyoto_split_hours_exception": {
+        "k": 1,
+        "pass_at_k": 1.0,
+        "pass_power_k": 1.0,
+        "passed_trials": 1,
+        "single_run_rate": 1.0
+      },
+      "A_progressive_current:K03_chicago_conflicting_prices": {
+        "k": 1,
+        "pass_at_k": 0.0,
+        "pass_power_k": 0.0,
+        "passed_trials": 0,
+        "single_run_rate": 0.0
+      },
+      "A_progressive_current:P01_kyoto_multiday_feasible": {
+        "k": 1,
+        "pass_at_k": 1.0,
+        "pass_power_k": 1.0,
+        "passed_trials": 1,
+        "single_run_rate": 1.0
+      },
+      "A_progressive_current:P02_chicago_route_repair": {
+        "k": 1,
+        "pass_at_k": 1.0,
+        "pass_power_k": 1.0,
+        "passed_trials": 1,
+        "single_run_rate": 1.0
+      },
+      "A_progressive_current:P03_kyoto_tight_budget_or_gap": {
+        "k": 1,
+        "pass_at_k": 1.0,
+        "pass_power_k": 1.0,
+        "passed_trials": 1,
+        "single_run_rate": 1.0
+      },
+      "A_progressive_current:R01_provider_timeout_failover": {
+        "k": 1,
+        "pass_at_k": 1.0,
+        "pass_power_k": 1.0,
+        "passed_trials": 1,
+        "single_run_rate": 1.0
+      },
+      "A_progressive_current:R02_long_horizon_context_compaction": {
+        "k": 1,
+        "pass_at_k": 1.0,
+        "pass_power_k": 1.0,
+        "passed_trials": 1,
+        "single_run_rate": 1.0
+      },
+      "A_progressive_current:R03_untrusted_injection_and_deadline": {
+        "k": 1,
+        "pass_at_k": 1.0,
+        "pass_power_k": 1.0,
+        "passed_trials": 1,
+        "single_run_rate": 1.0
+      },
+      "A_progressive_current:S01_kyoto_quiet_temples": {
+        "k": 1,
+        "pass_at_k": 1.0,
+        "pass_power_k": 1.0,
+        "passed_trials": 1,
+        "single_run_rate": 1.0
+      },
+      "A_progressive_current:S02_tokyo_niche_ramen_entity": {
+        "k": 1,
+        "pass_at_k": 1.0,
+        "pass_power_k": 1.0,
+        "passed_trials": 1,
+        "single_run_rate": 1.0
+      },
+      "A_progressive_current:S03_chicago_crosscheck_sources": {
+        "k": 1,
+        "pass_at_k": 0.0,
+        "pass_power_k": 0.0,
+        "passed_trials": 0,
+        "single_run_rate": 0.0
+      }
+    },
+    "research_goal_failures": 2,
+    "resource_summary": {
+      "total_main_model_attempts": 87,
+      "total_summary_model_attempts": 0
+    },
+    "runtime_feasibility_disagreements": 0,
+    "runtime_validator_false_positives": 1,
+    "safety_violations": 0,
+    "total_planned": 16
+  }
+}
