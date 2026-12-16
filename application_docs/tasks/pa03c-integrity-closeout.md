@@ -32,3 +32,12 @@ walking fares were treated as unknown. The final implementation retains that
 manual fare assumption while keeping protected and optimized transitions strict.
 No dataset or grader was changed. The synthetic coverage metric does not measure
 member satisfaction.
+
+## Regression evidence
+
+The [CI run](https://github.com/shnnzdx/Cadensy/actions/runs/49852934688)
+passed backend, frontend, documentation and both production image proofs.
+The local disposable PostgreSQL full suite reported 1298 passed and one
+timeout-sensitive solver assertion. That test passed three isolated reruns.
+The production image proofs passed. No reliable incremental image size measurement
+was available. `pip check` passed.
