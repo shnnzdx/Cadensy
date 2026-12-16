@@ -4,7 +4,23 @@
 
 **Date:** 2026-12-12  
 **Updated:** 2026-12-16 UTC
-**Status:** PA-02D and PA-03A merged. PA-03B implemented and locally verified against Main `e6bad08f4fbe7dc44ecfea05e2fe7000debf82b2`; Architect review pending. No production generation connection.
+**Status:** PA-02D, PA-03A and PA-03B merged. PA-03C is implemented locally for Architect review. No production generation connection or PA-03D implementation.
+
+## PA-03C group planning boundary
+
+The approved decisions remain C01 Hybrid Utility, C02 Coverage-aware Bounded Fairness, C03 Individual Preference Deviation and Whole-trip Coordination, C04 server-side computation with minimal model projection, and C05 Primary Plan plus Key Alternatives.
+
+`capabilities.py` reads current, non-quarantined memberships and joins submitted preferences and structured constraints by membership before creating opaque internal slots. Missing submissions remain unknown. Constraint visibility and budget visibility are retained internally. Private wording is never read. A budget in an unconverted currency remains insufficient evidence for a hard ceiling.
+
+`group_intelligence.py` matches verified tags and categories using exact matches and a small explicit family map. Exact matches contribute 100 and family matches 50. Each interest contributes its best match once. Each member's coverage is normalized by their declared interest count. The bounded objective combines minimum known coverage, mean coverage and the share of members with an available match who are served. Missing profiles are disclosed separately and remain protected by required constraints. These values describe evidence of coverage, not satisfaction.
+
+The heuristic and CP-SAT use the same coverage semantics. Both retain the PA-03B hard constraints, protected commitments and route checks. Individual ideal-budget overspend is averaged across comparable currencies and bounded. Unknown costs and uncertain transport add a penalty. Pace compares daily activity minutes, including protected activities, with the declared intensity targets and penalizes consecutive intense days. Route time is evaluated separately. Supported flexible time, date, tag and dietary preferences remain soft. Multiple constraints from one member share a bounded weight. Walking limits and other unsupported soft facts remain diagnostic only. The daily activity requirement comes from the existing independent Validator.
+
+`tools.py` re-reads authorization before committing optimization and validates the current inputs. The server-only group analysis is tied to the problem fingerprint and rebuilt after validation. Model-facing brief, context and validation projections omit individual profiles and private parameters. Snapshots reauthorize on restore. Outbound query guards and trace redaction provide additional protection. Organizer-only data is never elevated to public visibility.
+
+`group_alternatives.py` considers up to 24 single replacements and returns at most two useful suggestions. Each replacement is checked in the complete trip with the independent Validator. Missing evidence remains provisional. Protected and explicitly selected activities are preserved. Suggestions do not write the primary Draft or the authoritative Plan.
+
+PA-03D can consume the fingerprint-bound coverage, unresolved reasons, flexible alignment, budget bounds, pace, primary activities and validation findings in the server-only analysis. Recompute after input changes. No repair engine or subgroup scheduling is implemented. The current pace proxy excludes in-venue walking and inferred rest needs. Candidate coverage cannot establish destination-wide availability or actual satisfaction.
 **Priority:** Planner first, Chat second.  
 **Resume:** [Living research record](README.md) · [AI engineering index](../README.md) · [Previous optimization evidence](../archive/README.md).
 

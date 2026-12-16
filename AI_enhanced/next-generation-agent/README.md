@@ -1,10 +1,22 @@
 # Next-generation Cadensy AI — Research & Decision Record
 
-**Status:** PA-02D and PA-03A are merged. PA-03B targeted integrity closeout is complete on Draft PR #122; the Owner's merge decision remains pending.
-**Current stage:** FIX-01/02/03 and the final bounded opening-window closeout are complete on PR #122. Owner authorization is required to merge; no deployment, paid calls, production generation connection, or PA-03C/D implementation is part of this closeout.
+**Status:** PA-02D, PA-03A and PA-03B are merged. PA-03B entered Main in `a99cc5e8fd575f017b94d7b9b5bdfa424d1ab0b3`.
+**Current stage:** PA-03C is implemented locally for Architect review. No push, merge, deployment, paid calls, production generation connection or PA-03D implementation is authorized.
 **Purpose:** Living checkpoint for recovering the AI Agent research advisor's context across sessions. Update this record at consequential decisions or phase closure rather than creating a document per conversation.
 
 [Planner Agent first-principles development plan](PLANNER_AGENT_DESIGN.md) · [AI engineering index](../README.md) · [Previous optimization archive](../archive/README.md) · [Research advisor skill](https://github.com/shnnzdx/Skills/tree/main/skills/ai-agent-research-advisor) · [Current product architecture](../../application_docs/tasks/lean-architecture-v040/01-architecture-decisions.md)
+
+## PA-03C local checkpoint — 2026-12-16
+
+The worktree starts from Main `a985f3bd4b97c3c59db0d7c3bb23539cf425328f`. PA-03C retains D01–D10 and B01–B05 and implements the approved C01–C05 decisions. The server joins current member preferences and constraints, evaluates evidence-based coverage, coordinates budget and pace, and uses the existing heuristic and CP-SAT engine. The model receives a minimal group projection. Key alternatives are independently validated and remain review-only.
+
+See the [design boundary](PLANNER_AGENT_DESIGN.md#pa-03c-group-planning-boundary), [independent synthetic evaluation](../../backend/evals/reports/pa03c_group_v1/summary.json) and [mechanism tests](../../backend/tests/test_planner_agent_pa03c.py). The evaluation measures coverage and planning costs. It does not measure user satisfaction. Historical PA-03B and Pilot 01/02/03 reports remain unchanged.
+
+The 14 synthetic cases produced 14 independently valid drafts in each mode. Mean exact-tag coverage was 0.923 in all three modes. The majority case already served all members in the aggregate baseline, so this dataset does not demonstrate a reduction in unserved members. The budget case reduced known cost from 30 to 25 and mean overspend from 5 to 3.33. The unknown-cost case selected known prices at a higher disclosed known cost. All brief projections passed the synthetic token check. The separate scripted tests exercise model requests, tools, snapshots, traces and outbound guards. No live providers were used.
+
+PA-03D remains pending. Its handoff includes the input fingerprint, current primary draft, server-side group analysis, protected commitments and independent validation findings. The Owner and Architect retain approval authority.
+
+The dated checkpoints below record earlier phases. Their pending statuses describe the state at the time of those checkpoints.
 
 ## PA-03B local implementation checkpoint — 2026-12-15
 
