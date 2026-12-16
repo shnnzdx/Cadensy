@@ -96,3 +96,19 @@ The original PA-02D regression now expects an incomplete R02 outcome when its re
 The explicit-goal grammar is intentionally limited. Discovery checks use resolved place identity and matching evidence text, and research uses bounded source and query checks. They do not establish arbitrary research quality. Snapshot restoration may require new research to reconstruct discovery evidence. Unknown hard constraints require clarification or additional evidence. Currency conversion, durable stable place and provenance identifiers, cost ranges and route legs need product representation decisions. Solo budget, meal cap and date semantics need Owner review before changing production behavior.
 
 PA-04B readiness is limited to the read-only acceptance contract. Publication requires current authorization, idempotency, a revision fence, protected-row preservation and atomic Plan/PlanChange/card initialization. PA-04C should evaluate bounded database reads, run cancellation, progress delivery and observability. No endpoint, schema, UI, deployment or paid evaluation was added.
+
+## Architect integrity closeout
+
+FIX-01 uses the Effective Fact Resolver's applicability and authority selection. Completion checks only current effective facts, applicable dates and audiences, valid price units and currencies, and distinct publisher domains with nonidentical excerpts. Search providers are not counted as independent sources. Publisher ownership and syndication cannot be proven from URLs alone, so uncertain evidence remains insufficient.
+
+FIX-02 binds the reviewed Draft, requirements, checks, projected validation, evidence identity and existing authorization and revision fingerprints. Preview requires a matching current evidence fingerprint from the trusted product boundary. Field mapping is separately testable and has no publication authority. PA-04B must still reauthorize and validate inside its write boundary.
+
+FIX-03 provides bounded, code-only outstanding requirement feedback through progress, the domain anchor and validation tools. Invalid requirements are reduced to an unsupported marker before snapshot serialization and remain fail-closed on restore. A scripted runtime test observes the missing fact, records grounded evidence, revalidates and completes. Immediate submission remains incomplete.
+
+The [closeout evaluation](../../../backend/evals/reports/pa04a_closeout_offline_v1/) ran at clean code SHA `a2c6845d9214c359c154ada1b0a90cb58fe17e73`. It records 10/16 passes, 7 full planning successes, 2 research failures, 2 frozen-definition honest incompletes, zero false completions and zero false infeasibilities. S03 remains INCOMPLETE. The frozen validator false-positive metric remains 1 because it measures feasibility against full independent validity. S02 remains incomplete after outbound query blocking. R02 interprets several sources as three, an implementation assumption, and remains incomplete. Historical reports and scoring remain unchanged.
+
+### CI and product handoff
+
+[Run 49902283860](https://github.com/shnnzdx/Cadensy/actions/runs/49902283860) failed at Docker Registry authentication for Backend Full Regression, Migration Runner Image Proof and Production Pydantic Image Proof. The observed errors were authentication required, 401 and 429 failed login attempts. Cloud and Engineering Harness owners should restore registry authentication and rate-limit capacity. No business test pass is inferred from those blocked jobs. A new HEAD triggers the full CI gates.
+
+PA-04B still needs Owner decisions on solo budget and meal-cap parity, shared-date coverage, removed-only PlanItems, durable place and provenance identity, cost ranges and route legs. Preview eligibility alone does not authorize a write. No publication or asynchronous generation was implemented.

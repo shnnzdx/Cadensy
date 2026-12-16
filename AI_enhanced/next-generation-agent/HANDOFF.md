@@ -23,3 +23,7 @@ The [phase record](phases/PA-03D_ADAPTIVE_REPAIR.md) records integrity fixes and
 ## PA-04A local review checkpoint
 
 PA-03D subsequently merged at `de1887d780202765b701dcf0263bdc6b48439d60` through PR #130. PA-04A adds completion checks and a read-only product preview. See the [phase record](phases/PA-04A_PRODUCT_CONTRACT.md) for remaining decisions and evidence. PA-04B publication requires fresh authorization and an atomic revision fence. PA-04C should reuse lifecycle and idempotency seams after authorization. Neither phase is implemented. Await Architect Review.
+
+## PA-04A Architect closeout
+
+FIX-01–03 now bind completion to current effective facts and validated candidate content, and expose safe requirement feedback. The [phase record](phases/PA-04A_PRODUCT_CONTRACT.md) documents the offline result, registry authentication blocker and outstanding product decisions. Await Architect Final Review. PA-04B remains unimplemented and requires separate authorization.
