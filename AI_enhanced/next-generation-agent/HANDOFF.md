@@ -8,7 +8,7 @@
 
 Continue Planner Architect: translate Owner choices and research into bounded architecture, implementation review, evaluation and phase closeout. Teacher and Researcher are separate learning/research roles; Owner retains consequential decision and delivery authority. Historical combined advisor role preserved in Phase 00. Distinguish product Agent Harness, coding-agent Engineering Harness and Evaluation Harness. CW and Chat are separate tracks; coordinate shared seams. No deployment, spending, merge or unrelated refactor without separate authorization.
 
-## Resume at PA-03D discussion
+## Historical checkpoint before PA-03D
 
 D01–D10, B01–B05 and C01–C05 remain approved historical decisions. Start from existing Skeleton, Candidate Decisions, effective facts, input fingerprint, current Draft, optimization diagnostics, server-only Group Analysis, protected commitments and Independent Validator findings. Local-first bounded adaptive repair is the direction, not an implemented or approved detailed design. Recheck current Main and open PRs. Preserve authorization, privacy-minimized projection, deadlines/budgets, protected commitments, authoritative Plan boundary, explicit unknown evidence and independent validation. Recompute after changes; reject stale results. Do not lower constraints, change frozen grader or relabel incomplete outcomes.
 
@@ -18,4 +18,4 @@ This handoff does not authorize PA-03D implementation, Pilot 04, paid calls, dep
 
 ## PA-03D local review
 
-The [local phase record](phases/PA-03D_ADAPTIVE_REPAIR.md) documents bounded repair and evidence at code SHA 83d3b436c1f0be28bf03cc803c1bd5e6262c8588. Review the persistent S03 grounding failure and the controlled comparison limits. PA-04 is a future Owner decision. No product integration, merge, deployment or paid experiment has been performed.
+The [local phase record](phases/PA-03D_ADAPTIVE_REPAIR.md) documents bounded repair and evidence at code SHA 8f48efbf2c49470702d6ba5d52bd7eeeeebe76f4. Review the persistent S03 grounding failure and the controlled comparison limits. PA-04 is a future Owner decision. No product integration, merge, deployment or paid experiment has been performed.

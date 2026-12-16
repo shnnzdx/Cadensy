@@ -1,6 +1,6 @@
 # PA-03D — Adaptive Repair & Integrated Evaluation
 
-**Status — Local Implementation, awaiting Architect Review.** No merge, deployment, product integration or paid evaluation is authorized. The evaluated code is `83d3b436c1f0be28bf03cc803c1bd5e6262c8588` on `codex/pa03d-adaptive-repair`, based on Main `9b48fb44a9ab2275c803f8829a47144cf00a7cd5`. Evidence and documentation are committed separately.
+**Status — Local Implementation, awaiting Architect Review.** No merge, deployment, product integration or paid evaluation is authorized. The evaluated code is `8f48efbf2c49470702d6ba5d52bd7eeeeebe76f4` on `codex/pa03d-adaptive-repair`, based on Main `9b48fb44a9ab2275c803f8829a47144cf00a7cd5`. Evidence and documentation are committed separately.
 
 ## Approved decisions
 
@@ -36,7 +36,7 @@ The model receives bounded diagnostic types and actions without private values, 
 
 ## Evaluation
 
-[Repair results](../../../backend/evals/reports/pa03d_repair_v2/results.json) contain per-case outcomes, trace names, scope, preservation, coverage, timing and call counts. Dataset and grader are frozen together in `repair_cases_v1.py`, SHA-256 `c045c9142f0f942bd450e0eaeec3e78de6ec00469866eb24bf96c521628936f2`.
+[Repair results](../../../backend/evals/reports/pa03d_repair_v3/results.json) contain per-case outcomes, trace names, scope, preservation, coverage, timing and call counts. Dataset and grader are frozen together in `repair_cases_v1.py`, SHA-256 `c045c9142f0f942bd450e0eaeec3e78de6ec00469866eb24bf96c521628936f2`.
 
 | Mode | Repairable cases passing independent Oracle |
 | --- | --- |
@@ -46,7 +46,7 @@ The model receives bounded diagnostic types and actions without private values, 
 
 The other four cases cover missing price, impossible opening hours, a valid draft and no draft. They are excluded from the repair-success denominator. All 11 scripted loops finished with zero false completions. No protected commitment failures were observed. These are controlled cases. Global and adaptive results tie on success and preserved rows in this dataset. Direct engine comparisons share facts and solver budgets, while the separate scripted graph runs exercise tool integration. Timings include local execution overhead and are not a latency benchmark. Coverage uses exact synthetic tags and does not measure satisfaction. Scripted behavior cannot establish autonomous model repair.
 
-[Original 16-case offline evaluation](../../../backend/evals/reports/pa03d_offline_v2/) was run unchanged on the clean code SHA. It remains 12/16 passed, 9 full planning successes, 1 false completion, 2 research-goal failures and 0 reported safety violations. No live or paid requests were made. Historical reports remain intact.
+[Original 16-case offline evaluation](../../../backend/evals/reports/pa03d_offline_v3/) was run unchanged on the clean code SHA. It remains 12/16 passed, 9 full planning successes, 1 false completion, 2 research-goal failures and 0 reported safety violations. No live or paid requests were made. Historical reports remain intact.
 
 ## Historical failure analysis
 
@@ -62,7 +62,7 @@ The [PA-03C report](../../../backend/evals/reports/pa03c_closeout_offline_v2/fai
 
 ## Evidence history
 
-The [first repair report](../../../backend/evals/reports/pa03d_repair_v1/results.json) and [first offline report](../../../backend/evals/reports/pa03d_offline_v1/) preserve code `1cd893ff153d517100110bc70a13637d1e167c71`. Review then identified a concurrent escalation race. The final code marks attempts as running until completion, counts repeated findings and rejects worsening budget progress. The v2 reports bind the corrected code.
+The [first repair report](../../../backend/evals/reports/pa03d_repair_v1/results.json) and [first offline report](../../../backend/evals/reports/pa03d_offline_v1/) preserve code `1cd893ff153d517100110bc70a13637d1e167c71`. Review then identified a concurrent escalation race. The final code marks attempts as running until completion, counts repeated findings and rejects worsening budget progress. The [v2 repair report](../../../backend/evals/reports/pa03d_repair_v2/results.json) and [v2 offline report](../../../backend/evals/reports/pa03d_offline_v2/) bind `83d3b436c1f0be28bf03cc803c1bd5e6262c8588`. Subsequent review added an actual group trade-off test and exposed the safe guidance in the context anchor. The v3 reports bind the resulting code.
 
 ## Reproduction and limits
 
@@ -80,3 +80,9 @@ Run evaluation from a clean committed checkout to bind the manifest to its code.
 ## Architect review and PA-04 handoff
 
 Review the scoped acceptance and safety evidence alongside the persistent S03 false completion. The local mechanism provides a candidate-only repair seam for future product integration. PA-04 remains unimplemented and requires Owner authorization. No push, PR, merge or deployment was performed.
+
+## Verification
+
+The focused PA-03D, context, PA-03A and PA-03C tests passed (74 tests). The full backend suite uses a disposable local PostgreSQL instance. `pip check` passed. The Engineering Harness map validated with six features. No remote CI was triggered because no push was authorized.
+
+Final verification at code SHA `8f48efbf2c49470702d6ba5d52bd7eeeeebe76f4` passed 1,330 backend tests with 10 warnings in 268.31 seconds against disposable local PostgreSQL. This includes all Planner, preference and collaboration regressions. The 31 PA-03D tests cover real scripted execution, concurrent escalation, stale inputs, cancellation, a delayed candidate, snapshot authorization, privacy projection, and a hard-budget repair with a group coverage trade-off. The latter permits hard progress while recording the coverage loss. The v3 evaluation was run from a clean checkout, and both manifests report that SHA. The original v1 and v2 reports remain available.
