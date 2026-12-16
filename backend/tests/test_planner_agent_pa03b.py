@@ -428,6 +428,60 @@ def test_common_seven_day_option_pool_stays_under_solver_limit():
     assert len(options) <= 400
 
 
+def test_narrow_opening_window_survives_bounded_sampling_for_both_engines():
+    narrow = replace(place("narrow", opens=9.0, closes=20.0),
+                     opening_hours_text="Mo 10:00-11:00")
+    problem = OptimizationProblem(brief(start=D1, end=D1), {"narrow": narrow}, {}, None, {})
+
+    heuristic = optimize_itinerary(problem, use_solver=False)
+    solver = optimize_itinerary(problem, use_solver=True, deadline_seconds=2.0)
+
+    for result in (heuristic, solver):
+        assert result.draft is not None, result
+        activity = result.draft.days[0].activities[0]
+        assert activity.place_id == "narrow"
+        assert activity.start_hour == 10.0
+        assert activity.duration_min == 60
+        assert validate_draft_itinerary(
+            brief=problem.brief,
+            draft=result.draft,
+            verified_places=problem.places,
+            current_optimization_fingerprint=problem.fingerprint,
+        ).is_valid
+
+
+def test_limited_start_sample_preserves_segments_and_anchor_adjacency():
+    from app.agents.planner_agent.optimization import _sample_feasible_starts
+
+    sampled, limited = _sample_feasible_starts(
+        [540, 545, 550, 660, 665, 670], step_min=5, anchor_targets=[540]
+    )
+
+    assert limited
+    assert 540 in sampled  # closest legal pre-anchor position
+    assert any(540 <= minute <= 550 for minute in sampled)
+    assert any(660 <= minute <= 670 for minute in sampled)  # second opening segment
+
+
+def test_solver_infeasibility_on_limited_time_sample_is_only_unknown(monkeypatch):
+    from app.agents.planner_agent import optimization
+
+    problem = OptimizationProblem(
+        brief(start=D1, end=D1), {"wide": place("wide", opens=9, closes=19)}, {}, None, {}
+    )
+    monkeypatch.setattr(
+        optimization, "_solve",
+        lambda *_args, **_kwargs: (OptimizationStatus.INFEASIBLE, []),
+    )
+
+    result = optimize_itinerary(problem, use_solver=True)
+
+    assert result.status is OptimizationStatus.UNKNOWN
+    assert result.draft is None
+    assert "time_domain_sampling_incomplete" in result.blockers
+    assert any(gap.startswith("time_sampling_limited:") for gap in result.provisional_reasons)
+
+
 def test_quantifiable_flexible_time_window_is_scored_but_not_hardened():
     hard_window = HardConstraintSpec("hard-window", "time_window",
                                      {"earliest_hour": 9, "latest_hour": 11}, "available 9–11")

@@ -144,6 +144,73 @@ def _time_granularity(problem: OptimizationProblem) -> int:
     return 15
 
 
+def _sample_feasible_starts(starts: list[int], *, step_min: int,
+                            anchor_targets: list[int], limit: int = 4) -> tuple[list[int], bool]:
+    """Bound a fully opening-hours-filtered start domain without hiding its limits."""
+    if len(starts) <= limit:
+        return starts, False
+
+    segments: list[list[int]] = []
+    for minute in starts:
+        if not segments or minute != segments[-1][-1] + step_min:
+            segments.append([minute])
+        else:
+            segments[-1].append(minute)
+
+    anchor_samples = sorted({
+        min(starts, key=lambda minute: (abs(minute - target), minute))
+        for target in anchor_targets
+    }, key=lambda minute: (min(abs(minute - target) for target in anchor_targets), minute)) if anchor_targets else []
+    selected = anchor_samples[:limit]
+
+    # Keep at least one representative from each feasible opening segment when
+    # the bounded option budget permits; prefer segments nearest fixed anchors.
+    representatives = [segment[len(segment) // 2] for segment in segments]
+    representatives.sort(key=lambda minute: (
+        min((abs(minute - target) for target in anchor_targets), default=0), minute
+    ))
+    for minute in representatives:
+        if len(selected) >= limit:
+            break
+        if minute not in selected:
+            selected.append(minute)
+
+    # Use any remaining slots to spread options through long feasible segments.
+    remaining = [minute for minute in starts if minute not in selected]
+    while len(selected) < limit and remaining:
+        target_index = round((len(selected) + 1) * (len(remaining) - 1) /
+                             max(1, limit - len(selected) + 1))
+        selected.append(remaining.pop(min(target_index, len(remaining) - 1)))
+    return sorted(selected), len(selected) < len(starts)
+
+
+def _mandatory_budget_exceeded(problem: OptimizationProblem, options: list[_Option]) -> bool:
+    """Prove hard-budget infeasibility using only mandatory, reliable lower costs."""
+    selected_ids = {pid for pid, decision in problem.decisions.items() if decision == "selected"}
+    selected_cost = 0
+    for place_id in selected_ids:
+        candidate_options = [option for option in options if option.place_id == place_id]
+        if not candidate_options:
+            continue
+        selected_cost += min(option.cost_lower_cents for option in candidate_options)
+    anchor_cost = sum(
+        math.ceil(commitment.price_per_person * 100 - 1e-9)
+        for commitment in problem.brief.protected_commitments
+        if commitment.price_per_person is not None
+        and math.isfinite(commitment.price_per_person)
+        and commitment.price_per_person >= 0
+        and commitment.price_source == "verified"
+        and commitment.currency == problem.brief.currency
+    )
+    for constraint in problem.brief.hard_constraints:
+        if constraint.kind != "budget_ceiling":
+            continue
+        limit = math.floor(float(constraint.params["max_total_per_person"]) * 100 + 1e-9)
+        if anchor_cost + selected_cost > limit:
+            return True
+    return False
+
+
 def _place_terms(place: PlaceEvidence) -> set[str]:
     return {t.casefold() for t in place.tags} | ({place.category.casefold()} if place.category else set())
 
@@ -198,19 +265,14 @@ def _options(problem: OptimizationProblem, should_stop: Callable[[], bool] = lam
                      if eff.cost.reliable_lower_bound and eff.cost.min_amount is not None else 0)
             intended = any(d.day_date == day_date and pid in d.candidate_place_ids
                            for d in (problem.skeleton.days if problem.skeleton else ()))
-            # Adaptive five/fifteen-minute grid; fixed commitments stay exact.
-            feasible_starts = list(range((earliest + step_min - 1) // step_min * step_min,
-                                         latest - duration + 1, step_min))
-            # Keep endpoint, intermediate, and anchor-adjacent alternatives.
-            if len(feasible_starts) > 4:
-                indices = {0, len(feasible_starts) - 1, len(feasible_starts) // 2}
-                anchor_targets = [target for _, anchor_start, anchor_end in anchors_by_day.get(day_index, ())
-                                  for target in (anchor_start - duration, anchor_end)]
-                if anchor_targets:
-                    indices.add(min(range(len(feasible_starts)),
-                                    key=lambda n: min(abs(feasible_starts[n] - target) for target in anchor_targets)))
-                feasible_starts = [feasible_starts[i] for i in sorted(indices)]
-            for minute in feasible_starts:
+            # Search the effective opening domain on a five-minute grid before
+            # compressing it. A broad day window must not hide a short open slot.
+            candidate_step = 5 if eff.opening_hours_schedule else step_min
+            candidate_starts = list(range((earliest + candidate_step - 1) // candidate_step * candidate_step,
+                                          latest - duration + 1, candidate_step))
+            open_starts: list[int] = []
+            unknown_starts: list[int] = []
+            for minute in candidate_starts:
                 if should_stop():
                     return options, sorted(set(gaps))
                 oh = evaluate_opening_hours(
@@ -224,7 +286,24 @@ def _options(problem: OptimizationProblem, should_stop: Callable[[], bool] = lam
                 if oh.status is OpeningHoursStatus.CLOSED:
                     continue
                 if oh.status is OpeningHoursStatus.UNKNOWN:
-                    gaps.append(f"opening_hours:{pid}:{day_date.isoformat()}")
+                    unknown_starts.append(minute)
+                else:
+                    open_starts.append(minute)
+            # Prefer verified OPEN starts. Keep UNKNOWN candidates only where
+            # no verified-open time exists so incomplete facts remain visible.
+            domain_starts = open_starts or unknown_starts
+            if not open_starts and unknown_starts:
+                gaps.append(f"opening_hours:{pid}:{day_date.isoformat()}")
+            anchor_targets = [target for _, anchor_start, anchor_end in anchors_by_day.get(day_index, ())
+                              for target in (anchor_start - duration, anchor_end)]
+            sampled_starts, sample_limited = _sample_feasible_starts(
+                domain_starts, step_min=candidate_step, anchor_targets=anchor_targets
+            )
+            if sample_limited:
+                gaps.append(f"time_sampling_limited:{pid}:{day_date.isoformat()}")
+            for minute in sampled_starts:
+                if should_stop():
+                    return options, sorted(set(gaps))
                 score = base_score + (30 if intended else 0)
                 for flexible in problem.brief.flexible_constraints:
                     if flexible.kind == "time_window":
@@ -610,6 +689,11 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
     if stopped():
         return OptimizationResult(OptimizationStatus.UNKNOWN, None, token, "option_generation", 0,
                                   len(problem.places), 0, (), ("deadline_or_cancelled",), tuple(gaps))
+    if _mandatory_budget_exceeded(problem, options):
+        return OptimizationResult(
+            OptimizationStatus.INFEASIBLE, None, token, "preflight", 0,
+            len(problem.places), 0, (), ("mandatory_known_cost_exceeds_hard_budget",), tuple(gaps),
+        )
     unplaceable_selected = sorted(pid for pid, decision in problem.decisions.items()
                                   if decision == "selected" and not any(o.place_id == pid for o in options))
     if unplaceable_selected:
@@ -621,6 +705,7 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
         return OptimizationResult(OptimizationStatus.INFEASIBLE, None, token, "preflight", 0,
                                   len(problem.places), 0, (), ("no_schedulable_candidate_in_current_pool",), tuple(gaps))
     heuristic = _heuristic(problem, options, anchors, should_stop=stopped)
+    sampling_limited = any(gap.startswith("time_sampling_limited:") for gap in gaps)
     need_solver = use_solver if use_solver is not None else len(problem.places) >= 5 or len(dates) >= 3
     if not need_solver and any(problem.decisions.get(pid) == "selected" and pid not in {o.place_id for o in heuristic}
                                for pid in problem.decisions):
@@ -641,6 +726,14 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
             chosen = heuristic  # independently validated below, never solver-certified
     else:
         status, chosen, method = OptimizationStatus.FEASIBLE, heuristic, "heuristic"
+    if sampling_limited and not chosen and (
+        status is OptimizationStatus.INFEASIBLE or not need_solver
+    ):
+        return OptimizationResult(
+            OptimizationStatus.UNKNOWN, None, token, method,
+            round((time.monotonic() - started) * 1000), len(problem.places), 0,
+            (), ("time_domain_sampling_incomplete",), tuple(gaps),
+        )
     selected_ids = {pid for pid, decision in problem.decisions.items() if decision == "selected"}
     chosen_ids = {opt.place_id for opt in chosen}
     if selected_ids - chosen_ids and status is not OptimizationStatus.INFEASIBLE:
@@ -655,7 +748,8 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
     if not chosen and not anchors:
         return OptimizationResult(status, None, token, method,
                                   round((time.monotonic() - started) * 1000), len(problem.places), 0,
-                                  (), ("no_candidate_schedule",), tuple(gaps))
+                                  (), (("no_candidate_schedule", "time_domain_sampling_incomplete")
+                                       if sampling_limited else ("no_candidate_schedule",)), tuple(gaps))
     needs: list[tuple[str, str]] = []
     draft_days: list[DraftDay] = []
     route_edges = 0
