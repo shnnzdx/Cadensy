@@ -30,7 +30,9 @@ from ...db.models import (
     TripMembership,
     new_id,
 )
+from ..plans.current_plan import current_plan_for_trip
 from ..membership_policy import is_current_participant
+from .final_validation import validate_current_plan
 
 
 REASON_TEXT = {
@@ -38,6 +40,7 @@ REASON_TEXT = {
     "no_plan_items": "The itinerary has no items yet.",
     "open_decision_round": "A decision round is still open.",
     "pending_change_proposal": "A change proposal is still pending.",
+    "final_validation_blocked": "The current itinerary has unresolved validation issues.",
 }
 
 
@@ -77,11 +80,33 @@ def read_final_plan(db: Session, trip_id: str, membership: TripMembership) -> di
     plan = _selected_plan(db, trip.id, lock=False)
     ready, reasons, message = readiness(db, plan)
     revision = plan.itinerary_revision if plan is not None else 0
-    return _status_body(db, trip, plan, membership, revision, ready, reasons, message)
+    status = _status_body(db, trip, plan, membership, revision, ready, reasons, message, None)
+    if status["approval_complete"] and plan is not None:
+        status["validation"] = validate_current_plan(db, trip, plan)
+    return status
+
+
+def lock_finalization_context(
+    db: Session, trip_id: str, membership: TripMembership
+) -> tuple[Trip, TripMembership, Plan | None, dict]:
+    """Lock the trip and electorate before an authoritative validation/export read."""
+
+    trip = _lock_trip(db, trip_id)
+    members = _lock_memberships(db, trip.id)
+    current = next((row for row in members if row.id == membership.id), None)
+    if current is None or current.trip_id != trip.id or not is_current_participant(current):
+        raise FinalPlanNotParticipant("Only a current participant can view the final plan")
+    plan = _selected_plan(db, trip.id, lock=True)
+    ready, reasons, message = readiness(db, plan)
+    revision = plan.itinerary_revision if plan is not None else 0
+    status = _status_body(db, trip, plan, current, revision, ready, reasons, message, None)
+    if status["approval_complete"] and plan is not None:
+        status["validation"] = validate_current_plan(db, trip, plan)
+    return trip, current, plan, status
 
 
 def approve_final_plan(
-    db: Session, trip_id: str, membership: TripMembership, itinerary_revision: int
+    db: Session, trip_id: str, membership: TripMembership, plan_id: str, itinerary_revision: int
 ) -> dict:
     trip = _lock_trip(db, trip_id)
     # The request identity was read before this lock. Re-read it while the
@@ -91,25 +116,25 @@ def approve_final_plan(
     if current is None or not is_current_participant(current):
         raise FinalPlanNotParticipant("Only a current participant can approve the final plan")
     plan = _selected_plan(db, trip.id, lock=True)
-    if trip.final_plan_approved_at is not None:
-        raise FinalPlanClosed("invite_closed")
     ready, reasons, message = readiness(db, plan)
     if not ready:
         raise FinalPlanNotReady(reasons, message)
     assert plan is not None
-    if plan.itinerary_revision != itinerary_revision:
-        raise FinalPlanStale("itinerary_revision_stale")
+    if plan.id != plan_id or plan.itinerary_revision != itinerary_revision:
+        raise FinalPlanStale("final_plan_stale")
     now = datetime.now(timezone.utc)
     statement = pg_insert(FinalPlanApproval).values(
         id=new_id(),
         trip_id=trip.id,
         membership_id=current.id,
         approved_at=now,
+        bound_plan_id=plan.id,
         bound_itinerary_revision=plan.itinerary_revision,
     )
     statement = statement.on_conflict_do_update(
         constraint="uq_final_plan_approval_trip_membership",
         set_={
+            "bound_plan_id": statement.excluded.bound_plan_id,
             "bound_itinerary_revision": statement.excluded.bound_itinerary_revision,
             "approved_at": statement.excluded.approved_at,
         },
@@ -118,12 +143,29 @@ def approve_final_plan(
     db.flush()
     maybe_close_final_plan(db, trip)
     db.refresh(trip)
+    ready, reasons, message = readiness(db, plan)
+    status = _status_body(
+        db,
+        trip,
+        plan,
+        current,
+        plan.itinerary_revision,
+        ready,
+        reasons,
+        message,
+        None,
+    )
+    if status["approval_complete"]:
+        status["validation"] = validate_current_plan(db, trip, plan)
     return {
         "approved": True,
         "membership_id": membership.id,
+        "bound_plan_id": plan.id,
         "bound_itinerary_revision": plan.itinerary_revision,
         "itinerary_revision": plan.itinerary_revision,
-        "final_plan_approved": trip.final_plan_approved_at is not None,
+        "approval_complete": status["approval_complete"],
+        "invite_closed": status["invite_closed"],
+        "final_plan_approved": status["approval_complete"],
         "final_plan_approved_at": _iso(trip.final_plan_approved_at),
     }
 
@@ -131,7 +173,10 @@ def approve_final_plan(
 def maybe_close_final_plan(db: Session, trip: Trip) -> bool:
     """Write early close when G-1 holds. Caller already holds the trip lock."""
 
-    if trip.final_plan_approved_at is not None or trip.first_invite_created_at is None:
+    # Invitation closure is a one-time lifecycle event, independent from the
+    # current Plan/revision approval state. Later re-approval must not rewrite
+    # the historical timestamp or reopen/reclose the invite.
+    if trip.first_invite_created_at is None or trip.final_plan_approved_at is not None:
         return False
     plan = _selected_plan(db, trip.id, lock=True)
     if plan is None:
@@ -150,6 +195,7 @@ def maybe_close_final_plan(db: Session, trip: Trip) -> bool:
     revision = plan.itinerary_revision
     if not all(
         (approval := approvals.get(row.id)) is not None
+        and approval.bound_plan_id == plan.id
         and approval.bound_itinerary_revision == revision
         for row in participants
     ):
@@ -168,6 +214,7 @@ def _status_body(
     ready: bool,
     reasons: list[str],
     message: str,
+    validation: dict[str, object] | None,
 ) -> dict:
     participants = [
         row
@@ -189,7 +236,12 @@ def _status_body(
     anonymous = []
     for row in participants:
         approval = approvals.get(row.id)
-        if approval is not None and approval.bound_itinerary_revision == revision:
+        if (
+            approval is not None
+            and plan is not None
+            and approval.bound_plan_id == plan.id
+            and approval.bound_itinerary_revision == revision
+        ):
             state = "approved_current"
             approved_current += 1
         elif approval is not None:
@@ -197,18 +249,29 @@ def _status_body(
         else:
             state = "not_approved"
         anonymous.append({"role": row.role, "approval_state": state})
+    complete = bool(participants) and approved_current == len(participants)
     return {
+        "plan_id": plan.id if plan is not None else None,
         "itinerary_revision": revision,
         "ready": ready,
         "reasons": reasons,
         "message": message,
-        "self_approved": own is not None and own.bound_itinerary_revision == revision,
+        "self_approved": (
+            own is not None
+            and plan is not None
+            and own.bound_plan_id == plan.id
+            and own.bound_itinerary_revision == revision
+        ),
         "self_bound_itinerary_revision": own.bound_itinerary_revision if own else None,
+        "self_bound_plan_id": own.bound_plan_id if own else None,
         "approved_current_count": approved_current,
         "current_participant_count": len(participants),
         "participants": anonymous,
-        "final_plan_approved": trip.final_plan_approved_at is not None,
+        "approval_complete": complete,
+        "invite_closed": trip.final_plan_approved_at is not None,
+        "final_plan_approved": complete,
         "final_plan_approved_at": _iso(trip.final_plan_approved_at),
+        "validation": validation if complete else None,
     }
 
 
@@ -261,13 +324,7 @@ def _lock_memberships(db: Session, trip_id: str) -> list[TripMembership]:
 
 
 def _selected_plan(db: Session, trip_id: str, *, lock: bool) -> Plan | None:
-    statement = select(Plan).where(Plan.trip_id == trip_id).order_by(Plan.id)
-    if lock:
-        statement = statement.execution_options(populate_existing=True).with_for_update()
-    plans = list(db.scalars(statement).all())
-    if not plans:
-        return None
-    return min(plans, key=lambda row: ((row.created_at is None), row.created_at, row.id))
+    return current_plan_for_trip(db, trip_id, lock=lock)
 
 
 def _iso(value: datetime | None) -> str | None:

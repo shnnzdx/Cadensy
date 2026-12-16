@@ -82,6 +82,7 @@ Every entry links a real implementation boundary to executable evidence.
 | --- | --- | :---: |
 | `delivery.v040-release-contract` | Schema decision and release contract | — |
 | `plan.direct-editing` | Client operations and transactional API/domain behavior | — |
+| `plan.finalization` | PostgreSQL version-bound approval, validation and export | — |
 | `assistant.durable-conversation` | Local runtime safety guards | Available |
 | `plan.canvas-browser-acceptance` | Canvas gesture contract | Available |
 | `frontend.product-browser-acceptance` | Embedded workspace integration | Available |

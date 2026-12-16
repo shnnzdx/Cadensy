@@ -403,6 +403,7 @@ def add_constraint(
     original_text: str = "",
     visibility: str = "planning_only",
 ) -> tuple[MemberConstraint, list[dict]]:
+    _lock_trip_before_fact_write(db, membership.trip_id)
     try:
         kind_enum = ConstraintKind(kind)
     except ValueError as exc:
@@ -437,6 +438,7 @@ def update_constraint(
     params: dict | None = None,
     importance: str | None = None,
 ) -> tuple[MemberConstraint, list[dict]]:
+    _lock_trip_before_fact_write(db, membership.trip_id)
     row = _owned(db, membership, constraint_id)
     if params is not None:
         row.params = _validated_constraint_params(ConstraintKind(row.kind), params)
@@ -453,6 +455,7 @@ def delete_constraint(db: Session, membership: TripMembership, constraint_id: st
     如果它正挡着一个待确认的提案,**提案不会自动通过** ——
     其他人是基于旧情况表的态,得让发起人重新提一次。
     """
+    _lock_trip_before_fact_write(db, membership.trip_id)
     row = _owned(db, membership, constraint_id)
     private = db.get(MemberConstraintPrivate, row.id)
     if private is not None:
@@ -467,7 +470,9 @@ def delete_constraint(db: Session, membership: TripMembership, constraint_id: st
 
 def _mark_existing_plan_for_refresh(db: Session, trip_id: str) -> None:
     """Flag stale planning inputs without silently rewriting shared decisions."""
-    plan = db.scalar(select(Plan).where(Plan.trip_id == trip_id))
+    from ..plans.current_plan import current_plan_for_trip
+
+    plan = current_plan_for_trip(db, trip_id)
     if plan is None:
         return
     has_items = db.scalar(
@@ -476,6 +481,16 @@ def _mark_existing_plan_for_refresh(db: Session, trip_id: str) -> None:
     if has_items is not None:
         plan.needs_refresh = True
         db.flush()
+
+
+def _lock_trip_before_fact_write(db: Session, trip_id: str) -> None:
+    """Serialize planning-fact writes with final validation/export fences."""
+
+    db.scalar(
+        select(Trip.id)
+        .where(Trip.id == trip_id)
+        .with_for_update(read=True, key_share=True)
+    )
 
 
 # ————————————————————— 扫描:我这条要求撞到了什么 —————————————————————

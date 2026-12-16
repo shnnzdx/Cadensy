@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 
@@ -37,7 +38,7 @@ def test_fixture_seed_stdout_is_credential_free():
     source = FIXTURE.read_text(encoding="utf-8")
 
     assert "print(json.dumps(payload))" not in source
-    assert 'print(json.dumps({"seeded": True' in source
+    assert re.search(r'print\(json\.dumps\(\{\s*"seeded": True', source)
     assert ".order_by(PlanItem.day_index, PlanItem.start_hour, PlanItem.id)" in source
 
 

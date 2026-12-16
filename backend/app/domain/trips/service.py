@@ -26,6 +26,7 @@ from ..membership_policy import (
     is_membership_access_authorized,
 )
 from ..places.service import normalize_destination
+from ..plans.current_plan import current_plan_for_trip
 from . import cover_service
 from .invite_hmac import InviteHmacUnavailable
 from .invite_lifecycle import (
@@ -216,7 +217,7 @@ def list_user_trips(
                 access_authorized_membership_clause(),
             )
         )
-        plan = db.scalar(select(Plan).where(Plan.trip_id == trip.id))
+        plan = current_plan_for_trip(db, trip.id)
         next_item = None
         if plan is not None:
             # The card says "next", not "first"; after the trip starts,

@@ -528,11 +528,12 @@ def test_pr06b_build_artifacts_require_the_reviewed_head_without_authorizing_rel
     build_job = build["jobs"]["build-and-push"]
     build_script = _workflow_script(build)
 
-    assert build_job["env"]["BUILD_ALEMBIC_HEAD"] == "e5f6a7b8c9d0"
+    assert build_job["env"]["BUILD_ALEMBIC_HEAD"] == "d31f07b4c82a"
     assert 'backend/alembic/versions/b7d3a1e9c642_pr06b1b_conversation_schema.py' in build_script
     assert "c0a1e8d4b5f2_option_c_invite_schema.py" in build_script
     assert "c0b2f9e5a6d3_option_c_invite_cleanup.py" in build_script
     assert "e5f6a7b8c9d0_v040_lean_schema_cleanup.py" in build_script
+    assert "d31f07b4c82a_cw07_bind_final_approval_to_plan.py" in build_script
     assert "docker run --rm --network none --env build_alembic_head" in build_script
     assert '"${build_alembic_head}"' in build_script
     # Production accepts the PR-06B head only after the read-only catalog
@@ -734,9 +735,12 @@ def test_migration_runner_approves_b7d3_start_and_rejects_unknown_revisions():
             "c0a1e8d4b5f2",
             "c0b2f9e5a6d3",
             "d4e5f6a7b8c9",
+            "e5f6a7b8c9d0",
+            "aa1c0d1e0001",
+            "b6c06f4e1a20",
         }
     )
-    assert runner.DEFAULT_TARGET == "e5f6a7b8c9d0"
+    assert runner.DEFAULT_TARGET == "d31f07b4c82a"
     script = REPOSITORY_ROOT / "backend" / "scripts" / "cd01" / "run_pr06b_schema_migration.py"
     rejected = subprocess.run(
         [
@@ -753,13 +757,13 @@ def test_migration_runner_approves_b7d3_start_and_rejects_unknown_revisions():
         check=False,
     )
     assert rejected.returncode != 0
-    assert "unsupported approved PR-06B migration start revision" in rejected.stderr
+    assert "unsupported approved schema migration start revision" in rejected.stderr
     wrong_target = subprocess.run(
         [
             sys.executable,
             str(script),
             "--expected-start",
-            "b7d3a1e9c642",
+            "b6c06f4e1a20",
             "--target",
             "aaaaaaaaaaaa",
         ],

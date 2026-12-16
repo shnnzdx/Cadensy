@@ -10,7 +10,7 @@ import yaml
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = REPOSITORY_ROOT / "backend"
-V2_HEAD = "e5f6a7b8c9d0"
+V2_HEAD = "d31f07b4c82a"
 A2_HEAD = "a2c1e7d9f204"
 OPTION_C_HEAD = "c0b2f9e5a6d3"
 
@@ -36,7 +36,7 @@ def test_v040_release_contract_pins_artifacts_and_daily_schema_decision_to_v040_
     release = _workflow("release-daily-v040.yml")
 
     assert artifact["jobs"]["build-and-push"]["env"]["BUILD_ALEMBIC_HEAD"] == V2_HEAD
-    assert release["env"]["V040_ALEMBIC_HEAD"] == V2_HEAD
+    assert release["env"]["CURRENT_ALEMBIC_HEAD"] == V2_HEAD
     assert release["on"]["workflow_dispatch"]["inputs"]["component"]["options"] == ["backend", "frontend", "full"]
     assert release["on"]["workflow_dispatch"]["inputs"]["schema_mode"]["options"] == ["none", "auto", "v035_disposal"]
 

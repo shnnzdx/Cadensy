@@ -260,7 +260,7 @@ async function run() {
     method: 'POST',
     token: orgToken,
     headers: th,
-    body: { itinerary_revision: fpState.data.itinerary_revision },
+    body: { plan_id: fpState.data.plan_id, itinerary_revision: fpState.data.itinerary_revision },
   })
   assert.equal(finalApprove.status, 200)
   apiChecks.offline_summary_and_final_approval = 'PASS'

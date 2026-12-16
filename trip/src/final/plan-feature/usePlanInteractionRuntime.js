@@ -59,6 +59,29 @@ export function usePlanInteractionRuntime({ currentTrip }) {
     window.setTimeout(() => setHighlightedItemId(current => current === itemId ? null : current), 1800)
   }, [itemDayById])
 
+  const focusValidationIssue = useCallback(issue => {
+    const cardIds = issue?.affected_card_ids || []
+    const activityId = cardIds.find(itemId => itemDayById[itemId])
+    if (activityId) {
+      focusPlanItem(activityId)
+      return
+    }
+    const issueDate = issue?.day_date
+    const day = days.find(candidate => [candidate.id, candidate.date, candidate.dayDate, candidate.isoDate]
+      .some(value => value && String(value).slice(0, 10) === issueDate))
+    if (day) {
+      setRailDay(day.id)
+      setOpenDays(current => current.includes(day.id) ? current : [...current, day.id])
+    }
+    const timeCardId = cardIds[0]
+    if (timeCardId) {
+      window.setTimeout(() => {
+        const selector = `[data-cw-card-id="${CSS.escape(String(timeCardId))}"]`
+        document.querySelector(selector)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      }, 120)
+    }
+  }, [days, focusPlanItem, itemDayById])
+
   const handleSelectTripItem = useCallback(itemId => focusPlanItem(itemId), [focusPlanItem])
 
   useEffect(() => {
@@ -248,6 +271,7 @@ export function usePlanInteractionRuntime({ currentTrip }) {
     },
     actions: {
       focusPlanItem,
+      focusValidationIssue,
       handleSelectTripItem,
       toggleDay,
       selectPlanItem,

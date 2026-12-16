@@ -19,19 +19,13 @@ from sqlalchemy.pool import NullPool
 
 
 LOCK_NAMESPACE = 906_061
-DEFAULT_TARGET = "e5f6a7b8c9d0"
-APPROVED_STARTS = frozenset(
-    {
-        "c2a4b6d8e0f1",
-        "9db6f1a1041b",
-        "7a6c8e1d5f04",
-        "b7d3a1e9c642",
-        "c8e1d4a90b27",
-        "c0a1e8d4b5f2",
-        "c0b2f9e5a6d3",
-        "d4e5f6a7b8c9",
-    }
+DEFAULT_TARGET = "d31f07b4c82a"
+LEGACY_DISPOSAL_STARTS = frozenset(
+    {"c2a4b6d8e0f1", "9db6f1a1041b", "7a6c8e1d5f04", "b7d3a1e9c642",
+     "c8e1d4a90b27", "c0a1e8d4b5f2", "c0b2f9e5a6d3", "d4e5f6a7b8c9"}
 )
+APPROVED_STARTS = frozenset({"e5f6a7b8c9d0", "aa1c0d1e0001", "b6c06f4e1a20"}) | LEGACY_DISPOSAL_STARTS
+DISPOSAL_ENV = "CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL"
 
 
 class MigrationContractError(RuntimeError):
@@ -103,9 +97,12 @@ def main() -> None:
     parser.add_argument("--expected-start", required=True)
     parser.add_argument("--target", default=DEFAULT_TARGET)
     parser.add_argument("--timeout-seconds", type=int, default=900)
+    parser.add_argument("--allow-legacy-data-disposal", action="store_true")
     args = parser.parse_args()
     if args.expected_start not in APPROVED_STARTS:
-        raise SystemExit("unsupported approved PR-06B migration start revision")
+        raise SystemExit("unsupported approved schema migration start revision")
+    if args.expected_start in LEGACY_DISPOSAL_STARTS and not args.allow_legacy_data_disposal:
+        raise SystemExit("legacy schema start requires explicit data-disposal authorization")
     if args.target != DEFAULT_TARGET or args.timeout_seconds < 1 or args.timeout_seconds > 1800:
         raise SystemExit("unsupported PR-06B migration target or timeout")
     try:
