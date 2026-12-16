@@ -51,7 +51,7 @@ One authoritative Current Plan. All valid Organizer, Participant and Guest membe
 | Booked (with or without consensus) | No | Yes | Reset affected old votes/consensus, retain booking protection; audit + notify all + sync |
 | Hard conflict / incompatible pending decision | No | No | Reject without mutation |
 
-Option C stays independent: item votes do not count as final-plan approval or close invites. Honor itinerary revision, readiness and current member rules; terminal invite closure never reopens. Final approval is not a permanent full-plan lock. Option C COMPLETE per [closeout](../../delivery-records/option-c-invite/OPTION-C-CLOSEOUT-2026-12-08.md); reported R9 PASS, not independently reproduced; current live AWS unknown. Do not repeat full acceptance.
+Option C stays independent: item votes do not count as final-plan approval or close invites. Honor itinerary revision, readiness and current member rules; terminal invite closure never reopens. Final approval is not a permanent full-plan lock. Option C COMPLETE per [closeout](../option-c-invite/archive/OPTION-C-CLOSEOUT-2026-12-08.md); reported R9 PASS, not independently reproduced; current live AWS unknown. Do not repeat full acceptance.
 
 ### Remaining A2 decisions — settle while A1 proceeds
 
@@ -607,7 +607,7 @@ Use existing tests where possible; only expand on observed risk. No repeat full 
 
 ### P0-V — activation funnel
 
-[PR #54](https://github.com/shnnzdx/Cadensy/pull/54) and [Dec 8 closeout](../../delivery-records/P0-ACTIVATION-FUNNEL-CLOSEOUT-2026-12-08.md): implemented/released per records; dedicated controlled-account smoke NOT RUN, production persistence NOT VERIFIED, R9 copy/share success only REPORTED. Do one bounded invite → join → preferences → plan smoke and verify expected event rows/dedup/privacy with test accounts; use disposable local PG first, authorized scoped production smoke/read only if needed for deployed proof. Keep this as a small release check before real users; do not demand historical QA reruns, separate data pipeline, extended observation or a real-user baseline that cannot exist. Real-user baseline = NOT AVAILABLE (Owner confirms no real users). Do not count synthetic tests as adoption. Record actual gaps; production evidence still NOT RUN here.
+[PR #54](https://github.com/shnnzdx/Cadensy/pull/54) and [Dec 8 closeout](../product-analytics/archive/P0-ACTIVATION-FUNNEL-CLOSEOUT-2026-12-08.md): implemented/released per records; dedicated controlled-account smoke NOT RUN, production persistence NOT VERIFIED, R9 copy/share success only REPORTED. Do one bounded invite → join → preferences → plan smoke and verify expected event rows/dedup/privacy with test accounts; use disposable local PG first, authorized scoped production smoke/read only if needed for deployed proof. Keep this as a small release check before real users; do not demand historical QA reruns, separate data pipeline, extended observation or a real-user baseline that cannot exist. Real-user baseline = NOT AVAILABLE (Owner confirms no real users). Do not count synthetic tests as adoption. Record actual gaps; production evidence still NOT RUN here.
 
 ### C — final integration and release readiness (2026-12-10)
 
@@ -656,10 +656,10 @@ These were the original Cadensy onboarding/architecture reading set; keep the so
 | Repository rules/setup/handoff | [AGENTS](../../../AGENTS.md), [README](../../../README.md), [HANDOFF](../../../HANDOFF.md), [Integration roadmap](../../../INTEGRATION-ROADMAP.md) |
 | Application map and rules | [Index](../../README.md), [AGENTS](../../AGENTS.md) |
 | Existing product behavior | [PRODUCT](../../product/PRODUCT.md), [Project description](../../product/PROJECT_DESCRIPTION.md), [Trip backend contract](../../../trip/BACKEND.md), [Trip frontend contract](../../../trip/FRONTEND.md) |
-| Frozen architecture | [Backend](../../architecture/backend-architecture.md), [Frontend](../../architecture/frontend-architecture.md), [Trip scope](../../architecture/trip-independent-x-trip-id.md), [Navigation known issues](../../known-issues/navigation-known-wrong-behavior.md) |
+| Frozen architecture | [Backend](../../architecture/backend-architecture.md), [Frontend](../../architecture/frontend-architecture.md), [Trip scope](../../architecture/trip-independent-x-trip-id.md), [Navigation known issues](../../maintenance/KNOWN_ISSUES.md) |
 | Source seams | [PlanFeature](../../../trip/src/final/plan-feature/PlanFeature.jsx), [interaction runtime](../../../trip/src/final/plan-feature/usePlanInteractionRuntime.js), [assistant flow](../../../trip/src/final/plan-feature/useAssistantChangeRequestFlow.js), [TripAppState](../../../trip/src/final/TripAppState.jsx), [session-runtime](../../../shared/session-runtime/), [navigation policy](../../../shared/trip-navigation-policy/), [orchestrator at the pre-v0.4.0 evidence commit](https://github.com/shnnzdx/Cadensy/blob/837f1854979f7b25d85cb74618e0c53d826a3615/backend/app/domain/decisions/orchestrator.py), [constraint engine](../../../backend/app/domain/constraints/engine.py) |
 | Local dev / AI | [Backend README](../../../backend/README.md), [Local dev](../../../backend/LOCAL_DEV.md), [AI engineering](../../../AI_enhanced/README.md), [Agent map](../../../backend/app/agents/AI_AGENT_SUMMARY.md) |
-| Option C dependency | [Design](../../designs/option-c-invite/README.md), [Closeout](../../delivery-records/option-c-invite/README.md), [Activation funnel](../../analytics/activation-funnel.md) |
+| Option C dependency | [Design](../option-c-invite/README.md), [Closeout](../option-c-invite/README.md), [Activation funnel](../../analytics/activation-funnel.md) |
 | Release | [AWS index](../../../AWS/README.md), [Workflow inventory](../../../.github/workflows/README.md), [CD01](../../../.github/scripts/cd01/README.md) |
 | History | [November decision and Dec 9 lean addendum](DECISION-HISTORY-2026-11-23.md), [original immutable record at source baseline](https://github.com/shnnzdx/Cadensy/blob/62d7886fb3fb71ace48cab10d5ef2faddbc1122c/application_docs/decisions/2026-11-23-governed-realtime-collaboration-decision-log.md) |
 
