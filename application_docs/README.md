@@ -69,7 +69,7 @@ Completed work remains available as point-in-time evidence. A closed task is not
 | --- | --- | --- |
 | Governed real-time collaboration V2 · v0.3.5 | Closed · release recorded, Dec 10 | [Task and retrospective](tasks/governed-realtime-collaboration/README.md) |
 | Lean Architecture · v0.4.0 | Closed · release accepted, Dec 10–11 | [Task and retrospective](tasks/lean-architecture-v040/README.md) |
-| Collaborative Workspace V2 (CW) | CW-00–06 integrated in Main; CW-07 implementation and merge gates complete on PR #121; Owner review/merge decision pending; release readiness remains separate | [Design and tasks](tasks/collaborative-workspace-v2/README.md) · [Architecture contracts](architecture/README.md) · [Parallel Planner track](../AI_enhanced/next-generation-agent/README.md) |
+| Collaborative Workspace V2 (CW) | CW-00–07 complete and merged; maintenance mode; release gates and shared walking-distance evidence follow-up remain | [Design and tasks](tasks/collaborative-workspace-v2/README.md) · [Architecture contracts](architecture/README.md) · [Parallel Planner track](../AI_enhanced/next-generation-agent/README.md) |
 | Engineering Harness V1 | Historical implementation record | [V1 evidence](tasks/agent-native-engineering-harness/README.md) · [Current guide](../harness/README.md) |
 | Product-wide visual unification · v0.4.1 | Closed · PR #96 merged; frontend release separately recorded | [Task record](tasks/product-wide-visual-unification/README.md) · [Release evidence](delivery-records/2026-12-11-frontend-experience-upgrade-release.md) |
 | Option C invite | Merge and production close-out recorded, Dec 8 | [Delivery evidence](delivery-records/option-c-invite/README.md) |
