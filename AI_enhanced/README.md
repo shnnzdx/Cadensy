@@ -10,7 +10,7 @@ This is the canonical AI engineering entry point. The research direction agreed 
 
 | Track | Read |
 | --- | --- |
-| **Active — Next-generation Agent research** | [Living research record](next-generation-agent/README.md). Phase 01.01–01.03 delivered; next: Planner Agent development (PA-01). |
+| **Active — Next-generation Agent research** | [Living research record](next-generation-agent/README.md). PA-01–PA-03C merged; next: PA-03D discussion. Split phase archives and continuation checkpoint. |
 | **Active — Planner Agent development** | [First-principles development plan](next-generation-agent/PLANNER_AGENT_DESIGN.md). Planner first, Chat enhancement later. |
 | **Archive — Previous AI optimization** | [Historical engineering index](archive/README.md), audit, PR-00 through PR-09, evaluation artifacts and release evidence. |
 | Current application contracts | [v0.4.0 architecture decisions](../application_docs/tasks/lean-architecture-v040/01-architecture-decisions.md) and [agent source map](../backend/app/agents/AI_AGENT_SUMMARY.md). |
@@ -26,7 +26,7 @@ The historical index records v0.4.1 release evidence, deterministic V2 8/8 (zero
 
 Build a formal adaptive Planner Agent from first principles, not an experimental demo or a wrapper around the old fixed Workflow. The Owner has chosen the Planner-first sequence: rethink requirements, search, tools, planning, constraints, working state, validation and evaluation before selecting what to reuse, adapt, replace or build. The existing implementation is a reference, not the design specification.
 
-The Chat Agent remains on PydanticAI, with Pydantic AI Harness as its later enhancement direction. For Planner, explore a distinct stack; LangChain/LangGraph with a travel-scoped Deep Agents Harness is the advisor's preferred starting candidate, subject to dependency, provider and capability checks. Shared domain authority does not require identical frameworks. Agentic Search, Group Intelligence and continuous Evaluation remain central. See the [Planner development plan](next-generation-agent/PLANNER_AGENT_DESIGN.md) for scope, architecture, unresolved choices and delivery sequence.
+The Chat Agent remains on PydanticAI, with Pydantic AI Harness as its later enhancement direction. For Planner, PA-01 selected LangChain/LangGraph with native middleware and a minimal travel-scoped Harness after auditing Deep Agents; the Deep Agents package was not installed by that decision. Shared domain authority does not require identical frameworks. Agentic Search, Group Intelligence and continuous Evaluation remain central. See the [Planner development plan](next-generation-agent/PLANNER_AGENT_DESIGN.md) for scope, architecture, unresolved choices and delivery sequence.
 
 ## Archive policy
 
