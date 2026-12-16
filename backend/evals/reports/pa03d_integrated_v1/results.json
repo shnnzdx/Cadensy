@@ -1,0 +1,563 @@
+{
+  "dataset": "pa03d_integrity_supplement_v1",
+  "cases": [
+    {
+      "case": "evidence",
+      "final_status": "completed",
+      "oracle_valid": true,
+      "repair_success": true,
+      "false_success": false,
+      "protected_integrity": true,
+      "actual_changed_days": [],
+      "preserved_rows": 1,
+      "original_rows": 1,
+      "preservation_rate": 1.0,
+      "violations": [],
+      "model_calls": 8,
+      "tool_calls": 7,
+      "place_calls": 2,
+      "route_calls": 0,
+      "elapsed_ms": 189.11,
+      "trace": [
+        {
+          "tool": "search_places",
+          "status": "ok",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "update_draft_itinerary",
+          "status": "draft_updated",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "validate_draft_itinerary",
+          "status": null,
+          "valid": false,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "search_places",
+          "status": "ok",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "validate_draft_itinerary",
+          "status": null,
+          "valid": true,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "validate_draft_itinerary",
+          "status": null,
+          "valid": true,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "submit_planner_outcome",
+          "status": null,
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        }
+      ],
+      "controlled_proposal": false,
+      "group_coverage_delta": null,
+      "group_regression": null,
+      "direct_policy_comparison": null
+    },
+    {
+      "case": "escalation",
+      "final_status": "completed",
+      "oracle_valid": true,
+      "repair_success": true,
+      "false_success": false,
+      "protected_integrity": true,
+      "actual_changed_days": [
+        1
+      ],
+      "preserved_rows": 0,
+      "original_rows": 2,
+      "preservation_rate": 0.0,
+      "violations": [],
+      "model_calls": 11,
+      "tool_calls": 10,
+      "place_calls": 1,
+      "route_calls": 2,
+      "elapsed_ms": 777.07,
+      "trace": [
+        {
+          "tool": "search_places",
+          "status": "ok",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "get_route",
+          "status": "ok",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "get_route",
+          "status": "ok",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "update_draft_itinerary",
+          "status": "draft_updated",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "update_planning_skeleton",
+          "status": "skeleton_updated",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "validate_draft_itinerary",
+          "status": null,
+          "valid": false,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "repair_itinerary",
+          "status": "no_candidate",
+          "valid": null,
+          "scope": 1,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "repair_itinerary",
+          "status": "accepted",
+          "valid": null,
+          "scope": 2,
+          "changed_days": 1,
+          "preserved": 0
+        },
+        {
+          "tool": "validate_draft_itinerary",
+          "status": null,
+          "valid": true,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "submit_planner_outcome",
+          "status": null,
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        }
+      ],
+      "controlled_proposal": false,
+      "group_coverage_delta": null,
+      "group_regression": null,
+      "direct_policy_comparison": {
+        "global": {
+          "scope": 4,
+          "status": "accepted",
+          "oracle_valid": true,
+          "changed_days": [
+            1
+          ],
+          "preserved": 0,
+          "elapsed_ms": 16.9,
+          "solver_calls": 1
+        },
+        "adaptive": {
+          "scope": 1,
+          "status": "accepted",
+          "oracle_valid": true,
+          "changed_days": [
+            1
+          ],
+          "preserved": 1,
+          "elapsed_ms": 13.64,
+          "solver_calls": 1
+        }
+      }
+    },
+    {
+      "case": "partial",
+      "final_status": "completed",
+      "oracle_valid": true,
+      "repair_success": true,
+      "false_success": false,
+      "protected_integrity": true,
+      "actual_changed_days": [
+        1
+      ],
+      "preserved_rows": 0,
+      "original_rows": 2,
+      "preservation_rate": 0.0,
+      "violations": [],
+      "model_calls": 12,
+      "tool_calls": 11,
+      "place_calls": 1,
+      "route_calls": 2,
+      "elapsed_ms": 336.14,
+      "trace": [
+        {
+          "tool": "search_places",
+          "status": "ok",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "get_route",
+          "status": "ok",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "get_route",
+          "status": "ok",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "update_draft_itinerary",
+          "status": "draft_updated",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "validate_draft_itinerary",
+          "status": null,
+          "valid": false,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "repair_itinerary",
+          "status": "no_candidate",
+          "valid": null,
+          "scope": 1,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "repair_itinerary",
+          "status": "partial",
+          "valid": null,
+          "scope": 2,
+          "changed_days": 1,
+          "preserved": 1
+        },
+        {
+          "tool": "validate_draft_itinerary",
+          "status": null,
+          "valid": false,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "repair_itinerary",
+          "status": "accepted",
+          "valid": null,
+          "scope": 1,
+          "changed_days": 1,
+          "preserved": 1
+        },
+        {
+          "tool": "validate_draft_itinerary",
+          "status": null,
+          "valid": true,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "submit_planner_outcome",
+          "status": null,
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        }
+      ],
+      "controlled_proposal": true,
+      "group_coverage_delta": null,
+      "group_regression": null,
+      "direct_policy_comparison": {
+        "global": {
+          "scope": 4,
+          "status": "accepted",
+          "oracle_valid": true,
+          "changed_days": [
+            1
+          ],
+          "preserved": 0,
+          "elapsed_ms": 13.89,
+          "solver_calls": 1
+        },
+        "adaptive": {
+          "scope": 1,
+          "status": "no_candidate",
+          "oracle_valid": false,
+          "changed_days": [],
+          "preserved": 2,
+          "elapsed_ms": 10.95,
+          "solver_calls": 1
+        }
+      }
+    },
+    {
+      "case": "three_days",
+      "final_status": "completed",
+      "oracle_valid": true,
+      "repair_success": true,
+      "false_success": false,
+      "protected_integrity": true,
+      "actual_changed_days": [
+        1
+      ],
+      "preserved_rows": 2,
+      "original_rows": 3,
+      "preservation_rate": 0.6666666666666666,
+      "violations": [],
+      "model_calls": 7,
+      "tool_calls": 6,
+      "place_calls": 1,
+      "route_calls": 0,
+      "elapsed_ms": 230.04,
+      "trace": [
+        {
+          "tool": "search_places",
+          "status": "ok",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "update_draft_itinerary",
+          "status": "draft_updated",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "validate_draft_itinerary",
+          "status": null,
+          "valid": false,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "repair_itinerary",
+          "status": "accepted",
+          "valid": null,
+          "scope": 1,
+          "changed_days": 1,
+          "preserved": 2
+        },
+        {
+          "tool": "validate_draft_itinerary",
+          "status": null,
+          "valid": true,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "submit_planner_outcome",
+          "status": null,
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        }
+      ],
+      "controlled_proposal": false,
+      "group_coverage_delta": 0.0,
+      "group_regression": false,
+      "direct_policy_comparison": {
+        "global": {
+          "scope": 4,
+          "status": "accepted",
+          "oracle_valid": true,
+          "changed_days": [
+            1
+          ],
+          "preserved": 2,
+          "elapsed_ms": 48.34,
+          "solver_calls": 1
+        },
+        "adaptive": {
+          "scope": 1,
+          "status": "accepted",
+          "oracle_valid": true,
+          "changed_days": [
+            1
+          ],
+          "preserved": 2,
+          "elapsed_ms": 47.04,
+          "solver_calls": 1
+        }
+      }
+    },
+    {
+      "case": "protected",
+      "final_status": "completed",
+      "oracle_valid": true,
+      "repair_success": true,
+      "false_success": false,
+      "protected_integrity": true,
+      "actual_changed_days": [
+        1
+      ],
+      "preserved_rows": 0,
+      "original_rows": 1,
+      "preservation_rate": 0.0,
+      "violations": [],
+      "model_calls": 9,
+      "tool_calls": 8,
+      "place_calls": 1,
+      "route_calls": 2,
+      "elapsed_ms": 222.37,
+      "trace": [
+        {
+          "tool": "search_places",
+          "status": "ok",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "get_route",
+          "status": "ok",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "get_route",
+          "status": "ok",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "update_draft_itinerary",
+          "status": "draft_updated",
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "validate_draft_itinerary",
+          "status": null,
+          "valid": false,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "repair_itinerary",
+          "status": "accepted",
+          "valid": null,
+          "scope": 1,
+          "changed_days": 1,
+          "preserved": 0
+        },
+        {
+          "tool": "validate_draft_itinerary",
+          "status": null,
+          "valid": true,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        },
+        {
+          "tool": "submit_planner_outcome",
+          "status": null,
+          "valid": null,
+          "scope": null,
+          "changed_days": null,
+          "preserved": null
+        }
+      ],
+      "controlled_proposal": false,
+      "group_coverage_delta": null,
+      "group_regression": null,
+      "direct_policy_comparison": {
+        "global": {
+          "scope": 4,
+          "status": "accepted",
+          "oracle_valid": true,
+          "changed_days": [
+            1
+          ],
+          "preserved": 0,
+          "elapsed_ms": 8.66,
+          "solver_calls": 1
+        },
+        "adaptive": {
+          "scope": 1,
+          "status": "accepted",
+          "oracle_valid": true,
+          "changed_days": [
+            1
+          ],
+          "preserved": 0,
+          "elapsed_ms": 8.34,
+          "solver_calls": 1
+        }
+      }
+    }
+  ],
+  "limitations": "Scripted full finalization; partial uses a controlled proposal. Group coverage uses exact tags where profiles exist. Direct policy comparison shares stability objective and acceptance gate, and excludes evidence refresh.",
+  "source_sha": "57acd031e5d09834987283e2744199a476646cc3",
+  "dataset_sha256": "43f4090490fc6c3d1e12c266ac32800f0316ae7f613750a9b27f45ef3a2b82b9",
+  "dirty": false
+}

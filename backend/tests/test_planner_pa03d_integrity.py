@@ -102,6 +102,19 @@ def test_restore_marks_interrupted_attempt():
     assert restored.repair_history[0]["status"] == "interrupted"
 
 
+@pytest.mark.parametrize("previous_status", ["accepted", "rejected"])
+def test_historical_candidate_cannot_be_reinstalled(previous_status):
+    _, _, original, _, _, ws, tools = setup_case("opening")
+    assert tools["repair_itinerary"].invoke({})["status"] == "accepted"
+    candidate = ws.repair_history[-1]["candidate"]
+    ws.draft_itinerary = original
+    ws.repair_history = [{"attempt": "previous-attempt", "state": "previous-state",
+                          "candidate": candidate, "status": previous_status, "scope": 1}]
+    before = (ws.draft_itinerary, ws.last_validation, ws.group_analysis, ws.optimization_fingerprint)
+    assert tools["repair_itinerary"].invoke({})["status"] == "rejected"
+    assert (ws.draft_itinerary, ws.last_validation, ws.group_analysis, ws.optimization_fingerprint) == before
+
+
 @pytest.mark.parametrize("code", ["HARD_CONSTRAINT_BUDGET_CEILING", "HARD_CONSTRAINT_WALK_LIMIT",
                                   "SCHEDULE_OVERLAP", "INSUFFICIENT_TRAVEL_TIME"])
 def test_partial_must_not_worsen_remaining_hard_violation(monkeypatch, code):

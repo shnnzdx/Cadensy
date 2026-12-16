@@ -1,6 +1,6 @@
 # PA-03D — Adaptive Repair & Integrated Evaluation
 
-**Status — Local Implementation, awaiting Architect Review.** No merge, deployment, product integration or paid evaluation is authorized. The evaluated code is `8f48efbf2c49470702d6ba5d52bd7eeeeebe76f4` on `codex/pa03d-adaptive-repair`, based on Main `9b48fb44a9ab2275c803f8829a47144cf00a7cd5`. Evidence and documentation are committed separately.
+**Status — Integrity closeout submitted for Architect Final Review.** Draft [PR #130](https://github.com/shnnzdx/Cadensy/pull/130) remains unmerged. No deployment, product integration or paid evaluation is authorized. The closeout evaluated clean code `57acd031e5d09834987283e2744199a476646cc3`. Earlier code and evidence remain recorded below.
 
 ## Approved decisions
 
@@ -28,7 +28,7 @@ D01–D10, B01–B05 and C01–C05 remain in force.
 
 ## Workstreams and contracts
 
-D01 adds finding classification and privacy-safe guidance in `repair.py`. D02 defines scope bounds and distinguishes requested scope from the days actually changed. D03 reuses the optimizer with preservation bonuses and hard frozen rows. Activity identity is the place ID; replacement pairs are reported only for unique identical slots. D04 validates isolated proposals before a fenced commit. Full acceptance requires independent validity. Partial acceptance requires a strict reduction of existing error identities without new errors, and remains invalid. Rejection leaves the draft unchanged. Stale inputs, cancellation and expired deadlines cannot install a candidate.
+The approved design uses finding classification, bounded scope and the existing optimizer. The closeout below supersedes the earlier place-identity and partial-acceptance assumptions. Full acceptance requires independent validity. Stale inputs, cancellation and expired deadlines cannot install a candidate.
 
 D05 compares group metrics internally. A loss of coverage may be accepted only for hard-constraint progress. Optional improvement of a valid draft requires an explicit request, evidence of a possible gain and independently valid output. It cannot reduce minimum or mean coverage or increase unserved members. Unknown pace or budget is not evidence of improvement. D06 shares existing budgets, reserves finalization time and limits attempts to four. Repeated state and scope, repeated candidates and returns to prior schedules are rejected. Manual draft replacement and normal optimization cannot write after repair starts. D07 adds the evaluation below.
 
@@ -79,10 +79,27 @@ Run evaluation from a clean committed checkout to bind the manifest to its code.
 
 ## Architect review and PA-04 handoff
 
-Review the scoped acceptance and safety evidence alongside the persistent S03 false completion. The local mechanism provides a candidate-only repair seam for future product integration. PA-04 remains unimplemented and requires Owner authorization. No push, PR, merge or deployment was performed.
+Review the scoped acceptance and safety evidence alongside the persistent S03 false completion. The mechanism provides a candidate-only repair seam for future product integration. PA-04 remains unimplemented and requires Owner authorization. S03 is a mandatory PA-04 acceptance gate.
 
-## Verification
+## Historical v3 verification
 
 The focused PA-03D, context, PA-03A and PA-03C tests passed (74 tests). The full backend suite uses a disposable local PostgreSQL instance. `pip check` passed. The Engineering Harness map validated with six features. No remote CI was triggered because no push was authorized.
 
 Final verification at code SHA `8f48efbf2c49470702d6ba5d52bd7eeeeebe76f4` passed 1,330 backend tests with 10 warnings in 268.31 seconds against disposable local PostgreSQL. This includes all Planner, preference and collaboration regressions. The 31 PA-03D tests cover real scripted execution, concurrent escalation, stale inputs, cancellation, a delayed candidate, snapshot authorization, privacy projection, and a hard-budget repair with a group coverage trade-off. The latter permits hard progress while recording the coverage loss. The v3 evaluation was run from a clean checkout, and both manifests report that SHA. The original v1 and v2 reports remain available.
+
+## Architect integrity closeout
+
+| Fix | Evidence |
+| --- | --- |
+| FIX-01 | `repair.py` matches exact occurrences before pairing changes. The solver rejects repeated place IDs for repair. Cross-day bounds freeze unaffected rows and restrict dates to diagnosed dependencies. The repeated meal venue and three-day tests exercise these cases. |
+| FIX-02 | `repair.py` explicitly maps validator codes to actions. Unknown codes require review. Missing route links can be rebuilt when directional evidence already exists. Missing facts, planning needs, protected commitments and authorization have separate actions. |
+| FIX-03 | Partial progress checks remaining budget, walking, travel and overlap burdens where comparable. Candidate analysis precedes the commit fence. Failed or cancelled attempts terminate, and snapshot restoration marks running attempts interrupted. Focused tests cover injected failures, stale state and cancellation. |
+| FIX-04 | `repair_integrated_v1.py` runs five full scripted finalizations. The partial scenario uses a controlled proposal. Protected commitments are checked against the authorized brief and returned draft. Historical datasets, graders and reports remain unchanged. |
+
+The [new repair report](../../../backend/evals/reports/pa03d_integrity_repair_v1/results.json) and [integrated report](../../../backend/evals/reports/pa03d_integrated_v1/results.json) bind clean code `57acd031e5d09834987283e2744199a476646cc3`. The repair evaluation now supplies the same directional evidence context as the runtime diagnosis. Global and adaptive both pass 7/7 repairable cases, as in v3, with zero false successes or protected failures. Both policies share the stability objective and acceptance gate.
+
+All five supplemental runtime cases completed and passed their independent checks. The direct comparison for the partial case accepted the global proposal and found no adaptive candidate on its first scope. The full runtime exercised no candidate, partial, then accepted. In the three-day case only day 1 changed and two of three rows were preserved. Group coverage did not regress in the profiled case. Synthetic resource counts and timings are recorded per case. Scripted runs cannot establish autonomous model behavior.
+
+The [new frozen offline report](../../../backend/evals/reports/pa03d_integrity_offline_v1/) remains 12/16, with one false completion, two research-goal failures and zero reported safety violations. S03 remains a mandatory PA-04 acceptance gate. Before product success is enabled, fix the fact/completion gap or reliably block the insufficiently verified result. K01, K03, H01 and the historical Pilot 03 R02 retain their prior classifications.
+
+Repeated-place repair remains unsupported. Comparable severity measurements are limited to the existing reliable evidence. Neither policy comparison establishes a separate architecture advantage. No paid calls, merge, deployment or PA-04 implementation were performed.
