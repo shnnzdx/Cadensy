@@ -411,8 +411,9 @@ async function exerciseCw07FinalizationAcceptance(browser) {
     )
     await button.click()
     const response = await responsePromise
-    assert.equal(response.status(), 200, 'the authenticated member approval must commit successfully')
-    return response.json()
+    const result = await response.json()
+    assert.equal(response.status(), 200, `the authenticated member approval must commit successfully: ${JSON.stringify(result)}`)
+    return result
   }
   const firstApprovalAt = Date.now()
   const firstApproval = await approve(owner)
@@ -427,7 +428,12 @@ async function exerciseCw07FinalizationAcceptance(browser) {
   const ownerApprovalEvent = await waitForRealtimeScope(owner, finalApprovalAt, 'approvals', 1_000)
   await owner.frame.getByText('All current participants approved this itinerary version.', { exact: true }).waitFor({ timeout: 20_000 })
   await owner.frame.getByText('Validation blocked', { exact: true }).waitFor({ timeout: 20_000 })
-  await owner.frame.getByText('These activities overlap.', { exact: true }).waitFor()
+  const overlapIssue = owner.frame.locator('[aria-label="Final itinerary validation"] li')
+    .filter({ hasText: 'These activities overlap.' })
+  await overlapIssue.waitFor()
+  assert.ok((await overlapIssue.textContent()).includes(scenario.day_date), 'the validation issue must include its affected day')
+  await overlapIssue.getByRole('button', { name: 'Show affected cards' }).click()
+  await owner.frame.locator(`.canvasActivity[data-cw-card-id="${scenario.activity_card_ids[0]}"].isHighlighted`).waitFor()
   const blockedExport = await browserApi(owner, `${finalPath}/export`, { tripId })
   assert.equal(blockedExport.response.status, 409, 'overlapping activities must be blocked by the server export gate')
   assert.equal(blockedExport.body.detail, 'final_validation_blocked')

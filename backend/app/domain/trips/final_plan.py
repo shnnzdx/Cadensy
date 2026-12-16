@@ -173,7 +173,10 @@ def approve_final_plan(
 def maybe_close_final_plan(db: Session, trip: Trip) -> bool:
     """Write early close when G-1 holds. Caller already holds the trip lock."""
 
-    if trip.first_invite_created_at is None:
+    # Invitation closure is a one-time lifecycle event, independent from the
+    # current Plan/revision approval state. Later re-approval must not rewrite
+    # the historical timestamp or reopen/reclose the invite.
+    if trip.first_invite_created_at is None or trip.final_plan_approved_at is not None:
         return False
     plan = _selected_plan(db, trip.id, lock=True)
     if plan is None:

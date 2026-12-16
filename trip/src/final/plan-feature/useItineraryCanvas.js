@@ -40,6 +40,7 @@ import {
   updateTimeCardOperation,
 } from './cardOperationContract.js'
 import { cardLaneKey, cardMoveIsNoop, createCardMoveOperation, normalizeCardDropTarget, previewCardMove } from './cardDragContract.js'
+import { hasUnsubmittedTimeEdits } from './finalPlanPanelContract.js'
 
 const emptySelection = () => ({ times: [], activities: [] })
 
@@ -1136,6 +1137,11 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     feedback,
     conflict,
     timeDraft: timeDraftFor,
+    hasUnsubmittedTimeEdits: hasUnsubmittedTimeEdits(Object.fromEntries(
+      Object.keys(timeDrafts)
+        .map(cardId => [cardId, timeDraftFor(cardId)])
+        .filter(([, draft]) => draft),
+    )),
     beginTimeEdit,
     updateTimeInput,
     setTimeComposition,

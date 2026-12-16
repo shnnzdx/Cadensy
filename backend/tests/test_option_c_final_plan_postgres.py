@@ -21,6 +21,7 @@ from app.db.itinerary_revision_trigger import FUNCTION_NAMES, TRIGGER_NAMES
 from app.db.models import (
     Base,
     FinalPlanApproval,
+    MemberConstraint,
     Plan,
     PlanChange,
     PlanItem,
@@ -31,7 +32,14 @@ from app.db.models import (
     User,
 )
 from app.domain.preferences.service import PreferenceData, save_mine
-from app.domain.trips.final_plan import FinalPlanNotParticipant, approve_final_plan
+from app.domain.plans.card_operations import CardCommand, CardOperation, execute_card_operations
+from app.domain.trips.final_plan import (
+    FinalPlanNotParticipant,
+    approve_final_plan,
+    lock_finalization_context,
+    read_final_plan,
+)
+from app.domain.trips.final_validation import export_projection, validate_current_plan
 from app.domain.plans.workspace_cards import initialize_workspace_cards
 from tests._db_test_harness import quote_ident, require_safe_test_database_name
 
@@ -343,6 +351,8 @@ def test_version_bound_approval_and_export_use_only_current_plan(
     )
     assert approved_a.status_code == 200, approved_a.text
     assert approved_a.json()["approval_complete"] is False
+    invite = client.post(f"/api/trips/{trip.id}/invite", headers=organizer_headers)
+    assert invite.status_code == 200, invite.text
     assert client.get(f"/api/trips/{trip.id}/final-plan/validate", headers=organizer_headers).json()["validation_status"] == "pending_approval"
     assert client.get(f"/api/trips/{trip.id}/final-plan/export", headers=organizer_headers).status_code == 409
     approved_b = client.post(
@@ -358,12 +368,38 @@ def test_version_bound_approval_and_export_use_only_current_plan(
     assert exported.json()["filename"] == f"itinerary-{current.id}-r{revision}.html"
     assert "&lt;Museum &amp; Park&gt;" in exported.json()["html"]
     assert "Wrong plan" not in exported.json()["html"]
+    first_close_at = api_session.get(Trip, trip.id).final_plan_approved_at
+    assert first_close_at is not None
 
     current_item.title = "Edited after approval"
     api_session.flush()
     stale_export = client.get(f"/api/trips/{trip.id}/final-plan/export", headers=organizer_headers)
     assert stale_export.status_code == 409
     assert stale_export.json()["detail"] == "final_approval_pending"
+
+    new_revision = _revision(api_session, current.id)
+    for member_headers in (organizer_headers, participant_headers):
+        reapproved = client.post(
+            f"/api/trips/{trip.id}/final-plan/approve",
+            headers=member_headers,
+            json={"plan_id": current.id, "itinerary_revision": new_revision},
+        )
+        assert reapproved.status_code == 200, reapproved.text
+        assert reapproved.json()["invite_closed"] is True
+    current_status = client.get(f"/api/trips/{trip.id}/final-plan", headers=organizer_headers)
+    assert current_status.json()["approval_complete"] is True
+    assert current_status.json()["invite_closed"] is True
+    assert datetime.fromisoformat(current_status.json()["final_plan_approved_at"]) == first_close_at
+    reexported = client.get(f"/api/trips/{trip.id}/final-plan/export", headers=organizer_headers)
+    assert reexported.status_code == 200, reexported.text
+    assert reexported.json()["filename"] == f"itinerary-{current.id}-r{new_revision}.html"
+    assert "Edited after approval" in reexported.json()["html"]
+    joined_after_close = client.post(
+        f"/api/invites/{invite.json()['token']}/join",
+        json={"display_name": "Too Late"},
+    )
+    assert joined_after_close.status_code == 410
+    assert joined_after_close.json()["detail"] == "invite_closed"
 
 
 def test_final_validation_accepts_adjacent_and_blocks_known_overlap(
@@ -425,6 +461,249 @@ def test_final_validation_accepts_adjacent_and_blocks_known_overlap(
     assert overlapping.status_code == 200
     assert overlapping.json()["validation_status"] == "blocked"
     assert any(issue["code"] == "schedule_overlap" for issue in overlapping.json()["blocking_issues"])
+
+
+def test_final_validation_enforces_inclusive_trip_dates_and_activity_day_end(
+    api_session: Session,
+):
+    from tests.test_invites import _trip
+
+    trip, _organizer, _participant = _trip(api_session)
+    plan = Plan(trip_id=trip.id, currency="USD", status="active")
+    api_session.add(plan)
+    api_session.flush()
+    item = _item(api_session, plan)
+    item.duration_min = 30
+    initialize_workspace_cards(api_session, plan=plan)
+    time_card = api_session.scalar(select(TimeCard).where(TimeCard.plan_id == plan.id))
+    assert time_card is not None
+    time_card.time_value = 23.5
+    api_session.flush()
+
+    result = validate_current_plan(api_session, trip, plan)
+    assert result["validation_status"] == "passed"
+    assert not any(issue["code"] == "activity_end_outside_day" for issue in result["issues"])
+    assert not any(issue["code"] == "invalid_date_bounds" for issue in result["issues"])
+
+    item.duration_min = 31
+    api_session.flush()
+    result = validate_current_plan(api_session, trip, plan)
+    assert any(issue["code"] == "activity_end_outside_day" for issue in result["blocking_issues"])
+
+    item.duration_min = 30
+    item.day_date = trip.preferred_end_date
+    time_card.day_date = trip.preferred_end_date
+    api_session.flush()
+    result = validate_current_plan(api_session, trip, plan)
+    assert not any(issue["code"] == "invalid_date_bounds" for issue in result["issues"])
+
+    item.day_date = trip.preferred_start_date - timedelta(days=1)
+    time_card.day_date = item.day_date
+    api_session.flush()
+    result = validate_current_plan(api_session, trip, plan)
+    assert any(issue["code"] == "invalid_date_bounds" for issue in result["blocking_issues"])
+
+
+def test_required_walking_limit_fails_closed_but_optional_unknowns_are_warnings(
+    api_session: Session,
+):
+    from tests.test_invites import _trip
+
+    trip, organizer, _participant = _trip(api_session)
+    plan = Plan(trip_id=trip.id, currency="USD", status="active")
+    api_session.add(plan)
+    api_session.flush()
+    item = _item(api_session, plan)
+    item.duration_min = None
+    item.price_per_person = None
+    item.place = ""
+    initialize_workspace_cards(api_session, plan=plan)
+    api_session.add(MemberConstraint(
+        trip_membership_id=organizer.id,
+        kind="walk_limit",
+        importance="required",
+        params={"max_km_per_day": 3.0},
+    ))
+    api_session.flush()
+
+    result = validate_current_plan(api_session, trip, plan)
+    missing = {issue["code"] for issue in result["missing_required_evidence"]}
+    warnings = {issue["code"] for issue in result["warnings"]}
+    assert "walking_distance_unknown" in missing
+    walking_issue = next(issue for issue in result["blocking_issues"] if issue["code"] == "walking_distance_unknown")
+    assert walking_issue["day_date"] == item.day_date.isoformat()
+    assert item.id in walking_issue["affected_card_ids"]
+    assert {"optional_duration_unknown", "optional_price_unknown", "optional_place_missing"} <= warnings
+    assert not (warnings & missing)
+
+
+def test_export_rechecks_current_membership_and_required_constraints(
+    client: TestClient,
+    api_session: Session,
+):
+    from tests.test_invites import _member_headers, _trip
+
+    trip, organizer, participant = _trip(api_session)
+    organizer_headers = _member_headers(client, organizer, trip)
+    participant_headers = _member_headers(client, participant, trip)
+    plan = Plan(trip_id=trip.id, currency="USD", status="active")
+    api_session.add(plan)
+    api_session.flush()
+    _item(api_session, plan, "Export gate")
+    initialize_workspace_cards(api_session, plan=plan)
+    api_session.flush()
+    revision = _revision(api_session, plan.id)
+    for headers in (organizer_headers, participant_headers):
+        approved = client.post(
+            f"/api/trips/{trip.id}/final-plan/approve",
+            headers=headers,
+            json={"plan_id": plan.id, "itinerary_revision": revision},
+        )
+        assert approved.status_code == 200, approved.text
+    assert client.get(f"/api/trips/{trip.id}/final-plan/export", headers=organizer_headers).status_code == 200
+
+    late_user = User(
+        name="New current participant",
+        email=f"final-plan-member-{time.time_ns()}@example.invalid",
+    )
+    api_session.add(late_user)
+    api_session.flush()
+    late_membership = TripMembership(
+        trip_id=trip.id,
+        user_id=late_user.id,
+        role="participant",
+        join_method="invite_account",
+        status="joined",
+    )
+    api_session.add(late_membership)
+    api_session.flush()
+    roster_status = client.get(f"/api/trips/{trip.id}/final-plan", headers=organizer_headers)
+    assert roster_status.json()["approval_complete"] is False
+    roster_blocked_export = client.get(f"/api/trips/{trip.id}/final-plan/export", headers=organizer_headers)
+    assert roster_blocked_export.status_code == 409
+    assert roster_blocked_export.json()["detail"] == "final_approval_pending"
+
+    late_membership.status = "removed"
+    api_session.add(MemberConstraint(
+        trip_membership_id=organizer.id,
+        kind="time_window",
+        importance="required",
+        params={"latest_hour": 9.0},
+    ))
+    api_session.flush()
+    constrained = client.get(f"/api/trips/{trip.id}/final-plan/validate", headers=organizer_headers)
+    assert constrained.json()["approval_complete"] is True
+    assert any(issue["code"] == "time_window" for issue in constrained.json()["blocking_issues"])
+    constraint_blocked_export = client.get(f"/api/trips/{trip.id}/final-plan/export", headers=organizer_headers)
+    assert constraint_blocked_export.status_code == 409
+    assert constraint_blocked_export.json()["detail"] == "final_validation_blocked"
+
+
+def test_finalization_snapshot_serializes_before_a_concurrent_card_mutation(test_engine):
+    factory = sessionmaker(bind=test_engine, expire_on_commit=False, future=True)
+    with factory.begin() as db:
+        trip, organizer, plan = _seed(db)
+        participant_user = User(
+            name="Finalization Concurrent Member",
+            email=f"finalization-concurrent-{time.time_ns()}@example.invalid",
+        )
+        db.add(participant_user)
+        db.flush()
+        participant = TripMembership(
+            trip_id=trip.id,
+            user_id=participant_user.id,
+            role="participant",
+            join_method="invite_account",
+            status="joined",
+        )
+        db.add(participant)
+        db.flush()
+        item = _item(db, plan, "Authoritative title")
+        initialize_workspace_cards(db, plan=plan)
+        db.flush()
+        db.refresh(plan)
+        revision = plan.itinerary_revision
+        for membership in (organizer, participant):
+            db.add(FinalPlanApproval(
+                trip_id=trip.id,
+                membership_id=membership.id,
+                bound_plan_id=plan.id,
+                bound_itinerary_revision=revision,
+                approved_at=datetime.now(timezone.utc),
+            ))
+        db.flush()
+        trip_id, plan_id, item_id = trip.id, plan.id, item.id
+        actor_id = organizer.id
+        expected_version = item.card_version
+        owner_user_id = trip.created_by_user_id
+        participant_user_id = participant_user.id
+
+    finalization_db = factory()
+    outcome: dict[str, object] = {}
+
+    def mutate_card() -> None:
+        try:
+            with factory.begin() as db:
+                result = execute_card_operations(db, CardCommand(
+                    plan_id=plan_id,
+                    actor_membership_id=actor_id,
+                    idempotency_key=f"concurrent-final-{time.time_ns()}",
+                    operations=(CardOperation(
+                        action="replace_activity_card",
+                        card_id=item_id,
+                        expected_version=expected_version,
+                        patch={"title": "Mutation committed after export read"},
+                    ),),
+                ))
+                outcome["result"] = result.payload
+        except BaseException as exc:  # noqa: BLE001
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=mutate_card)
+    try:
+        member = finalization_db.get(TripMembership, actor_id)
+        assert member is not None
+        trip, _current, plan, status = lock_finalization_context(finalization_db, trip_id, member)
+        assert status["approval_complete"] is True
+        assert status["validation"]["validation_status"] == "passed"
+        projection, activities, _times = export_projection(finalization_db, plan)
+        assert projection.activities
+        assert activities[0].title == "Authoritative title"
+
+        worker.start()
+        waiting = _wait_for_trip_row_lock(test_engine)
+        assert "for update" in waiting
+        assert "error" not in outcome
+        finalization_db.commit()
+        worker.join(15)
+        assert not worker.is_alive()
+        assert "error" not in outcome, outcome.get("error")
+        assert outcome["result"]["results"][0]["card_version"] == expected_version + 1
+
+        with factory() as db:
+            refreshed_plan = db.get(Plan, plan_id)
+            refreshed_item = db.get(PlanItem, item_id)
+            current_status = read_final_plan(db, trip_id, db.get(TripMembership, actor_id))
+            assert refreshed_item.title == "Mutation committed after export read"
+            assert refreshed_plan.itinerary_revision > revision
+            assert current_status["approval_complete"] is False
+    finally:
+        if finalization_db.in_transaction():
+            finalization_db.rollback()
+        finalization_db.close()
+        if worker.is_alive():
+            worker.join(15)
+        with test_engine.begin() as connection:
+            connection.execute(text("DELETE FROM mutation_idempotency WHERE trip_id = :trip"), {"trip": trip_id})
+            connection.execute(text("DELETE FROM plan_change WHERE plan_id = :plan"), {"plan": plan_id})
+            connection.execute(text("DELETE FROM final_plan_approval WHERE trip_id = :trip"), {"trip": trip_id})
+            connection.execute(text("DELETE FROM time_card WHERE plan_id = :plan"), {"plan": plan_id})
+            connection.execute(text("DELETE FROM plan_item WHERE plan_id = :plan"), {"plan": plan_id})
+            connection.execute(text("DELETE FROM plan WHERE id = :plan"), {"plan": plan_id})
+            connection.execute(text("DELETE FROM trip_membership WHERE trip_id = :trip"), {"trip": trip_id})
+            connection.execute(text("DELETE FROM trip WHERE id = :trip"), {"trip": trip_id})
+            connection.execute(text("DELETE FROM user_account WHERE id = :user"), {"user": owner_user_id})
+            connection.execute(text("DELETE FROM user_account WHERE id = :user"), {"user": participant_user_id})
 
 
 def _database_url(suffix: str) -> URL:
@@ -542,10 +821,10 @@ def _wait_for_trip_row_lock(engine) -> str:
                     "WHERE wait_event_type = 'Lock' AND pid <> pg_backend_pid()"
                 )
             ).all()
-            seen = [" ".join((row[0] or "").split())[:180] for row in rows]
+            seen = [" ".join((row[0] or "").split())[:240] for row in rows]
             for row in rows:
                 compact = " ".join((row[0] or "").split()).lower()
-                if "from trip where" in compact and "for update" in compact and "trip_membership" not in compact:
+                if "from trip" in compact and "for update" in compact and "trip_membership" not in compact:
                     return compact
         time.sleep(0.05)
     raise AssertionError(f"approve did not wait on the trip row lock; activity={seen}")

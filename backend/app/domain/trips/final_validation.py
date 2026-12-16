@@ -31,6 +31,7 @@ ISSUE_TEXT = {
     "invalid_date_bounds": "An itinerary card falls outside the trip date range.",
     "invalid_time_bounds": "A time card contains a time outside the supported day range.",
     "invalid_duration": "An activity has an invalid duration.",
+    "activity_end_outside_day": "An activity ends after the supported day boundary.",
     "duplicate_time_value": "Two time cards have the same start time.",
     "schedule_order_mismatch": "Time cards are not in increasing order in the activity lane.",
     "schedule_overlap": "These activities overlap.",
@@ -189,6 +190,17 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
             continue
         time_card = time_by_id.get(entry.time_card_id or "")
         start_hour = float(time_card.time_value) if time_card is not None else None
+        if (
+            start_hour is not None
+            and item.duration_min is not None
+            and start_hour + item.duration_min / 60 > 24
+        ):
+            add_issue(
+                "activity_end_outside_day",
+                "blocking",
+                day_date=day_text(item.day_date),
+                card_ids=[item.id, time_card.id],
+            )
         item_view = ItemView(
             id=item.id,
             day_date=item.day_date,

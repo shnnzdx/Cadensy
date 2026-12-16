@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  hasUnsettledWorkspaceMutations,
+  shouldApplyFinalPlanStatus,
+} from './finalPlanPanelContract.js'
 
 const REASON_TEXT = {
   plan_not_active: 'The plan is not active.',
@@ -24,18 +28,56 @@ function formatApprovedOn(value) {
   return parsed.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
-export default function FinalPlanApprovalPanel({ tripId, app }) {
-  const [status, setStatus] = useState(null)
+export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIssue }) {
+  const [statusEntry, setStatusEntry] = useState(null)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const statusRequestSeqRef = useRef(0)
+  const tripIdRef = useRef(tripId)
+  const appRef = useRef(app)
+  const statusScopeKey = JSON.stringify([
+    tripId,
+    app?.membershipId || null,
+    app?.planId || null,
+    app?.collaborationSeq || 0,
+    app?.workspaceSnapshot?.workspace_revision ?? null,
+  ])
+  const statusScopeKeyRef = useRef(statusScopeKey)
+  tripIdRef.current = tripId
+  appRef.current = app
+  statusScopeKeyRef.current = statusScopeKey
 
   const reload = useCallback(async () => {
     if (!tripId || !app?.loadFinalPlan) return null
+    const requestTripId = tripId
+    const requestPlanId = app.planId || null
+    const requestScopeKey = statusScopeKey
+    const requestSequence = ++statusRequestSeqRef.current
     const next = await app.loadFinalPlan(tripId)
-    setStatus(next)
+    const currentApp = appRef.current
+    if (!shouldApplyFinalPlanStatus({
+      requestTripId,
+      currentTripId: tripIdRef.current,
+      requestPlanId,
+      currentPlanId: currentApp?.planId || null,
+      requestSequence,
+      currentSequence: statusRequestSeqRef.current,
+      requestScopeKey,
+      currentScopeKey: statusScopeKeyRef.current,
+      status: next,
+    })) return null
+    setStatusEntry({ tripId: requestTripId, scopeKey: requestScopeKey, status: next })
     return next
-  }, [app?.loadFinalPlan, tripId])
+  }, [app?.loadFinalPlan, app?.planId, statusScopeKey, tripId])
+
+  const statusCandidate = statusEntry?.tripId === tripId && statusEntry?.scopeKey === statusScopeKey
+    ? statusEntry.status
+    : null
+  const statusMatchesPlan = !app?.planId || statusCandidate?.plan_id === app.planId
+  const status = statusMatchesPlan ? statusCandidate : null
+  const hasPendingWorkspaceChanges = Boolean(canvas?.hasUnsubmittedTimeEdits)
+    || hasUnsettledWorkspaceMutations(app?.pendingCardOperations)
 
   useEffect(() => {
     let cancelled = false
@@ -46,22 +88,34 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
     return () => {
       cancelled = true
     }
-  }, [app?.collaborationSeq, reload])
+  }, [reload, statusScopeKey])
+
+  useEffect(() => {
+    setBusy(false)
+    setNotice('')
+    setExpanded(false)
+  }, [tripId])
 
   const approve = async () => {
     if (!status) return
+    const requestTripId = tripId
+    const requestScopeKey = statusScopeKey
     setBusy(true)
     setNotice('')
     try {
-      const result = await app.approveFinalPlan(tripId, status.plan_id, status.itinerary_revision)
+      const result = await app.approveFinalPlan(requestTripId, status.plan_id, status.itinerary_revision)
+      if (tripIdRef.current !== requestTripId || statusScopeKeyRef.current !== requestScopeKey) return
       const next = await reload()
+      if (tripIdRef.current !== requestTripId || statusScopeKeyRef.current !== requestScopeKey) return
       const inviteClosed = result.invite_closed || next?.invite_closed
       setNotice(inviteClosed
-        ? 'You approved this itinerary. The invite link is now closed.'
+        ? 'You approved this itinerary. The invite remains closed.'
         : 'You approved this itinerary.')
     } catch (error) {
+      if (tripIdRef.current !== requestTripId || statusScopeKeyRef.current !== requestScopeKey) return
       if (error.message === 'final_plan_stale') {
         await reload().catch(() => {})
+        if (tripIdRef.current !== requestTripId || statusScopeKeyRef.current !== requestScopeKey) return
         setNotice('The itinerary changed since you last looked — please review and approve again.')
       } else if (error.message === 'final_plan_not_ready') {
         const reasons = error.body?.reasons || []
@@ -74,17 +128,21 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
         setNotice(error.message || 'Could not approve this itinerary.')
       }
     } finally {
-      setBusy(false)
+      if (tripIdRef.current === requestTripId) setBusy(false)
     }
   }
 
   const exportItinerary = async () => {
+    const requestTripId = tripId
+    const requestScopeKey = statusScopeKey
     setBusy(true)
     setNotice('')
     try {
-      await app.exportFinalPlan(tripId)
+      await app.exportFinalPlan(requestTripId)
+      if (tripIdRef.current !== requestTripId || statusScopeKeyRef.current !== requestScopeKey) return
       setNotice('The validated itinerary download has started.')
     } catch (error) {
+      if (tripIdRef.current !== requestTripId || statusScopeKeyRef.current !== requestScopeKey) return
       setNotice(error.message === 'final_approval_pending'
         ? 'All current participants must approve this itinerary version before export.'
         : error.message === 'final_validation_blocked'
@@ -92,7 +150,7 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
           : error.message || 'Could not export this itinerary.')
       await reload().catch(() => {})
     } finally {
-      setBusy(false)
+      if (tripIdRef.current === requestTripId) setBusy(false)
     }
   }
 
@@ -101,7 +159,7 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
       <div className="finalPlanPanelTop">
         <div className="finalPlanPanelTitle">
           <h2>Final Plan Approval</h2>
-          <p>Loading final plan approval…</p>
+          <p>{statusEntry ? 'Workspace or membership changed. Refreshing approval status…' : 'Loading final plan approval…'}</p>
         </div>
       </div>
     </section>
@@ -115,6 +173,7 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
   const complete = status.approval_complete
   const ready = status.ready
   const disabledReason = reasonText(status.reasons)
+  const actionsBlocked = hasPendingWorkspaceChanges
   const progressLabel = complete
     ? `Approved (${totalCount}/${totalCount})`
     : `${approvedCount} of ${totalCount} approved`
@@ -153,7 +212,7 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
           <button
             type="button"
             className="finalPlanApproveBtn"
-            disabled={!ready || busy || !status.plan_id}
+            disabled={!ready || busy || !status.plan_id || actionsBlocked}
             onClick={approve}
           >
             {busy ? 'Approving…' : 'Approve'}
@@ -162,7 +221,7 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
         <button
           type="button"
           className="finalPlanExportBtn"
-          disabled={!status.approval_complete || status.validation?.validation_status !== 'passed' || busy}
+          disabled={!status.approval_complete || status.validation?.validation_status !== 'passed' || busy || actionsBlocked}
           onClick={exportItinerary}
         >
           {busy ? 'Preparing…' : 'Download itinerary'}
@@ -170,11 +229,25 @@ export default function FinalPlanApprovalPanel({ tripId, app }) {
       </div>
     </div>
 
+    {hasPendingWorkspaceChanges && (
+      <p className="finalPlanNotice" role="status">
+        Approval and export use the saved shared workspace. Save or resolve local time edits and pending card operations before approving or exporting.
+      </p>
+    )}
+
     {status.validation && (
       <div className="finalPlanValidation" aria-label="Final itinerary validation">
         <strong>{status.validation.validation_status === 'passed' ? 'Validation passed' : 'Validation blocked'}</strong>
         <ul>{(status.validation.issues || []).map((issue, index) => (
-          <li key={`${issue.code}-${index}`} data-severity={issue.severity}>{issue.message}</li>
+          <li key={`${issue.code}-${index}`} data-severity={issue.severity}>
+            {issue.message}
+            {issue.day_date && <span> · {issue.day_date}</span>}
+            {issue.affected_card_ids?.length > 0 && onFocusIssue && (
+              <button type="button" onClick={() => onFocusIssue(issue)}>
+                Show affected cards
+              </button>
+            )}
+          </li>
         ))}</ul>
       </div>
     )}
