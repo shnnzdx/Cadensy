@@ -561,6 +561,7 @@ def _build_execution_metrics(
         main_model_calls=main_calls,
         summary_model_calls=summary_calls,
         main_model_attempts=usage.main_model_attempts,
+        model_latency_ms=usage.total_model_latency_ms,
         summary_model_attempts=usage.summary_model_attempts,
         failed_model_attempts=usage.failed_model_attempts,
         successful_model_calls=usage.successful_model_calls,
@@ -736,6 +737,8 @@ async def run_planner_agent_async(
         actor_membership_id=request.actor_membership_id,
         brief=brief,
     )
+    from .completion import requirements_from_goal
+    workspace.completion_requirements = (*request.requirements, *requirements_from_goal(request.goal))
     workspace.protected_registry.register(
         [request.trip_id, request.actor_membership_id, *protected_secrets]
     )
@@ -1013,6 +1016,8 @@ def run_planner_agent(
         actor_membership_id=request.actor_membership_id,
         brief=brief,
     )
+    from .completion import requirements_from_goal
+    workspace.completion_requirements = (*request.requirements, *requirements_from_goal(request.goal))
     # Register run-scoped protected identifiers/secrets so outbound queries cannot leak them
     workspace.protected_registry.register(
         [request.trip_id, request.actor_membership_id, *protected_secrets]
@@ -1214,9 +1219,28 @@ def _last_ai_text(messages: list[Any]) -> str:
 
 def _finalize_outcome(**kwargs) -> PlannerRunResult:
     from .privacy_projection import project_outcome
+    from .completion import authorization_binding, brief_fingerprint, evaluate_requirements, requirements_from_goal
+    from .contracts import ConstraintEvaluationStatus
+    from dataclasses import replace
     workspace = kwargs["workspace"]
     workspace.last_validation = kwargs["final_validation"]
-    return project_outcome(_decide_outcome(**kwargs), workspace)
+    requirements = workspace.completion_requirements
+    if requirements is None:
+        requirements = requirements_from_goal(workspace.goal)
+    checks = evaluate_requirements(requirements, workspace)
+    result = _decide_outcome(**kwargs)
+    missing = any(c.status is not ConstraintEvaluationStatus.SATISFIED for c in checks)
+    interrupted = kwargs["budget_exhausted"] or kwargs["metrics"].termination_reason is ExecutionTerminationReason.BUDGET_EXHAUSTED
+    if result.status is PlannerOutcomeStatus.COMPLETED and (missing or interrupted or
+            not kwargs["final_validation"].is_valid or workspace.draft_itinerary is None):
+        result = replace(result, status=PlannerOutcomeStatus.INCOMPLETE,
+            summary="Required planning checks remain incomplete.",
+            blockers=("Required planning checks need review before completion.",))
+    return project_outcome(replace(result, completion_checks=checks, source_trip_id=workspace.trip_id,
+        source_plan_revision=workspace.brief.authoritative_plan.revision if workspace.brief else None,
+        source_input_fingerprint=brief_fingerprint(workspace.brief) if workspace.brief else None,
+        source_authorization_binding=authorization_binding(workspace.trip_id, workspace.actor_membership_id, workspace.brief)
+            if workspace.brief else None), workspace)
 
 
 def _decide_outcome(

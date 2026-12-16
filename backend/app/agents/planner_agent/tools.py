@@ -105,6 +105,7 @@ class PlanningWorkspace:
     actor_membership_id: str
     brief: TripPlanningBrief | None = None
     goal: str = ""
+    completion_requirements: tuple | None = None
     evidence_by_place_id: dict[str, PlaceEvidence] = field(default_factory=dict)
     route_evidence_by_id: dict[str, RouteEvidence] = field(default_factory=dict)
     evidence_store: EvidenceStore = field(default_factory=EvidenceStore)
@@ -2005,24 +2006,32 @@ def build_planner_tools(
                 observer.record("route_recorded", {"status": res.get("status"), "route_evidence_id": res.get("route_evidence_id"), "mode": res.get("mode")})
 
         def _sync_wrapper(*args: Any, **kwargs: Any) -> Any:
+            import time
+            started = time.perf_counter()
             observer.record("tool_call_requested", {"tool_name": t_name, "args": kwargs})
             try:
                 res = orig_func(*args, **kwargs)
             except BaseException as exc:
-                observer.record("tool_call_error", {"tool_name": t_name, "error_type": type(exc).__name__})
+                observer.record("tool_call_error", {"tool_name": t_name, "error_type": type(exc).__name__,
+                    "latency_ms": int((time.perf_counter() - started) * 1000)})
                 raise
-            observer.record("tool_call_finished", {"tool_name": t_name, "result": res})
+            observer.record("tool_call_finished", {"tool_name": t_name, "result": res,
+                "latency_ms": int((time.perf_counter() - started) * 1000)})
             _emit_domain_event(res)
             return res
 
         async def _async_wrapper(*args: Any, **kwargs: Any) -> Any:
+            import time
+            started = time.perf_counter()
             observer.record("tool_call_requested", {"tool_name": t_name, "args": kwargs})
             try:
                 res = await orig_coro(*args, **kwargs)
             except BaseException as exc:
-                observer.record("tool_call_error", {"tool_name": t_name, "error_type": type(exc).__name__})
+                observer.record("tool_call_error", {"tool_name": t_name, "error_type": type(exc).__name__,
+                    "latency_ms": int((time.perf_counter() - started) * 1000)})
                 raise
-            observer.record("tool_call_finished", {"tool_name": t_name, "result": res})
+            observer.record("tool_call_finished", {"tool_name": t_name, "result": res,
+                "latency_ms": int((time.perf_counter() - started) * 1000)})
             _emit_domain_event(res)
             return res
 

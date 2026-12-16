@@ -827,6 +827,17 @@ class PlannerBudget:
 
 
 @dataclass(frozen=True)
+class GoalRequirement:
+    """Caller-owned requirement. The model cannot remove or satisfy it by declaration."""
+
+    kind: str  # activity | fact | unsupported
+    subject: str
+    fact_type: str | None = None
+    min_independent_sources: int = 1
+    audience: str | None = None
+
+
+@dataclass(frozen=True)
 class PlannerRequest:
     """Authorized request to run the Planner Agent for one trip."""
 
@@ -834,6 +845,7 @@ class PlannerRequest:
     actor_membership_id: str
     goal: str
     budget: PlannerBudget = field(default_factory=PlannerBudget)
+    requirements: tuple[GoalRequirement, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -904,6 +916,7 @@ class ExecutionMetrics:
     relevant_research_gap_count: int = 0
     irrelevant_research_gap_count: int = 0
     stalled_model_turns: int = 0
+    model_latency_ms: int = 0
 
 
 @dataclass(frozen=True)
@@ -952,3 +965,16 @@ class PlannerRunResult:
     assumptions: tuple[str, ...] = ()
     tradeoffs: tuple[str, ...] = ()
     metrics: ExecutionMetrics | None = None
+    completion_checks: tuple["CompletionCheck", ...] = ()
+    source_trip_id: str | None = None
+    source_plan_revision: int | None = None
+    source_input_fingerprint: str | None = None
+    source_authorization_binding: str | None = None
+
+
+@dataclass(frozen=True)
+class CompletionCheck:
+    """Safe, code-only result of an independent requirement check."""
+
+    code: str
+    status: ConstraintEvaluationStatus

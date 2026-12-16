@@ -1,0 +1,110 @@
+"""Independent, fail-closed checks for caller-owned planning requirements."""
+from __future__ import annotations
+
+import re
+import hashlib
+from urllib.parse import urlsplit
+
+from .contracts import (
+    CompletionCheck, ConstraintEvaluationStatus as Status, EvidenceStatus,
+    GoalRequirement, VerificationLevel,
+)
+from .evidence import canonicalize_url
+
+
+def _norm(value):
+    return " ".join(str(value or "").casefold().split())
+
+
+def brief_fingerprint(brief):
+    from .group_alternatives import _brief_state
+    return hashlib.sha256(repr(_brief_state(brief)).encode()).hexdigest()
+
+
+def authorization_binding(trip_id, actor_id, brief):
+    return hashlib.sha256(repr((trip_id, actor_id, brief_fingerprint(brief))).encode()).hexdigest()
+
+
+def requirements_from_goal(goal: str) -> tuple[GoalRequirement, ...]:
+    """Recognize a small explicit research grammar. Unsupported commands need review.
+
+    Structured caller requirements are preferred. Ordinary planning preferences
+    are not promoted to mandatory tasks by this parser.
+    """
+    requirements = []
+    pattern = re.compile(
+        r"\b(cross[- ]check|verify)\s+(.+?)\s+(admission price|ticket price|price|opening hours)"
+        r"(?=\s+across\s+(?:search\s+)?(?:providers|sources)|[.,;]|$)", re.I)
+    consumed = []
+    for match in pattern.finditer(goal):
+        cross = match.group(1).casefold().startswith("cross")
+        suffix = goal[match.end():]
+        if cross and not re.match(r"\s+across\s+(?:search\s+)?(?:providers|sources)\b", suffix, re.I):
+            requirements.append(GoalRequirement("unsupported", ""))
+        else:
+            requirements.append(GoalRequirement("fact", match.group(2).strip(),
+                "opening_hours" if "hours" in match.group(3).casefold() else "price",
+                2 if cross else 1))
+        consumed.append(match.span())
+    for match in re.finditer(r"\b(?:visiting|must visit|must include)\s+([^.;]+)", goal, re.I):
+        names = re.split(r"\s+(?:with|on|during|under)\s+", match.group(1), maxsplit=1, flags=re.I)[0]
+        subjects = [s.strip(" ,") for s in re.split(r"\s+and\s+|,\s*", names) if s.strip(" ,")]
+        if subjects:
+            requirements.extend(GoalRequirement("activity", s) for s in subjects)
+            consumed.append(match.span())
+    # Detect explicit research or inclusion commands outside the supported grammar.
+    commands = re.finditer(r"\b(?:cross[- ]check|verify|research|investigate|confirm|must|visiting|find|"
+                           r"required|ensure|compare|check|book|reserve)\b", goal, re.I)
+    if any(not any(a <= m.start() < b for a, b in consumed) for m in commands):
+        requirements.append(GoalRequirement("unsupported", ""))
+    return tuple(requirements)
+
+
+def evaluate_requirements(requirements, workspace):
+    checks = []
+    draft = workspace.draft_itinerary
+    places = workspace.evidence_by_place_id
+    store = workspace.evidence_store
+    for req in requirements:
+        status = Status.INSUFFICIENT_DATA
+        code = "UNSUPPORTED_REQUIRED_TASK"
+        if req.kind == "activity" and req.subject:
+            code = "REQUIRED_ACTIVITY"
+            ids = {p.place_id for p in places.values()
+                   if p.provenance.verified and _norm(req.subject) in
+                   {_norm(p.place_id), _norm(p.name), _norm(p.local_name)} - {""}}
+            scheduled = {a.place_id for d in draft.days for a in d.activities} if draft else set()
+            if ids & scheduled:
+                status = Status.SATISFIED
+        elif req.kind == "fact" and req.subject and req.fact_type in {"price", "opening_hours"}:
+            code = "REQUIRED_FACT"
+            ids = {p.place_id for p in places.values() if p.provenance.verified
+                   and _norm(req.subject) in {_norm(p.place_id), _norm(p.name), _norm(p.local_name)} - {""}}
+            facts = [f for f in store.facts_by_id.values() if f.subject_place_id in ids
+                     and f.fact_type == req.fact_type
+                     and (not req.audience or _norm(f.audience) == _norm(req.audience))
+                     and (not f.applicable_date or (workspace.brief and
+                          f.applicable_date in {d.isoformat() for d in workspace.brief.planned_dates}))]
+            conflict = any(f.status is EvidenceStatus.CONFLICTING for f in facts) or any(
+                not c.resolved and c.subject_place_id in ids and c.fact_type == req.fact_type
+                for c in store.conflicts_by_id.values())
+            usable = [f for f in facts if f.status is EvidenceStatus.SUPPORTED
+                      and f.verification_level in {VerificationLevel.SEMANTICALLY_VERIFIED,
+                                                   VerificationLevel.CONSTRAINT_ELIGIBLE}
+                      and f.source_evidence_id in store._raw_sources
+                      and urlsplit(f.original_source_url).scheme in {"http", "https"}
+                      and f.value is not None]
+            # Independent sources must agree on the same subject and applicability.
+            groups = {}
+            for f in usable:
+                key = (f.subject_place_id, repr(f.value), _norm(f.currency), _norm(f.unit),
+                       _norm(f.audience), f.applicable_date, f.applicable_days)
+                groups.setdefault(key, []).append(f)
+            for group in groups.values():
+                urls = {canonicalize_url(f.original_source_url) for f in group}
+                providers = {_norm(f.source_provider) for f in group} - {""}
+                if not conflict and len(urls) >= max(1, req.min_independent_sources) and len(providers) >= max(1, req.min_independent_sources):
+                    status = Status.SATISFIED
+                    break
+        checks.append(CompletionCheck(code, status))
+    return tuple(checks)
