@@ -186,6 +186,11 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     }
     cardDragRef.current = { source, target: null }
     setCardDrag({ ...source, target: null })
+    void liveApp.startWorkspacePresence?.({
+      cardType: source.cardType,
+      cardId: source.cardId,
+      activityKind: 'moving',
+    })
     setFeedback(null)
     return true
   }, [])
@@ -220,6 +225,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     cardDragRef.current = null
     setCardDrag(null)
     if (!active) return null
+    void appRef.current.endWorkspacePresence?.()
     if (canceled || !rawTarget || rawTarget.cardType !== active.source.cardType) {
       if (!canceled) setFeedback({ tone: 'preview', text: 'No valid lane target. The card stayed in place.' })
       return null
@@ -267,6 +273,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   }, [])
 
   const cancelCardDrag = useCallback(() => {
+    void appRef.current.endWorkspacePresence?.()
     cardDragRef.current = null
     setCardDrag(null)
   }, [])
@@ -706,7 +713,10 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     if (current?.scope && Object.entries(currentScope).every(([key, value]) => current.scope[key] === value)
       && (current.status === 'conflict' || current.status === 'unknown')) return current
     const draft = beginTimeDraft(card)
-    if (draft) writeTimeDraft(card.id, { ...draft, scope: currentScope })
+    if (draft) {
+      writeTimeDraft(card.id, { ...draft, scope: currentScope })
+      void liveApp.startWorkspacePresence?.({ cardType: 'time', cardId: card.id, activityKind: 'editing' })
+    }
     return draft
   }, [writeTimeDraft])
 
@@ -739,7 +749,10 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
 
   const cancelTimeEdit = useCallback(cardId => {
     const current = timeDraftsRef.current[cardId]
-    if (cancelTimeDraft(current).kind === 'cancel') writeTimeDraft(cardId, null)
+    if (cancelTimeDraft(current).kind === 'cancel') {
+      writeTimeDraft(cardId, null)
+      void appRef.current.endWorkspacePresence?.()
+    }
   }, [writeTimeDraft])
 
   const commitTimeEdit = useCallback(async cardId => {
@@ -752,6 +765,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     }
     if (committed.kind === 'unchanged') {
       writeTimeDraft(cardId, null)
+      void appRef.current.endWorkspacePresence?.()
       return committed
     }
     writeTimeDraft(cardId, committed.draft)
@@ -778,6 +792,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     }
     writeTimeDraft(cardId, submitted)
     const outcome = await queued.result
+    void appRef.current.endWorkspacePresence?.()
     if (!scopeIsCurrent(operationScope)) return outcome
     const latest = timeDraftsRef.current[cardId]
     if (!latest || latest.operationId !== queued.id) return outcome
@@ -886,6 +901,20 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     }
     return result
   }, [timeDraftFor, writeTimeDraft])
+
+  const openReplace = useCallback(itemId => {
+    setReplaceItemId(itemId)
+    if (!itemId) {
+      void appRef.current.endWorkspacePresence?.()
+      return
+    }
+    const item = itemsRef.current[itemId]
+    void appRef.current.startWorkspacePresence?.({
+      cardType: 'activity',
+      cardId: item?.activityCardId || itemId,
+      activityKind: 'editing',
+    })
+  }, [])
 
   const onTimeKeyDown = useCallback((event, card) => {
     if (event.key === 'Escape') {
@@ -1116,6 +1145,8 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     reapplyTimeConflict,
     discardTimeConflict,
     timeCardSaveState,
+    workspacePresence: app.workspacePresence || [],
+    membershipId: app.membershipId,
     canEditIndependentTime: Boolean(app.activeTripId && app.membershipId && app.planId),
     retryTimeCard,
     replaceItemId,
@@ -1127,7 +1158,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     onDateChange,
     requestRemove,
     confirmRemove,
-    openReplace: setReplaceItemId,
+    openReplace,
     closeReplace: () => setReplaceItemId(null),
     openRequestChange: setRequestChangeItemId,
     dismissFeedback: () => setFeedback(null),

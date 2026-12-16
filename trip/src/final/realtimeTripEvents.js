@@ -1,4 +1,21 @@
 const DEFAULT_RETRY_MS = 3000
+export const REALTIME_SCOPES = Object.freeze([
+  'workspace',
+  'members',
+  'approvals',
+  'comments',
+  'changes',
+  'change_requests',
+  'updates',
+  'presence',
+])
+
+export function normalizeTripInvalidationScopes(scopes) {
+  if (!Array.isArray(scopes) || scopes.length === 0) return ['trip']
+  if (scopes.includes('trip')) return ['trip']
+  if (scopes.some(scope => !REALTIME_SCOPES.includes(scope))) return ['trip']
+  return REALTIME_SCOPES.filter(scope => scopes.includes(scope))
+}
 
 export function createSseEventDecoder() {
   const textDecoder = new TextDecoder()
@@ -91,25 +108,38 @@ export async function consumeTripEventStream({ fetchImpl = fetch, url, headers, 
 }
 
 export function createInvalidationRefreshCoalescer({ refresh }) {
-  let dirty = false
+  let pendingScopes = new Set()
   let running = null
 
   const drain = async () => {
-    do {
-      dirty = false
-      await refresh()
-    } while (dirty)
+    while (pendingScopes.size) {
+      const scopes = pendingScopes.has('trip')
+        ? ['trip']
+        : REALTIME_SCOPES.filter(scope => pendingScopes.has(scope))
+      pendingScopes = new Set()
+      await refresh(scopes)
+    }
+  }
+
+  const start = () => {
+    if (!running) {
+      running = Promise.resolve().then(drain).finally(() => {
+        running = null
+        if (pendingScopes.size) start()
+      })
+    }
+    return running
   }
 
   return {
-    invalidate() {
-      dirty = true
-      if (!running) {
-        running = drain().finally(() => {
-          running = null
-        })
+    invalidate(scopes = ['trip']) {
+      const normalized = normalizeTripInvalidationScopes(scopes)
+      if (normalized.includes('trip')) {
+        pendingScopes = new Set(['trip'])
+      } else if (!pendingScopes.has('trip')) {
+        for (const scope of normalized) pendingScopes.add(scope)
       }
-      return running
+      return start()
     },
   }
 }

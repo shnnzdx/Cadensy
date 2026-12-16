@@ -1,6 +1,9 @@
 /* Plan Workspace & Itinerary Canvas — Urban Cartography V1.1
    Consumes shared tokens from shared/design-tokens.css via tokens.css. */
 
+.workspacePresenceHints{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 6px}
+.workspacePresenceHint{display:inline-flex;align-items:center;border:1px solid var(--cadensy-border);border-radius:999px;background:var(--cadensy-surface-muted,#edf3f5);color:var(--cadensy-nav);padding:2px 8px;font-size:11px;line-height:1.45}
+
 .workspaceContent:has(.itineraryWorkspace){
   max-width:1440px!important;
   padding:16px clamp(16px,2.4vw,32px) 64px!important;

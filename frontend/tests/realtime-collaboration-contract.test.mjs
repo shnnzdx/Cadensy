@@ -68,14 +68,67 @@ test('adjacent invalidations coalesce and a dirty refresh is repeated after an i
   })
 
   const first = coalescer.invalidate()
-  const second = coalescer.invalidate()
-  assert.equal(calls, 1)
-  resolvers.shift()()
   await Promise.resolve()
+  assert.equal(calls, 1)
+  const second = coalescer.invalidate()
+  resolvers.shift()()
+  await new Promise(resolve => setImmediate(resolve))
   assert.equal(calls, 2)
   resolvers.shift()()
   await Promise.all([first, second])
   assert.equal(calls, 2)
+})
+
+test('scoped invalidations retain a second scope set received during an in-flight refresh', async () => {
+  const resolvers = []
+  const calls = []
+  const coalescer = createInvalidationRefreshCoalescer({
+    refresh: scopes => new Promise(resolve => {
+      calls.push(scopes)
+      resolvers.push(resolve)
+    }),
+  })
+
+  const first = coalescer.invalidate(['workspace'])
+  await Promise.resolve()
+  assert.deepEqual(calls, [['workspace']])
+  const second = coalescer.invalidate(['members'])
+  resolvers.shift()()
+  await Promise.resolve()
+  assert.deepEqual(calls, [['workspace'], ['members']])
+  resolvers.shift()()
+  await Promise.all([first, second])
+  assert.equal(calls.length, 2)
+})
+
+test('scoped coalescer unions simultaneous events and broad scope dominates unknown values', async () => {
+  const calls = []
+  const coalescer = createInvalidationRefreshCoalescer({
+    refresh: async scopes => calls.push(scopes),
+  })
+
+  await Promise.all([
+    coalescer.invalidate(['workspace', 'presence']),
+    coalescer.invalidate(['members']),
+  ])
+  assert.deepEqual(calls, [['workspace', 'members', 'presence']])
+
+  await Promise.all([
+    coalescer.invalidate(['workspace']),
+    coalescer.invalidate(['not-a-scope']),
+  ])
+  assert.deepEqual(calls[1], ['trip'])
+})
+
+test('Presence SSE invalidation routes to its independent Query instead of Workspace refresh', async () => {
+  const source = await readFile(new URL('../../trip/src/final/TripAppState.jsx', import.meta.url), 'utf8')
+  assert.match(source, /refresh: scopes => realtimeRefreshRef\.current\?\.\(scopes\)/)
+  assert.match(source, /queryKey: presenceQueryKey/)
+  const scopedRefresh = source.slice(source.indexOf('if (!broad) {'), source.indexOf('const currentPlanId = planIdRef.current'))
+  assert.match(scopedRefresh, /if \(scopes\.includes\('presence'\)\)[\s\S]*invalidateQueries/)
+  const presenceBranch = scopedRefresh.match(/if \(scopes\.includes\('presence'\)\) \{([\s\S]*?)\n\s*\}/)?.[1] || ''
+  assert.doesNotMatch(presenceBranch, /refreshPlan\(/)
+  assert.match(source, /refetchInterval: 10000/)
 })
 
 test('workspace owns one abortable fetch stream through the session-runtime identity seam', async () => {

@@ -235,7 +235,7 @@
     },
     {
       "id": "plan.canvas-browser-acceptance",
-      "purpose": "Real Chromium and disposable PostgreSQL verify independent semantic Card Operations, live Canvas moves, local TimeCard drafts, idempotent recovery, and two-member version conflicts.",
+      "purpose": "Real Chromium and disposable PostgreSQL verify semantic Card Operations, no-refresh scoped two-member updates, transient Presence, local drafts, idempotent recovery, and version conflicts.",
       "entrypoints": [
         {
           "path": "trip/src/final/plan-feature/ItineraryCanvas.jsx",
@@ -267,7 +267,7 @@
         {
           "path": "frontend/tests/pr06b4-local-browser-e2e.mjs",
           "needle": "CANVAS-BROWSER",
-          "purpose": "real Chromium gesture, DOM, API, responsive, and screenshot evidence"
+          "purpose": "real Chromium gesture, no-refresh collaboration, Presence, DOM, API, responsive, and screenshot evidence"
         }
       ],
       "checks": [
@@ -277,6 +277,13 @@
           "command": ["node", "--test", "frontend/tests/canvas-gesture-contract.test.mjs"],
           "requires": ["Node 18+"],
           "evidence": "handle-only, cancellation, stale revision, and frozen-context unit contract"
+        },
+        {
+          "id": "scoped-realtime-contract",
+          "kind": "targeted-test",
+          "command": ["node", "--test", "frontend/tests/realtime-collaboration-contract.test.mjs"],
+          "requires": ["Node 18+"],
+          "evidence": "scope union, Presence query isolation, session-fenced SSE transport, and authoritative refresh routing"
         }
       ],
       "runtime": {
@@ -289,7 +296,7 @@
           "refuses_existing_database": true,
           "cleans_only_owned_resources": true
         },
-        "evidence": "Real browser pointer and keyboard gesture assertions, API responses, DOM/computed-style checks, responsive screenshots, and owned-resource cleanup."
+        "evidence": "Real browser no-refresh member updates and Presence lifecycle, plus pointer/keyboard gestures, API responses, DOM/computed-style checks, responsive screenshots, and owned-resource cleanup."
       },
       "invariants": [
         "TimeCard and ActivityCard keep separate identities and use only semantic Card Operations for Canvas writes.",
