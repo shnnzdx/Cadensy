@@ -19,8 +19,8 @@
 | PA-02D — Controlled Pilots 01–03 and execution optimization | [Record](phases/PA-02D_PILOT_EXPERIMENTS.md) | [#111](https://github.com/shnnzdx/Cadensy/pull/111), [#115](https://github.com/shnnzdx/Cadensy/pull/115) |
 | PA-03A — Adaptive planning foundation | [Record](phases/PA-03A_ADAPTIVE_PLANNING.md) | [#119](https://github.com/shnnzdx/Cadensy/pull/119) |
 | PA-03B — Global itinerary optimization | [Record](phases/PA-03B_GLOBAL_OPTIMIZATION.md) | [#122](https://github.com/shnnzdx/Cadensy/pull/122) |
-| PA-03D — Adaptive Repair | [Record](phases/PA-03D_ADAPTIVE_REPAIR.md) | Local implementation, review pending |
 | PA-03C — Group Intelligence | [Record](phases/PA-03C_GROUP_INTELLIGENCE.md) | [#127](https://github.com/shnnzdx/Cadensy/pull/127) |
+| PA-03D — Adaptive Repair | [Record](phases/PA-03D_ADAPTIVE_REPAIR.md) | Local implementation, review pending |
 
 [Evaluation evidence index](EVALUATION_EVIDENCE.md) · [Architect continuation](HANDOFF.md)
 

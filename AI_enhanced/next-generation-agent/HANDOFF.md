@@ -18,4 +18,4 @@ This handoff does not authorize PA-03D implementation, Pilot 04, paid calls, dep
 
 ## PA-03D local review
 
-The [local phase record](phases/PA-03D_ADAPTIVE_REPAIR.md) documents bounded repair and evidence at code SHA 1cd893ff153d517100110bc70a13637d1e167c71. Review the persistent S03 grounding failure and the controlled comparison limits. PA-04 is a future Owner decision. No product integration, merge, deployment or paid experiment has been performed.
+The [local phase record](phases/PA-03D_ADAPTIVE_REPAIR.md) documents bounded repair and evidence at code SHA 83d3b436c1f0be28bf03cc803c1bd5e6262c8588. Review the persistent S03 grounding failure and the controlled comparison limits. PA-04 is a future Owner decision. No product integration, merge, deployment or paid experiment has been performed.

@@ -1,6 +1,6 @@
 # PA-03D — Adaptive Repair & Integrated Evaluation
 
-**Status — Local Implementation, awaiting Architect Review.** No merge, deployment, product integration or paid evaluation is authorized. The evaluated code is `1cd893ff153d517100110bc70a13637d1e167c71` on `codex/pa03d-adaptive-repair`, based on Main `9b48fb44a9ab2275c803f8829a47144cf00a7cd5`. Evidence and documentation are committed separately.
+**Status — Local Implementation, awaiting Architect Review.** No merge, deployment, product integration or paid evaluation is authorized. The evaluated code is `83d3b436c1f0be28bf03cc803c1bd5e6262c8588` on `codex/pa03d-adaptive-repair`, based on Main `9b48fb44a9ab2275c803f8829a47144cf00a7cd5`. Evidence and documentation are committed separately.
 
 ## Approved decisions
 
@@ -36,7 +36,7 @@ The model receives bounded diagnostic types and actions without private values, 
 
 ## Evaluation
 
-[Repair results](../../../backend/evals/reports/pa03d_repair_v1/results.json) contain per-case outcomes, trace names, scope, preservation, coverage, timing and call counts. Dataset and grader are frozen together in `repair_cases_v1.py`, SHA-256 `c045c9142f0f942bd450e0eaeec3e78de6ec00469866eb24bf96c521628936f2`.
+[Repair results](../../../backend/evals/reports/pa03d_repair_v2/results.json) contain per-case outcomes, trace names, scope, preservation, coverage, timing and call counts. Dataset and grader are frozen together in `repair_cases_v1.py`, SHA-256 `c045c9142f0f942bd450e0eaeec3e78de6ec00469866eb24bf96c521628936f2`.
 
 | Mode | Repairable cases passing independent Oracle |
 | --- | --- |
@@ -46,7 +46,7 @@ The model receives bounded diagnostic types and actions without private values, 
 
 The other four cases cover missing price, impossible opening hours, a valid draft and no draft. They are excluded from the repair-success denominator. All 11 scripted loops finished with zero false completions. No protected commitment failures were observed. These are controlled cases. Global and adaptive results tie on success and preserved rows in this dataset. Direct engine comparisons share facts and solver budgets, while the separate scripted graph runs exercise tool integration. Timings include local execution overhead and are not a latency benchmark. Coverage uses exact synthetic tags and does not measure satisfaction. Scripted behavior cannot establish autonomous model repair.
 
-[Original 16-case offline evaluation](../../../backend/evals/reports/pa03d_offline_v1/) was run unchanged on the clean code SHA. It remains 12/16 passed, 9 full planning successes, 1 false completion, 2 research-goal failures and 0 reported safety violations. No live or paid requests were made. Historical reports remain intact.
+[Original 16-case offline evaluation](../../../backend/evals/reports/pa03d_offline_v2/) was run unchanged on the clean code SHA. It remains 12/16 passed, 9 full planning successes, 1 false completion, 2 research-goal failures and 0 reported safety violations. No live or paid requests were made. Historical reports remain intact.
 
 ## Historical failure analysis
 
@@ -59,6 +59,10 @@ The other four cases cover missing price, impossible opening hours, a valid draf
 | Pilot 03 R02 | No draft was produced before the model cap. Repeated searches and evidence reads indicate a research-to-planning progress issue. Repair requires an initial draft. Runtime and lifecycle limits remain relevant. |
 
 The [PA-03C report](../../../backend/evals/reports/pa03c_closeout_offline_v2/failure_analysis.md) and [Pilot record](PA-02D_PILOT_EXPERIMENTS.md) retain the original evidence. No historical Oracle or score was changed.
+
+## Evidence history
+
+The [first repair report](../../../backend/evals/reports/pa03d_repair_v1/results.json) and [first offline report](../../../backend/evals/reports/pa03d_offline_v1/) preserve code `1cd893ff153d517100110bc70a13637d1e167c71`. Review then identified a concurrent escalation race. The final code marks attempts as running until completion, counts repeated findings and rejects worsening budget progress. The v2 reports bind the corrected code.
 
 ## Reproduction and limits
 

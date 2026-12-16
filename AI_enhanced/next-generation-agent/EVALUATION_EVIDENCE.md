@@ -13,7 +13,7 @@ Keep original manifests, summaries, failure analyses, cases and traces immutable
 | PA-03C initial | [pa03c_group_v1](../../backend/evals/reports/pa03c_group_v1/) · [pa03c_offline_v1](../../backend/evals/reports/pa03c_offline_v1/) · [pa03c_offline_v2](../../backend/evals/reports/pa03c_offline_v2/) · [pa03c_offline_v3](../../backend/evals/reports/pa03c_offline_v3/) · [pa03c_offline_v4](../../backend/evals/reports/pa03c_offline_v4/) · [pa03c_offline_v5](../../backend/evals/reports/pa03c_offline_v5/) |
 | PA-03C closeout | [pa03c_closeout_offline_v1](../../backend/evals/reports/pa03c_closeout_offline_v1/) · [pa03c_closeout_offline_v2](../../backend/evals/reports/pa03c_closeout_offline_v2/) · [pa03c_group_closeout_v2](../../backend/evals/reports/pa03c_group_closeout_v2/) · [pa03c_group_closeout_v3](../../backend/evals/reports/pa03c_group_closeout_v3/) · [Canonical closeout](../../application_docs/tasks/pa03c-integrity-closeout.md) |
 
-| PA-03D local | [Repair cases](../../backend/evals/reports/pa03d_repair_v1/results.json) · [Offline](../../backend/evals/reports/pa03d_offline_v1/) · [Phase record](phases/PA-03D_ADAPTIVE_REPAIR.md) |
+| PA-03D local | [Repair cases](../../backend/evals/reports/pa03d_repair_v2/results.json) · [Offline](../../backend/evals/reports/pa03d_offline_v2/) · [Phase record](phases/PA-03D_ADAPTIVE_REPAIR.md) |
 
 ## Unresolved evidence
 
