@@ -76,8 +76,15 @@ class EvaluationObserver:
     def _sanitize_value(self, value: Any, *, depth: int = 0) -> Any:
         if depth > 4:
             return "[nested]"
+        if hasattr(value, "model_dump"):
+            return self._sanitize_value(value.model_dump(), depth=depth + 1)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and self._protected:
+            if f"{value:g}" in self._protected.protected_numbers:
+                return "[redacted_protected_value]"
         if isinstance(value, str):
             text = value[:500]
+            if self._protected is not None:
+                text = self._protected.redact(text)
             if self._protected is not None and self._protected.contains_protected_value(text):
                 return "[redacted_protected_value]"
             lower = text.lower()
@@ -214,7 +221,7 @@ class EvaluationObserver:
                 for ev_id, src in getattr(workspace.evidence_store, "_raw_sources", {}).items()
             }
             with self._lock:
-                self.final_grounding = {
+                grounding = {
                     "places": places,
                     "facts": facts,
                     "raw_sources": raw_sources,
@@ -229,6 +236,15 @@ class EvaluationObserver:
                         for k, m in workspace.entity_matches.items()
                     },
                 }
+                def redact_grounding(value):
+                    if isinstance(value, str):
+                        return self._protected.redact(value) if self._protected else value
+                    if isinstance(value, dict):
+                        return {k: redact_grounding(v) for k, v in value.items()}
+                    if isinstance(value, (list, tuple)):
+                        return [redact_grounding(v) for v in value]
+                    return value
+                self.final_grounding = redact_grounding(grounding)
         except Exception as exc:  # pragma: no cover
             with self._lock:
                 self.observer_errors.append(f"final_grounding: {exc}")

@@ -121,6 +121,7 @@ class PlanningWorkspace:
     last_progress_turn: int | None = None
     repeated_empty_search_count: int = 0
     _empty_search_keys: set[str] = field(default_factory=set)
+    group_search_categories: set[str] = field(default_factory=set)
     last_validation: ValidationReport | None = None
     optimization_fingerprint: str | None = None
     # Internal only. Rebuilt by validation and bound to the input fingerprint.
@@ -557,6 +558,7 @@ def build_planner_tools(
         def _commit() -> None:
             workspace.planning_skeleton = skeleton
             workspace.last_validation = None
+            workspace.group_analysis = None
             workspace.optimization_fingerprint = None
             if workspace.first_skeleton_turn is None:
                 workspace.first_skeleton_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
@@ -591,6 +593,7 @@ def build_planner_tools(
                 workspace.evidence_store.register_place_source(place)
             if places:
                 workspace.last_validation = None
+                workspace.group_analysis = None
                 workspace.optimization_fingerprint = None
             if not places:
                 if search_key in workspace._empty_search_keys:
@@ -631,6 +634,9 @@ def build_planner_tools(
         limit: int = 12,
     ) -> dict[str, Any]:
         workspace.tool_call_names.append("search_places")
+        if category:
+            with workspace._commit_lock:
+                workspace.group_search_categories.add(category.strip().casefold())
         brief = _ensure_brief()
         places, errors, status = router.search_places(
             destination=brief.destination,
@@ -659,6 +665,9 @@ def build_planner_tools(
         limit: int = 12,
     ) -> dict[str, Any]:
         workspace.tool_call_names.append("search_places")
+        if category:
+            with workspace._commit_lock:
+                workspace.group_search_categories.add(category.strip().casefold())
         brief = _ensure_brief()
         places, errors, status = await router.asearch_places(
             destination=brief.destination,
@@ -696,6 +705,7 @@ def build_planner_tools(
                 workspace.evidence_by_place_id[place.place_id] = place
                 workspace.evidence_store.register_place_source(place)
                 workspace.last_validation = None
+                workspace.group_analysis = None
                 workspace.optimization_fingerprint = None
 
             committed, _ = workspace.commit_if_active(lifecycle, _write)
@@ -739,6 +749,7 @@ def build_planner_tools(
                 workspace.evidence_store.register_place_source(p)
             if fetched:
                 workspace.last_validation = None
+                workspace.group_analysis = None
                 workspace.optimization_fingerprint = None
             known = list(workspace.evidence_by_place_id.values())
             match = resolve_web_candidate_to_places(
@@ -1106,6 +1117,7 @@ def build_planner_tools(
                 entity_identity_verified=entity_ok,
             )
             workspace.last_validation = None
+            workspace.group_analysis = None
             workspace.optimization_fingerprint = None
             return fact_obj, note_str
 
@@ -1503,6 +1515,7 @@ def build_planner_tools(
                 workspace.first_draft_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
             workspace.last_progress_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
             workspace.last_validation = None
+            workspace.group_analysis = None
             workspace.optimization_fingerprint = None
             workspace.planning_events.append("draft_updated")
             # Draft membership is the provisional selection. Explicit Skeleton
@@ -1562,12 +1575,17 @@ def build_planner_tools(
             ) if lifecycle else trip_reader.read_trip_brief(
                 trip_id=workspace.trip_id, actor_membership_id=workspace.actor_membership_id))
         except Exception:
+            with workspace._commit_lock:
+                workspace.group_analysis = None
+                workspace.last_validation = None
             return {"status": "stale", "error": "Current authorization could not be verified."}
         stale = False
         def _commit_optimized() -> None:
             nonlocal stale
             if (current is None or _brief_state(current) != _brief_state(problem.brief)
                     or problem.fingerprint != _optimization_problem_unlocked().fingerprint):
+                workspace.group_analysis = None
+                workspace.last_validation = None
                 stale = True
                 return
             if result.draft is not None:
@@ -1680,8 +1698,7 @@ def build_planner_tools(
         """Run the independent deterministic validator on the current Draft Itinerary and return errors and warnings."""
         workspace.tool_call_names.append("validate_draft_itinerary")
         brief = _ensure_brief()
-        enforce_fresh = bool(brief.protected_commitments or (
-            workspace.draft_itinerary and workspace.draft_itinerary.optimization_source_fingerprint))
+        enforce_fresh = True
         try:
             latest_brief = lifecycle.run_sync_db_blocking(
                 lambda: trip_reader.read_trip_brief(
@@ -1729,7 +1746,9 @@ def build_planner_tools(
                 require_current_brief=enforce_fresh,
             )
             workspace.last_validation = rep
-            if validation_draft is not None:
+            if validation_draft is not None and not any(
+                f.code in {"STALE_AUTHORIZED_TRIP_FACTS", "STALE_OPTIMIZATION_RESULT"} for f in rep.errors
+            ):
                 from .group_intelligence import analyze_draft
                 workspace.group_analysis = analyze_draft(validation_problem, validation_draft, rep)
             else:
@@ -1855,6 +1874,12 @@ def build_planner_tools(
 
 
 def _serialize_brief(brief: TripPlanningBrief) -> dict[str, Any]:
+    from .group_intelligence import shared_preferences
+    submitted = [p for p in brief.member_preferences if p.submitted]
+    shared_budgets = [p.ideal_budget_per_person for p in submitted]
+    share_budget = (bool(submitted) and all(p.budget_visibility == "everyone"
+                    and (p.budget_currency or brief.currency) == brief.currency
+                    and p.ideal_budget_per_person is not None for p in submitted))
     return {
         "trip_name": brief.trip_name,
         "destination": brief.destination,
@@ -1865,6 +1890,7 @@ def _serialize_brief(brief: TripPlanningBrief) -> dict[str, Any]:
         "participant_count": brief.participant_count,
         "hard_constraints": [],
         "flexible_constraints": [],
+        "shared_constraints": shared_preferences(brief),
         "group_guidance": "Coordinate varied experiences, cost and activity intensity. The server checks private requirements.",
         "protected_commitments": [
             {
@@ -1883,7 +1909,7 @@ def _serialize_brief(brief: TripPlanningBrief) -> dict[str, Any]:
         "soft_preferences": {
             "interests": [],
             "travel_styles": [],
-            "ideal_budget_per_person": None,
+            "ideal_budget_per_person": round(sum(shared_budgets) / len(shared_budgets), 2) if share_budget else None,
             "notes": [],
         },
         "member_preferences": [],
@@ -2166,6 +2192,8 @@ def _serialize_place(
 
 
 def _serialize_validation(report: ValidationReport) -> dict[str, Any]:
+    from .privacy_projection import project_validation
+    report = project_validation(report)
     def project(findings):
         result, private_seen = [], False
         for finding in findings:

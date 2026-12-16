@@ -576,11 +576,8 @@ def validate_draft_itinerary(
 
             # FIX-02: Every consecutive activity pair contributes its ground transport cost
             # (free for explicit walk/bicycle, explicit estimated_cost if provided, or UNKNOWN!)
-            collected_costs.append(
-                ground_transport_cost_for_leg(leg, trip_currency=brief.currency)
-            )
-
             if leg is None:
+                collected_costs.append(ground_transport_cost_for_leg(None, trip_currency=brief.currency))
                 if involves_protected or draft.optimization_source_fingerprint is not None or draft.optimization_required_validation:
                     findings.append(ValidationFinding(
                         code="PROTECTED_ROUTE_UNVERIFIED" if involves_protected else "ROUTE_EVIDENCE_MISSING",
@@ -614,6 +611,7 @@ def validate_draft_itinerary(
                 or route.status is not EvidenceStatus.SUPPORTED
                 or not route_evidence_applies(route, day_date=day.day_date, departure_hour=orig_end)
             ):
+                collected_costs.append(ground_transport_cost_for_leg(None, trip_currency=brief.currency))
                 findings.append(
                     ValidationFinding(
                         code="ROUTE_EVIDENCE_MISSING",
@@ -655,6 +653,7 @@ def validate_draft_itinerary(
                     all_legs_walk_known = False
                 continue
 
+            collected_costs.append(ground_transport_cost_for_leg(leg, trip_currency=brief.currency))
             if route.mode is TransportMode.APPROXIMATED_TRANSIT:
                 findings.append(
                     ValidationFinding(

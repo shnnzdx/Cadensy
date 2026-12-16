@@ -191,6 +191,7 @@ class ProtectedDataRegistry:
     """Per-run registry of sensitive tokens/strings that must never leave Cadensy."""
 
     protected_literals: set[str] = field(default_factory=set)
+    protected_numbers: set[str] = field(default_factory=set)
 
     def register(self, values: Iterable[str | None]) -> None:
         for val in values:
@@ -216,17 +217,32 @@ class ProtectedDataRegistry:
             self.register((profile.member_slot,))
             if profile.ideal_budget_per_person is not None:
                 amount = profile.ideal_budget_per_person
+                self.protected_numbers.add(f"{amount:g}")
                 self.register((f"${amount:g}", f"{amount:.1f}", f"{profile.budget_currency or brief.currency} {amount:g}"))
             for constraint in (*profile.flexible_constraints, *profile.required_constraints):
                 if constraint.visibility == "everyone":
                     continue
+                self.register((constraint.constraint_id,))
                 for value in constraint.params.values():
                     values = value if isinstance(value, (tuple, list)) else (value,)
+                    self.protected_numbers.update(f"{v:g}" for v in values
+                                                  if isinstance(v, (int, float)) and not isinstance(v, bool))
                     self.register(str(v) for v in values if isinstance(v, (str, int, float)))
+        for constraint in (*brief.hard_constraints, *brief.flexible_constraints):
+            if constraint.visibility == "everyone":
+                continue
+            self.register((constraint.constraint_id,))
+            for value in constraint.params.values():
+                values = value if isinstance(value, (tuple, list)) else (value,)
+                self.protected_numbers.update(f"{v:g}" for v in values
+                                              if isinstance(v, (int, float)) and not isinstance(v, bool))
+                self.register(str(v) for v in values if isinstance(v, str))
 
     def redact(self, text: str) -> str:
         for literal in sorted(self.protected_literals, key=len, reverse=True):
             text = re.sub(re.escape(literal), "[private]", text, flags=re.IGNORECASE)
+        for number in sorted(self.protected_numbers, key=len, reverse=True):
+            text = re.sub(r"(?<![\w.])" + re.escape(number) + r"(?:\.0+)?(?![\w.])", "[private]", text)
         return text
 
     def check_outbound_text(self, text: str) -> None:
@@ -241,6 +257,8 @@ class ProtectedDataRegistry:
                         "travel criteria instead."
                     ),
                 )
+        if self.redact(text) != text:
+            raise SecurityBoundaryError("SENSITIVE_DATA_BLOCKED", "Outbound research contains protected data.")
         if _EMAIL_RE.search(text):
             raise SecurityBoundaryError(
                 "PII_EMAIL_BLOCKED",

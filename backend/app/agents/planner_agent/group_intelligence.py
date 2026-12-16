@@ -35,6 +35,19 @@ def match_interest(interest: str, place: PlaceEvidence) -> int:
     return 0
 
 
+def commitment_match(interest, commitment):
+    term = interest.strip().casefold()
+    tags = {str(t).strip().casefold() for t in commitment.tags}
+    if term in tags:
+        return 100
+    return 50 if any(term in family and tags & family for family in _FAMILIES) else 0
+
+
+def _anchor_match(brief, term):
+    return max((commitment_match(term, c) for c in brief.protected_commitments
+                if c.day_date in brief.planned_dates), default=0)
+
+
 def known_profiles(brief: TripPlanningBrief) -> tuple[AnonymousMemberPreference, ...]:
     return tuple(p for p in brief.member_preferences if p.submitted and interests(p))
 
@@ -67,7 +80,7 @@ def coverage(brief: TripPlanningBrief, places: Mapping[str, PlaceEvidence],
         terms = interests(profile)
         all_interests.update(terms)
         shared = set(terms) if shared is None else shared & set(terms)
-        values = [max((match_interest(t, p) for p in selected_places), default=0) for t in terms]
+        values = [max(_anchor_match(brief, t), max((match_interest(t, p) for p in selected_places), default=0)) for t in terms]
         scores.append(sum(values) * 10 // len(terms))
         if not any(values) and any(match_interest(t, p) for t in terms for p in pool_places):
             unserved_available += 1
@@ -76,8 +89,8 @@ def coverage(brief: TripPlanningBrief, places: Mapping[str, PlaceEvidence],
         mean=sum(scores) // len(scores) if scores else 0,
         minimum=min(scores) if scores else None,
         unserved=sum(s == 0 for s in scores),
-        shared=sum(max((match_interest(t, p) for p in selected_places), default=0) for t in shared),
-        distinct=sum(max((match_interest(t, p) for p in selected_places), default=0) for t in all_interests),
+        shared=sum(max(_anchor_match(brief, t), max((match_interest(t, p) for p in selected_places), default=0)) for t in shared),
+        distinct=sum(max(_anchor_match(brief, t), max((match_interest(t, p) for p in selected_places), default=0)) for t in all_interests),
         missing_profiles=max(0, brief.participant_count - len(profiles)),
         member_scores=tuple(scores), available_unserved=unserved_available,
     )
@@ -86,24 +99,58 @@ def coverage(brief: TripPlanningBrief, places: Mapping[str, PlaceEvidence],
 def group_score(brief: TripPlanningBrief, places: Mapping[str, PlaceEvidence],
                 selected: Sequence[str], pool: Sequence[str]) -> int:
     c = coverage(brief, places, selected, pool)
-    available = sum(any(match_interest(t, places[p]) for t in interests(profile)
-                        for p in set(pool) if p in places) for profile in known_profiles(brief))
+    available = sum(any(_anchor_match(brief, t) or any(match_interest(t, places[p])
+                        for p in set(pool) if p in places) for t in interests(profile)) for profile in known_profiles(brief))
     served = available - c.available_unserved
     return (8 * (c.minimum or 0) + 8 * c.mean
             + 4 * (served * 1000 // available if available else 0)) // 10
+
+
+PUBLIC_RESEARCH_CATEGORIES = ("museum", "park", "restaurant")
+
+
+def research_feedback(brief, places, selected, attempted=()):
+    """Suggest a fixed public search sequence without exposing preference ownership.
+
+    The sequence is independent of the missing interest. Searches still use the
+    normal provider guard, budget and deadline.
+    """
+    c = coverage(brief, places, selected, tuple(places))
+    if c.unserved <= c.available_unserved:
+        return []
+    return [{"tool": "search_places", "category": category,
+             "reason": "Explore public categories for additional experience options."}
+            for category in PUBLIC_RESEARCH_CATEGORIES if category not in attempted]
+
+
+def shared_preferences(brief):
+    """Only explicitly everyone-visible structured constraints may be shared."""
+    constraints = {}
+    for profile in brief.member_preferences:
+        if not profile.submitted:
+            continue
+        for c in (*profile.required_constraints, *profile.flexible_constraints):
+            if c.visibility == "everyone":
+                key = (c.kind, repr(sorted(c.params.items())))
+                constraints[key] = {"kind": c.kind, "params": dict(c.params)}
+    for c in (*brief.hard_constraints, *brief.flexible_constraints):
+        if c.visibility == "everyone":
+            key = (c.kind, repr(sorted(c.params.items())))
+            constraints[key] = {"kind": c.kind, "params": dict(c.params)}
+    return list(constraints.values())
 
 
 def coverage_objective(brief, places, pool):
     """Compile evidence matches once for repeated insertion evaluations."""
     profiles = known_profiles(brief)
     matrix = [
-        [{pid: match_interest(term, places[pid]) for pid in pool} for term in interests(p)]
+        [({pid: match_interest(term, places[pid]) for pid in pool}, _anchor_match(brief, term)) for term in interests(p)]
         for p in profiles
     ]
-    available = [any(any(m.values()) for m in row) for row in matrix]
+    available = [any(anchor or any(m.values()) for m, anchor in row) for row in matrix]
     denominator = sum(available)
     def evaluate(selected):
-        scores = [sum(max((m.get(pid, 0) for pid in selected), default=0) for m in row)
+        scores = [sum(max(anchor, max((m.get(pid, 0) for pid in selected), default=0)) for m, anchor in row)
                   * 10 // len(row) for row in matrix]
         if not scores:
             return 0
@@ -126,7 +173,8 @@ def budget_deviation(brief: TripPlanningBrief, lower: float | None,
             "upper": sum(max(0, upper - t) for t in targets) / len(targets)}
 
 
-def pace_cost(brief: TripPlanningBrief, daily_minutes: Sequence[int]) -> int:
+def pace_cost(brief: TripPlanningBrief, daily_minutes: Sequence[int],
+              travel_minutes=None, window_minutes=660) -> int:
     targets = [{"relaxed": 180, "balanced": 300, "full schedule": 420}.get(
         (p.travel_style or "").casefold()) for p in brief.member_preferences if p.submitted]
     targets = [t for t in targets if t is not None]
@@ -135,7 +183,115 @@ def pace_cost(brief: TripPlanningBrief, daily_minutes: Sequence[int]) -> int:
     deviation = sum(abs(min(720, minutes) - target)
                     for minutes in daily_minutes for target in targets)
     consecutive = sum(a > 420 and b > 420 for a, b in zip(daily_minutes, daily_minutes[1:]))
-    return deviation // (len(targets) * len(daily_minutes) * 5) + 20 * consecutive
+    base = deviation // (len(targets) * len(daily_minutes) * 5) + 20 * consecutive
+    if travel_minutes is None:
+        return base
+    rest_targets = [{"relaxed": 180, "balanced": 120, "full schedule": 60}.get(
+        (p.travel_style or "").casefold()) for p in brief.member_preferences if p.submitted]
+    rest_targets = [t for t in rest_targets if t is not None]
+    shortfall = sum(max(0, t - max(0, window_minutes - a - r))
+                    for a, r in zip(daily_minutes, travel_minutes) for t in rest_targets)
+    return (base + sum(travel_minutes) // (len(daily_minutes) * 5)
+            + shortfall // (len(rest_targets) * len(daily_minutes) * 5))
+
+
+def pace_profile(problem, nodes_by_day):
+    """Measure activity, verified travel and remaining time in the planning day."""
+    from .optimization import _hard_window, _route
+    start, end = _hard_window(problem)
+    result = []
+    for day in problem.brief.planned_dates:
+        nodes = list(nodes_by_day.get(day, ()))
+        nodes += [(c.item_id, round(c.start_hour * 60), c.duration_min)
+                  for c in problem.brief.protected_commitments
+                  if c.day_date == day and c.start_hour is not None and c.duration_min is not None]
+        unknown = any(n[2] is None for n in nodes) or any(c.day_date == day and (c.start_hour is None or c.duration_min is None)
+                      for c in problem.brief.protected_commitments)
+        nodes.sort(key=lambda n: (n[1], n[0]))
+        activity = sum(n[2] or 0 for n in nodes)
+        travel = 0
+        for (a, minute, duration), (b, _, _) in zip(nodes, nodes[1:]):
+            edge = _route(problem, a, b, day, minute + (duration or 0))
+            if edge is None:
+                unknown = True
+            else:
+                travel += math.ceil(edge.estimated_duration_sec / 60)
+        result.append({"activity_minutes": activity, "known_travel_minutes": travel,
+                       "rest_opportunity_minutes": None if unknown else max(0, end - start - activity - travel),
+                       "status": "unknown" if unknown else "known"})
+    return result
+
+
+def pace_for_rows(problem, rows):
+    if not any(p.submitted and (p.travel_style or "").casefold() in
+               {"relaxed", "balanced", "full schedule"} for p in problem.brief.member_preferences):
+        return 0
+    days = problem.brief.planned_dates
+    nodes = {}
+    for row in rows:
+        nodes.setdefault(days[row.day_index - 1], []).append((row.place_id, row.start_min, row.duration_min))
+    profile = pace_profile(problem, nodes)
+    # Missing travel is a lower bound for intensity, never a confirmed rest estimate.
+    return _profile_pace_cost(problem, profile)
+
+
+def pace_for_draft(problem, draft):
+    nodes = {d.day_date: [(a.place_id, round(a.start_hour * 60), a.duration_min)
+                         for a in d.activities] for d in draft.days}
+    profile = pace_profile(problem, nodes)
+    return profile, _profile_pace_cost(problem, profile)
+
+
+def _profile_pace_cost(problem, profile):
+    from .optimization import _hard_window
+    start, end = _hard_window(problem)
+    return pace_cost(problem.brief, [p["activity_minutes"] for p in profile],
+                     [p["known_travel_minutes"] for p in profile], end - start)
+
+
+def solver_pace_routes(model, variables, options, problem, expired):
+    """Build adjacency travel terms for known routes between selected activities."""
+    from .optimization import _route
+    if not any(p.submitted and (p.travel_style or "").casefold() in
+               {"relaxed", "balanced", "full schedule"} for p in problem.brief.member_preferences):
+        return {}
+    result = {}
+    pairs = {(r.origin_place_id, r.destination_place_id) for r in problem.routes.values()}
+    for day_index, day in enumerate(problem.brief.planned_dates, 1):
+        nodes = [(o.start_min, o.end_min, o.place_id, variables[i]) for i, o in enumerate(options)
+                 if o.day_index == day_index]
+        for c in problem.brief.protected_commitments:
+            if c.day_date == day and c.start_hour is not None and c.duration_min is not None:
+                fixed = model.new_bool_var(f"pace_anchor_{day_index}_{len(nodes)}")
+                model.add(fixed == 1)
+                nodes.append((round(c.start_hour * 60), round(c.start_hour * 60) + c.duration_min, c.item_id, fixed))
+        nodes.sort(key=lambda n: (n[0], n[2]))
+        prefix = [0]
+        for i, node in enumerate(nodes):
+            count = model.new_int_var(0, len(nodes), f"pace_prefix_{day_index}_{i}")
+            model.add(count == prefix[-1] + node[3])
+            prefix.append(count)
+        terms = []
+        for i, (_, end, origin, left) in enumerate(nodes):
+            if expired():
+                return None
+            for j in range(i + 1, len(nodes)):
+                if j % 64 == 0 and expired():
+                    return None
+                start, _, dest, right = nodes[j]
+                if end > start or (origin, dest) not in pairs:
+                    continue
+                edge = _route(problem, origin, dest, day, end)
+                if edge is None:
+                    continue
+                adjacent = model.new_bool_var(f"pace_edge_{day_index}_{i}_{j}")
+                middle = prefix[j] - prefix[i + 1]
+                model.add_bool_and([left, right]).only_enforce_if(adjacent)
+                model.add(middle == 0).only_enforce_if(adjacent)
+                model.add(middle >= 1).only_enforce_if([left, right, adjacent.Not()])
+                terms.append(math.ceil(edge.estimated_duration_sec / 60) * adjacent)
+        result[day_index] = terms
+    return result
 
 
 def flexible_alignment(brief, places, activities):
@@ -178,7 +334,7 @@ def diagnostics(brief, places, selected, pool, daily_minutes, lower, upper, vali
     reasons = []
     for profile in known_profiles(brief):
         for term in interests(profile):
-            if not any(match_interest(term, p) for p in selected_places):
+            if not _anchor_match(brief, term) and not any(match_interest(term, p) for p in selected_places):
                 reasons.append("matching_candidate_unselected" if any(
                     match_interest(term, p) for p in pool_places) else "no_matching_candidate_in_pool")
     styles = {(p.travel_style or "").casefold() for p in brief.member_preferences if p.submitted}
@@ -220,6 +376,7 @@ def analyze_draft(problem, draft, validation=None):
     result = diagnostics(problem.brief, problem.places, selected, tuple(problem.places),
                          minutes, draft.cost_lower_bound, draft.cost_upper_bound, validation)
     result["flexible_alignment"] = flexible_alignment(problem.brief, problem.places, activities)
+    result["pace_profile"], result["pace_cost"] = pace_for_draft(problem, draft)
     # Report conflicts observed in this draft. Feasibility of an unselected
     # candidate is unknown until it has been checked in the complete trip.
     conflicts = [c for c in result["conflicts"] if c["kind"] not in
@@ -261,12 +418,14 @@ def transport_uncertain(problem, rows) -> bool:
         nodes += [(a.item_id, round(a.start_hour * 60), round(a.start_hour * 60) + a.duration_min)
                   for a in problem.brief.protected_commitments
                   if a.day_date == day and a.start_hour is not None and a.duration_min is not None]
-        for j, (a, _, end) in enumerate(nodes):
-            for b, start, bend in nodes[j + 1:]:
-                origin, dest, departure = (a, b, end) if end <= start else (b, a, bend)
-                route = _route(problem, origin, dest, day, departure)
-                if route is None or route.mode not in {TransportMode.WALK, TransportMode.BICYCLE}:
-                    return True
+        if any(c.day_date == day and (c.start_hour is None or c.duration_min is None)
+               for c in problem.brief.protected_commitments):
+            return True
+        nodes.sort(key=lambda n: (n[1], n[0]))
+        for (origin, _, departure), (dest, _, _) in zip(nodes, nodes[1:]):
+            route = _route(problem, origin, dest, day, departure)
+            if route is None or route.mode not in {TransportMode.WALK, TransportMode.BICYCLE}:
+                return True
     return False
 
 
@@ -292,7 +451,8 @@ def daily_activity_minutes(brief, rows) -> list[int]:
             for i, day in enumerate(brief.planned_dates, 1)]
 
 
-def add_solver_terms(model, variables, options, problem, uncertain_routes=(), fixed_unknown=False) -> tuple[list, bool]:
+def add_solver_terms(model, variables, options, problem, uncertain_routes=(), fixed_unknown=False,
+                     pace_routes=None) -> tuple[list, bool]:
     """Add the same bounded coverage, budget and pace terms used by insertion."""
     brief, places = problem.brief, problem.places
     terms = []
@@ -305,15 +465,13 @@ def add_solver_terms(model, variables, options, problem, uncertain_routes=(), fi
             matches = [match_interest(term, places[o.place_id]) * variables[i]
                        for i, o in enumerate(options) if match_interest(term, places[o.place_id])]
             value = model.new_int_var(0, 100, f"interest_{pi}_{ti}")
-            if matches:
-                model.add_max_equality(value, matches)
-            else:
-                model.add(value == 0)
+            model.add_max_equality(value, [*matches, _anchor_match(brief, term)])
             values.append(value)
         score = model.new_int_var(0, 1000, f"coverage_{pi}")
         model.add_division_equality(score, sum(values) * 10, len(values))
         scores.append(score)
-        if any(match_interest(t, places[p]) for t in interests(profile) for p in pool):
+        if any(_anchor_match(brief, t) or any(match_interest(t, places[p]) for p in pool)
+               for t in interests(profile)):
             active = model.new_bool_var(f"served_{pi}")
             model.add(score > 0).only_enforce_if(active)
             model.add(score == 0).only_enforce_if(active.Not())
@@ -370,10 +528,22 @@ def add_solver_terms(model, variables, options, problem, uncertain_routes=(), fi
     pace_targets = [t for t in pace_targets if t is not None]
     if pace_targets and brief.planned_dates:
         deviations, intense = [], []
+        rest_targets = [{"relaxed": 180, "balanced": 120, "full schedule": 60}.get(
+            (p.travel_style or "").casefold()) for p in brief.member_preferences if p.submitted]
+        rest_targets = [t for t in rest_targets if t is not None]
+        from .optimization import _hard_window
+        window_start, window_end = _hard_window(problem)
+        travel_terms, rest_penalties = [], []
         for day, day_date in enumerate(brief.planned_dates, 1):
             anchor = sum(c.duration_min or 0 for c in brief.protected_commitments if c.day_date == day_date)
             minutes = model.new_int_var(0, 720, f"pace_minutes_{day}")
             raw = anchor + sum(o.duration_min * variables[i] for i, o in enumerate(options) if o.day_index == day)
+            travel = sum((pace_routes or {}).get(day, ()))
+            travel_terms.append(travel)
+            for j, target in enumerate(rest_targets):
+                shortfall = model.new_int_var(0, 10000, f"rest_shortfall_{day}_{j}")
+                model.add_max_equality(shortfall, [0, target - (window_end - window_start) + raw + travel])
+                rest_penalties.append(shortfall)
             model.add_min_equality(minutes, [raw, 720])
             high = model.new_bool_var(f"intense_{day}")
             model.add(minutes > 420).only_enforce_if(high)
@@ -387,6 +557,12 @@ def add_solver_terms(model, variables, options, problem, uncertain_routes=(), fi
         model.add_division_equality(penalty, sum(deviations),
                                     len(pace_targets) * len(brief.planned_dates) * 5)
         terms.append(-penalty)
+        travel_penalty = model.new_int_var(0, 10000, "pace_travel_penalty")
+        model.add_division_equality(travel_penalty, sum(travel_terms), len(brief.planned_dates) * 5)
+        rest_penalty = model.new_int_var(0, 10000, "pace_rest_penalty")
+        model.add_division_equality(rest_penalty, sum(rest_penalties),
+                                    len(rest_targets) * len(brief.planned_dates) * 5)
+        terms.extend((-travel_penalty, -rest_penalty))
         for day, (left, right) in enumerate(zip(intense, intense[1:])):
             both = model.new_bool_var(f"consecutive_intense_{day}")
             model.add_bool_and([left, right]).only_enforce_if(both)

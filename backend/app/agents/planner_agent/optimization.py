@@ -404,12 +404,16 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
     def coverage_score(ids: frozenset[str]) -> int:
         return evaluate_coverage(ids) if evaluate_coverage else 0
 
+    @lru_cache(maxsize=8192)
+    def pace_score(rows: tuple) -> int:
+        return group.pace_for_rows(problem, rows)
+
     def group_adjustment(rows: list[_Option]) -> int:
         if not group_enabled:
             return 0
         return (coverage_score(frozenset(o.place_id for o in rows))
                 - group.budget_cost(problem, rows)
-                - group.pace_cost(problem.brief, group.daily_activity_minutes(problem.brief, rows)))
+                - pace_score(tuple(rows)))
     budget_limits = [math.floor(float(hc.params["max_total_per_person"]) * 100 + 1e-9)
                      for hc in problem.brief.hard_constraints if hc.kind == "budget_ceiling"
                      and hc.params.get("max_total_per_person") is not None]
@@ -584,8 +588,9 @@ def _solve(problem: OptimizationProblem, options: list[_Option],
             model.add(sum(vars_[i] for i in by_day.get(day, ())) >= 1)
     route_penalties: list[tuple[object, int]] = []
     uncertain_routes = []
+    missing_anchor_routes = []
     group_budget = problem.group_aware and bool(group._targets(problem.brief))
-    if group_budget:
+    if group_budget or problem.brief.protected_commitments:
         for i, opt in enumerate(options):
             if i % 16 == 0 and expired():
                 return OptimizationStatus.UNKNOWN, []
@@ -593,7 +598,9 @@ def _solve(problem: OptimizationProblem, options: list[_Option],
                 a, b, departure = ((opt.place_id, pid, opt.end_min) if opt.end_min <= start
                                    else (pid, opt.place_id, end))
                 edge = _route(problem, a, b, problem.brief.planned_dates[opt.day_index - 1], departure)
-                if edge is None or edge.mode not in {TransportMode.WALK, TransportMode.BICYCLE}:
+                if edge is None:
+                    missing_anchor_routes.append(vars_[i])
+                if group_budget and (edge is None or edge.mode not in {TransportMode.WALK, TransportMode.BICYCLE}):
                     uncertain_routes.append(vars_[i])
     for day, indices in by_day.items():
         for at, i in enumerate(indices):
@@ -690,12 +697,16 @@ def _solve(problem: OptimizationProblem, options: list[_Option],
             penalty = model.new_int_var(0, 1000, f"bounded_soft_budget_penalty_{index}")
             model.add_min_equality(penalty, [excess_dollars, 1000])
             soft_budget_penalties.append(weight * penalty)
+    pace_routes = group.solver_pace_routes(model, vars_, options, problem, expired) if problem.group_aware else {}
+    if pace_routes is None:
+        return OptimizationStatus.UNKNOWN, []
     group_terms, _ = group.add_solver_terms(
-        model, vars_, options, problem, uncertain_routes, group.transport_uncertain(problem, [])
+        model, vars_, options, problem, uncertain_routes, group.transport_uncertain(problem, []), pace_routes
     ) if problem.group_aware else ([], False)
     model.maximize(100000 * sum(coverage_vars) + sum(group_terms)
                    + sum(opt.score * vars_[i] for i, opt in enumerate(options))
                    - 130 * sum(penalties) - 25 * sum(geographic_penalties)
+                   - 500 * sum(missing_anchor_routes)
                    - sum(minutes * 2 * variable for variable, minutes in route_penalties)
                    - sum(soft_budget_penalties))
     hint_set = set(hint)

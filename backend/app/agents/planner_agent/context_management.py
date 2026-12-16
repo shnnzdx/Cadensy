@@ -286,6 +286,8 @@ def build_domain_state_anchor(
             f"repeated_empty={progress_state.get('repeated_empty_search_count')}, "
             f"relevant_gaps={progress_state.get('relevant_research_gaps') or []}"
         )
+        if progress_state.get("group_research_actions"):
+            optional_lines.append(f"Public research actions: {progress_state['group_research_actions'][:3]}")
     if workspace.planning_skeleton is not None:
         s = workspace.planning_skeleton
         optional_lines.append(
@@ -741,6 +743,23 @@ class ProgressiveContextMiddleware(AgentMiddleware):
             m
             for m in request.messages
             if not (isinstance(m, HumanMessage) and m.name == ANCHOR_MESSAGE_NAME)
+        ]
+        registry = self._workspace.protected_registry
+        def redact_value(value):
+            if isinstance(value, str):
+                return registry.redact(value)
+            if isinstance(value, dict):
+                return {k: redact_value(v) for k, v in value.items()}
+            if isinstance(value, list):
+                return [redact_value(v) for v in value]
+            return value
+        # Historical model messages may echo a private value supplied in the
+        # user goal or in a rejected tool call. Only the next request is copied.
+        clean_messages = [
+            m.model_copy(update={"content": redact_value(m.content),
+                                 "tool_calls": redact_value(m.tool_calls),
+                                 "additional_kwargs": redact_value(m.additional_kwargs)})
+            if isinstance(m, AIMessage) else m for m in clean_messages
         ]
         anchor_msg = HumanMessage(content=anchor_text, name=ANCHOR_MESSAGE_NAME)
         candidate_messages: list[AnyMessage] = [anchor_msg, *clean_messages]

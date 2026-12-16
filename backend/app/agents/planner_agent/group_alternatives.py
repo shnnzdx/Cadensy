@@ -56,10 +56,7 @@ def key_alternatives(problem, primary, *, current_brief=None, limit=2, deadline_
     baseline = group.group_score(problem.brief, problem.places, tuple(used), tuple(problem.places))
     base_travel = _travel_minutes(primary, problem)
     def pace(draft):
-        minutes = [sum(a.duration_min or 0 for a in d.activities)
-                   + sum(c.duration_min or 0 for c in problem.brief.protected_commitments
-                         if c.day_date == d.day_date) for d in draft.days]
-        return group.pace_cost(problem.brief, minutes)
+        return group.pace_for_draft(problem, draft)[1]
     base_pace = pace(primary)
     results, attempts = [], 0
     for di, day in enumerate(primary.days):
