@@ -346,11 +346,15 @@ def current_fact_support(*, evidence_store, place_id, fact_type, day_date, audie
     winners = [f for f in facts if rank(f) == best]
     if any(f.status is EvidenceStatus.CONFLICTING for f in winners):
         return ()
-    if len({repr(_normalize_value(f.value)) for f in winners}) != 1:
+    def identity(f):
+        metadata = ((f.currency or "").strip().upper(), (f.unit or "").strip().casefold(),
+                    (f.audience or "").strip().casefold()) if fact_type == "price" else ()
+        return repr(_normalize_value(f.value)), metadata
+    if len({identity(f) for f in winners}) != 1:
         return ()
-    value = _normalize_value(winners[0].value)
+    value = identity(winners[0])
     return tuple(f for f in facts if f.status is EvidenceStatus.SUPPORTED
-                 and _normalize_value(f.value) == value
+                 and identity(f) == value
                  and (rank(f) == best or rank(f)[0] == best[0]))
 
 
