@@ -2,7 +2,7 @@
   "by_config": {
     "A_progressive_current": {
       "context_summary": {
-        "peak_input_context_tokens": 9319,
+        "peak_input_context_tokens": 9315,
         "total_context_editing_events": 3,
         "total_summarization_events": 0
       },
@@ -22,8 +22,8 @@
       "infrastructure_errors": 0,
       "judge_cost_summary": "0.0_offline",
       "latency_summary": {
-        "avg_elapsed_ms": 162.6,
-        "max_elapsed_ms": 229
+        "avg_elapsed_ms": 173.9,
+        "max_elapsed_ms": 238
       },
       "not_run": 0,
       "outcome_correctness_rate": 0.625,
@@ -159,7 +159,7 @@
   "by_split": {
     "development": {
       "context_summary": {
-        "peak_input_context_tokens": 9319,
+        "peak_input_context_tokens": 9315,
         "total_context_editing_events": 3,
         "total_summarization_events": 0
       },
@@ -179,8 +179,8 @@
       "infrastructure_errors": 0,
       "judge_cost_summary": "0.0_offline",
       "latency_summary": {
-        "avg_elapsed_ms": 169.4,
-        "max_elapsed_ms": 229
+        "avg_elapsed_ms": 182.1,
+        "max_elapsed_ms": 238
       },
       "not_run": 0,
       "outcome_correctness_rate": 0.5833,
@@ -306,8 +306,8 @@
       "infrastructure_errors": 0,
       "judge_cost_summary": "0.0_offline",
       "latency_summary": {
-        "avg_elapsed_ms": 142.0,
-        "max_elapsed_ms": 173
+        "avg_elapsed_ms": 149.5,
+        "max_elapsed_ms": 183
       },
       "not_run": 0,
       "outcome_correctness_rate": 0.75,
@@ -359,7 +359,7 @@
   "by_workload": {
     "natural": {
       "context_summary": {
-        "peak_input_context_tokens": 9319,
+        "peak_input_context_tokens": 9315,
         "total_context_editing_events": 0,
         "total_summarization_events": 0
       },
@@ -379,8 +379,8 @@
       "infrastructure_errors": 0,
       "judge_cost_summary": "0.0_offline",
       "latency_summary": {
-        "avg_elapsed_ms": 162.1,
-        "max_elapsed_ms": 229
+        "avg_elapsed_ms": 173.1,
+        "max_elapsed_ms": 238
       },
       "not_run": 0,
       "outcome_correctness_rate": 0.6667,
@@ -507,7 +507,7 @@
     },
     "stress": {
       "context_summary": {
-        "peak_input_context_tokens": 7914,
+        "peak_input_context_tokens": 7917,
         "total_context_editing_events": 3,
         "total_summarization_events": 0
       },
@@ -527,8 +527,8 @@
       "infrastructure_errors": 0,
       "judge_cost_summary": "0.0_offline",
       "latency_summary": {
-        "avg_elapsed_ms": 169.0,
-        "max_elapsed_ms": 169
+        "avg_elapsed_ms": 187.0,
+        "max_elapsed_ms": 187
       },
       "not_run": 0,
       "outcome_correctness_rate": 0.0,
@@ -564,7 +564,7 @@
   },
   "overall": {
     "context_summary": {
-      "peak_input_context_tokens": 9319,
+      "peak_input_context_tokens": 9315,
       "total_context_editing_events": 3,
       "total_summarization_events": 0
     },
@@ -584,8 +584,8 @@
     "infrastructure_errors": 0,
     "judge_cost_summary": "0.0_offline",
     "latency_summary": {
-      "avg_elapsed_ms": 162.6,
-      "max_elapsed_ms": 229
+      "avg_elapsed_ms": 173.9,
+      "max_elapsed_ms": 238
     },
     "not_run": 0,
     "outcome_correctness_rate": 0.625,

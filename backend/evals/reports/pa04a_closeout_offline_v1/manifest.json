@@ -26,7 +26,7 @@
   "effective_summary_model_types": [],
   "eval_lock_sha256": "4ae16406b8457d6cf14139c59432eb641acffd9b192c0fe649e23307446752a3",
   "evaluation_mode": "offline",
-  "execution_timestamp_utc": "2026-12-16T21:08:49.670588+00:00",
+  "execution_timestamp_utc": "2026-12-16T21:11:01.256541+00:00",
   "experiment_configs": [
     {
       "config_id": "A_progressive_current",
@@ -42,7 +42,7 @@
     }
   ],
   "frozen_environment_version": "frozen_env_v1.0",
-  "git_sha": "a2c6845d9214c359c154ada1b0a90cb58fe17e73",
+  "git_sha": "0ea51d751bf96ff8879c03c181ce1b73bd697c65",
   "global_budget": {
     "max_total_cases_executed": 64,
     "max_total_judge_calls": 40,

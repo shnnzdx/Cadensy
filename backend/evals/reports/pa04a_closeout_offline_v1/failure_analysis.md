@@ -4,7 +4,7 @@
 - **Effective Models:** `['eval_scripted_offline']`
 - **Effective Providers:** `['frozen_synthetic']`
 - **Dataset:** `planner_agent_v1.0`
-- **Git SHA:** `a2c6845d9214c359c154ada1b0a90cb58fe17e73`
+- **Git SHA:** `0ea51d751bf96ff8879c03c181ce1b73bd697c65`
 
 ## Non-Passing Cases
 
