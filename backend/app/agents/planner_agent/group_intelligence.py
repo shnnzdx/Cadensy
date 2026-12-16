@@ -187,7 +187,8 @@ def diagnostics(brief, places, selected, pool, daily_minutes, lower, upper, vali
     conflicts = []
     def conflict(kind, dimension, handling, evidence=()):
         conflicts.append({"kind": kind, "dimension": dimension, "handling": handling,
-                          "candidate_ids": tuple(evidence), "needs_review": True})
+                          "candidate_ids": tuple(evidence), "needs_review": True,
+                          "alternative_available": None, "needed_evidence": ()})
     if reasons:
         conflict("interest", "coverage", "Review unfulfilled preference reasons",
                  (p.place_id for p in pool_places))
@@ -219,6 +220,26 @@ def analyze_draft(problem, draft, validation=None):
     result = diagnostics(problem.brief, problem.places, selected, tuple(problem.places),
                          minutes, draft.cost_lower_bound, draft.cost_upper_bound, validation)
     result["flexible_alignment"] = flexible_alignment(problem.brief, problem.places, activities)
+    # Report conflicts observed in this draft. Feasibility of an unselected
+    # candidate is unknown until it has been checked in the complete trip.
+    conflicts = [c for c in result["conflicts"] if c["kind"] not in
+                 {"budget", "pace", "flexible_constraint"}]
+    def add(kind, dimension, handling, candidates=(), evidence=()):
+        conflicts.append({"kind": kind, "dimension": dimension, "handling": handling,
+                          "candidate_ids": tuple(candidates), "needs_review": True,
+                          "alternative_available": None, "needed_evidence": tuple(evidence)})
+    targets = _targets(problem.brief)
+    lower, upper = draft.cost_lower_bound, draft.cost_upper_bound
+    if targets and lower is not None and any(lower > t for t in targets):
+        add("budget", "cost", "Compare verified cost bounds with individual targets",
+            selected, () if upper is not None else ("complete_cost_bounds",))
+    styles = {(p.travel_style or "").casefold() for p in problem.brief.member_preferences
+              if p.submitted and p.travel_style}
+    if len(styles) > 1 and pace_cost(problem.brief, minutes) > 0:
+        add("pace", "intensity", "Review daily intensity and rest across the trip", selected)
+    if any(row["aligned"] < row["evaluated"] for row in result["flexible_alignment"]):
+        add("flexible_constraint", "schedule", "Review unsupported or misaligned preferences", selected)
+    result["conflicts"] = tuple(conflicts)
     result["source_fingerprint"] = problem.fingerprint
     result["primary_place_ids"] = tuple(selected)
     result["validation_findings"] = tuple(f.code for f in validation.findings) if validation else ()

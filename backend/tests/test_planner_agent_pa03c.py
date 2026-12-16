@@ -173,3 +173,14 @@ def test_provider_request_blocks_private_group_query():
     assert requests == []
     router.search_web(query="Kyoto museum hours", mode=SearchMode.STANDARD)
     assert requests and all("SecretOrchidInterest" not in r and "private-slot" not in r for r in requests)
+
+
+def test_diagnostics_report_observed_cost_conflict_without_claiming_alternatives():
+    p = fixture("diagnostics", (Member("a", ("culture",), ideal_budget_per_person=1),
+                                Member("b", ("nature",), ideal_budget_per_person=100)))
+    draft = optimize_itinerary(p, use_solver=False, deadline_seconds=5).draft
+    analysis = group.analyze_draft(p, draft)
+    budget = next(c for c in analysis["conflicts"] if c["kind"] == "budget")
+    assert budget["candidate_ids"]
+    assert budget["alternative_available"] is None
+    assert analysis["source_fingerprint"] == p.fingerprint
