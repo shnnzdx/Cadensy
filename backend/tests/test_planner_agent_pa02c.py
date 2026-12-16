@@ -1481,7 +1481,8 @@ def test_fix04_context_integrity_priority_anchor_workspace_recovery_and_paginati
         remaining_research_summary={"web_searches": 5},
         max_chars=450,
     )
-    assert "budget_ceiling" in anchor_ok
+    assert "Required constraints are enforced by the server" in anchor_ok
+    assert "budget_ceiling" not in anchor_ok
     assert "2026-10-10..2026-10-11" in anchor_ok
 
     with pytest.raises(ContextBudgetExhaustedError):

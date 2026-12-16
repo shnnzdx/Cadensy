@@ -71,16 +71,8 @@ def export_run_snapshot(
     """Capture a consistent, sanitized, versioned snapshot of ``PlanningWorkspace``."""
     brief = workspace.brief
     trip_rev = brief.authoritative_plan.revision if brief else 0
-    hard_constraints = tuple(
-        {
-            "constraint_id": hc.constraint_id,
-            "kind": hc.kind,
-            "params": hc.params,
-            "safe_summary": hc.safe_summary,
-            "affected_member_count": hc.affected_member_count,
-        }
-        for hc in (brief.hard_constraints if brief else ())
-    )
+    # Recovery re-reads authorized constraints. Snapshots never need their values.
+    hard_constraints = ()
     places = tuple(
         {
             "place_id": p.place_id,
@@ -169,8 +161,16 @@ def export_run_snapshot(
         for c in workspace.evidence_store.conflicts_by_id.values()
     )
     draft_dict = _serialize_draft(workspace.draft_itinerary) if workspace.draft_itinerary else None
+    if draft_dict and brief and brief.member_preferences:
+        draft_dict["assumptions"] = []
+        draft_dict["tradeoffs"] = []
+        for day in draft_dict["days"]:
+            day["theme"] = ""
+            for activity in day["activities"]:
+                activity["rationale"] = ""
+                activity["place_name"] = workspace.protected_registry.redact(activity["place_name"])
     todos_tuple = tuple(
-        {"content": t.content, "status": t.status} for t in task_plan
+        {"content": workspace.protected_registry.redact(t.content), "status": t.status} for t in task_plan
     )
     # FIX-06: Export bounded raw source provenance records (capped excerpts, never
     # unlicensed full webpage bodies) so recovery can re-verify source_evidence_id + citation.
@@ -189,13 +189,26 @@ def export_run_snapshot(
         for src in raw_sources_map.values()
     )
 
+    # Evidence excerpts can contain echoed private text. Keep source references
+    # intact and redact free text before persisting the recovery artifact.
+    redact = workspace.protected_registry.redact
+    def safe_rows(rows, fields):
+        return tuple({k: redact(v) if k in fields and isinstance(v, str) else v
+                      for k, v in row.items()} for row in rows)
+    places = safe_rows(places, {"name", "local_name", "address", "opening_hours_text"})
+    facts = safe_rows(facts, {"supporting_excerpt"})
+    raw_sources = safe_rows(raw_sources, {"searchable_text"})
+    conflicts = safe_rows(conflicts, {"summary", "resolution_reason"})
+    if brief and brief.member_preferences:
+        todos_tuple = tuple({"content": "Planning task", "status": t.status} for t in task_plan)
+
     return RunSnapshot(
         schema_version=SNAPSHOT_SCHEMA_VERSION,
         run_id=workspace.run_id,
         trip_id=workspace.trip_id,
         actor_membership_id=workspace.actor_membership_id,
         trip_revision=trip_rev,
-        goal=goal,
+        goal=workspace.protected_registry.redact(goal),
         destination=brief.destination if brief else "",
         currency=brief.currency if brief else "USD",
         start_date_iso=brief.start_date.isoformat() if brief and brief.start_date else None,
@@ -214,15 +227,15 @@ def export_run_snapshot(
         planning_state={
             "skeleton": (
                 {
-                    "objectives": list(workspace.planning_skeleton.objectives),
+                    "objectives": [workspace.protected_registry.redact(x) for x in workspace.planning_skeleton.objectives],
                     "days": [
-                        {"day_date": d.day_date.isoformat(), "theme": d.theme,
-                         "unfilled_slots": list(d.unfilled_slots),
+                        {"day_date": d.day_date.isoformat(), "theme": workspace.protected_registry.redact(d.theme),
+                         "unfilled_slots": [workspace.protected_registry.redact(x) for x in d.unfilled_slots],
                          "candidate_place_ids": list(d.candidate_place_ids)}
                         for d in workspace.planning_skeleton.days
                     ],
-                    "required_experiences": list(workspace.planning_skeleton.required_experiences),
-                    "outstanding_blockers": list(workspace.planning_skeleton.outstanding_blockers),
+                    "required_experiences": [workspace.protected_registry.redact(x) for x in workspace.planning_skeleton.required_experiences],
+                    "outstanding_blockers": [workspace.protected_registry.redact(x) for x in workspace.planning_skeleton.outstanding_blockers],
                     "revision": workspace.planning_skeleton.revision,
                 }
                 if workspace.planning_skeleton else None
@@ -313,6 +326,7 @@ def restore_workspace_from_snapshot(
         brief=brief,
         goal=snapshot.goal,
     )
+    ws.protected_registry.register_group(brief)
 
     # FIX-06: Check trip_revision staleness against authoritative trip state
     current_rev = brief.authoritative_plan.revision
@@ -577,6 +591,8 @@ def restore_workspace_from_snapshot(
             brief, ws.evidence_by_place_id, ws.route_evidence_by_id,
             ws.planning_skeleton, ws.candidate_decisions, ws.evidence_store,
         ).fingerprint,
+        current_brief=brief,
+        require_current_brief=True,
     )
 
     return ws, dict(snapshot.consumed_usage)

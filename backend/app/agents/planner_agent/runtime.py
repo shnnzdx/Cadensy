@@ -96,6 +96,8 @@ Core rules:
    Use `optimize_itinerary` when cross-day allocation or scheduling is complex.
    It writes only a provisional Draft; research its missing route/fact list and
    run `validate_draft_itinerary` before claiming completion.
+   Use `get_key_alternatives` to review a few useful whole-trip replacements.
+   Alternatives never change the primary Draft. Describe only group-safe trade-offs.
 5. Be honest when blocked:
    - If required trip information (such as dates) is missing or ambiguous, call
      `submit_planner_outcome` with status="needs_clarification" and concrete
@@ -121,6 +123,7 @@ EXPECTED_EXPOSED_TOOL_NAMES: frozenset[str] = frozenset(
         "read_research_evidence",
         "update_draft_itinerary",
         "optimize_itinerary",
+        "get_key_alternatives",
         "validate_draft_itinerary",
         "submit_planner_outcome",
     }
@@ -312,6 +315,12 @@ def _build_progress_state(
     optional_gaps: list[str] = []
     irrelevant_gaps: list[str] = []
     brief = workspace.brief
+    from .group_intelligence import research_feedback
+    selected = ([a.place_id for d in workspace.draft_itinerary.days for a in d.activities]
+                if workspace.draft_itinerary else list(workspace.evidence_by_place_id))
+    group_feedback = (research_feedback(brief, workspace.evidence_by_place_id, selected,
+                                         workspace.group_search_categories)
+                      if brief and workspace.evidence_by_place_id else [])
     if brief is not None and not brief.planned_dates:
         known_gaps.append("trip_dates")
     if brief is not None:
@@ -386,6 +395,7 @@ def _build_progress_state(
         "planning_progress_events": len(workspace.planning_events),
         "stalled_model_turns": max(0, used_main - workspace.last_progress_turn) if workspace.last_progress_turn is not None else used_main,
         "recommended_next_action": next_action,
+        "group_research_actions": group_feedback[:3],
     }
 
 
@@ -718,6 +728,8 @@ async def run_planner_agent_async(
     workspace.protected_registry.register(
         [request.trip_id, request.actor_membership_id, *protected_secrets]
     )
+    workspace.protected_registry.register_group(brief)
+    safe_goal = workspace.protected_registry.redact(request.goal)
     if observer is not None:
         observer.bind_run(run_id=run_id, protected_registry=workspace.protected_registry)
 
@@ -746,7 +758,7 @@ async def run_planner_agent_async(
             summary_model=summary_model,
             lifecycle=lifecycle,
             context_accounting=context_accounting,
-            goal=request.goal,
+            goal=safe_goal,
             observer=observer,
             enable_pruning=enable_pruning,
             enable_summarization=enable_summarization,
@@ -762,7 +774,7 @@ async def run_planner_agent_async(
     raw_state: dict[str, Any] = {}
     user_message = (
         f"Plan a candidate multi-day itinerary for trip '{brief.trip_name}' "
-        f"in {brief.destination}.\nGoal: {request.goal}"
+        f"in {brief.destination}.\nGoal: {safe_goal}"
     )
 
     async def _invoke_with_cancellation() -> dict[str, Any]:
@@ -882,15 +894,14 @@ async def run_planner_agent_async(
             evidence_store=workspace.evidence_store,
         )
 
-    enforce_fresh = bool(brief.protected_commitments or (
-        workspace.draft_itinerary and workspace.draft_itinerary.optimization_source_fingerprint))
+    enforce_fresh = True
     try:
         latest_brief = await lifecycle.run_sync_db(
             lambda: trip_reader.read_trip_brief(
                 trip_id=request.trip_id, actor_membership_id=request.actor_membership_id,
             )
         , allow_closed=True) if enforce_fresh else None
-    except Exception:
+    except (Exception, asyncio.CancelledError):
         latest_brief = None
     final_validation = validate_draft_itinerary(
         brief=brief,
@@ -995,6 +1006,8 @@ def run_planner_agent(
     workspace.protected_registry.register(
         [request.trip_id, request.actor_membership_id, *protected_secrets]
     )
+    workspace.protected_registry.register_group(brief)
+    safe_goal = workspace.protected_registry.redact(request.goal)
     if observer is not None:
         observer.bind_run(run_id=run_id, protected_registry=workspace.protected_registry)
 
@@ -1022,7 +1035,7 @@ def run_planner_agent(
         summary_model=summary_model,
         lifecycle=lifecycle,
         context_accounting=context_accounting,
-        goal=request.goal,
+        goal=safe_goal,
         observer=observer,
         enable_pruning=enable_pruning,
         enable_summarization=enable_summarization,
@@ -1034,7 +1047,7 @@ def run_planner_agent(
     raw_state: dict[str, Any] = {}
     user_message = (
         f"Plan a candidate multi-day itinerary for trip '{brief.trip_name}' "
-        f"in {brief.destination}.\nGoal: {request.goal}"
+        f"in {brief.destination}.\nGoal: {safe_goal}"
     )
 
     try:
@@ -1102,15 +1115,14 @@ def run_planner_agent(
         )
 
     # INDEPENDENT FINAL VALIDATION (outside model discretion)
-    enforce_fresh = bool(brief.protected_commitments or (
-        workspace.draft_itinerary and workspace.draft_itinerary.optimization_source_fingerprint))
+    enforce_fresh = True
     try:
         latest_brief = lifecycle.run_sync_db_blocking(
             lambda: trip_reader.read_trip_brief(
                 trip_id=request.trip_id, actor_membership_id=request.actor_membership_id,
             )
         , allow_closed=True) if enforce_fresh else None
-    except Exception:
+    except (Exception, asyncio.CancelledError):
         latest_brief = None
     final_validation = validate_draft_itinerary(
         brief=brief,
@@ -1189,7 +1201,14 @@ def _last_ai_text(messages: list[Any]) -> str:
     return ""
 
 
-def _finalize_outcome(
+def _finalize_outcome(**kwargs) -> PlannerRunResult:
+    from .privacy_projection import project_outcome
+    workspace = kwargs["workspace"]
+    workspace.last_validation = kwargs["final_validation"]
+    return project_outcome(_decide_outcome(**kwargs), workspace)
+
+
+def _decide_outcome(
     *,
     workspace: PlanningWorkspace,
     final_validation: Any,

@@ -253,8 +253,8 @@ def test_p03_effective_facts_readiness_and_duplicate_vs_conflicting_fact_handlin
         unknown_price_place, brief=brief, evidence_store=EvidenceStore(),
         decision_status="selected",
     )
-    assert selected_unknown["research_required"] is True
-    assert "price" in selected_unknown["research_gaps"]
+    assert selected_unknown["research_required"] is False
+    assert "price" in selected_unknown["optional_gaps"]
     assert ser_unknown["effective_facts"]["price"]["status"] == "unknown"
 
     assert by_id["os-park"]["research_required"] is False

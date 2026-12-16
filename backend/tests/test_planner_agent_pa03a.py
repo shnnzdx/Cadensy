@@ -65,21 +65,20 @@ def test_skeleton_preserves_pace_flexible_needs_and_protected_anchors() -> None:
     })
     assert initial["status"] == "skeleton_updated"
     assert initial["protected_commitments"] == 1
-    assert initial["pace_considerations"][0].startswith("member_1:Relaxed")
+    assert len(initial["pace_considerations"]) == 1
     assert "rest" in initial["pace_considerations"][0]
-    assert initial["pace_considerations"][1].startswith("member_2:Full schedule")
-    assert "activity density" in initial["pace_considerations"][1]
+    assert "member_" not in str(initial["pace_considerations"])
     tools["update_planning_skeleton"].invoke({
         "objectives": ["Culture and nature"], "days": [],
     })
     assert ws.planning_skeleton.revision == 2
     assert ws.planning_skeleton.fixed_commitments == brief.protected_commitments
-    assert len(ws.planning_skeleton.pace_considerations) == 2
+    assert len(ws.planning_skeleton.pace_considerations) == 1
     anchor = build_domain_state_anchor(
         workspace=ws, todos=None, goal="Explore Kyoto", remaining_research_summary={}, max_chars=4000,
     )
     assert "Protected commitments" in anchor and "Booked Morning" in anchor
-    assert "Flexible constraints" in anchor and "walk_limit" in anchor
+    assert "flexible preferences" in anchor and "walk_limit" not in anchor
 
 
 def test_same_trip_goal_with_different_pace_changes_soft_planning_intent() -> None:
@@ -99,8 +98,9 @@ def test_same_trip_goal_with_different_pace_changes_soft_planning_intent() -> No
     }
     second_tools["update_planning_skeleton"].invoke({"objectives": ["Kyoto culture"]})
     assert first_ws.planning_skeleton.objectives == second_ws.planning_skeleton.objectives
-    assert first_ws.planning_skeleton.pace_considerations != second_ws.planning_skeleton.pace_considerations
-    assert all("balance of activities" in text for text in second_ws.planning_skeleton.pace_considerations)
+    from app.agents.planner_agent.group_intelligence import pace_cost
+    assert pace_cost(brief, [300]) != pace_cost(balanced, [300])
+    assert first_ws.planning_skeleton.pace_considerations == second_ws.planning_skeleton.pace_considerations
 
 
 def test_candidate_decisions_make_research_gaps_decision_linked_and_survive_snapshot() -> None:
@@ -129,7 +129,7 @@ def test_candidate_decisions_make_research_gaps_decision_linked_and_survive_snap
         "candidate_decisions": [{"place_id": "kyoto-unknown-cafe", "status": "selected"}],
     })
     state = _build_progress_state(workspace=ws, lifecycle=None, budget=PlannerBudget())
-    assert "price:kyoto-unknown-cafe" in state["known_required_research_gaps"]
+    assert "price:kyoto-unknown-cafe" in state["optional_research_gaps"]
     assert "opening_hours:kyoto-unknown-cafe" in state["known_required_research_gaps"]
     ws.goal = "Please research Hidden Alley Teahouse even if we do not visit."
     ws.candidate_decisions["kyoto-unknown-cafe"] = "discarded"
@@ -204,8 +204,9 @@ def test_unfilled_skeleton_need_cannot_be_certified_complete() -> None:
 
 
 def test_skeleton_revision_invalidates_a_previously_valid_draft() -> None:
-    brief, _, ws, tools = _setup()
+    brief, reader, ws, tools = _setup()
     ws.brief = replace(brief, end_date=brief.start_date)
+    reader._briefs[brief.trip_id] = ws.brief
     tools["search_places"].invoke({"query": "Kiyomizu"})
     tools["update_planning_skeleton"].invoke({
         "objectives": ["Visit a temple"],
@@ -254,7 +255,7 @@ def test_replacing_draft_drops_draft_only_selection_but_keeps_skeleton_and_goal_
     assert tools["update_draft_itinerary"].invoke(draft("kyoto-unknown-cafe"))["status"] == "draft_updated"
     assert "price:kyoto-unknown-cafe" in _build_progress_state(
         workspace=ws, lifecycle=None, budget=PlannerBudget(),
-    )["known_required_research_gaps"]
+    )["optional_research_gaps"]
     assert tools["update_draft_itinerary"].invoke(draft("kyoto-kiyomizu"))["status"] == "draft_updated"
     state = _build_progress_state(workspace=ws, lifecycle=None, budget=PlannerBudget())
     assert "price:kyoto-unknown-cafe" not in state["known_required_research_gaps"]
@@ -268,15 +269,16 @@ def test_replacing_draft_drops_draft_only_selection_but_keeps_skeleton_and_goal_
     assert ws.planning_skeleton.fixed_commitments == brief.protected_commitments
     assert "price:kyoto-unknown-cafe" in _build_progress_state(
         workspace=ws, lifecycle=None, budget=PlannerBudget(),
-    )["known_required_research_gaps"]
+    )["optional_research_gaps"]
     tools["update_planning_skeleton"].invoke({
         "objectives": ["Tea and temples"], "days": [],
         "candidate_decisions": [{"place_id": "kyoto-unknown-cafe", "status": "discarded"}],
     })
     ws.goal = "Please research Hidden Alley Teahouse even if we skip it."
-    assert "price:kyoto-unknown-cafe" in _build_progress_state(
-        workspace=ws, lifecycle=None, budget=PlannerBudget(),
-    )["known_required_research_gaps"]
+    from app.agents.planner_agent.tools import _workspace_place_readiness
+    assert "price" in _workspace_place_readiness(
+        ws, ws.evidence_by_place_id["kyoto-unknown-cafe"], brief,
+    )["research_gaps"]
 
 
 def test_research_gaps_use_candidate_activity_date_and_keep_unassigned_date_uncertainty() -> None:
@@ -352,10 +354,9 @@ def test_research_gaps_use_candidate_activity_date_and_keep_unassigned_date_unce
     assert saturday_place["effective_facts_date"] == "2026-10-10"
     assert saturday_place["gap_priority"] == "blocking"
     validation = tools["validate_draft_itinerary"].invoke({})
-    assert any(
-        c["kind"] == "budget_ceiling" and c["status"] == "violated"
-        for c in validation["constraint_evaluations"]
-    )
+    assert validation["constraint_evaluations"] == []
+    assert any(e["code"] == "REQUIRED_CONSTRAINT_REVIEW" for e in validation["errors"])
+    assert any(c.kind == "budget_ceiling" for c in ws.last_validation.violated_constraints)
 
 
 def test_repeated_empty_search_emits_strategy_advice_without_erasing_need() -> None:

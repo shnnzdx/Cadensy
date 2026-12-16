@@ -121,8 +121,11 @@ class PlanningWorkspace:
     last_progress_turn: int | None = None
     repeated_empty_search_count: int = 0
     _empty_search_keys: set[str] = field(default_factory=set)
+    group_search_categories: set[str] = field(default_factory=set)
     last_validation: ValidationReport | None = None
     optimization_fingerprint: str | None = None
+    # Internal only. Rebuilt by validation and bound to the input fingerprint.
+    group_analysis: dict[str, Any] | None = None
     proposed_outcome: ProposedOutcome | None = None
     tool_call_names: list[str] = field(default_factory=list)
     evidence_recovery_counts: dict[str, int] = field(default_factory=dict)
@@ -476,7 +479,11 @@ def build_planner_tools(
                 trip_id=workspace.trip_id,
                 actor_membership_id=workspace.actor_membership_id,
             )
+        workspace.protected_registry.register_group(workspace.brief)
         return workspace.brief
+
+    def safe_text(value: str) -> str:
+        return workspace.protected_registry.redact(value)
 
     def _serialize_workspace_place(place: PlaceEvidence, brief: TripPlanningBrief) -> dict[str, Any]:
         result = _serialize_place(place)
@@ -520,8 +527,8 @@ def build_planner_tools(
             if any(pid not in workspace.evidence_by_place_id for pid in day.candidate_place_ids):
                 return {"status": "rejected", "error": "Day intent references an undiscovered place."}
             parsed_days.append(PlanningDayIntent(
-                day_date=day_date, theme=day.theme.strip(),
-                unfilled_slots=tuple(s.strip() for s in day.unfilled_slots if s.strip()),
+                day_date=day_date, theme=safe_text(day.theme.strip()),
+                unfilled_slots=tuple(safe_text(s.strip()) for s in day.unfilled_slots if s.strip()),
                 candidate_place_ids=tuple(day.candidate_place_ids),
             ))
         if len({d.day_date for d in parsed_days}) != len(parsed_days):
@@ -538,10 +545,10 @@ def build_planner_tools(
         pace = pace_planning_considerations(brief.member_preferences)
         next_revision = 1 if workspace.planning_skeleton is None else workspace.planning_skeleton.revision + 1
         skeleton = PlanningSkeleton(
-            objectives=tuple(s.strip() for s in objectives if s.strip()),
+            objectives=tuple(safe_text(s.strip()) for s in objectives if s.strip()),
             days=tuple(parsed_days),
-            required_experiences=tuple(s.strip() for s in required_experiences or () if s.strip()),
-            outstanding_blockers=tuple(s.strip() for s in outstanding_blockers or () if s.strip()),
+            required_experiences=tuple(safe_text(s.strip()) for s in required_experiences or () if s.strip()),
+            outstanding_blockers=tuple(safe_text(s.strip()) for s in outstanding_blockers or () if s.strip()),
             pace_considerations=pace,
             fixed_commitments=brief.protected_commitments,
             revision=next_revision,
@@ -551,6 +558,7 @@ def build_planner_tools(
         def _commit() -> None:
             workspace.planning_skeleton = skeleton
             workspace.last_validation = None
+            workspace.group_analysis = None
             workspace.optimization_fingerprint = None
             if workspace.first_skeleton_turn is None:
                 workspace.first_skeleton_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
@@ -585,6 +593,7 @@ def build_planner_tools(
                 workspace.evidence_store.register_place_source(place)
             if places:
                 workspace.last_validation = None
+                workspace.group_analysis = None
                 workspace.optimization_fingerprint = None
             if not places:
                 if search_key in workspace._empty_search_keys:
@@ -625,6 +634,9 @@ def build_planner_tools(
         limit: int = 12,
     ) -> dict[str, Any]:
         workspace.tool_call_names.append("search_places")
+        if category:
+            with workspace._commit_lock:
+                workspace.group_search_categories.add(category.strip().casefold())
         brief = _ensure_brief()
         places, errors, status = router.search_places(
             destination=brief.destination,
@@ -653,6 +665,9 @@ def build_planner_tools(
         limit: int = 12,
     ) -> dict[str, Any]:
         workspace.tool_call_names.append("search_places")
+        if category:
+            with workspace._commit_lock:
+                workspace.group_search_categories.add(category.strip().casefold())
         brief = _ensure_brief()
         places, errors, status = await router.asearch_places(
             destination=brief.destination,
@@ -690,6 +705,7 @@ def build_planner_tools(
                 workspace.evidence_by_place_id[place.place_id] = place
                 workspace.evidence_store.register_place_source(place)
                 workspace.last_validation = None
+                workspace.group_analysis = None
                 workspace.optimization_fingerprint = None
 
             committed, _ = workspace.commit_if_active(lifecycle, _write)
@@ -733,6 +749,7 @@ def build_planner_tools(
                 workspace.evidence_store.register_place_source(p)
             if fetched:
                 workspace.last_validation = None
+                workspace.group_analysis = None
                 workspace.optimization_fingerprint = None
             known = list(workspace.evidence_by_place_id.values())
             match = resolve_web_candidate_to_places(
@@ -1100,6 +1117,7 @@ def build_planner_tools(
                 entity_identity_verified=entity_ok,
             )
             workspace.last_validation = None
+            workspace.group_analysis = None
             workspace.optimization_fingerprint = None
             return fact_obj, note_str
 
@@ -1408,7 +1426,7 @@ def build_planner_tools(
                             start_hour=float(act.start_hour),
                             duration_min=act.duration_min,
                             is_meal=False,
-                            rationale=act.rationale,
+                            rationale=safe_text(act.rationale),
                             price_per_person=None,
                             source="unverified",
                             unknown_fields=("unverified_place",),
@@ -1443,7 +1461,7 @@ def build_planner_tools(
                                 else evidence.duration_min
                             ),
                             is_meal=evidence.is_meal_venue,
-                            rationale=act.rationale,
+                            rationale=safe_text(act.rationale),
                             price_per_person=resolved_price,
                             source=evidence.provenance.source.value,
                             unknown_fields=eff.missing_fields,
@@ -1465,7 +1483,7 @@ def build_planner_tools(
                 DraftDay(
                     day_index=day_obj.day_index,
                     day_date=parsed_date,
-                    theme=day_obj.theme,
+                    theme=safe_text(day_obj.theme),
                     activities=tuple(draft_activities),
                     planned_legs=planned_legs,
                 )
@@ -1477,8 +1495,8 @@ def build_planner_tools(
             days=tuple(parsed_days),
             estimated_known_cost_per_person=None,
             has_unknown_prices=True,
-            assumptions=tuple(assumptions or ()),
-            tradeoffs=tuple(tradeoffs or ()),
+            assumptions=tuple(safe_text(s) for s in assumptions or ()),
+            tradeoffs=tuple(safe_text(s) for s in tradeoffs or ()),
             optimization_source_fingerprint=(workspace.draft_itinerary.optimization_source_fingerprint
                                               if workspace.draft_itinerary else None),
             optimization_required_validation=bool(workspace.draft_itinerary and
@@ -1497,6 +1515,7 @@ def build_planner_tools(
                 workspace.first_draft_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
             workspace.last_progress_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
             workspace.last_validation = None
+            workspace.group_analysis = None
             workspace.optimization_fingerprint = None
             workspace.planning_events.append("draft_updated")
             # Draft membership is the provisional selection. Explicit Skeleton
@@ -1545,15 +1564,34 @@ def build_planner_tools(
             return _optimization_problem_unlocked()
 
     def _record_optimization(result: Any, problem: OptimizationProblem) -> dict[str, Any]:
+        from .group_alternatives import _brief_state
+        active, _ = workspace.commit_if_active(lifecycle, lambda: None)
+        if not active:
+            return {"status": "rejected", "error": "Run is closed or cancelled."}
+        try:
+            current = (lifecycle.run_sync_db_blocking(
+                lambda: trip_reader.read_trip_brief(trip_id=workspace.trip_id,
+                                                    actor_membership_id=workspace.actor_membership_id)
+            ) if lifecycle else trip_reader.read_trip_brief(
+                trip_id=workspace.trip_id, actor_membership_id=workspace.actor_membership_id))
+        except Exception:
+            with workspace._commit_lock:
+                workspace.group_analysis = None
+                workspace.last_validation = None
+            return {"status": "stale", "error": "Current authorization could not be verified."}
         stale = False
         def _commit_optimized() -> None:
             nonlocal stale
-            if problem.fingerprint != _optimization_problem_unlocked().fingerprint:
+            if (current is None or _brief_state(current) != _brief_state(problem.brief)
+                    or problem.fingerprint != _optimization_problem_unlocked().fingerprint):
+                workspace.group_analysis = None
+                workspace.last_validation = None
                 stale = True
                 return
             if result.draft is not None:
                 workspace.draft_itinerary = result.draft
                 workspace.last_validation = None
+                workspace.group_analysis = None
                 workspace.optimization_fingerprint = result.source_fingerprint
                 workspace.planning_events.append("draft_optimized")
                 if workspace.first_draft_turn is None:
@@ -1568,14 +1606,12 @@ def build_planner_tools(
             "status": result.status.value,
             "method": result.method,
             "draft_updated": result.draft is not None,
-            "source_fingerprint": result.source_fingerprint,
             "provisional_reasons": list(result.provisional_reasons)[:20],
             "blockers": list(result.blockers),
             "route_verification_needed": [list(pair) for pair in result.route_verification_needed],
             "candidate_count": result.candidate_count,
             "route_edges_considered": result.route_edges_considered,
             "elapsed_ms": result.elapsed_ms,
-            "objective_components": dict(result.objective_components),
             "time_granularity_min": result.time_granularity_min,
             "note": "Candidate only. INFEASIBLE applies to the current candidate pool, not the destination. Research missing facts and routes, then run independent validation.",
         }
@@ -1617,13 +1653,52 @@ def build_planner_tools(
         args_schema=OptimizeItineraryArgs,
     )
 
+    @tool("get_key_alternatives")
+    def get_key_alternatives() -> dict[str, Any]:
+        """Review up to two useful replacements against the whole current Draft."""
+        from .group_alternatives import key_alternatives
+        import time
+
+        problem = _optimization_problem()
+        with workspace._commit_lock:
+            primary = copy.deepcopy(workspace.draft_itinerary)
+        current = (lifecycle.run_sync_db_blocking(
+            lambda: trip_reader.read_trip_brief(trip_id=workspace.trip_id,
+                                                actor_membership_id=workspace.actor_membership_id)
+        ) if lifecycle else trip_reader.read_trip_brief(
+            trip_id=workspace.trip_id, actor_membership_id=workspace.actor_membership_id))
+        remaining = lifecycle.clock.remaining_seconds() if lifecycle else 1.0
+        alternatives = key_alternatives(problem, primary, current_brief=current,
+                                         deadline_at=time.monotonic() + min(1.0, max(0, remaining - 0.2)))
+        with workspace._commit_lock:
+            if (problem.fingerprint != _optimization_problem_unlocked().fingerprint
+                    or primary != workspace.draft_itinerary):
+                return {"status": "stale", "alternatives": []}
+        def impacts(alternative):
+            notes = []
+            if alternative.cost_change is not None and alternative.cost_change < 0:
+                notes.append("Lower verified activity cost.")
+            if alternative.travel_minutes_change is not None and alternative.travel_minutes_change < 0:
+                notes.append("Less verified travel time.")
+            return notes or ["Changes the experience mix. Review the full schedule."]
+        return {"status": "review_only", "alternatives": [
+            {"replaced_place_id": a.replaced_place_id, "replacement_place_id": a.replacement_place_id,
+             "day": a.day.isoformat(), "validation": "validated" if a.validated else "provisional",
+             "start_hour": next(x.start_hour for d in a.draft.days for x in d.activities
+                                if x.place_id == a.replacement_place_id),
+             "duration_min": next(x.duration_min for d in a.draft.days for x in d.activities
+                                  if x.place_id == a.replacement_place_id),
+             "cost_change": a.cost_change, "travel_minutes_change": a.travel_minutes_change,
+             "impact": impacts(a),
+             "assumptions": "Cost and travel changes are unknown when supporting evidence is incomplete."}
+            for a in alternatives]}
+
     @tool("validate_draft_itinerary")
     def validate_draft_itinerary_tool() -> dict[str, Any]:
         """Run the independent deterministic validator on the current Draft Itinerary and return errors and warnings."""
         workspace.tool_call_names.append("validate_draft_itinerary")
         brief = _ensure_brief()
-        enforce_fresh = bool(brief.protected_commitments or (
-            workspace.draft_itinerary and workspace.draft_itinerary.optimization_source_fingerprint))
+        enforce_fresh = True
         try:
             latest_brief = lifecycle.run_sync_db_blocking(
                 lambda: trip_reader.read_trip_brief(
@@ -1671,6 +1746,13 @@ def build_planner_tools(
                 require_current_brief=enforce_fresh,
             )
             workspace.last_validation = rep
+            if validation_draft is not None and not any(
+                f.code in {"STALE_AUTHORIZED_TRIP_FACTS", "STALE_OPTIMIZATION_RESULT"} for f in rep.errors
+            ):
+                from .group_intelligence import analyze_draft
+                workspace.group_analysis = analyze_draft(validation_problem, validation_draft, rep)
+            else:
+                workspace.group_analysis = None
             workspace.planning_events.append("validation_attempted")
             return rep
 
@@ -1697,11 +1779,11 @@ def build_planner_tools(
         outcome_status = PlannerOutcomeStatus(status)
         proposed = ProposedOutcome(
             status=outcome_status,
-            summary=summary.strip(),
-            clarifying_questions=tuple(clarifying_questions or ()),
-            blockers=tuple(blockers or ()),
-            assumptions=tuple(assumptions or ()),
-            tradeoffs=tuple(tradeoffs or ()),
+            summary=safe_text(summary.strip()),
+            clarifying_questions=tuple(safe_text(s) for s in clarifying_questions or ()),
+            blockers=tuple(safe_text(s) for s in blockers or ()),
+            assumptions=tuple(safe_text(s) for s in assumptions or ()),
+            tradeoffs=tuple(safe_text(s) for s in tradeoffs or ()),
         )
         committed, _ = workspace.commit_if_active(
             lifecycle, lambda: setattr(workspace, "proposed_outcome", proposed)
@@ -1733,6 +1815,7 @@ def build_planner_tools(
         read_research_evidence,
         update_draft_itinerary,
         optimize_itinerary_tool,
+        get_key_alternatives,
         validate_draft_itinerary_tool,
         submit_planner_outcome,
     ]
@@ -1791,6 +1874,12 @@ def build_planner_tools(
 
 
 def _serialize_brief(brief: TripPlanningBrief) -> dict[str, Any]:
+    from .group_intelligence import shared_preferences
+    submitted = [p for p in brief.member_preferences if p.submitted]
+    shared_budgets = [p.ideal_budget_per_person for p in submitted]
+    share_budget = (bool(submitted) and all(p.budget_visibility == "everyone"
+                    and (p.budget_currency or brief.currency) == brief.currency
+                    and p.ideal_budget_per_person is not None for p in submitted))
     return {
         "trip_name": brief.trip_name,
         "destination": brief.destination,
@@ -1799,26 +1888,10 @@ def _serialize_brief(brief: TripPlanningBrief) -> dict[str, Any]:
         "planned_dates": [d.isoformat() for d in brief.planned_dates],
         "currency": brief.currency,
         "participant_count": brief.participant_count,
-        "hard_constraints": [
-            {
-                "constraint_id": hc.constraint_id,
-                "kind": hc.kind,
-                "params": hc.params,
-                "safe_summary": hc.safe_summary,
-                "affected_member_count": hc.affected_member_count,
-            }
-            for hc in brief.hard_constraints
-        ],
-        "flexible_constraints": [
-            {
-                "constraint_id": fc.constraint_id,
-                "kind": fc.kind,
-                "params": fc.params,
-                "safe_summary": fc.safe_summary,
-                "affected_member_count": fc.affected_member_count,
-            }
-            for fc in brief.flexible_constraints
-        ],
+        "hard_constraints": [],
+        "flexible_constraints": [],
+        "shared_constraints": shared_preferences(brief),
+        "group_guidance": "Coordinate varied experiences, cost and activity intensity. The server checks private requirements.",
         "protected_commitments": [
             {
                 "item_id": c.item_id,
@@ -1834,20 +1907,12 @@ def _serialize_brief(brief: TripPlanningBrief) -> dict[str, Any]:
             for c in brief.protected_commitments
         ],
         "soft_preferences": {
-            "interests": list(brief.soft_preferences.interests),
-            "travel_styles": list(brief.soft_preferences.travel_styles),
-            "ideal_budget_per_person": brief.soft_preferences.ideal_budget_per_person,
-            "notes": list(brief.soft_preferences.notes),
+            "interests": [],
+            "travel_styles": [],
+            "ideal_budget_per_person": round(sum(shared_budgets) / len(shared_budgets), 2) if share_budget else None,
+            "notes": [],
         },
-        "member_preferences": [
-            {
-                "member_slot": mp.member_slot,
-                "interests": list(mp.interests),
-                "travel_style": mp.travel_style,
-                "ideal_budget_per_person": mp.ideal_budget_per_person,
-            }
-            for mp in brief.member_preferences
-        ],
+        "member_preferences": [],
         "authoritative_plan": {
             "status": brief.authoritative_plan.status,
             "revision": brief.authoritative_plan.revision,
@@ -1986,10 +2051,6 @@ def _build_place_readiness(
     )
     eff = effective_by_date[0]
 
-    hc_kinds = {hc.kind for hc in (brief.hard_constraints if brief else ())}
-    has_budget_hc = "budget_ceiling" in hc_kinds
-    has_dietary_hc = "dietary" in hc_kinds
-
     effective_facts: dict[str, Any] = {
         "price": {
             "value": (
@@ -2029,14 +2090,14 @@ def _build_place_readiness(
     hours_dates = _missing_dates(lambda fact: not fact.opening_hours_verified)
     dietary_dates = _missing_dates(lambda fact: place.is_meal_venue and not fact.dietary_verified)
     if price_dates:
-        if has_budget_hc or explicit_target:
+        if explicit_target:
             required_gaps.append("price")
         else:
             optional_gaps.append("price")
     if hours_dates:
         required_gaps.append("opening_hours")
     if dietary_dates:
-        if has_dietary_hc or explicit_target:
+        if explicit_target:
             required_gaps.append("dietary")
         else:
             optional_gaps.append("dietary")
@@ -2066,7 +2127,7 @@ def _build_place_readiness(
         research_required = False
         readiness = (
             "irrelevant_gap" if decision_status == "discarded" else "optional_gap"
-        ) if decision_gaps or conflicting_facts else "sufficient_for_current_decision"
+        ) if decision_gaps or optional_gaps or conflicting_facts else "sufficient_for_current_decision"
         if decision_status == "discarded":
             irrelevant_gaps = [*decision_gaps, *optional_gaps]
             optional_gaps = []
@@ -2131,37 +2192,28 @@ def _serialize_place(
 
 
 def _serialize_validation(report: ValidationReport) -> dict[str, Any]:
+    from .privacy_projection import project_validation
+    report = project_validation(report)
+    def project(findings):
+        result, private_seen = [], False
+        for finding in findings:
+            if "CONSTRAINT" in finding.code or finding.code == "CURRENCY_CONVERSION_MISSING":
+                if not private_seen:
+                    result.append({"code": "REQUIRED_CONSTRAINT_REVIEW",
+                                   "message": "A required constraint needs attention.",
+                                   "day_index": None, "place_id": None})
+                    private_seen = True
+            else:
+                result.append({"code": finding.code, "message": finding.message,
+                               "day_index": finding.day_index, "place_id": finding.place_id})
+        return result
     return {
         "is_valid": report.is_valid,
         "checked_activity_count": report.checked_activity_count,
         "known_cost_per_person": report.known_cost_per_person,
         "unknown_price_count": report.unknown_price_count,
         "estimated_walk_km_by_day": report.estimated_walk_km_by_day,
-        "constraint_evaluations": [
-            {
-                "constraint_id": c.constraint_id,
-                "kind": c.kind,
-                "status": c.status.value,
-                "reason": c.reason,
-            }
-            for c in report.constraint_evaluations
-        ],
-        "errors": [
-            {
-                "code": f.code,
-                "message": f.message,
-                "day_index": f.day_index,
-                "place_id": f.place_id,
-            }
-            for f in report.errors
-        ],
-        "warnings": [
-            {
-                "code": f.code,
-                "message": f.message,
-                "day_index": f.day_index,
-                "place_id": f.place_id,
-            }
-            for f in report.warnings
-        ],
+        "constraint_evaluations": [],
+        "errors": project(report.errors),
+        "warnings": project(report.warnings),
     }

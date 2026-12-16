@@ -6,9 +6,9 @@ Design invariants:
   Session, extracts detached domain value objects, and closes immediately.
 - Authorization is checked at the capability boundary: only active,
   non-quarantined participants of ``trip_id`` may read that trip's facts.
-- Privacy boundary: ``MemberConstraintPrivate`` is NEVER queried here; member
-  names, user IDs, emails, and membership IDs are never included in returned
-  planning briefs.
+- Privacy boundary: only constraint visibility metadata is read from
+  MemberConstraintPrivate. Private text and member identities are excluded
+  from the detached brief.
 - Deterministic fixture readers implement the exact same protocols so tests
   exercise the real Planner Agent runtime without live DB or paid APIs.
 """
@@ -16,6 +16,8 @@ Design invariants:
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
+import hashlib
 from datetime import date, datetime, timezone
 from typing import Protocol
 
@@ -24,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from ...db.models import (
     MemberConstraint,
+    MemberConstraintPrivate,
     Plan,
     PlanItem,
     TimeCard,
@@ -34,6 +37,7 @@ from ...db.models import (
 from ...domain.constraints.engine import SAFE_TEXT
 from ...domain.constraints.types import ConstraintKind
 from ...domain.plans.workspace_cards import project_workspace
+from ...domain.plans.current_plan import current_plan_for_trip
 from ...domain.membership_policy import (
     current_participant_membership_clause,
     is_current_participant,
@@ -152,9 +156,7 @@ class SqlAlchemyTripFactsReader:
                     else []
                 )
 
-                plan = session.scalar(
-                    select(Plan).where(Plan.trip_id == trip_id).limit(1)
-                )
+                plan = current_plan_for_trip(session, trip_id)
                 plan_summary = AuthoritativePlanSummary()
                 protected_commitments: tuple[ProtectedCommitment, ...] = ()
                 if plan is not None:
@@ -202,15 +204,28 @@ class SqlAlchemyTripFactsReader:
                         locked_or_booked_count=locked_count,
                     )
 
+                submitted_ids = {m.id for m in active_members if m.status == "preferences_submitted"}
+                submitted_prefs = [p for p in prefs if p.trip_membership_id in submitted_ids]
                 hard_constraints = _aggregate_hard_constraints(
                     raw_constraints=[row for row in raw_constraints if row.importance == "required"],
-                    prefs=prefs,
+                    prefs=submitted_prefs, trip_currency=trip.currency or "USD",
                 )
+                if any(p.maximum_budget is not None and p.maximum_budget >= 0
+                       and p.currency != trip.currency for p in submitted_prefs):
+                    hard_constraints += (HardConstraintSpec(
+                        "hc-budget-currency", "budget_ceiling",
+                        {"currency_unverified": True}, "Required budget currency needs conversion.",
+                    ),)
                 flexible_constraints = _aggregate_flexible_constraints(
                     [row for row in raw_constraints if row.importance == "flexible"]
                 )
-                soft_prefs = _aggregate_soft_preferences(prefs)
-                member_prefs = _anonymize_member_preferences(prefs)
+                soft_prefs = _aggregate_soft_preferences(submitted_prefs)
+                # Read visibility metadata only. Private wording never enters this reader.
+                visibility = dict(session.execute(
+                    select(MemberConstraintPrivate.constraint_id, MemberConstraintPrivate.visibility)
+                    .where(MemberConstraintPrivate.constraint_id.in_([r.id for r in raw_constraints]))
+                ).all())
+                member_prefs = _member_profiles(active_members, prefs, raw_constraints, visibility)
 
                 unknown_facts: list[str] = []
                 if trip.preferred_start_date is None or trip.preferred_end_date is None:
@@ -426,6 +441,7 @@ def _aggregate_hard_constraints(
     *,
     raw_constraints: Sequence[MemberConstraint],
     prefs: Sequence[Preference],
+    trip_currency: str | None = None,
 ) -> tuple[HardConstraintSpec, ...]:
     """Anonymize and normalize required constraints without leaking identity."""
     specs: list[HardConstraintSpec] = []
@@ -451,6 +467,7 @@ def _aggregate_hard_constraints(
         float(p.maximum_budget)
         for p in prefs
         if p.maximum_budget is not None and p.maximum_budget >= 0
+        and (trip_currency is None or p.currency == trip_currency)
     ]
     if max_budgets:
         tightest = min(max_budgets)
@@ -568,3 +585,39 @@ def _anonymize_member_preferences(
             )
         )
     return tuple(profiles)
+
+
+def _member_profiles(members, prefs, constraints, visibility) -> tuple[AnonymousMemberPreference, ...]:
+    """Join by membership before removing identity. Missing submissions retain a slot."""
+    by_member = {p.trip_membership_id: p for p in prefs}
+    result = []
+    for member in members:
+        pref = by_member.get(member.id)
+        # Legacy submitted rows may lack a timestamp. Membership status is
+        # the product's authoritative submission state.
+        submitted = bool(pref and member.status == "preferences_submitted")
+        rows = [r for r in constraints if r.trip_membership_id == member.id]
+        flexible = tuple(
+            replace(_aggregate_flexible_constraints([r])[0], visibility=visibility.get(r.id, "planning_only"))
+            for r in rows if r.importance == "flexible"
+        )
+        required = tuple(
+            replace(_aggregate_hard_constraints(raw_constraints=[r], prefs=())[0],
+                    visibility=visibility.get(r.id, "planning_only"))
+            for r in rows if r.importance == "required"
+        )
+        result.append(AnonymousMemberPreference(
+            member_slot="member_" + hashlib.sha256(member.id.encode()).hexdigest()[:20],
+            interests=tuple(str(x).strip() for x in (pref.top_interests or ()) if str(x).strip()) if submitted else (),
+            travel_style=pref.travel_style if submitted else None,
+            ideal_budget_per_person=(
+                float(pref.ideal_budget) if submitted and pref.ideal_budget is not None
+                and pref.ideal_budget >= 0 else None
+            ),
+            submitted=submitted,
+            budget_currency=pref.currency if submitted else None,
+            budget_visibility=pref.budget_visibility if pref else "planning_only",
+            flexible_constraints=flexible,
+            required_constraints=required,
+        ))
+    return tuple(result)

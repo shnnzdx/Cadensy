@@ -1330,6 +1330,15 @@ class AdaptiveResearchRouter:
     # Structured Place Discovery (Cache / Fixture + optional Geoapify v2)
     # ------------------------------------------------------------------
 
+    def _guard_place_filters(self, category, tags):
+        if self._protected is None:
+            return
+        from .group_intelligence import PUBLIC_RESEARCH_CATEGORIES
+        if category and category.strip().casefold() not in PUBLIC_RESEARCH_CATEGORIES:
+            self._protected.check_outbound_text(category)
+        for tag in tags:
+            self._protected.check_outbound_text(tag)
+
     def search_places(
         self,
         *,
@@ -1343,6 +1352,11 @@ class AdaptiveResearchRouter:
         radius_m: int | None = None,
         limit: int = 12,
     ) -> tuple[tuple[PlaceEvidence, ...], list[dict[str, str]], str]:
+        try:
+            self._guard_place_filters(category, tags)
+        except SecurityBoundaryError as exc:
+            self.usage.blocked_security_requests += 1
+            return (), [{"code": exc.code, "message": exc.message}], "blocked"
         if query and query.strip():
             try:
                 query = sanitize_and_guard_outbound_query(
@@ -1551,6 +1565,11 @@ class AdaptiveResearchRouter:
         """Native async place discovery: bounded sync cache reader + async Geoapify (FIX-01)."""
         if self._lifecycle is not None:
             self._lifecycle.check_active()
+        try:
+            self._guard_place_filters(category, tags)
+        except SecurityBoundaryError as exc:
+            self.usage.blocked_security_requests += 1
+            return (), [{"code": exc.code, "message": exc.message}], "blocked"
         if query and query.strip():
             try:
                 query = sanitize_and_guard_outbound_query(

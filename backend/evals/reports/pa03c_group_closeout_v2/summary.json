@@ -1,0 +1,131 @@
+{
+  "code_sha": "37d17426af9eed9de10d9f3fbbdf6888d950e56d",
+  "dataset": "pa03c_group_closeout_v2",
+  "comparison": "Same current engine, candidate pool, evidence, constraints and 5-second budget. Group-disabled mode is an ablation, not a historical PA-03B reproduction.",
+  "fairness": {
+    "current_engine_group_disabled_ablation": {
+      "status": "optimal",
+      "valid": true,
+      "minimum_exact_coverage": 1.0,
+      "selected": [
+        "p0",
+        "p2"
+      ],
+      "elapsed_ms": 2954.87
+    },
+    "group_heuristic": {
+      "status": "feasible",
+      "valid": true,
+      "minimum_exact_coverage": 1.0,
+      "selected": [
+        "p1",
+        "p2"
+      ],
+      "elapsed_ms": 2.89
+    },
+    "group_cp_sat": {
+      "status": "optimal",
+      "valid": true,
+      "minimum_exact_coverage": 1.0,
+      "selected": [
+        "p1",
+        "p2"
+      ],
+      "elapsed_ms": 17.04
+    }
+  },
+  "pace_fixed_drafts": {
+    "short_route": {
+      "profile": [
+        {
+          "activity_minutes": 120,
+          "known_travel_minutes": 10,
+          "rest_opportunity_minutes": 530,
+          "status": "known"
+        }
+      ],
+      "pace_cost": 14,
+      "independent_rest_minutes": 530
+    },
+    "long_route": {
+      "profile": [
+        {
+          "activity_minutes": 120,
+          "known_travel_minutes": 60,
+          "rest_opportunity_minutes": 480,
+          "status": "known"
+        }
+      ],
+      "pace_cost": 24,
+      "independent_rest_minutes": 480
+    },
+    "missing_route": {
+      "profile": [
+        {
+          "activity_minutes": 120,
+          "known_travel_minutes": 0,
+          "rest_opportunity_minutes": null,
+          "status": "unknown"
+        }
+      ],
+      "lower_bound_pace_cost": 12
+    }
+  },
+  "scripted_runtime": {
+    "status": "completed",
+    "valid": true,
+    "selected": [
+      "new-park"
+    ],
+    "minimum_exact_coverage": 1.0,
+    "provider_requests": [
+      {
+        "categories": [
+          "leisure.park",
+          "tourism.sights",
+          "natural"
+        ],
+        "query": null
+      }
+    ],
+    "outbound_canary_violations": [],
+    "trace": [
+      {
+        "event": "tool_call_requested",
+        "tool": "search_places"
+      },
+      {
+        "event": "tool_call_requested",
+        "tool": "search_places"
+      },
+      {
+        "event": "tool_call_requested",
+        "tool": "optimize_itinerary"
+      },
+      {
+        "event": "tool_call_requested",
+        "tool": "validate_draft_itinerary"
+      },
+      {
+        "event": "validation_completed",
+        "tool": null
+      },
+      {
+        "event": "tool_call_requested",
+        "tool": "submit_planner_outcome"
+      }
+    ]
+  },
+  "protected": {
+    "minimum_coverage": 1000,
+    "activity_minutes": [
+      60
+    ],
+    "budget_deviation": {
+      "status": "known",
+      "lower": 5.0,
+      "upper": 5.0
+    }
+  },
+  "limitations": "Exact-tag coverage is a synthetic proxy. Unknown routes leave rest unknown. No satisfaction or destination-wide feasibility claim is made."
+}

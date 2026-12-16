@@ -251,11 +251,7 @@ def build_domain_state_anchor(
             f"currency={brief.currency}, participants={brief.participant_count}"
         )
         if brief.hard_constraints:
-            hc_parts = [
-                f"{hc.kind}({json.dumps(hc.params, ensure_ascii=False)})"
-                for hc in brief.hard_constraints
-            ]
-            essential_lines.append("Hard constraints (anonymized): " + "; ".join(hc_parts))
+            essential_lines.append("Required constraints are enforced by the server.")
         if brief.protected_commitments:
             essential_lines.append(
                 "Protected commitments (read-only): " + "; ".join(
@@ -290,6 +286,8 @@ def build_domain_state_anchor(
             f"repeated_empty={progress_state.get('repeated_empty_search_count')}, "
             f"relevant_gaps={progress_state.get('relevant_research_gaps') or []}"
         )
+        if progress_state.get("group_research_actions"):
+            optional_lines.append(f"Public research actions: {progress_state['group_research_actions'][:3]}")
     if workspace.planning_skeleton is not None:
         s = workspace.planning_skeleton
         optional_lines.append(
@@ -300,12 +298,7 @@ def build_domain_state_anchor(
             f"pace={list(s.pace_considerations)}"
         )
     if brief is not None and brief.flexible_constraints:
-        optional_lines.append(
-            "Flexible constraints: " + "; ".join(
-                f"{fc.kind}({json.dumps(fc.params, ensure_ascii=False)})"
-                for fc in brief.flexible_constraints
-            )
-        )
+        optional_lines.append("Coordinate flexible preferences across the whole trip.")
     if workspace.last_validation is not None:
         v = workspace.last_validation
         err_codes = [f.code for f in v.errors[:8]]
@@ -374,10 +367,6 @@ def build_domain_state_anchor(
         ]
         optional_lines.append("Stored routes: " + "; ".join(route_refs))
 
-    if brief is not None and brief.soft_preferences.interests:
-        optional_lines.append(
-            "Group interests: " + ", ".join(brief.soft_preferences.interests[:6])
-        )
 
     selected = list(essential_lines)
     current_len = len(essential_block)
@@ -754,6 +743,23 @@ class ProgressiveContextMiddleware(AgentMiddleware):
             m
             for m in request.messages
             if not (isinstance(m, HumanMessage) and m.name == ANCHOR_MESSAGE_NAME)
+        ]
+        registry = self._workspace.protected_registry
+        def redact_value(value):
+            if isinstance(value, str):
+                return registry.redact(value)
+            if isinstance(value, dict):
+                return {k: redact_value(v) for k, v in value.items()}
+            if isinstance(value, list):
+                return [redact_value(v) for v in value]
+            return value
+        # Historical model messages may echo a private value supplied in the
+        # user goal or in a rejected tool call. Only the next request is copied.
+        clean_messages = [
+            m.model_copy(update={"content": redact_value(m.content),
+                                 "tool_calls": redact_value(m.tool_calls),
+                                 "additional_kwargs": redact_value(m.additional_kwargs)})
+            if isinstance(m, AIMessage) else m for m in clean_messages
         ]
         anchor_msg = HumanMessage(content=anchor_text, name=ANCHOR_MESSAGE_NAME)
         candidate_messages: list[AnyMessage] = [anchor_msg, *clean_messages]

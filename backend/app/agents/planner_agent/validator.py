@@ -576,11 +576,8 @@ def validate_draft_itinerary(
 
             # FIX-02: Every consecutive activity pair contributes its ground transport cost
             # (free for explicit walk/bicycle, explicit estimated_cost if provided, or UNKNOWN!)
-            collected_costs.append(
-                ground_transport_cost_for_leg(leg, trip_currency=brief.currency)
-            )
-
             if leg is None:
+                collected_costs.append(ground_transport_cost_for_leg(None, trip_currency=brief.currency))
                 if involves_protected or draft.optimization_source_fingerprint is not None or draft.optimization_required_validation:
                     findings.append(ValidationFinding(
                         code="PROTECTED_ROUTE_UNVERIFIED" if involves_protected else "ROUTE_EVIDENCE_MISSING",
@@ -614,6 +611,11 @@ def validate_draft_itinerary(
                 or route.status is not EvidenceStatus.SUPPORTED
                 or not route_evidence_applies(route, day_date=day.day_date, departure_hour=orig_end)
             ):
+                # A manually chosen walking/bicycle mode has no fare. Protected
+                # and optimized transitions require verified directional evidence.
+                cost_leg = None if (involves_protected or draft.optimization_source_fingerprint is not None
+                                    or draft.optimization_required_validation) else leg
+                collected_costs.append(ground_transport_cost_for_leg(cost_leg, trip_currency=brief.currency))
                 findings.append(
                     ValidationFinding(
                         code="ROUTE_EVIDENCE_MISSING",
@@ -655,6 +657,7 @@ def validate_draft_itinerary(
                     all_legs_walk_known = False
                 continue
 
+            collected_costs.append(ground_transport_cost_for_leg(leg, trip_currency=brief.currency))
             if route.mode is TransportMode.APPROXIMATED_TRANSIT:
                 findings.append(
                     ValidationFinding(
@@ -1076,6 +1079,12 @@ def _check_trip_budget_constraints(
 ) -> None:
     for constraint in constraints:
         if constraint.kind != "budget_ceiling":
+            continue
+        if constraint.params.get("currency_unverified"):
+            msg = "A required budget uses a currency without verified conversion."
+            constraint_insufficient[constraint.constraint_id].append(msg)
+            findings.append(ValidationFinding(code="CURRENCY_CONVERSION_MISSING",
+                severity=ValidationSeverity.ERROR, message=msg))
             continue
         ceiling = constraint.params.get("max_total_per_person")
         if ceiling is None:
