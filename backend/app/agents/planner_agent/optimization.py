@@ -794,6 +794,11 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
                 (cancel_event is not None and getattr(cancel_event, "is_set", lambda: False)()))
     token = problem.fingerprint
     dates = problem.brief.planned_dates
+    if problem.repair_bounds:
+        from collections import Counter
+        if any(n > 1 for n in Counter(r[0] for r in problem.repair_bounds.original).values()):
+            return OptimizationResult(OptimizationStatus.UNKNOWN, None, token, "repair_preflight", 0,
+                                      len(problem.places), 0, (), ("repeated_place_repair_unsupported",))
     if not dates or len(dates) > 7 or len(problem.places) > 12:
         return OptimizationResult(OptimizationStatus.UNKNOWN, None, token, "preflight", 0,
                                   len(problem.places), 0, (), ("missing_dates_or_problem_limit",))

@@ -105,7 +105,7 @@ def test_private_diagnosis_is_projected():
 def test_partial_requires_no_new_errors_and_respects_frozen():
     _, p, draft, _, _, _, _ = setup_case("overlap")
     report = repair.report_for(p, draft, p.brief)
-    _, bounds = repair.bounds_for(draft, repair.diagnose(report))
+    _, bounds = repair.bounds_for(draft, repair.diagnose(report, problem=p, draft=draft))
     result = optimize_itinerary(replace(p, repair_bounds=bounds), use_solver=True)
     candidate = replace(result.draft, optimization_source_fingerprint=p.fingerprint)
     status, _, new, _, _ = repair.assess(p, draft, candidate, bounds, p.brief)

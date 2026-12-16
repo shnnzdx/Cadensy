@@ -425,6 +425,9 @@ def restore_workspace_from_snapshot(
     ws.last_progress_turn = state.get("last_progress_turn")
     ws.repair_active = bool(state.get("repair_active", False))
     ws.repair_history = [dict(h) for h in (state.get("repair_history") or [])[:4]]
+    for attempt in ws.repair_history:
+        if attempt.get("status") == "running":
+            attempt["status"] = "interrupted"
 
     def _norm_ws(text: str) -> str:
         return " ".join(text.casefold().split())
