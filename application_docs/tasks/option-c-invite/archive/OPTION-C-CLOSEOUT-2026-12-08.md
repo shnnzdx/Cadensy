@@ -5,7 +5,7 @@ Recorded: 2026-12-08 (America/Chicago, CST = UTC−6) by Cadensy_Docs, task DW-1
 Task source: assigned by Owner Rinan, relayed by Cadensy_DD on 2026-12-08 18:35 CST. No task ID was given in the relay; "DW-1" is a local tracking label.
 Repository main when recorded: `f8483d2dc21e565fc9afd96837189cfbb7079e65` (PR #69)
 
-This record closes out the Option C invite lifecycle project (HMAC invites, cross-session retrieval, final-plan approval, early close). It adds a new dated record; it does not rewrite the [rev5.5 design, implementation addendum](../../designs/option-c-invite/README.md), the [original independent design QA](QA-DESIGN-INVITE-C-rev5.5-c4f2cdea.md) or the [Prepare record](../../designs/option-c-invite/OPTION-C-PREPARE-2026-12-08.md). No invite token, invite URL, HMAC key, password, credential or unredacted user data is recorded here.
+This record closes out the Option C invite lifecycle project (HMAC invites, cross-session retrieval, final-plan approval, early close). It adds a new dated record; it does not rewrite the [rev5.5 design, implementation addendum](DESIGN-INDEX.md), the [original independent design QA](QA-DESIGN-INVITE-C-rev5.5-c4f2cdea.md) or the [Prepare record](OPTION-C-PREPARE-2026-12-08.md). No invite token, invite URL, HMAC key, password, credential or unredacted user data is recorded here.
 
 ## Evidence labels
 
@@ -24,10 +24,10 @@ A GitHub Actions run that Cadensy_Docs read is cited as "EXECUTED-PASS (GitHub A
 
 | Level | State | Evidence |
 | --- | --- | --- |
-| Design accepted | rev5.5 + implementation addendum | [Design index](../../designs/option-c-invite/README.md); independent design QA by Cadensy_QA on 2026-11-23 |
+| Design accepted | rev5.5 + implementation addendum | [Design index](DESIGN-INDEX.md); independent design QA by Cadensy_QA on 2026-11-23 |
 | Merged to main | Yes. PR #66 squash commit `ed2fbd282b5b1d6c3a24e2e443a0fd96f4d4fca5`, merged 2026-11-30 20:22:59 CST | STATIC-VERIFIED |
 | Artifacts published | Backend and frontend image runs for `ed2fbd28…` succeeded on 2026-11-30 | STATIC-VERIFIED (run conclusions only) |
-| Prepare (AWS) | Steps 1–5 PASS | [Prepare record](../../designs/option-c-invite/OPTION-C-PREPARE-2026-12-08.md); REPORTED (Owner) |
+| Prepare (AWS) | Steps 1–5 PASS | [Prepare record](OPTION-C-PREPARE-2026-12-08.md); REPORTED (Owner) |
 | Protected migration to `c0b2f9e5a6d3` | Run succeeded 2026-12-08 17:08–17:11 CST | EXECUTED-PASS (GitHub Actions); STATIC-VERIFIED |
 | Backend deployed | `tripsync-backend:38`, 2026-12-08 17:23–17:28 CST | EXECUTED-PASS (GitHub Actions); STATIC-VERIFIED |
 | Frontend deployed | `tripsync-frontend:22`, 2026-12-08 17:33–17:37 CST | EXECUTED-PASS (GitHub Actions); STATIC-VERIFIED |
@@ -62,7 +62,7 @@ The release workflows were dispatched from main at `f8483d2dc21e565fc9afd9683718
 
 ## 3. Prepare
 
-Recorded in the [Prepare record](../../designs/option-c-invite/OPTION-C-PREPARE-2026-12-08.md) (unchanged by this PR). Owner reported Prepare Steps 1–5 PASS — REPORTED (Owner, relayed by Cadensy_DD). Highlights from that record: SSM SecureString keyring version 1, scoped inline policy `CadensyInviteHmacRead`, task definition `tripsync-backend:35` with the `CADENSY_INVITE_HMAC_KEY` secret reference, and a secret-injection check task that exited 0. The key value is not and must not be recorded.
+Recorded in the [Prepare record](OPTION-C-PREPARE-2026-12-08.md) (unchanged by this PR). Owner reported Prepare Steps 1–5 PASS — REPORTED (Owner, relayed by Cadensy_DD). Highlights from that record: SSM SecureString keyring version 1, scoped inline policy `CadensyInviteHmacRead`, task definition `tripsync-backend:35` with the `CADENSY_INVITE_HMAC_KEY` secret reference, and a secret-injection check task that exited 0. The key value is not and must not be recorded.
 
 ## 4. Release (2026-12-08)
 
@@ -132,12 +132,12 @@ Accepted residual risks from Prepare (REPORTED by Cadensy_DD):
 Additional caveats found by Cadensy_Docs:
 
 4. R9 step 8 (non-member join after early close) NOT RUN.
-5. [Activation funnel contract](../../analytics/activation-funnel.md) is stale about production state; a dated status note was added there by this PR pointing here. Its public-lookup failure list (`invite_invalid`, `invite_revoked`, `invite_expired`) does not mention `invite_closed`; left as a contract follow-up for an owner of that document.
+5. [Activation funnel contract](../../../analytics/activation-funnel.md) is stale about production state; a dated status note was added there by this PR pointing here. Its public-lookup failure list (`invite_invalid`, `invite_revoked`, `invite_expired`) does not mention `invite_closed`; left as a contract follow-up for an owner of that document.
 6. The Prepare record sits under `designs/` although the taxonomy places execution evidence in `delivery-records/` (and AWS operations in `AWS/`). It is left in place to avoid breaking references; relocation is a follow-up only if the Owner wants it.
 
 ## 8. Related records
 
-- [Option C delivery evidence index](README.md)
-- [Option C design index](../../designs/option-c-invite/README.md)
-- [P0 Activation Funnel close-out (2026-12-08)](../P0-ACTIVATION-FUNNEL-CLOSEOUT-2026-12-08.md)
-- [Delivery records index](../README.md)
+- [Option C delivery evidence index](DELIVERY-INDEX.md)
+- [Option C design index](DESIGN-INDEX.md)
+- [P0 Activation Funnel close-out (2026-12-08)](../../product-analytics/archive/P0-ACTIVATION-FUNNEL-CLOSEOUT-2026-12-08.md)
+- [Delivery records index](../../../_archive/documentation-history/delivery-records-index.md)

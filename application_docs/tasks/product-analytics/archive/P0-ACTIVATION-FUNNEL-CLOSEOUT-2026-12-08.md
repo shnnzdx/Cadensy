@@ -5,9 +5,9 @@ Recorded: 2026-12-08 (America/Chicago, CST = UTCâˆ’6) by Cadensy_Docs, task DW-1
 Task source: assigned by Owner Rinan, relayed by Cadensy_DD on 2026-12-08 18:35 CST. No task ID was given in the relay; "DW-1" is a local tracking label.
 Repository main when recorded: `f8483d2dc21e565fc9afd96837189cfbb7079e65`
 
-This record follows the [P0 final record of 2026-11-22](P0-ACTIVATION-FUNNEL-FINAL-RECORD_2026-11-22.md), which stays unchanged (blob `8ca420f4cbaf4b0fbfe07c4ce90f3e78ca01a6c8`, identical to the copy merged by PR #59 at `66dc3cfa626d4ce211627fe6ae3c5775a1299ba4`; the file was later moved from `application_docs/` into `delivery-records/` without content change, and no copy remains at the old path). It records what changed between 2026-11-22 and 2026-12-08 and what is still open. The [activation funnel contract](../analytics/activation-funnel.md) remains the event and metric definition.
+This record follows the [P0 final record of 2026-11-22](P0-ACTIVATION-FUNNEL-FINAL-RECORD_2026-11-22.md), which stays unchanged (blob `8ca420f4cbaf4b0fbfe07c4ce90f3e78ca01a6c8`, identical to the copy merged by PR #59 at `66dc3cfa626d4ce211627fe6ae3c5775a1299ba4`; the file was later moved from `application_docs/` into `delivery-records/` without content change, and no copy remains at the old path). It records what changed between 2026-11-22 and 2026-12-08 and what is still open. The [activation funnel contract](../../../analytics/activation-funnel.md) remains the event and metric definition.
 
-Labels follow the [Option C close-out record](option-c-invite/OPTION-C-CLOSEOUT-2026-12-08.md#evidence-labels): STATIC-VERIFIED (read-only on GitHub by Cadensy_Docs), EXECUTED-PASS (executor named), INDEPENDENTLY-VERIFIED, COMMUNICATION-VERIFIED, REPORTED (who), NOT RUN, BLOCKED, UNKNOWN.
+Labels follow the [Option C close-out record](../../option-c-invite/archive/OPTION-C-CLOSEOUT-2026-12-08.md#evidence-labels): STATIC-VERIFIED (read-only on GitHub by Cadensy_Docs), EXECUTED-PASS (executor named), INDEPENDENTLY-VERIFIED, COMMUNICATION-VERIFIED, REPORTED (who), NOT RUN, BLOCKED, UNKNOWN.
 
 ## 1. Status at a glance
 
@@ -55,11 +55,11 @@ Clarification against the 2026-11-22 record (which is not edited): that record Â
 5. PR #54's other 36 files: no QA report.
 6. P0-D email reminders: deferred.
 7. BACKLOG-P0-JOIN-409: open.
-8. The [activation funnel contract](../analytics/activation-funnel.md) production-state paragraph was stale; this PR adds a dated status note there instead of rewriting it.
+8. The [activation funnel contract](../../../analytics/activation-funnel.md) production-state paragraph was stale; this PR adds a dated status note there instead of rewriting it.
 
 ## 5. Related records
 
 - [P0 final record (2026-11-22)](P0-ACTIVATION-FUNNEL-FINAL-RECORD_2026-11-22.md)
-- [Option C close-out (2026-12-08)](option-c-invite/OPTION-C-CLOSEOUT-2026-12-08.md)
-- [Activation funnel contract](../analytics/activation-funnel.md)
-- [Delivery records index](README.md)
+- [Option C close-out (2026-12-08)](../../option-c-invite/archive/OPTION-C-CLOSEOUT-2026-12-08.md)
+- [Activation funnel contract](../../../analytics/activation-funnel.md)
+- [Delivery records index](../../../_archive/documentation-history/delivery-records-index.md)
