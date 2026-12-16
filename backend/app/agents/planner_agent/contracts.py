@@ -444,6 +444,7 @@ class DraftItinerary:
     )
     effective_fact_evidence_ids: tuple[str, ...] = ()
     optimization_source_fingerprint: str | None = None
+    optimization_required_validation: bool = False
 
 
 @dataclass(frozen=True)

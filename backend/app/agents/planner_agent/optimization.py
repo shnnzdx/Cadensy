@@ -128,6 +128,11 @@ def _pace_target(problem: OptimizationProblem) -> int:
 
 
 def _time_granularity(problem: OptimizationProblem) -> int:
+    if any(c.kind == "time_window" and any(
+        value is not None and math.isfinite(float(value)) and round(float(value) * 60) % 15 != 0
+        for value in (c.params.get("earliest_hour"), c.params.get("latest_hour")))
+        for c in problem.brief.hard_constraints):
+        return 5
     if any(c.start_hour is not None and math.isfinite(c.start_hour)
            and round(c.start_hour * 60) % 15 != 0
            for c in problem.brief.protected_commitments):
@@ -143,14 +148,17 @@ def _place_terms(place: PlaceEvidence) -> set[str]:
     return {t.casefold() for t in place.tags} | ({place.category.casefold()} if place.category else set())
 
 
-def _options(problem: OptimizationProblem) -> tuple[list[_Option], list[str]]:
+def _options(problem: OptimizationProblem, should_stop: Callable[[], bool] = lambda: False) -> tuple[list[_Option], list[str]]:
     dates = problem.brief.planned_dates
     earliest, latest = _hard_window(problem)
     interests = {t.casefold() for t in problem.brief.soft_preferences.interests}
     options: list[_Option] = []
     gaps: list[str] = []
     step_min = _time_granularity(problem)
+    anchors_by_day, _ = _anchors(problem)
     for pid, place in sorted(problem.places.items()):
+        if should_stop():
+            break
         if problem.decisions.get(pid) == "discarded" or not place.provenance.verified:
             continue
         avoided = {str(t).casefold() for hc in problem.brief.hard_constraints
@@ -191,8 +199,20 @@ def _options(problem: OptimizationProblem) -> tuple[list[_Option], list[str]]:
             intended = any(d.day_date == day_date and pid in d.candidate_place_ids
                            for d in (problem.skeleton.days if problem.skeleton else ()))
             # Adaptive five/fifteen-minute grid; fixed commitments stay exact.
-            for minute in range((earliest + step_min - 1) // step_min * step_min,
-                                latest - duration + 1, step_min):
+            feasible_starts = list(range((earliest + step_min - 1) // step_min * step_min,
+                                         latest - duration + 1, step_min))
+            # Keep endpoint, intermediate, and anchor-adjacent alternatives.
+            if len(feasible_starts) > 4:
+                indices = {0, len(feasible_starts) - 1, len(feasible_starts) // 2}
+                anchor_targets = [target for _, anchor_start, anchor_end in anchors_by_day.get(day_index, ())
+                                  for target in (anchor_start - duration, anchor_end)]
+                if anchor_targets:
+                    indices.add(min(range(len(feasible_starts)),
+                                    key=lambda n: min(abs(feasible_starts[n] - target) for target in anchor_targets)))
+                feasible_starts = [feasible_starts[i] for i in sorted(indices)]
+            for minute in feasible_starts:
+                if should_stop():
+                    return options, sorted(set(gaps))
                 oh = evaluate_opening_hours(
                     schedule_expr=eff.opening_hours_schedule, day_date=day_date,
                     start_hour=minute / 60, end_hour=(minute + duration) / 60,
@@ -205,8 +225,29 @@ def _options(problem: OptimizationProblem) -> tuple[list[_Option], list[str]]:
                     continue
                 if oh.status is OpeningHoursStatus.UNKNOWN:
                     gaps.append(f"opening_hours:{pid}:{day_date.isoformat()}")
-                options.append(_Option(pid, day_index, minute, duration,
-                                       base_score + (30 if intended else 0), upper, lower))
+                score = base_score + (30 if intended else 0)
+                for flexible in problem.brief.flexible_constraints:
+                    if flexible.kind == "time_window":
+                        preferred_start = flexible.params.get("earliest_hour")
+                        preferred_end = flexible.params.get("latest_hour")
+                        if ((preferred_start is not None and minute < float(preferred_start) * 60)
+                                or (preferred_end is not None and minute + duration > float(preferred_end) * 60)):
+                            score -= 35
+                    elif flexible.kind == "avoid_tag":
+                        soft_avoids = {str(x).casefold() for x in flexible.params.get("tags", ())}
+                        if tags & soft_avoids:
+                            score -= 35
+                    elif flexible.kind == "dietary" and place.is_meal_venue:
+                        preferred_tags = {str(x).casefold() for x in flexible.params.get("required_tags", ())}
+                        if preferred_tags and not preferred_tags <= {x.casefold() for x in place.dietary_tags}:
+                            score -= 35
+                    elif flexible.kind == "date_range":
+                        start = flexible.params.get("start")
+                        end = flexible.params.get("end")
+                        if ((start and day_date < date.fromisoformat(str(start))) or
+                                (end and day_date > date.fromisoformat(str(end)))):
+                            score -= 35
+                options.append(_Option(pid, day_index, minute, duration, score, upper, lower))
     return options, sorted(set(gaps))
 
 
@@ -259,6 +300,17 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
     by_day = {i: list(anchors.get(i, ())) for i in range(1, len(problem.brief.planned_dates) + 1)}
     used: set[str] = set()
     target = _pace_target(problem)
+    budget_limits = [math.floor(float(hc.params["max_total_per_person"]) * 100 + 1e-9)
+                     for hc in problem.brief.hard_constraints if hc.kind == "budget_ceiling"]
+    flexible_budgets = [(math.floor(float(fc.params["max_total_per_person"]) * 100 + 1e-9),
+                         max(1, fc.affected_member_count))
+                        for fc in problem.brief.flexible_constraints
+                        if fc.kind == "budget_ceiling" and fc.params.get("max_total_per_person") is not None]
+    anchor_cost_cents = sum(math.ceil(c.price_per_person * 100 - 1e-9)
+                            for c in problem.brief.protected_commitments
+                            if c.price_per_person is not None and math.isfinite(c.price_per_person)
+                            and c.price_per_person >= 0 and c.price_source == "verified"
+                            and c.currency == problem.brief.currency)
     required = {t.casefold() for t in (problem.skeleton.required_experiences if problem.skeleton else ())}
     # Greedy cross-day insertion evaluates every day for each candidate. A
     # small geographic penalty favors clusters without overriding experience.
@@ -266,21 +318,41 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
         if should_stop():
             return chosen
         best: tuple[float, _Option] | None = None
-        for opt in options:
+        for option_index, opt in enumerate(options):
+            if option_index % 16 == 0 and should_stop():
+                return chosen
             if opt.place_id in used or not _compatible(problem, opt, by_day[opt.day_index]):
                 continue
-            if len(by_day[opt.day_index]) >= target + 1:
+            if budget_limits and opt.cost_upper_cents is not None and any(
+                anchor_cost_cents + sum((row.cost_upper_cents or 0) for row in chosen)
+                + opt.cost_upper_cents > limit for limit in budget_limits
+            ):
                 continue
             neighbors = by_day[opt.day_index]
             covered = set().union(*(_place_terms(problem.places[o.place_id]) for o in chosen)) if chosen else set()
             distance = 0.0
-            for pid, _, _ in neighbors:
+            travel_minutes = 0
+            for pid, existing_start, existing_end in neighbors:
                 a = problem.places.get(opt.place_id)
                 b = problem.places.get(pid) or next((c for c in problem.brief.protected_commitments if c.item_id == pid), None)
                 if a is not None and b is not None:
+                    if opt.end_min <= existing_start:
+                        edge = _route(problem, opt.place_id, pid,
+                                      problem.brief.planned_dates[opt.day_index - 1], opt.end_min)
+                    else:
+                        edge = _route(problem, pid, opt.place_id,
+                                      problem.brief.planned_dates[opt.day_index - 1], existing_end)
+                    if edge is not None:
+                        travel_minutes += math.ceil(edge.estimated_duration_sec / 60)
                     distance += _distance_km(a, b) or 0.0
             utility = (opt.score + 100000 * len((_place_terms(problem.places[opt.place_id]) & required) - covered)
-                       - distance * 3 - max(0, len(neighbors) - target + 1) * 130)
+                       - travel_minutes * 4 - distance * 0.5
+                       - max(0, len(neighbors) - target + 1) * 130)
+            if flexible_budgets and opt.cost_upper_cents is not None:
+                current_cents = anchor_cost_cents + sum((row.cost_upper_cents or row.cost_lower_cents) for row in chosen)
+                for limit, weight in flexible_budgets:
+                    added_excess = max(0, current_cents + opt.cost_upper_cents - limit) - max(0, current_cents - limit)
+                    utility -= added_excess / 100 * weight
             if best is None or (utility, -opt.start_min, opt.place_id) > (best[0], -best[1].start_min, best[1].place_id):
                 best = (utility, opt)
         if best is None or best[0] <= 0:
@@ -294,13 +366,21 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
         covered = set().union(*(_place_terms(problem.places[o.place_id]) for o in rows)) if rows else set()
         total += 100000 * len(covered & required)
         ideal = problem.brief.soft_preferences.ideal_budget_per_person
-        if ideal is not None and math.isfinite(ideal) and ideal >= 0:
+        budget_targets = ([ideal] if ideal is not None and math.isfinite(ideal) and ideal >= 0 else [])
+        budget_targets.extend(float(fc.params["max_total_per_person"])
+                              for fc in problem.brief.flexible_constraints
+                              if fc.kind == "budget_ceiling"
+                              and fc.params.get("max_total_per_person") is not None
+                              and math.isfinite(float(fc.params["max_total_per_person"]))
+                              and float(fc.params["max_total_per_person"]) >= 0)
+        if budget_targets:
             anchor_cost = sum(c.price_per_person for c in problem.brief.protected_commitments
                               if c.price_per_person is not None and math.isfinite(c.price_per_person)
                               and c.price_per_person >= 0 and c.price_source == "verified"
                               and c.currency == problem.brief.currency)
             known_upper = anchor_cost + sum((o.cost_upper_cents or o.cost_lower_cents) for o in rows) / 100
-            total -= min(1000.0, max(0.0, known_upper - ideal))
+            for budget_target in budget_targets:
+                total -= min(1000.0, max(0.0, known_upper - budget_target))
         for day_index in by_day:
             ordered = sorted(
                 [(o.place_id, o.start_min) for o in rows if o.day_index == day_index]
@@ -308,10 +388,16 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
                 key=lambda row: (row[1], row[0]),
             )
             total -= 130 * max(0, len(ordered) - target)
-            for (a, _), (b, _) in zip(ordered, ordered[1:]):
+            for (a, a_start), (b, b_start) in zip(ordered, ordered[1:]):
                 left = problem.places.get(a) or next((c for c in problem.brief.protected_commitments if c.item_id == a), None)
                 right = problem.places.get(b) or next((c for c in problem.brief.protected_commitments if c.item_id == b), None)
                 if left is not None and right is not None:
+                    left_duration = next((row.duration_min for row in rows if row.place_id == a), None)
+                    if left_duration is None:
+                        left_duration = next((c.duration_min for c in problem.brief.protected_commitments if c.item_id == a), 0)
+                    route = _route(problem, a, b, problem.brief.planned_dates[day_index - 1], a_start + left_duration)
+                    if route is not None:
+                        total -= 2 * min(240, math.ceil(route.estimated_duration_sec / 60))
                     total -= 3 * (_distance_km(left, right) or 0.0)
         return total
 
@@ -349,20 +435,23 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
 
 def _solve(problem: OptimizationProblem, options: list[_Option],
            anchors: dict[int, list[tuple[str, int, int]]], hint: list[_Option],
-           *, deadline_seconds: float, cancel_event: object | None) -> tuple[OptimizationStatus, list[_Option]]:
+           *, deadline_at: float, cancel_event: object | None) -> tuple[OptimizationStatus, list[_Option]]:
     from ortools.sat.python import cp_model
     started = time.monotonic()
+    solver_deadline_at = min(deadline_at, started + 5.0)
 
     def expired() -> bool:
-        return (time.monotonic() - started >= deadline_seconds or
+        return (time.monotonic() >= solver_deadline_at or
                 (cancel_event is not None and getattr(cancel_event, "is_set", lambda: False)()))
 
+    if expired():
+        return OptimizationStatus.UNKNOWN, []
     model = cp_model.CpModel()
     vars_ = [model.new_bool_var(f"o{i}") for i in range(len(options))]
     by_place: dict[str, list[int]] = {}
     by_day: dict[int, list[int]] = {}
     for i, opt in enumerate(options):
-        if i % 64 == 0 and expired():
+        if i % 16 == 0 and expired():
             return OptimizationStatus.UNKNOWN, []
         by_place.setdefault(opt.place_id, []).append(i)
         by_day.setdefault(opt.day_index, []).append(i)
@@ -373,17 +462,29 @@ def _solve(problem: OptimizationProblem, options: list[_Option],
         model.add(sum(vars_[i] for i in indices) <= 1)
         if problem.decisions.get(pid) == "selected":
             model.add(sum(vars_[i] for i in indices) == 1)
-    for indices in by_day.values():
+    route_penalties: list[tuple[object, int]] = []
+    for day, indices in by_day.items():
         for at, i in enumerate(indices):
-            if at % 8 == 0 and expired():
+            if at % 2 == 0 and expired():
                 return OptimizationStatus.UNKNOWN, []
             a = options[i]
-            for j in indices[at + 1:]:
+            for pair_index, j in enumerate(indices[at + 1:], 1):
+                if pair_index % 64 == 0 and expired():
+                    return OptimizationStatus.UNKNOWN, []
                 b = options[j]
                 if a.place_id == b.place_id:
                     continue
                 if not _compatible(problem, a, [(b.place_id, b.start_min, b.end_min)]):
                     model.add(vars_[i] + vars_[j] <= 1)
+                else:
+                    before, after = (a, b) if a.end_min <= b.start_min else (b, a)
+                    edge = _route(problem, before.place_id, after.place_id,
+                                  problem.brief.planned_dates[day - 1], before.end_min)
+                    if edge is not None:
+                        together = model.new_bool_var(f"route_{i}_{j}")
+                        model.add_bool_and([vars_[i], vars_[j]]).only_enforce_if(together)
+                        model.add_bool_or([vars_[i].Not(), vars_[j].Not()]).only_enforce_if(together.Not())
+                        route_penalties.append((together, min(240, math.ceil(edge.estimated_duration_sec / 60))))
     known_anchor_cost_cents = sum(math.ceil(c.price_per_person * 100 - 1e-9)
                                   for c in problem.brief.protected_commitments
                                   if c.price_per_person is not None and math.isfinite(c.price_per_person)
@@ -423,41 +524,57 @@ def _solve(problem: OptimizationProblem, options: list[_Option],
             used_region = model.new_bool_var(f"region_{day}_{region}")
             model.add_max_equality(used_region, [vars_[i] for i in members])
             geographic_penalties.append(used_region)
-    ideal_penalty = 0
     ideal = problem.brief.soft_preferences.ideal_budget_per_person
+    soft_budget_targets = []
     if ideal is not None and math.isfinite(ideal) and ideal >= 0:
+        soft_budget_targets.append((math.floor(ideal * 100 + 1e-9), 1))
+    soft_budget_targets.extend((
+        math.floor(float(fc.params["max_total_per_person"]) * 100 + 1e-9),
+        max(1, fc.affected_member_count),
+    ) for fc in problem.brief.flexible_constraints
+      if fc.kind == "budget_ceiling"
+      and fc.params.get("max_total_per_person") is not None
+      and math.isfinite(float(fc.params["max_total_per_person"]))
+      and float(fc.params["max_total_per_person"]) >= 0)
+    soft_budget_penalties = []
+    if soft_budget_targets:
         cost_terms = [(opt.cost_upper_cents if opt.cost_upper_cents is not None else opt.cost_lower_cents) * vars_[i]
                       for i, opt in enumerate(options)]
-        max_cost = known_anchor_cost_cents + sum(max(0, opt.cost_upper_cents or opt.cost_lower_cents) for opt in options)
-        excess = model.new_int_var(0, max_cost, "ideal_budget_excess_cents")
-        model.add(excess >= sum(cost_terms) + known_anchor_cost_cents - math.floor(ideal * 100 + 1e-9))
-        ideal_dollars = model.new_int_var(0, max_cost // 100 + 1, "ideal_budget_excess_dollars")
-        model.add_division_equality(ideal_dollars, excess, 100)
-        ideal_penalty = model.new_int_var(0, 1000, "bounded_ideal_budget_penalty")
-        model.add_min_equality(ideal_penalty, [ideal_dollars, 1000])
+        max_cost = max(1, known_anchor_cost_cents + sum(max(0, opt.cost_upper_cents or opt.cost_lower_cents) for opt in options))
+        for index, (limit_cents, weight) in enumerate(soft_budget_targets):
+            excess = model.new_int_var(0, max_cost, f"soft_budget_excess_{index}")
+            model.add(excess >= sum(cost_terms) + known_anchor_cost_cents - limit_cents)
+            excess_dollars = model.new_int_var(0, max_cost // 100 + 1, f"soft_budget_excess_dollars_{index}")
+            model.add_division_equality(excess_dollars, excess, 100)
+            penalty = model.new_int_var(0, 1000, f"bounded_soft_budget_penalty_{index}")
+            model.add_min_equality(penalty, [excess_dollars, 1000])
+            soft_budget_penalties.append(weight * penalty)
     model.maximize(100000 * sum(coverage_vars)
                    + sum(opt.score * vars_[i] for i, opt in enumerate(options))
                    - 130 * sum(penalties) - 25 * sum(geographic_penalties)
-                   - ideal_penalty)
+                   - sum(minutes * 2 * variable for variable, minutes in route_penalties)
+                   - sum(soft_budget_penalties))
     hint_set = set(hint)
     for i, opt in enumerate(options):
         model.add_hint(vars_[i], int(opt in hint_set))
     solver = cp_model.CpSolver()
     if expired():
         return OptimizationStatus.UNKNOWN, []
-    solver.parameters.max_time_in_seconds = max(0.01, min(5.0, deadline_seconds - (time.monotonic() - started)))
+    solver.parameters.max_time_in_seconds = max(0.001, solver_deadline_at - time.monotonic())
     solver.parameters.num_search_workers = 1
     solver.parameters.max_memory_in_mb = 256
     if cancel_event is not None and getattr(cancel_event, "is_set", lambda: False)():
         return OptimizationStatus.UNKNOWN, []
     done = threading.Event()
-    if cancel_event is not None:
-        def _watch_cancel() -> None:
-            while not done.is_set():
-                if getattr(cancel_event, "wait", lambda _: False)(0.05):
-                    solver.stop_search()
-                    return
-        threading.Thread(target=_watch_cancel, daemon=True).start()
+    def _watch_stop() -> None:
+        while not done.is_set():
+            cancelled = (cancel_event is not None and
+                         getattr(cancel_event, "is_set", lambda: False)())
+            if cancelled or time.monotonic() >= solver_deadline_at:
+                solver.stop_search()
+                return
+            done.wait(0.02)
+    threading.Thread(target=_watch_stop, daemon=True).start()
     try:
         status = solver.solve(model)
     finally:
@@ -473,24 +590,26 @@ def _solve(problem: OptimizationProblem, options: list[_Option],
 def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None = None,
                        deadline_seconds: float = 2.0, cancel_event: object | None = None) -> OptimizationResult:
     started = time.monotonic()
+    deadline_at = started + max(0.0, deadline_seconds)
     def stopped() -> bool:
-        return (time.monotonic() - started >= deadline_seconds or
+        return (time.monotonic() >= deadline_at or
                 (cancel_event is not None and getattr(cancel_event, "is_set", lambda: False)()))
     token = problem.fingerprint
     dates = problem.brief.planned_dates
     if not dates or len(dates) > 7 or len(problem.places) > 12:
         return OptimizationResult(OptimizationStatus.UNKNOWN, None, token, "preflight", 0,
                                   len(problem.places), 0, (), ("missing_dates_or_problem_limit",))
+    if stopped():
+        return OptimizationResult(OptimizationStatus.UNKNOWN, None, token, "preflight", 0,
+                                  len(problem.places), 0, (), ("deadline_or_cancelled",))
     anchors, anchor_blockers = _anchors(problem)
     if anchor_blockers:
         return OptimizationResult(OptimizationStatus.UNKNOWN, None, token, "preflight", 0,
                                   len(problem.places), 0, (), tuple(anchor_blockers))
-    options, gaps = _options(problem)
-    if len(options) > 400:
-        # Keep model size and pairwise route checks bounded. The heuristic may
-        # still produce a provisional candidate in this case.
-        use_solver = False
-        gaps.append("solver_option_limit")
+    options, gaps = _options(problem, should_stop=stopped)
+    if stopped():
+        return OptimizationResult(OptimizationStatus.UNKNOWN, None, token, "option_generation", 0,
+                                  len(problem.places), 0, (), ("deadline_or_cancelled",), tuple(gaps))
     unplaceable_selected = sorted(pid for pid, decision in problem.decisions.items()
                                   if decision == "selected" and not any(o.place_id == pid for o in options))
     if unplaceable_selected:
@@ -502,17 +621,17 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
         return OptimizationResult(OptimizationStatus.INFEASIBLE, None, token, "preflight", 0,
                                   len(problem.places), 0, (), ("no_schedulable_candidate_in_current_pool",), tuple(gaps))
     heuristic = _heuristic(problem, options, anchors, should_stop=stopped)
-    if use_solver is False and any(problem.decisions.get(pid) == "selected" and pid not in {o.place_id for o in heuristic}
+    need_solver = use_solver if use_solver is not None else len(problem.places) >= 5 or len(dates) >= 3
+    if not need_solver and any(problem.decisions.get(pid) == "selected" and pid not in {o.place_id for o in heuristic}
                                for pid in problem.decisions):
         return OptimizationResult(OptimizationStatus.UNKNOWN, None, token, "heuristic", 0,
                                   len(problem.places), 0, (), ("selected_candidate_not_scheduled",), tuple(gaps))
-    need_solver = use_solver if use_solver is not None else len(problem.places) >= 5 or len(dates) >= 3
     if stopped():
         status, chosen, method = OptimizationStatus.UNKNOWN, heuristic, "heuristic_interrupted"
     elif need_solver:
         try:
             status, chosen = _solve(problem, options, anchors, heuristic,
-                                    deadline_seconds=deadline_seconds, cancel_event=cancel_event)
+                                    deadline_at=deadline_at, cancel_event=cancel_event)
         except Exception as exc:
             return OptimizationResult(OptimizationStatus.ERROR, None, token, "cp_sat",
                                       round((time.monotonic() - started) * 1000), len(problem.places), 0,
@@ -522,6 +641,17 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
             chosen = heuristic  # independently validated below, never solver-certified
     else:
         status, chosen, method = OptimizationStatus.FEASIBLE, heuristic, "heuristic"
+    selected_ids = {pid for pid, decision in problem.decisions.items() if decision == "selected"}
+    chosen_ids = {opt.place_id for opt in chosen}
+    if selected_ids - chosen_ids and status is not OptimizationStatus.INFEASIBLE:
+        return OptimizationResult(OptimizationStatus.UNKNOWN, None, token, method,
+                                  round((time.monotonic() - started) * 1000), len(problem.places), 0,
+                                  (), tuple(f"selected_candidate_not_scheduled:{pid}"
+                                            for pid in sorted(selected_ids - chosen_ids)), tuple(gaps))
+    if status is OptimizationStatus.INFEASIBLE and not chosen:
+        return OptimizationResult(status, None, token, method,
+                                  round((time.monotonic() - started) * 1000), len(problem.places), 0,
+                                  (), ("no_feasible_selection_in_current_pool",), tuple(gaps))
     if not chosen and not anchors:
         return OptimizationResult(status, None, token, method,
                                   round((time.monotonic() - started) * 1000), len(problem.places), 0,
@@ -548,7 +678,8 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
         draft_days.append(DraftDay(day_index, day_date, "", activities, tuple(legs)))
     raw = DraftItinerary(problem.brief.destination, problem.brief.currency, tuple(draft_days),
                          None, True, assumptions=("Optimization is provisional until independent validation.",),
-                         optimization_source_fingerprint=token)
+                         optimization_source_fingerprint=token,
+                         optimization_required_validation=True)
     draft = reproject_draft_with_effective_facts(draft=raw, brief=problem.brief,
                                                  verified_places=problem.places,
                                                  evidence_store=problem.evidence_store)
@@ -557,12 +688,21 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
         f":{pid}" in gap for pid in selected_ids)]
     provisional = tuple(active_gaps) + tuple(f"route:{a}->{b}" for a, b in needs)
     if any(hc.kind == "budget_ceiling" for hc in problem.brief.hard_constraints):
-        if any(o.cost_upper_cents is None for o in chosen) or any(
+        unknown_budget = any(o.cost_upper_cents is None for o in chosen) or any(
             c.price_per_person is None or not math.isfinite(c.price_per_person)
             or c.price_per_person < 0 or c.price_source != "verified"
             or c.currency != problem.brief.currency
-            for c in problem.brief.protected_commitments):
+            for c in problem.brief.protected_commitments) or bool(needs)
+        if not unknown_budget:
+            unknown_budget = any(
+                route.mode not in {TransportMode.WALK, TransportMode.BICYCLE}
+                for day in draft_days for leg in day.planned_legs
+                if (route := problem.routes.get(leg.route_evidence_id or "")) is not None
+            )
+        if unknown_budget:
             provisional += ("hard_budget_upper_bound_unverified",)
+        if unknown_budget and status in {OptimizationStatus.FEASIBLE, OptimizationStatus.OPTIMAL}:
+            status = OptimizationStatus.UNKNOWN
     return OptimizationResult(status, draft, token, method,
                               round((time.monotonic() - started) * 1000), len(problem.places),
                               route_edges, tuple(needs), (), tuple(sorted(set(provisional))),

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from app.agents.planner_agent.contracts import (
     AnonymousMemberPreference, AuthoritativePlanSummary, DraftActivity, DraftDay,
     DraftItinerary, FactProvenance, FactSourceKind, HardConstraintSpec,
-    PlaceEvidence, ProtectedCommitment, RouteEvidence, SoftPreferenceSummary,
+    ExecutionTerminationReason, FlexibleConstraintSpec, PlaceEvidence, ProtectedCommitment, RouteEvidence, SoftPreferenceSummary,
     TransportMode, TripPlanningBrief, PlanningSkeleton,
 )
 from app.agents.planner_agent.optimization import (
@@ -293,6 +293,7 @@ def test_solver_deadline_and_in_progress_stop_search(monkeypatch):
 
     monkeypatch.setattr(cp_model, "CpSolver", BlockingSolver)
     output = []
+    started_at = __import__("time").monotonic()
     thread = Thread(target=lambda: output.append(optimize_itinerary(
         problem, use_solver=True, deadline_seconds=2.0, cancel_event=cancel)))
     thread.start()
@@ -302,6 +303,7 @@ def test_solver_deadline_and_in_progress_stop_search(monkeypatch):
     assert not thread.is_alive()
     assert stopped.is_set()
     assert output[0].status is OptimizationStatus.UNKNOWN
+    assert __import__("time").monotonic() - started_at < 0.75
 
 
 def test_departure_specific_route_is_not_reused_on_another_day():
@@ -361,3 +363,235 @@ def test_explicit_travel_goal_precedes_soft_interest_when_slots_conflict():
         result = optimize_itinerary(problem, use_solver=use_solver)
         assert result.draft is not None
         assert [a.place_id for d in result.draft.days for a in d.activities] == ["museum"]
+
+
+def test_cp_sat_recovers_schedule_the_heuristic_greedy_pass_misses():
+    window = HardConstraintSpec("window", "time_window",
+                                {"earliest_hour": 9, "latest_hour": 10}, "one hour")
+    base = brief(hard=(window,), start=D1, end=D1)
+    goal = place("goal", opens=9, closes=10)
+    goal = PlaceEvidence(**{**goal.__dict__, "duration_min": 30,
+                            "category": "history", "tags": ("history",)})
+    selected = place("selected", opens=9, closes=9.5)
+    selected = PlaceEvidence(**{**selected.__dict__, "duration_min": 30,
+                                "category": "cafe", "tags": ("cafe",)})
+    skeleton = PlanningSkeleton(("See history",), (), required_experiences=("history",))
+    edge = route("selected", "goal", minutes=0)
+    problem = OptimizationProblem(base, {"goal": goal, "selected": selected},
+                                  {edge.route_evidence_id: edge}, skeleton,
+                                  {"selected": "selected"})
+    heuristic = optimize_itinerary(problem, use_solver=False)
+    heuristic_default = optimize_itinerary(problem)
+    solver = optimize_itinerary(problem, use_solver=True, deadline_seconds=5)
+    assert heuristic.draft is None
+    assert heuristic_default.status is OptimizationStatus.UNKNOWN
+    assert heuristic_default.draft is None
+    assert solver.draft is not None
+    assert solver.status in {OptimizationStatus.OPTIMAL, OptimizationStatus.FEASIBLE}
+    report = validate_draft_itinerary(
+        brief=problem.brief, draft=solver.draft, verified_places=problem.places,
+        route_evidence_by_id=problem.routes,
+        current_optimization_fingerprint=problem.fingerprint,
+    )
+    assert report.is_valid, report.findings
+    assert {(a.place_id, a.start_hour) for d in solver.draft.days for a in d.activities} == {
+        ("selected", 9.0), ("goal", 9.5)}
+
+
+def test_hard_budget_is_shared_by_heuristic_and_cp_sat_and_unknown_stays_unknown():
+    ceiling = HardConstraintSpec("budget", "budget_ceiling",
+                                 {"max_total_per_person": 15}, "budget")
+    ps = {"cheap": place("cheap", price=10), "expensive": place("expensive", price=20)}
+    problem = OptimizationProblem(brief(hard=(ceiling,), start=D1, end=D1), ps, {}, None,
+                                  {"cheap": "selected", "expensive": "candidate"})
+    for use_solver in (False, True):
+        result = optimize_itinerary(problem, use_solver=use_solver, deadline_seconds=5)
+        assert result.draft is not None
+        assert {a.place_id for d in result.draft.days for a in d.activities} == {"cheap"}
+    unknown = OptimizationProblem(problem.brief, {"cheap": place("cheap", price=None)}, {}, None,
+                                  {"cheap": "selected"})
+    result = optimize_itinerary(unknown, use_solver=True, deadline_seconds=5)
+    assert result.draft is not None
+    assert result.status is OptimizationStatus.UNKNOWN
+    report = validate_draft_itinerary(
+        brief=unknown.brief, draft=result.draft, verified_places=unknown.places,
+        current_optimization_fingerprint=unknown.fingerprint,
+    )
+    assert any(x.status.value == "insufficient_data" for x in report.constraint_evaluations)
+
+
+def test_common_seven_day_option_pool_stays_under_solver_limit():
+    ps = {f"p{i}": place(f"p{i}") for i in range(12)}
+    problem = OptimizationProblem(brief(start=D1, end=date(2027, 3, 7)), ps, {}, None, {})
+    from app.agents.planner_agent.optimization import _options
+    options, _ = _options(problem)
+    assert len(options) <= 400
+
+
+def test_quantifiable_flexible_time_window_is_scored_but_not_hardened():
+    hard_window = HardConstraintSpec("hard-window", "time_window",
+                                     {"earliest_hour": 9, "latest_hour": 11}, "available 9–11")
+    preferred = FlexibleConstraintSpec("flex-window", "time_window",
+                                       {"earliest_hour": 9.5, "latest_hour": 10.5}, "preferred 9:30–10:30")
+    b = brief(hard=(hard_window,), start=D1, end=D1)
+    b = TripPlanningBrief(**{**b.__dict__, "flexible_constraints": (preferred,)})
+    problem = OptimizationProblem(b, {"new": place("new")}, {}, None, {})
+    for use_solver in (False, True):
+        result = optimize_itinerary(problem, use_solver=use_solver, deadline_seconds=5)
+        assert result.draft is not None
+        activity = result.draft.days[0].activities[0]
+        assert 9.5 <= activity.start_hour <= 10.5
+        report = validate_draft_itinerary(
+            brief=b, draft=result.draft, verified_places=problem.places,
+            current_optimization_fingerprint=problem.fingerprint,
+        )
+        assert not any(item.constraint_id == "flex-window" for item in report.constraint_evaluations)
+
+
+def test_quantifiable_flexible_budget_ceiling_is_scored_but_remains_soft():
+    preference = FlexibleConstraintSpec(
+        "flex-budget", "budget_ceiling", {"max_total_per_person": 10}, "preferred budget", 15,
+    )
+    b = brief(start=D1, end=D1)
+    b = TripPlanningBrief(**{**b.__dict__, "flexible_constraints": (preference,)})
+    problem = OptimizationProblem(
+        b, {"cheap": place("cheap", price=5), "luxury": place("luxury", price=30)},
+        {}, None, {},
+    )
+    for use_solver in (False, True):
+        result = optimize_itinerary(problem, use_solver=use_solver, deadline_seconds=5)
+        assert result.draft is not None
+        assert {a.place_id for d in result.draft.days for a in d.activities} == {"cheap"}
+        report = validate_draft_itinerary(
+            brief=b, draft=result.draft, verified_places=problem.places,
+            current_optimization_fingerprint=problem.fingerprint,
+        )
+        assert not any(item.constraint_id == "flex-budget" for item in report.constraint_evaluations)
+
+
+def test_optimized_draft_manual_replacement_keeps_required_route_validation():
+    places = {pid: place(pid) for pid in ("new", "other")}
+    route_problem = OptimizationProblem(brief(start=D1, end=D1), places, {}, None, {})
+    optimized = optimize_itinerary(route_problem, use_solver=False).draft
+    manual = DraftItinerary(optimized.destination, optimized.currency, optimized.days, None, True,
+                            optimization_required_validation=optimized.optimization_required_validation)
+    assert manual.optimization_source_fingerprint is None
+    report = validate_draft_itinerary(
+        brief=route_problem.brief, draft=manual, verified_places=route_problem.places,
+        current_optimization_fingerprint=route_problem.fingerprint,
+    )
+    assert "ROUTE_EVIDENCE_MISSING" in {x.code for x in report.errors}
+
+
+def test_evidence_and_skeleton_changes_during_optimization_reject_late_result(monkeypatch):
+    from app.agents.planner_agent import tools as planner_tools
+
+    class Reader:
+        def read_trip_brief(self, *, trip_id, actor_membership_id):
+            return brief(start=D1, end=D1)
+
+    for change_skeleton in (False, True):
+        workspace = PlanningWorkspace("run", "trip", "member")
+        workspace.evidence_by_place_id["new"] = place("new")
+        active_tools = build_planner_tools(workspace=workspace, trip_reader=Reader(),
+                                           place_reader=object())
+        optimize_tool = next(t for t in active_tools if t.name == "optimize_itinerary")
+        real_optimize = optimize_itinerary
+
+        def mutate_then_optimize(problem, **kwargs):
+            if change_skeleton:
+                workspace.planning_skeleton = PlanningSkeleton(("changed objective",), (), ())
+            else:
+                workspace.evidence_by_place_id["new"] = place("new", price=12)
+            return real_optimize(problem, **kwargs)
+
+        monkeypatch.setattr(planner_tools, "optimize_itinerary", mutate_then_optimize)
+        response = optimize_tool.invoke({"use_solver": False})
+        assert response["status"] == "stale"
+        assert workspace.draft_itinerary is None
+        monkeypatch.setattr(planner_tools, "optimize_itinerary", real_optimize)
+
+
+def test_cancelled_optimizer_cannot_commit_a_late_draft(monkeypatch):
+    from app.agents.planner_agent import tools as planner_tools
+
+    class Lifecycle:
+        def __init__(self):
+            self._cancel_event = Event()
+            self.clock = SimpleNamespace(remaining_seconds=lambda: 5.0)
+            self.model_usage = SimpleNamespace(main_model_attempts=0)
+
+        def commit_if_active(self, callback):
+            if self._cancel_event.is_set():
+                return False, None
+            return True, callback()
+
+    class Reader:
+        def read_trip_brief(self, *, trip_id, actor_membership_id):
+            return brief(start=D1, end=D1)
+
+    lifecycle = Lifecycle()
+    workspace = PlanningWorkspace("run", "trip", "member")
+    workspace.evidence_by_place_id["new"] = place("new")
+    active_tools = build_planner_tools(workspace=workspace, trip_reader=Reader(),
+                                       place_reader=object(), lifecycle=lifecycle)
+    optimize_tool = next(t for t in active_tools if t.name == "optimize_itinerary")
+    entered, release = Event(), Event()
+    real_optimize = optimize_itinerary
+
+    def late_optimize(problem, **kwargs):
+        entered.set()
+        assert release.wait(2)
+        return real_optimize(problem, **kwargs)
+
+    monkeypatch.setattr(planner_tools, "optimize_itinerary", late_optimize)
+    responses = []
+    worker = Thread(target=lambda: responses.append(optimize_tool.invoke({"use_solver": False})))
+    worker.start()
+    assert entered.wait(1)
+    lifecycle._cancel_event.set()
+    release.set()
+    worker.join(2)
+    assert not worker.is_alive()
+    assert responses[0]["status"] == "rejected"
+    assert workspace.draft_itinerary is None
+
+
+def test_protected_activity_cost_consumes_hard_budget_in_both_engines():
+    anchor = ProtectedCommitment("booked", D1, 12.0, 60, "Booked", "Chicago", "booked",
+                                 price_per_person=30, price_source="verified", currency="USD")
+    ceiling = HardConstraintSpec("budget", "budget_ceiling",
+                                 {"max_total_per_person": 35}, "budget")
+    problem = OptimizationProblem(brief(anchors=(anchor,), hard=(ceiling,), start=D1, end=D1),
+                                  {"new": place("new", price=10)}, {}, None, {"new": "selected"})
+    heuristic = optimize_itinerary(problem, use_solver=False, deadline_seconds=5)
+    solver = optimize_itinerary(problem, use_solver=True, deadline_seconds=5)
+    assert heuristic.draft is None
+    assert solver.status is OptimizationStatus.INFEASIBLE
+    assert solver.draft is None
+
+
+def test_snapshot_roundtrip_preserves_optimization_validation_lineage():
+    from app.agents.planner_agent.snapshot import _deserialize_draft, _serialize_draft
+
+    draft = DraftItinerary("Chicago", "USD", (DraftDay(1, D1, "", ()),), None, True,
+                           optimization_required_validation=True)
+    restored = _deserialize_draft(_serialize_draft(draft))
+    assert restored.optimization_required_validation
+
+
+def test_final_authorization_refresh_uses_bounded_lifecycle_reader_after_run_close():
+    import asyncio
+    from app.agents.planner_agent.contracts import ConcurrencyConfig, LifecycleConfig
+    from app.agents.planner_agent.lifecycle import RunLifecycleController
+
+    lifecycle = RunLifecycleController(
+        lifecycle=LifecycleConfig(overall_deadline_seconds=2, finalization_reserve_seconds=0.5),
+        concurrency=ConcurrencyConfig(max_sync_db_workers=1),
+    )
+    lifecycle.close_and_record_termination(
+        ExecutionTerminationReason.NORMAL_COMPLETION
+    )
+    assert lifecycle.run_sync_db_blocking(lambda: "sync-read", allow_closed=True) == "sync-read"
+    assert asyncio.run(lifecycle.run_sync_db(lambda: "async-read", allow_closed=True)) == "async-read"
+    lifecycle.cleanup()

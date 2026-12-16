@@ -33,6 +33,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+import copy
 import asyncio
 import threading
 from typing import Any, Callable, Literal, TypeVar
@@ -141,9 +142,9 @@ class PlanningWorkspace:
         Checks the lifecycle active fence and mutates workspace state atomically
         under a short in-memory lock (never held across network or model I/O).
         """
-        if lifecycle is not None:
-            return lifecycle.commit_if_active(fn)
         with self._commit_lock:
+            if lifecycle is not None:
+                return lifecycle.commit_if_active(fn)
             return True, fn()
 
 
@@ -1475,6 +1476,10 @@ def build_planner_tools(
             has_unknown_prices=True,
             assumptions=tuple(assumptions or ()),
             tradeoffs=tuple(tradeoffs or ()),
+            optimization_source_fingerprint=(workspace.draft_itinerary.optimization_source_fingerprint
+                                              if workspace.draft_itinerary else None),
+            optimization_required_validation=bool(workspace.draft_itinerary and
+                                                   workspace.draft_itinerary.optimization_required_validation),
         )
         # FIX-01 + FIX-03: Atomic state-commit fence for draft update
         def _commit_draft() -> DraftItinerary:
@@ -1523,20 +1528,27 @@ def build_planner_tools(
             "validation_status": "pending",
         }
 
-    def _optimization_problem() -> OptimizationProblem:
+    def _optimization_problem_unlocked() -> OptimizationProblem:
         return OptimizationProblem(
-            brief=_ensure_brief(), places=dict(workspace.evidence_by_place_id),
-            routes=dict(workspace.route_evidence_by_id),
-            skeleton=workspace.planning_skeleton,
+            brief=_ensure_brief(), places=copy.deepcopy(workspace.evidence_by_place_id),
+            routes=copy.deepcopy(workspace.route_evidence_by_id),
+            skeleton=copy.deepcopy(workspace.planning_skeleton),
             decisions=dict(workspace.candidate_decisions),
-            evidence_store=workspace.evidence_store,
+            evidence_store=copy.deepcopy(workspace.evidence_store),
         )
 
+    def _optimization_problem() -> OptimizationProblem:
+        with workspace._commit_lock:
+            return _optimization_problem_unlocked()
+
     def _record_optimization(result: Any, problem: OptimizationProblem) -> dict[str, Any]:
-        if problem.fingerprint != _optimization_problem().fingerprint:
-            return {"status": "stale", "error": "Planning inputs changed during optimization; retry with current state."}
-        if result.draft is not None:
-            def _commit_optimized() -> None:
+        stale = False
+        def _commit_optimized() -> None:
+            nonlocal stale
+            if problem.fingerprint != _optimization_problem_unlocked().fingerprint:
+                stale = True
+                return
+            if result.draft is not None:
                 workspace.draft_itinerary = result.draft
                 workspace.last_validation = None
                 workspace.optimization_fingerprint = result.source_fingerprint
@@ -1544,9 +1556,11 @@ def build_planner_tools(
                 if workspace.first_draft_turn is None:
                     workspace.first_draft_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
                 workspace.last_progress_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
-            committed, _ = workspace.commit_if_active(lifecycle, _commit_optimized)
-            if not committed:
-                return {"status": "rejected", "error": "Run is closed or cancelled."}
+        committed, _ = workspace.commit_if_active(lifecycle, _commit_optimized)
+        if not committed:
+            return {"status": "rejected", "error": "Run is closed or cancelled."}
+        if stale:
+            return {"status": "stale", "error": "Planning inputs changed during optimization; retry with current state."}
         return {
             "status": result.status.value,
             "method": result.method,
@@ -1567,15 +1581,16 @@ def build_planner_tools(
         workspace.tool_call_names.append("optimize_itinerary")
         problem = _optimization_problem()
         remaining = lifecycle.clock.remaining_seconds() if lifecycle else None
-        seconds = min(max_solver_seconds, max(0.05, remaining - 0.2)) if remaining is not None else max_solver_seconds
-        result = optimize_itinerary(problem, use_solver=use_solver, deadline_seconds=seconds)
+        seconds = min(max_solver_seconds, max(0.0, remaining - 0.2)) if remaining is not None else max_solver_seconds
+        cancel = lifecycle
+        result = optimize_itinerary(problem, use_solver=use_solver, deadline_seconds=seconds, cancel_event=cancel)
         return _record_optimization(result, problem)
 
     async def _optimize_async(use_solver: bool | None = None, max_solver_seconds: float = 2.0) -> dict[str, Any]:
         workspace.tool_call_names.append("optimize_itinerary")
         problem = _optimization_problem()
         remaining = lifecycle.clock.remaining_seconds() if lifecycle else None
-        seconds = min(max_solver_seconds, max(0.05, remaining - 0.2)) if remaining is not None else max_solver_seconds
+        seconds = min(max_solver_seconds, max(0.0, remaining - 0.2)) if remaining is not None else max_solver_seconds
         cancel = threading.Event()
         task = asyncio.create_task(asyncio.to_thread(
             optimize_itinerary, problem, use_solver=use_solver,
@@ -1607,22 +1622,48 @@ def build_planner_tools(
         enforce_fresh = bool(brief.protected_commitments or (
             workspace.draft_itinerary and workspace.draft_itinerary.optimization_source_fingerprint))
         try:
-            latest_brief = trip_reader.read_trip_brief(
-                trip_id=workspace.trip_id, actor_membership_id=workspace.actor_membership_id,
-            ) if enforce_fresh else None
+            latest_brief = lifecycle.run_sync_db_blocking(
+                lambda: trip_reader.read_trip_brief(
+                    trip_id=workspace.trip_id, actor_membership_id=workspace.actor_membership_id,
+                )
+            ) if lifecycle is not None and enforce_fresh else (
+                trip_reader.read_trip_brief(
+                    trip_id=workspace.trip_id, actor_membership_id=workspace.actor_membership_id,
+                ) if enforce_fresh else None
+            )
         except Exception:
             latest_brief = None
 
+        with workspace._commit_lock:
+            validation_brief = copy.deepcopy(brief)
+            validation_draft = copy.deepcopy(workspace.draft_itinerary)
+            validation_places = copy.deepcopy(workspace.evidence_by_place_id)
+            validation_routes = copy.deepcopy(workspace.route_evidence_by_id)
+            validation_facts = copy.deepcopy(workspace.evidence_store)
+            validation_skeleton = copy.deepcopy(workspace.planning_skeleton)
+            validation_decisions = dict(workspace.candidate_decisions)
+            validation_problem = OptimizationProblem(
+                brief=validation_brief, places=validation_places, routes=validation_routes,
+                skeleton=validation_skeleton, decisions=validation_decisions,
+                evidence_store=validation_facts,
+            )
+        stale_during_validation = False
+
         def _validate_and_store() -> ValidationReport:
+            nonlocal stale_during_validation
+            if _optimization_problem_unlocked().fingerprint != validation_problem.fingerprint or \
+                    workspace.draft_itinerary != validation_draft:
+                stale_during_validation = True
+                return None
             rep = validate_draft_itinerary(
-                brief=brief,
-                draft=workspace.draft_itinerary,
-                verified_places=workspace.evidence_by_place_id,
-                evidence_store=workspace.evidence_store,
-                route_evidence_by_id=workspace.route_evidence_by_id,
-                planning_skeleton=workspace.planning_skeleton,
-                candidate_decisions=workspace.candidate_decisions,
-                current_optimization_fingerprint=_optimization_problem().fingerprint,
+                brief=validation_brief,
+                draft=validation_draft,
+                verified_places=validation_places,
+                evidence_store=validation_facts,
+                route_evidence_by_id=validation_routes,
+                planning_skeleton=validation_skeleton,
+                candidate_decisions=validation_decisions,
+                current_optimization_fingerprint=validation_problem.fingerprint,
                 current_brief=latest_brief,
                 require_current_brief=enforce_fresh,
             )
@@ -1634,7 +1675,8 @@ def build_planner_tools(
         if not committed or report is None:
             return {
                 "status": "rejected",
-                "error": "Run is closed or cancelled; validation not committed.",
+                "error": "Planning state changed during validation; retry against current state." if stale_during_validation
+                         else "Run is closed or cancelled; validation not committed.",
             }
         return cap_tool_output(_serialize_validation(report), budget.max_tool_output_chars)
 

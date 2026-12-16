@@ -590,6 +590,7 @@ def _serialize_draft(draft: DraftItinerary) -> dict[str, Any]:
         "tradeoffs": list(draft.tradeoffs),
         "cost_scope_note": draft.cost_scope_note,
         "optimization_source_fingerprint": draft.optimization_source_fingerprint,
+        "optimization_required_validation": draft.optimization_required_validation,
         "days": [
             {
                 "day_index": d.day_index,
@@ -684,4 +685,5 @@ def _deserialize_draft(data: dict[str, Any]) -> DraftItinerary:
             )
         ),
         optimization_source_fingerprint=data.get("optimization_source_fingerprint"),
+        optimization_required_validation=bool(data.get("optimization_required_validation", False)),
     )

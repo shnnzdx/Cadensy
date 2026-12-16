@@ -885,10 +885,11 @@ async def run_planner_agent_async(
     enforce_fresh = bool(brief.protected_commitments or (
         workspace.draft_itinerary and workspace.draft_itinerary.optimization_source_fingerprint))
     try:
-        latest_brief = await asyncio.to_thread(
-            trip_reader.read_trip_brief,
-            trip_id=request.trip_id, actor_membership_id=request.actor_membership_id,
-        ) if enforce_fresh else None
+        latest_brief = await lifecycle.run_sync_db(
+            lambda: trip_reader.read_trip_brief(
+                trip_id=request.trip_id, actor_membership_id=request.actor_membership_id,
+            )
+        , allow_closed=True) if enforce_fresh else None
     except Exception:
         latest_brief = None
     final_validation = validate_draft_itinerary(
@@ -1104,9 +1105,11 @@ def run_planner_agent(
     enforce_fresh = bool(brief.protected_commitments or (
         workspace.draft_itinerary and workspace.draft_itinerary.optimization_source_fingerprint))
     try:
-        latest_brief = trip_reader.read_trip_brief(
-            trip_id=request.trip_id, actor_membership_id=request.actor_membership_id,
-        ) if enforce_fresh else None
+        latest_brief = lifecycle.run_sync_db_blocking(
+            lambda: trip_reader.read_trip_brief(
+                trip_id=request.trip_id, actor_membership_id=request.actor_membership_id,
+            )
+        , allow_closed=True) if enforce_fresh else None
     except Exception:
         latest_brief = None
     final_validation = validate_draft_itinerary(

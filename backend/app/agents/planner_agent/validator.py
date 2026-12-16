@@ -419,7 +419,8 @@ def validate_draft_itinerary(
                 findings.append(
                     ValidationFinding(
                         code="UNKNOWN_OPENING_HOURS",
-                        severity=(ValidationSeverity.ERROR if draft.optimization_source_fingerprint is not None
+                        severity=(ValidationSeverity.ERROR if (draft.optimization_source_fingerprint is not None
+                                                                or draft.optimization_required_validation)
                                   else ValidationSeverity.WARNING),
                         message=f"Day {day.day_index} '{evidence.name}': {oh_eval.reason}",
                         day_index=day.day_index,
@@ -580,7 +581,7 @@ def validate_draft_itinerary(
             )
 
             if leg is None:
-                if involves_protected or draft.optimization_source_fingerprint is not None:
+                if involves_protected or draft.optimization_source_fingerprint is not None or draft.optimization_required_validation:
                     findings.append(ValidationFinding(
                         code="PROTECTED_ROUTE_UNVERIFIED" if involves_protected else "ROUTE_EVIDENCE_MISSING",
                         severity=ValidationSeverity.ERROR,
@@ -616,7 +617,7 @@ def validate_draft_itinerary(
                 findings.append(
                     ValidationFinding(
                         code="ROUTE_EVIDENCE_MISSING",
-                        severity=ValidationSeverity.ERROR if involves_protected or draft.optimization_source_fingerprint is not None else ValidationSeverity.WARNING,
+                        severity=ValidationSeverity.ERROR if involves_protected or draft.optimization_source_fingerprint is not None or draft.optimization_required_validation else ValidationSeverity.WARNING,
                         message=(
                             f"Day {day.day_index} leg {orig_id}->{dest_id} ({leg.mode.value}) "
                             "is missing verified directional route evidence."

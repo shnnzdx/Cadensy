@@ -168,6 +168,7 @@ def reproject_draft_with_effective_facts(
         cost_scope_note=draft.cost_scope_note,
         effective_fact_evidence_ids=tuple(dict.fromkeys(effective_ev_ids)),
         optimization_source_fingerprint=draft.optimization_source_fingerprint,
+        optimization_required_validation=draft.optimization_required_validation,
     )
 
 

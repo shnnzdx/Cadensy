@@ -9,7 +9,7 @@ from pathlib import Path
 
 from app.agents.planner_agent.contracts import (
     AnonymousMemberPreference, DraftActivity, DraftDay, DraftItinerary,
-    FactProvenance, FactSourceKind, PlaceEvidence, PlannedLeg, RouteEvidence,
+    FactProvenance, FactSourceKind, HardConstraintSpec, PlaceEvidence, PlannedLeg, PlanningSkeleton, RouteEvidence,
     SoftPreferenceSummary, TransportMode, TripPlanningBrief,
 )
 from app.agents.planner_agent.effective_facts import reproject_draft_with_effective_facts
@@ -136,8 +136,63 @@ def run() -> dict:
                 elapsed_ms=result.elapsed_ms, route_edges=result.route_edges_considered,
                 objective_components=dict(result.objective_components),
             ))
+    # Independent feasibility trap: the greedy heuristic places the high-value
+    # flexible item in the selected item's sole opening slot. CP-SAT reassigns
+    # the flexible item and produces a valid schedule.
+    trap_brief = TripPlanningBrief(
+        trip_id="pa03b-solver-value", trip_name="Selected opening window",
+        destination="Chicago", start_date=date(2027, 3, 1), end_date=date(2027, 3, 1),
+        currency="USD", participant_count=1,
+        hard_constraints=(HardConstraintSpec("window", "time_window",
+                                             {"earliest_hour": 9, "latest_hour": 10}, "one hour"),),
+    )
+    goal = PlaceEvidence(
+        place_id="goal", name="Goal", destination="Chicago", category="history",
+        address="Chicago", latitude=41.9, longitude=-87.6, price_per_person=10,
+        duration_min=30, opens_hour=9, closes_hour=10, opening_hours_text=None,
+        is_meal_venue=False, tags=("history",),
+        provenance=FactProvenance(FactSourceKind.DETERMINISTIC_FIXTURE, "goal"),
+    )
+    selected = PlaceEvidence(
+        place_id="selected", name="Selected", destination="Chicago", category="cafe",
+        address="Chicago", latitude=41.9, longitude=-87.6, price_per_person=10,
+        duration_min=30, opens_hour=9, closes_hour=9.5, opening_hours_text=None,
+        is_meal_venue=False, tags=("cafe",),
+        provenance=FactProvenance(FactSourceKind.DETERMINISTIC_FIXTURE, "selected"),
+    )
+    edge = RouteEvidence(
+        route_evidence_id="selected-to-goal", origin_place_id="selected", destination_place_id="goal",
+        origin_lat=41.9, origin_lon=-87.6, destination_lat=41.9, destination_lon=-87.6,
+        direction_key="selected->goal:walk", mode=TransportMode.WALK, route_distance_m=0,
+        estimated_duration_sec=0, provider="deterministic_fixture",
+        retrieval_timestamp="2027-02-01T00:00:00Z", walking_distance_m=0,
+    )
+    trap = OptimizationProblem(
+        trap_brief, {"goal": goal, "selected": selected}, {edge.route_evidence_id: edge},
+        PlanningSkeleton(("See history",), (), required_experiences=("history",)),
+        {"selected": "selected"},
+    )
+    trap_heuristic = optimize_itinerary(trap, use_solver=False)
+    trap_solver = optimize_itinerary(trap, use_solver=True, deadline_seconds=5)
+    solver_advantage = {
+        "case": "opening_window_greedy_trap",
+        "heuristic_status": trap_heuristic.status.value,
+        "heuristic_found_draft": trap_heuristic.draft is not None,
+        "cp_sat_status": trap_solver.status.value,
+        "cp_sat_found_draft": trap_solver.draft is not None,
+        "cp_sat_place_times": [
+            {"place_id": activity.place_id, "start_hour": activity.start_hour}
+            for day in (trap_solver.draft.days if trap_solver.draft else ())
+            for activity in day.activities
+        ],
+        "cp_sat_independently_valid": bool(trap_solver.draft and validate_draft_itinerary(
+            brief=trap.brief, draft=trap_solver.draft, verified_places=trap.places,
+            route_evidence_by_id=trap.routes,
+            current_optimization_fingerprint=trap.fingerprint,
+        ).is_valid),
+    }
     return {
-        "version": "pa03b_synthetic_v1",
+        "version": "pa03b_synthetic_v2",
         "fixture": "two_days_four_places_two_neighborhoods_full_cached_directional_routes",
         "evidence_scope": "Deterministic synthetic facts; no model, provider, judge, or paid calls.",
         "limitations": [
@@ -146,6 +201,7 @@ def run() -> dict:
             "Cached fixture routes do not prove live transportation accuracy.",
         ],
         "results": results,
+        "solver_advantage_case": solver_advantage,
     }
 
 
