@@ -1656,6 +1656,13 @@ def build_planner_tools(
             if (problem.fingerprint != _optimization_problem_unlocked().fingerprint
                     or primary != workspace.draft_itinerary):
                 return {"status": "stale", "alternatives": []}
+        def impacts(alternative):
+            notes = []
+            if alternative.cost_change is not None and alternative.cost_change < 0:
+                notes.append("Lower verified activity cost.")
+            if alternative.travel_minutes_change is not None and alternative.travel_minutes_change < 0:
+                notes.append("Less verified travel time.")
+            return notes or ["Changes the experience mix. Review the full schedule."]
         return {"status": "review_only", "alternatives": [
             {"replaced_place_id": a.replaced_place_id, "replacement_place_id": a.replacement_place_id,
              "day": a.day.isoformat(), "validation": "validated" if a.validated else "provisional",
@@ -1664,7 +1671,7 @@ def build_planner_tools(
              "duration_min": next(x.duration_min for d in a.draft.days for x in d.activities
                                   if x.place_id == a.replacement_place_id),
              "cost_change": a.cost_change, "travel_minutes_change": a.travel_minutes_change,
-             "impact": "Replaces one activity while preserving the rest of the trip. Review the experience mix and schedule.",
+             "impact": impacts(a),
              "assumptions": "Cost and travel changes are unknown when supporting evidence is incomplete."}
             for a in alternatives]}
 
