@@ -1,0 +1,98 @@
+{
+  "version": "pa03b_synthetic_v1",
+  "fixture": "two_days_four_places_two_neighborhoods_full_cached_directional_routes",
+  "evidence_scope": "Deterministic synthetic facts; no model, provider, judge, or paid calls.",
+  "limitations": [
+    "This fixture measures mechanism, not traveler satisfaction or real-model tool choice.",
+    "OPTIMAL means optimal for this bounded formal model and objective only.",
+    "Cached fixture routes do not prove live transportation accuracy."
+  ],
+  "results": [
+    {
+      "method": "existing_model_schedule_baseline",
+      "solver_status": "not_applicable",
+      "independently_valid": false,
+      "hard_constraint_violations": 0,
+      "validation_error_codes": [
+        "INSUFFICIENT_TRAVEL_TIME",
+        "INSUFFICIENT_TRAVEL_TIME",
+        "INSUFFICIENT_TRAVEL_TIME",
+        "EMPTY_DAY"
+      ],
+      "validation_warning_codes": [],
+      "travel_goal_coverage": 1.0,
+      "preference_coverage": 1.0,
+      "schedule_intensity_by_day": [
+        4,
+        0
+      ],
+      "travel_minutes_from_cached_routes": 270.0,
+      "travel_distance_km_from_cached_routes": 36.0,
+      "known_cost_per_person": 40.0,
+      "unknown_price_count": 0,
+      "protected_commitments_preserved": true,
+      "runtime_ms": 0,
+      "route_requests": 0,
+      "candidate_count": 4,
+      "cached_directional_routes": 12,
+      "selected_route_edges": 3,
+      "objective_components": {}
+    },
+    {
+      "method": "heuristic",
+      "solver_status": "feasible",
+      "independently_valid": true,
+      "hard_constraint_violations": 0,
+      "validation_error_codes": [],
+      "validation_warning_codes": [],
+      "travel_goal_coverage": 1.0,
+      "preference_coverage": 1.0,
+      "schedule_intensity_by_day": [
+        2,
+        2
+      ],
+      "travel_minutes_from_cached_routes": 30.0,
+      "travel_distance_km_from_cached_routes": 2.0,
+      "known_cost_per_person": 40.0,
+      "unknown_price_count": 0,
+      "protected_commitments_preserved": true,
+      "runtime_ms": 11,
+      "route_requests": 0,
+      "candidate_count": 4,
+      "cached_directional_routes": 12,
+      "selected_route_edges": 2,
+      "objective_components": {
+        "selected_count": 4,
+        "model_score": 2720
+      }
+    },
+    {
+      "method": "heuristic_seeded_cp_sat",
+      "solver_status": "optimal",
+      "independently_valid": true,
+      "hard_constraint_violations": 0,
+      "validation_error_codes": [],
+      "validation_warning_codes": [],
+      "travel_goal_coverage": 1.0,
+      "preference_coverage": 1.0,
+      "schedule_intensity_by_day": [
+        2,
+        2
+      ],
+      "travel_minutes_from_cached_routes": 30.0,
+      "travel_distance_km_from_cached_routes": 2.0,
+      "known_cost_per_person": 40.0,
+      "unknown_price_count": 0,
+      "protected_commitments_preserved": true,
+      "runtime_ms": 531,
+      "route_requests": 0,
+      "candidate_count": 4,
+      "cached_directional_routes": 12,
+      "selected_route_edges": 2,
+      "objective_components": {
+        "selected_count": 4,
+        "model_score": 2720
+      }
+    }
+  ]
+}
