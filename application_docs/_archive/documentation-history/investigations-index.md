@@ -1,5 +1,7 @@
 # Technical Investigations and Audit Evidence
 
+> Historical archive: superseded index or redirect. For current ownership see the [application index](../../README.md). Original dated claims are retained.
+
 Status: current index of scoped investigations
 Last reviewed: 2026-11-23
 

@@ -1,6 +1,6 @@
 # Frontend Documentation History
 
-Status: historical, archived in place
+Status: historical, archived
 Last reviewed: 2026-10-28
 
 The files in this directory are dated design and implementation handoffs. They remain in place for stable references and are not current UI or navigation contracts.

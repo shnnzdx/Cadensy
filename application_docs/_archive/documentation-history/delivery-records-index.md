@@ -1,5 +1,7 @@
 # Delivery, QA and Release Records
 
+> Historical archive: superseded index or redirect. For current ownership see the [application index](../../README.md). Original dated claims are retained.
+
 Status: current index of point-in-time evidence
 Last reviewed: 2026-12-11
 

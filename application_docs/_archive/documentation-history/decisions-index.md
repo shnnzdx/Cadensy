@@ -1,5 +1,7 @@
 # Architecture and Product Decisions
 
+> Historical archive: superseded index or redirect. For current ownership see the [application index](../../README.md). Original dated claims are retained.
+
 Status: current index
 Last reviewed: 2026-12-09
 

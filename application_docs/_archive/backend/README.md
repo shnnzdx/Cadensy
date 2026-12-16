@@ -13,6 +13,6 @@ Use these current sources instead:
 - [`../../backend/LOCAL_DEV.md`](../../../backend/LOCAL_DEV.md) — local setup and validation
 - [`../../HANDOFF.md`](../../../HANDOFF.md) — current cross-system handoff
 - [`../../AI_enhanced/README.md`](../../../AI_enhanced/README.md) — AI runtime and production evidence index
-- [`../handoffs/HANDOFF_PROMPT_BACKEND_REFACTOR_CURRENT.md`](../handoff-history/HANDOFF_PROMPT_BACKEND_REFACTOR_CURRENT_2026-11-04.md) — current backend cleanup prompt
+- [Current continuation guidance](../../maintenance/HANDOFF.md) — backend cleanup and working boundaries
 
 Read a historical file only when reconstructing why a decision was made. A statement in one of those files must not override current code, current contracts, or newer evidence.
