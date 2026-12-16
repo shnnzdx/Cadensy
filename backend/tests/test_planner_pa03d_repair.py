@@ -294,3 +294,15 @@ def test_hard_budget_repair_records_group_tradeoff():
     assert status == "accepted" and not old.is_valid and new.is_valid and regression
     before, after = repair.group_comparison(p, draft, candidate)
     assert before["coverage"].mean > after["coverage"].mean
+
+def test_progress_anchor_contains_only_safe_repair_guidance():
+    from app.agents.planner_agent.context_management import build_domain_state_anchor
+    from app.agents.planner_agent.runtime import _build_progress_state
+    from app.agents.planner_agent.contracts import PlannerBudget
+    _, _, _, _, _, ws, tools = setup_case("unknown_price")
+    tools["validate_draft_itinerary"].invoke({})
+    state = _build_progress_state(workspace=ws, lifecycle=None, budget=PlannerBudget())
+    anchor = build_domain_state_anchor(workspace=ws, todos=None, goal="Review",
+        remaining_research_summary={}, progress_state=state, max_chars=4000)
+    assert "Repair guidance:" in anchor and "insufficient_data" in anchor
+    assert "max_total_per_person" not in anchor
