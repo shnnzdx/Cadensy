@@ -71,16 +71,8 @@ def export_run_snapshot(
     """Capture a consistent, sanitized, versioned snapshot of ``PlanningWorkspace``."""
     brief = workspace.brief
     trip_rev = brief.authoritative_plan.revision if brief else 0
-    hard_constraints = tuple(
-        {
-            "constraint_id": hc.constraint_id,
-            "kind": hc.kind,
-            "params": hc.params,
-            "safe_summary": hc.safe_summary,
-            "affected_member_count": hc.affected_member_count,
-        }
-        for hc in (brief.hard_constraints if brief else ())
-    )
+    # Recovery re-reads authorized constraints. Snapshots never need their values.
+    hard_constraints = ()
     places = tuple(
         {
             "place_id": p.place_id,
@@ -195,7 +187,7 @@ def export_run_snapshot(
         trip_id=workspace.trip_id,
         actor_membership_id=workspace.actor_membership_id,
         trip_revision=trip_rev,
-        goal=goal,
+        goal=workspace.protected_registry.redact(goal),
         destination=brief.destination if brief else "",
         currency=brief.currency if brief else "USD",
         start_date_iso=brief.start_date.isoformat() if brief and brief.start_date else None,
@@ -214,15 +206,15 @@ def export_run_snapshot(
         planning_state={
             "skeleton": (
                 {
-                    "objectives": list(workspace.planning_skeleton.objectives),
+                    "objectives": [workspace.protected_registry.redact(x) for x in workspace.planning_skeleton.objectives],
                     "days": [
-                        {"day_date": d.day_date.isoformat(), "theme": d.theme,
-                         "unfilled_slots": list(d.unfilled_slots),
+                        {"day_date": d.day_date.isoformat(), "theme": workspace.protected_registry.redact(d.theme),
+                         "unfilled_slots": [workspace.protected_registry.redact(x) for x in d.unfilled_slots],
                          "candidate_place_ids": list(d.candidate_place_ids)}
                         for d in workspace.planning_skeleton.days
                     ],
-                    "required_experiences": list(workspace.planning_skeleton.required_experiences),
-                    "outstanding_blockers": list(workspace.planning_skeleton.outstanding_blockers),
+                    "required_experiences": [workspace.protected_registry.redact(x) for x in workspace.planning_skeleton.required_experiences],
+                    "outstanding_blockers": [workspace.protected_registry.redact(x) for x in workspace.planning_skeleton.outstanding_blockers],
                     "revision": workspace.planning_skeleton.revision,
                 }
                 if workspace.planning_skeleton else None

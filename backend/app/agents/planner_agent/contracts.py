@@ -190,6 +190,7 @@ class HardConstraintSpec:
     params: dict[str, Any]
     safe_summary: str
     affected_member_count: int = 1
+    visibility: str = "planning_only"
 
 
 @dataclass(frozen=True)
@@ -201,6 +202,7 @@ class FlexibleConstraintSpec:
     params: dict[str, Any]
     safe_summary: str
     affected_member_count: int = 1
+    visibility: str = "planning_only"
 
 
 @dataclass(frozen=True)
@@ -248,21 +250,20 @@ class AnonymousMemberPreference:
     interests: tuple[str, ...] = ()
     travel_style: str | None = None
     ideal_budget_per_person: float | None = None
+    submitted: bool = True
+    budget_currency: str | None = None
+    budget_visibility: str = "planning_only"
+    flexible_constraints: tuple[FlexibleConstraintSpec, ...] = ()
+    required_constraints: tuple[HardConstraintSpec, ...] = ()
 
 
 def pace_planning_considerations(
     profiles: tuple[AnonymousMemberPreference, ...],
 ) -> tuple[str, ...]:
     """Explain pace as soft schedule intensity while preserving member differences."""
-    intents = {
-        "relaxed": "more rest, free time, and generous travel buffers",
-        "balanced": "a balance of activities, rest, and travel buffers",
-        "full schedule": "higher activity density with feasible travel buffers",
-    }
-    return tuple(
-        f"{profile.member_slot}:{profile.travel_style} — {intents.get(profile.travel_style.casefold(), 'individual schedule intensity preference')}"
-        for profile in profiles if profile.travel_style
-    )
+    if any(profile.submitted and profile.travel_style for profile in profiles):
+        return ("Coordinate activity intensity, travel and rest across the trip.",)
+    return ()
 
 
 @dataclass(frozen=True)

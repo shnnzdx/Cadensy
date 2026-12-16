@@ -1077,6 +1077,12 @@ def _check_trip_budget_constraints(
     for constraint in constraints:
         if constraint.kind != "budget_ceiling":
             continue
+        if constraint.params.get("currency_unverified"):
+            msg = "A required budget uses a currency without verified conversion."
+            constraint_insufficient[constraint.constraint_id].append(msg)
+            findings.append(ValidationFinding(code="CURRENCY_CONVERSION_MISSING",
+                severity=ValidationSeverity.ERROR, message=msg))
+            continue
         ceiling = constraint.params.get("max_total_per_person")
         if ceiling is None:
             continue

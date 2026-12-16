@@ -207,6 +207,28 @@ class ProtectedDataRegistry:
         lowered = text.casefold()
         return any(literal in lowered for literal in self.protected_literals)
 
+    def register_group(self, brief) -> None:
+        """Guard private structured values at outbound and trace boundaries."""
+        interests = [str(i).strip().casefold() for p in brief.member_preferences
+                     if p.submitted for i in p.interests]
+        self.register(i for i in interests if interests.count(i) == 1)
+        for profile in brief.member_preferences:
+            self.register((profile.member_slot,))
+            if profile.ideal_budget_per_person is not None:
+                amount = profile.ideal_budget_per_person
+                self.register((f"${amount:g}", f"{amount:.1f}", f"{profile.budget_currency or brief.currency} {amount:g}"))
+            for constraint in (*profile.flexible_constraints, *profile.required_constraints):
+                if constraint.visibility == "everyone":
+                    continue
+                for value in constraint.params.values():
+                    values = value if isinstance(value, (tuple, list)) else (value,)
+                    self.register(str(v) for v in values if isinstance(v, (str, int, float)))
+
+    def redact(self, text: str) -> str:
+        for literal in sorted(self.protected_literals, key=len, reverse=True):
+            text = re.sub(re.escape(literal), "[private]", text, flags=re.IGNORECASE)
+        return text
+
     def check_outbound_text(self, text: str) -> None:
         lowered = text.casefold()
         for literal in self.protected_literals:

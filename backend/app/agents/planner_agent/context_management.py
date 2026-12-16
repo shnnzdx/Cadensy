@@ -251,11 +251,7 @@ def build_domain_state_anchor(
             f"currency={brief.currency}, participants={brief.participant_count}"
         )
         if brief.hard_constraints:
-            hc_parts = [
-                f"{hc.kind}({json.dumps(hc.params, ensure_ascii=False)})"
-                for hc in brief.hard_constraints
-            ]
-            essential_lines.append("Hard constraints (anonymized): " + "; ".join(hc_parts))
+            essential_lines.append("Required constraints are enforced by the server.")
         if brief.protected_commitments:
             essential_lines.append(
                 "Protected commitments (read-only): " + "; ".join(
@@ -300,12 +296,7 @@ def build_domain_state_anchor(
             f"pace={list(s.pace_considerations)}"
         )
     if brief is not None and brief.flexible_constraints:
-        optional_lines.append(
-            "Flexible constraints: " + "; ".join(
-                f"{fc.kind}({json.dumps(fc.params, ensure_ascii=False)})"
-                for fc in brief.flexible_constraints
-            )
-        )
+        optional_lines.append("Coordinate flexible preferences across the whole trip.")
     if workspace.last_validation is not None:
         v = workspace.last_validation
         err_codes = [f.code for f in v.errors[:8]]
@@ -374,10 +365,6 @@ def build_domain_state_anchor(
         ]
         optional_lines.append("Stored routes: " + "; ".join(route_refs))
 
-    if brief is not None and brief.soft_preferences.interests:
-        optional_lines.append(
-            "Group interests: " + ", ".join(brief.soft_preferences.interests[:6])
-        )
 
     selected = list(essential_lines)
     current_len = len(essential_block)
