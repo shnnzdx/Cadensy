@@ -19,3 +19,7 @@ This handoff does not authorize PA-03D implementation, Pilot 04, paid calls, dep
 ## PA-03D architect closeout
 
 The [phase record](phases/PA-03D_ADAPTIVE_REPAIR.md) records integrity fixes and clean-code evaluation at `57acd031e5d09834987283e2744199a476646cc3`. Draft [PR #130](https://github.com/shnnzdx/Cadensy/pull/130) awaits Architect Final Review. S03 is a mandatory PA-04 acceptance gate. Before enabling product success, repair the fact/completion contract or demonstrate reliable blocking of the insufficiently verified result. PA-04 requires Owner authorization. No product integration, merge, deployment or paid experiment has been performed.
+
+## PA-04A local review checkpoint
+
+PA-03D subsequently merged at `de1887d780202765b701dcf0263bdc6b48439d60` through PR #130. PA-04A adds completion checks and a read-only product preview. See the [phase record](phases/PA-04A_PRODUCT_CONTRACT.md) for remaining decisions and evidence. PA-04B publication requires fresh authorization and an atomic revision fence. PA-04C should reuse lifecycle and idempotency seams after authorization. Neither phase is implemented. Await Architect Review.

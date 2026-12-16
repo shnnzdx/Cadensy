@@ -184,3 +184,7 @@ Before implementation, follow current [repository rules](../../AGENTS.md), the r
 ## PA-03D local repair boundary
 
 The run-local repair tool diagnoses independent findings, bounds mutations and validates isolated candidates before a fenced commit. The existing optimizer, authorization refresh, group analysis and lifecycle remain authoritative for their respective checks. See the [phase record](phases/PA-03D_ADAPTIVE_REPAIR.md) for limitations and review evidence.
+
+## PA-04A product contract
+
+Caller-owned requirements and a bounded interpretation of explicit goal commands are evaluated independently of Draft feasibility at the common finalization boundary. Unknown or unsupported requirements prevent completion. Fixed disclosure messages protect private constraints. A read-only product preview checks current authorization, input and place fingerprints, both Plan revisions and independent validation. It has no persistence authority. See the [phase record](phases/PA-04A_PRODUCT_CONTRACT.md) for mapping gaps and future publication gates.
