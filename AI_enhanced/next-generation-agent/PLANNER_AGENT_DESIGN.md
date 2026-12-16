@@ -2,7 +2,7 @@
 
 *Design the travel intelligence first. Choose tools and frameworks to serve it.*
 
-**Status:** PA-01–PA-03C merged; PA-03D pending. [Phase records](README.md) · [Architect continuation](HANDOFF.md). The original architecture plan below is dated; phase records supersede candidate mechanisms and pending statuses. PA-01 selected native LangChain middleware with LangGraph rather than installing Deep Agents. No production integration is implied.
+**Status:** PA-01–PA-03C merged; PA-03D locally implemented, review pending. [Phase records](README.md) · [Architect continuation](HANDOFF.md). The original architecture plan below is dated; phase records supersede candidate mechanisms and pending statuses. PA-01 selected native LangChain middleware with LangGraph rather than installing Deep Agents. No production integration is implied.
 
 *Original architecture source: [lines 49–177](https://github.com/shnnzdx/Cadensy/blob/40e83f95ad8fa8a86495b6c3ac25cfb6cc3f7b85/AI_enhanced/next-generation-agent/PLANNER_AGENT_DESIGN.md#L49-L177).*
 
@@ -180,3 +180,7 @@ Before implementation, follow current [repository rules](../../AGENTS.md), the r
 ## PA-02D accepted stage boundary and PA-03 research input — 2026-12-15 UTC
 
 [Read PA-02D — Controlled Pilots 01–03 and execution optimization](phases/PA-02D_PILOT_EXPERIMENTS.md).
+
+## PA-03D local repair boundary
+
+The run-local repair tool diagnoses independent findings, bounds mutations and validates isolated candidates before a fenced commit. The existing optimizer, authorization refresh, group analysis and lifecycle remain authoritative for their respective checks. See the [phase record](phases/PA-03D_ADAPTIVE_REPAIR.md) for limitations and review evidence.

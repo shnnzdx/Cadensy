@@ -126,6 +126,8 @@ class PlanningWorkspace:
     optimization_fingerprint: str | None = None
     # Internal only. Rebuilt by validation and bound to the input fingerprint.
     group_analysis: dict[str, Any] | None = None
+    repair_history: list[dict[str, Any]] = field(default_factory=list)
+    repair_active: bool = False
     proposed_outcome: ProposedOutcome | None = None
     tool_call_names: list[str] = field(default_factory=list)
     evidence_recovery_counts: dict[str, int] = field(default_factory=dict)
@@ -1391,6 +1393,8 @@ def build_planner_tools(
     ) -> dict[str, Any]:
         """Create or replace the run-scoped candidate Draft Itinerary (never mutates the Authoritative Plan)."""
         workspace.tool_call_names.append("update_draft_itinerary")
+        if workspace.repair_active:
+            return {"status": "rejected", "error": "Use repair_itinerary to change a draft during repair."}
         brief = _ensure_brief()
 
         parsed_days: list[DraftDay] = []
@@ -1503,7 +1507,9 @@ def build_planner_tools(
                                                    workspace.draft_itinerary.optimization_required_validation),
         )
         # FIX-01 + FIX-03: Atomic state-commit fence for draft update
-        def _commit_draft() -> DraftItinerary:
+        def _commit_draft() -> DraftItinerary | None:
+            if workspace.repair_active:
+                return None
             proj = reproject_draft_with_effective_facts(
                 draft=raw_draft,
                 brief=brief,
@@ -1582,7 +1588,7 @@ def build_planner_tools(
         stale = False
         def _commit_optimized() -> None:
             nonlocal stale
-            if (current is None or _brief_state(current) != _brief_state(problem.brief)
+            if (workspace.repair_active or current is None or _brief_state(current) != _brief_state(problem.brief)
                     or problem.fingerprint != _optimization_problem_unlocked().fingerprint):
                 workspace.group_analysis = None
                 workspace.last_validation = None
@@ -1652,6 +1658,163 @@ def build_planner_tools(
         description="Build and install a provisional cross-day candidate from current Skeleton, places, facts, protected anchors and sparse routes. Independent validation remains required.",
         args_schema=OptimizeItineraryArgs,
     )
+
+    @tool("repair_itinerary")
+    def repair_itinerary(scope: int | None = None, use_solver: bool | None = None,
+                         allow_partial: bool = True, improve: bool = False) -> dict[str, Any]:
+        """Propose and independently review a bounded repair. Scope 1 is activity, 2 day,
+        3 cross-day and 4 global. Omit scope to use the diagnosed minimum."""
+        import time
+        from dataclasses import replace
+        from . import repair
+        from .group_alternatives import _brief_state
+        from .group_intelligence import analyze_draft
+
+        workspace.tool_call_names.append("repair_itinerary")
+        if scope is not None and scope not in (1, 2, 3, 4):
+            return {"status": "rejected", "action": "review_scope"}
+        remaining = lifecycle.clock.remaining_seconds() if lifecycle else None
+        if remaining is not None and remaining < 0.75:
+            return {"status": "incomplete", "action": "finalize"}
+        deadline = time.monotonic() + min(2.0, max(0.0, remaining - 0.5) if remaining is not None else 2.0)
+        def refresh():
+            read = lambda: trip_reader.read_trip_brief(
+                trip_id=workspace.trip_id, actor_membership_id=workspace.actor_membership_id)
+            return lifecycle.run_sync_db_blocking(read) if lifecycle else read()
+        try:
+            current = refresh()
+        except Exception:
+            current = None
+        with workspace._commit_lock:
+            problem = _optimization_problem_unlocked()
+            original = copy.deepcopy(workspace.draft_itinerary)
+        if current is None or _brief_state(current) != _brief_state(problem.brief):
+            with workspace._commit_lock:
+                workspace.last_validation = None
+                workspace.group_analysis = None
+            return {"status": "stale", "action": "reauthorize"}
+        if original is None:
+            return {"status": "planning", "action": "plan"}
+        if repair.duplicate_places(original):
+            return {"status": "unsupported", "action": "review_repeated_places"}
+        # Re-evaluate the old schedule against the same current facts as the proposal.
+        # This copy is diagnostic only and is never installed as a validated draft.
+        baseline = (replace(original, optimization_source_fingerprint=problem.fingerprint)
+                    if original.optimization_source_fingerprint is not None else original)
+        report = repair.report_for(problem, baseline, current)
+        diagnoses = repair.diagnose(report, problem=problem, draft=baseline)
+        bounded = repair.bounds_for(baseline, diagnoses, scope)
+        if report.is_valid and improve and scope in (None, 4):
+            from .optimization import RepairBounds
+            from . import group_intelligence as group
+            ids = [r[0] for r in repair.rows(baseline)]
+            coverage = group.coverage(problem.brief, problem.places, ids, tuple(problem.places))
+            analysis = group.analyze_draft(problem, baseline, report)
+            flexible = any(x["aligned"] < x["evaluated"] for x in analysis["flexible_alignment"])
+            budget = analysis["budget_deviation"]
+            if (coverage.available_unserved or analysis["pace_cost"] or flexible
+                    or (budget["status"] == "known" and budget["lower"] > 0)):
+                bounded = (4, RepairBounds((), tuple(range(1, len(baseline.days)+1)), repair.rows(baseline)))
+        if bounded is None:
+            return {"status": "preserved" if report.is_valid else "incomplete",
+                    "guidance": repair.projection(diagnoses)}
+        chosen_scope, bounds = bounded
+        state_key = repair.digest((problem.fingerprint, repair.rows(original)))
+        attempt_key = repair.digest((state_key, chosen_scope))
+        def reserve():
+            if (workspace.draft_itinerary != original or
+                    _optimization_problem_unlocked().fingerprint != problem.fingerprint):
+                return "stale"
+            history = workspace.repair_history
+            if len(history) >= 4 or any(h.get("attempt") == attempt_key for h in history):
+                return "limit"
+            minimum = 4 if report.is_valid else repair.bounds_for(baseline, diagnoses)[0]
+            if chosen_scope > minimum and not any(
+                h.get("state") == state_key and h.get("scope", 4) < chosen_scope
+                and h.get("status") in ("rejected", "no_candidate") for h in history
+            ):
+                return "scope"
+            workspace.repair_active = True
+            history.append({"attempt": attempt_key, "state": state_key, "origin": state_key, "scope": chosen_scope,
+                            "status": "running"})
+            return "reserved"
+        active, reserved = workspace.commit_if_active(lifecycle, reserve)
+        if not active or reserved != "reserved":
+            return {"status": reserved or "cancelled", "action": "review_or_finalize"}
+        try:
+            result = optimize_itinerary(replace(problem, repair_bounds=bounds), use_solver=use_solver,
+                                        deadline_seconds=max(0.0, deadline - time.monotonic()),
+                                        cancel_event=lifecycle)
+            candidate = (replace(result.draft, optimization_source_fingerprint=problem.fingerprint)
+                         if result.draft else None)
+            if candidate is None:
+                def no_candidate():
+                    if (workspace.draft_itinerary != original or
+                            _optimization_problem_unlocked().fingerprint != problem.fingerprint):
+                        return "stale"
+                    workspace.last_validation = None
+                    workspace.group_analysis = None
+                    for h in workspace.repair_history:
+                        if h.get("attempt") == attempt_key:
+                            h["status"] = "no_candidate"
+                    return "no_candidate"
+                active, outcome = workspace.commit_if_active(lifecycle, no_candidate)
+                return {"status": outcome if active else "cancelled", "scope": chosen_scope,
+                        "action": "research_or_review_scope"}
+            status, old, new, diff, regression = repair.assess(
+                problem, baseline, candidate, bounds, current, allow_partial=allow_partial,
+                allow_improvement=improve)
+            comparison = repair.group_comparison(problem, baseline, candidate)
+            candidate_analysis = None
+            original_validation = None
+            if status in ("accepted", "partial"):
+                candidate_analysis = analyze_draft(problem, candidate, new)
+                candidate_analysis["repair_comparison"] = comparison
+            else:
+                original_validation = repair.report_for(problem, original, current)
+            candidate_key = repair.digest((problem.fingerprint, repair.rows(candidate)))
+            try:
+                latest = refresh()
+            except Exception:
+                latest = None
+            def commit():
+                if (time.monotonic() >= deadline or latest is None
+                        or _brief_state(latest) != _brief_state(problem.brief)
+                        or workspace.draft_itinerary != original
+                        or _optimization_problem_unlocked().fingerprint != problem.fingerprint):
+                    if workspace.draft_itinerary == original:
+                        workspace.last_validation = None
+                        workspace.group_analysis = None
+                    return "stale"
+                h = next(h for h in workspace.repair_history if h.get("attempt") == attempt_key)
+                if any(candidate_key in (x.get("candidate"), x.get("origin")) for x in workspace.repair_history):
+                    h["status"] = "rejected"
+                    return "rejected"
+                h.update(status=status, candidate=candidate_key)
+                if status in ("accepted", "partial"):
+                    workspace.draft_itinerary = candidate
+                    workspace.last_validation = new
+                    workspace.group_analysis = candidate_analysis
+                    workspace.optimization_fingerprint = problem.fingerprint
+                    workspace.planning_events.append("repair_" + status)
+                else:
+                    workspace.last_validation = original_validation
+                    workspace.group_analysis = None
+                return status
+            active, outcome = workspace.commit_if_active(lifecycle, commit)
+            return {"status": outcome if active else "cancelled", "scope": chosen_scope,
+                    "changed_days": len(diff.changed_days), "preserved": len(diff.preserved),
+                    "remaining_validation": "valid" if outcome == "accepted" else "required"}
+        except Exception:
+            # Candidate generation and analysis are isolated from workspace writes.
+            return {"status": "failed", "action": "review_or_finalize"}
+        finally:
+            # Lifecycle cancellation can close the commit fence. Release only
+            # the attempt metadata under the workspace lock in every case.
+            with workspace._commit_lock:
+                for h in workspace.repair_history:
+                    if h.get("attempt") == attempt_key and h.get("status") == "running":
+                        h["status"] = "interrupted"
 
     @tool("get_key_alternatives")
     def get_key_alternatives() -> dict[str, Any]:
@@ -1815,6 +1978,7 @@ def build_planner_tools(
         read_research_evidence,
         update_draft_itinerary,
         optimize_itinerary_tool,
+        repair_itinerary,
         get_key_alternatives,
         validate_draft_itinerary_tool,
         submit_planner_outcome,

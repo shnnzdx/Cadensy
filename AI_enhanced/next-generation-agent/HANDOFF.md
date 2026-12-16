@@ -8,10 +8,14 @@
 
 Continue Planner Architect: translate Owner choices and research into bounded architecture, implementation review, evaluation and phase closeout. Teacher and Researcher are separate learning/research roles; Owner retains consequential decision and delivery authority. Historical combined advisor role preserved in Phase 00. Distinguish product Agent Harness, coding-agent Engineering Harness and Evaluation Harness. CW and Chat are separate tracks; coordinate shared seams. No deployment, spending, merge or unrelated refactor without separate authorization.
 
-## Resume at PA-03D discussion
+## Historical checkpoint before PA-03D
 
 D01–D10, B01–B05 and C01–C05 remain approved historical decisions. Start from existing Skeleton, Candidate Decisions, effective facts, input fingerprint, current Draft, optimization diagnostics, server-only Group Analysis, protected commitments and Independent Validator findings. Local-first bounded adaptive repair is the direction, not an implemented or approved detailed design. Recheck current Main and open PRs. Preserve authorization, privacy-minimized projection, deadlines/budgets, protected commitments, authoritative Plan boundary, explicit unknown evidence and independent validation. Recompute after changes; reject stale results. Do not lower constraints, change frozen grader or relabel incomplete outcomes.
 
 Research inputs: S03/K01/K03/H01 offline failures; R02 planning-progress gap; no observed live summarization/invalid-tool recovery in Pilot 03; no demonstrated group fairness advantage or satisfaction metric; subgroup scheduling and PA-04 product integration remain future work. Do not restart settled phases or treat dated local checkpoints as current Main.
 
 This handoff does not authorize PA-03D implementation, Pilot 04, paid calls, deployment or merge. The exact original conversation is not fully recoverable from repository documentation; consult the Owner if a consequential decision is not recorded.
+
+## PA-03D architect closeout
+
+The [phase record](phases/PA-03D_ADAPTIVE_REPAIR.md) records integrity fixes and clean-code evaluation at `57acd031e5d09834987283e2744199a476646cc3`. Draft [PR #130](https://github.com/shnnzdx/Cadensy/pull/130) awaits Architect Final Review. S03 is a mandatory PA-04 acceptance gate. Before enabling product success, repair the fact/completion contract or demonstrate reliable blocking of the insufficiently verified result. PA-04 requires Owner authorization. No product integration, merge, deployment or paid experiment has been performed.

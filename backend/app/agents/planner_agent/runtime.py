@@ -96,6 +96,9 @@ Core rules:
    Use `optimize_itinerary` when cross-day allocation or scheduling is complex.
    It writes only a provisional Draft; research its missing route/fact list and
    run `validate_draft_itinerary` before claiming completion.
+   Use `repair_itinerary` for diagnosed issues. Follow its safe guidance to
+   research missing facts or review scope after a failed attempt. Request
+   improvement only when useful and within the remaining budget.
    Use `get_key_alternatives` to review a few useful whole-trip replacements.
    Alternatives never change the primary Draft. Describe only group-safe trade-offs.
 5. Be honest when blocked:
@@ -123,6 +126,7 @@ EXPECTED_EXPOSED_TOOL_NAMES: frozenset[str] = frozenset(
         "read_research_evidence",
         "update_draft_itinerary",
         "optimize_itinerary",
+        "repair_itinerary",
         "get_key_alternatives",
         "validate_draft_itinerary",
         "submit_planner_outcome",
@@ -348,7 +352,10 @@ def _build_progress_state(
     if val_status == "valid" and draft_exists:
         next_action = "submit_outcome"
     elif val_status == "invalid" and draft_exists:
-        next_action = "repair_draft"
+        from .repair import diagnose
+        diagnosis = diagnose(workspace.last_validation)
+        next_action = ("repair_itinerary" if any(d.automatic for d in diagnosis)
+                       else "research_or_clarify")
     elif draft_exists:
         next_action = "validate_draft"
     elif workspace.planning_skeleton is None:
@@ -368,6 +375,9 @@ def _build_progress_state(
     else:
         next_action = "discover_places_or_facts"
 
+    from .repair import diagnose, projection
+    guidance = (projection(diagnose(workspace.last_validation))
+                if draft_exists and val_status == "invalid" else [])
     return {
         "remaining_main_model_calls": rem_main,
         "remaining_tool_calls": rem_tools,
@@ -395,6 +405,7 @@ def _build_progress_state(
         "planning_progress_events": len(workspace.planning_events),
         "stalled_model_turns": max(0, used_main - workspace.last_progress_turn) if workspace.last_progress_turn is not None else used_main,
         "recommended_next_action": next_action,
+        "repair_guidance": guidance,
         "group_research_actions": group_feedback[:3],
     }
 

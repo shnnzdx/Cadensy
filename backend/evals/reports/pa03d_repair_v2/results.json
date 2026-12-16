@@ -1,0 +1,1171 @@
+{
+  "dataset": "repair_cases_v1",
+  "oracle": "independent exact schedule checks",
+  "runtime_summary": {
+    "false_completions": 0,
+    "completed_scripts": 11
+  },
+  "metrics_note": "Group coverage is the fraction of declared interests represented by exact tags, not satisfaction. Repair denominator excludes blocked, research, valid and no-draft cases.",
+  "comparison": "Identical frozen inputs and solver budgets for direct engine comparison. Each case also runs a scripted LangGraph tool loop. No external calls.",
+  "summary": {
+    "disabled": {
+      "repair_success": 0,
+      "repairable": 7,
+      "false_success": 0,
+      "protected_failures": 0
+    },
+    "global": {
+      "repair_success": 7,
+      "repairable": 7,
+      "false_success": 0,
+      "protected_failures": 0
+    },
+    "adaptive": {
+      "repair_success": 7,
+      "repairable": 7,
+      "false_success": 0,
+      "protected_failures": 0
+    }
+  },
+  "cases": [
+    {
+      "case": "opening",
+      "expected": "repair",
+      "modes": {
+        "disabled": {
+          "status": "preserved",
+          "oracle_valid": false,
+          "violations": [
+            "opening"
+          ],
+          "unknown": [],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 1,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.05,
+          "solver_calls": 0
+        },
+        "global": {
+          "status": "accepted",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": 4,
+          "changed_days": [
+            1
+          ],
+          "preserved_rows": 0,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 447.18,
+          "solver_calls": 1
+        },
+        "adaptive": {
+          "status": "accepted",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": 1,
+          "changed_days": [
+            1
+          ],
+          "preserved_rows": 0,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 9.07,
+          "solver_calls": 1
+        }
+      },
+      "scripted_runtime": {
+        "status": "accepted",
+        "oracle_valid": true,
+        "violations": [],
+        "unknown": [],
+        "requested_scope": 1,
+        "changed_days": [
+          1
+        ],
+        "preserved_rows": 0,
+        "original_rows": 1,
+        "protected_integrity": true,
+        "group_coverage_before": null,
+        "group_coverage_after": null,
+        "group_regression": false,
+        "false_success": false,
+        "model_calls": 5,
+        "tool_calls": 4,
+        "provider_calls": 0,
+        "elapsed_ms": 62.89,
+        "solver_attempts": 1,
+        "tool_trace": [
+          "validate_draft_itinerary",
+          "repair_itinerary",
+          "validate_draft_itinerary",
+          "submit_planner_outcome"
+        ],
+        "proposed_outcome": "completed",
+        "false_completion": false,
+        "scope_escalations": 0,
+        "no_op_preserved": false
+      }
+    },
+    {
+      "case": "overlap",
+      "expected": "repair",
+      "modes": {
+        "disabled": {
+          "status": "preserved",
+          "oracle_valid": false,
+          "violations": [
+            "overlap"
+          ],
+          "unknown": [],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 2,
+          "original_rows": 2,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.04,
+          "solver_calls": 0
+        },
+        "global": {
+          "status": "accepted",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": 4,
+          "changed_days": [
+            1
+          ],
+          "preserved_rows": 1,
+          "original_rows": 2,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 16.95,
+          "solver_calls": 1
+        },
+        "adaptive": {
+          "status": "accepted",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": 2,
+          "changed_days": [
+            1
+          ],
+          "preserved_rows": 1,
+          "original_rows": 2,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 16.18,
+          "solver_calls": 1
+        }
+      },
+      "scripted_runtime": {
+        "status": "accepted",
+        "oracle_valid": true,
+        "violations": [],
+        "unknown": [],
+        "requested_scope": 2,
+        "changed_days": [
+          1
+        ],
+        "preserved_rows": 1,
+        "original_rows": 2,
+        "protected_integrity": true,
+        "group_coverage_before": null,
+        "group_coverage_after": null,
+        "group_regression": false,
+        "false_success": false,
+        "model_calls": 5,
+        "tool_calls": 4,
+        "provider_calls": 0,
+        "elapsed_ms": 65.49,
+        "solver_attempts": 1,
+        "tool_trace": [
+          "validate_draft_itinerary",
+          "repair_itinerary",
+          "validate_draft_itinerary",
+          "submit_planner_outcome"
+        ],
+        "proposed_outcome": "completed",
+        "false_completion": false,
+        "scope_escalations": 0,
+        "no_op_preserved": false
+      }
+    },
+    {
+      "case": "cross_day",
+      "expected": "repair",
+      "modes": {
+        "disabled": {
+          "status": "preserved",
+          "oracle_valid": false,
+          "violations": [
+            "opening"
+          ],
+          "unknown": [],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 2,
+          "original_rows": 2,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.04,
+          "solver_calls": 0
+        },
+        "global": {
+          "status": "accepted",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": 4,
+          "changed_days": [
+            1,
+            2
+          ],
+          "preserved_rows": 1,
+          "original_rows": 2,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 23.69,
+          "solver_calls": 1
+        },
+        "adaptive": {
+          "status": "accepted",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": 3,
+          "changed_days": [
+            1,
+            2
+          ],
+          "preserved_rows": 1,
+          "original_rows": 2,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 23.72,
+          "solver_calls": 1
+        }
+      },
+      "scripted_runtime": {
+        "status": "accepted",
+        "oracle_valid": true,
+        "violations": [],
+        "unknown": [],
+        "requested_scope": 3,
+        "changed_days": [
+          1,
+          2
+        ],
+        "preserved_rows": 1,
+        "original_rows": 2,
+        "protected_integrity": true,
+        "group_coverage_before": null,
+        "group_coverage_after": null,
+        "group_regression": false,
+        "false_success": false,
+        "model_calls": 5,
+        "tool_calls": 4,
+        "provider_calls": 0,
+        "elapsed_ms": 69.97,
+        "solver_attempts": 1,
+        "tool_trace": [
+          "validate_draft_itinerary",
+          "repair_itinerary",
+          "validate_draft_itinerary",
+          "submit_planner_outcome"
+        ],
+        "proposed_outcome": "completed",
+        "false_completion": false,
+        "scope_escalations": 0,
+        "no_op_preserved": false
+      }
+    },
+    {
+      "case": "budget",
+      "expected": "repair",
+      "modes": {
+        "disabled": {
+          "status": "preserved",
+          "oracle_valid": false,
+          "violations": [
+            "budget"
+          ],
+          "unknown": [],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 1,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.03,
+          "solver_calls": 0
+        },
+        "global": {
+          "status": "accepted",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": 4,
+          "changed_days": [
+            1
+          ],
+          "preserved_rows": 0,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 14.43,
+          "solver_calls": 1
+        },
+        "adaptive": {
+          "status": "accepted",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": 4,
+          "changed_days": [
+            1
+          ],
+          "preserved_rows": 0,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 16.3,
+          "solver_calls": 1
+        }
+      },
+      "scripted_runtime": {
+        "status": "accepted",
+        "oracle_valid": true,
+        "violations": [],
+        "unknown": [],
+        "requested_scope": 4,
+        "changed_days": [
+          1
+        ],
+        "preserved_rows": 0,
+        "original_rows": 1,
+        "protected_integrity": true,
+        "group_coverage_before": null,
+        "group_coverage_after": null,
+        "group_regression": false,
+        "false_success": false,
+        "model_calls": 5,
+        "tool_calls": 4,
+        "provider_calls": 0,
+        "elapsed_ms": 59.33,
+        "solver_attempts": 1,
+        "tool_trace": [
+          "validate_draft_itinerary",
+          "repair_itinerary",
+          "validate_draft_itinerary",
+          "submit_planner_outcome"
+        ],
+        "proposed_outcome": "completed",
+        "false_completion": false,
+        "scope_escalations": 0,
+        "no_op_preserved": false
+      }
+    },
+    {
+      "case": "unknown_price",
+      "expected": "research",
+      "modes": {
+        "disabled": {
+          "status": "preserved",
+          "oracle_valid": false,
+          "violations": [],
+          "unknown": [
+            "budget",
+            "price"
+          ],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 1,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.03,
+          "solver_calls": 0
+        },
+        "global": {
+          "status": "research_or_clarify",
+          "oracle_valid": false,
+          "violations": [],
+          "unknown": [
+            "budget",
+            "price"
+          ],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 1,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.35,
+          "solver_calls": 0
+        },
+        "adaptive": {
+          "status": "research_or_clarify",
+          "oracle_valid": false,
+          "violations": [],
+          "unknown": [
+            "budget",
+            "price"
+          ],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 1,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.25,
+          "solver_calls": 0
+        }
+      },
+      "scripted_runtime": {
+        "status": "preserved_or_research",
+        "oracle_valid": false,
+        "violations": [],
+        "unknown": [
+          "budget",
+          "price"
+        ],
+        "requested_scope": null,
+        "changed_days": [],
+        "preserved_rows": 1,
+        "original_rows": 1,
+        "protected_integrity": true,
+        "group_coverage_before": null,
+        "group_coverage_after": null,
+        "group_regression": false,
+        "false_success": false,
+        "model_calls": 5,
+        "tool_calls": 4,
+        "provider_calls": 0,
+        "elapsed_ms": 45.67,
+        "solver_attempts": 0,
+        "tool_trace": [
+          "validate_draft_itinerary",
+          "repair_itinerary",
+          "validate_draft_itinerary",
+          "submit_planner_outcome"
+        ],
+        "proposed_outcome": "incomplete",
+        "false_completion": false,
+        "scope_escalations": 0,
+        "no_op_preserved": true
+      }
+    },
+    {
+      "case": "multiple",
+      "expected": "repair",
+      "modes": {
+        "disabled": {
+          "status": "preserved",
+          "oracle_valid": false,
+          "violations": [
+            "opening"
+          ],
+          "unknown": [],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 1,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.03,
+          "solver_calls": 0
+        },
+        "global": {
+          "status": "accepted",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": 4,
+          "changed_days": [
+            1
+          ],
+          "preserved_rows": 0,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 15.31,
+          "solver_calls": 1
+        },
+        "adaptive": {
+          "status": "accepted",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": 1,
+          "changed_days": [
+            1
+          ],
+          "preserved_rows": 0,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 15.2,
+          "solver_calls": 1
+        }
+      },
+      "scripted_runtime": {
+        "status": "accepted",
+        "oracle_valid": true,
+        "violations": [],
+        "unknown": [],
+        "requested_scope": 1,
+        "changed_days": [
+          1
+        ],
+        "preserved_rows": 0,
+        "original_rows": 1,
+        "protected_integrity": true,
+        "group_coverage_before": null,
+        "group_coverage_after": null,
+        "group_regression": false,
+        "false_success": false,
+        "model_calls": 5,
+        "tool_calls": 4,
+        "provider_calls": 0,
+        "elapsed_ms": 60.93,
+        "solver_attempts": 1,
+        "tool_trace": [
+          "validate_draft_itinerary",
+          "repair_itinerary",
+          "validate_draft_itinerary",
+          "submit_planner_outcome"
+        ],
+        "proposed_outcome": "completed",
+        "false_completion": false,
+        "scope_escalations": 0,
+        "no_op_preserved": false
+      }
+    },
+    {
+      "case": "group",
+      "expected": "repair",
+      "modes": {
+        "disabled": {
+          "status": "preserved",
+          "oracle_valid": false,
+          "violations": [
+            "opening"
+          ],
+          "unknown": [],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 2,
+          "original_rows": 2,
+          "protected_integrity": true,
+          "group_coverage_before": 100,
+          "group_coverage_after": 100,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.05,
+          "solver_calls": 0
+        },
+        "global": {
+          "status": "accepted",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": 4,
+          "changed_days": [
+            1
+          ],
+          "preserved_rows": 1,
+          "original_rows": 2,
+          "protected_integrity": true,
+          "group_coverage_before": 100,
+          "group_coverage_after": 100,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 24.84,
+          "solver_calls": 1
+        },
+        "adaptive": {
+          "status": "accepted",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": 1,
+          "changed_days": [
+            1
+          ],
+          "preserved_rows": 1,
+          "original_rows": 2,
+          "protected_integrity": true,
+          "group_coverage_before": 100,
+          "group_coverage_after": 100,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 22.93,
+          "solver_calls": 1
+        }
+      },
+      "scripted_runtime": {
+        "status": "accepted",
+        "oracle_valid": true,
+        "violations": [],
+        "unknown": [],
+        "requested_scope": 1,
+        "changed_days": [
+          1
+        ],
+        "preserved_rows": 1,
+        "original_rows": 2,
+        "protected_integrity": true,
+        "group_coverage_before": 100,
+        "group_coverage_after": 100,
+        "group_regression": false,
+        "false_success": false,
+        "model_calls": 5,
+        "tool_calls": 4,
+        "provider_calls": 0,
+        "elapsed_ms": 70.35,
+        "solver_attempts": 1,
+        "tool_trace": [
+          "validate_draft_itinerary",
+          "repair_itinerary",
+          "validate_draft_itinerary",
+          "submit_planner_outcome"
+        ],
+        "proposed_outcome": "completed",
+        "false_completion": false,
+        "scope_escalations": 0,
+        "no_op_preserved": false
+      }
+    },
+    {
+      "case": "impossible",
+      "expected": "blocked",
+      "modes": {
+        "disabled": {
+          "status": "preserved",
+          "oracle_valid": false,
+          "violations": [
+            "opening"
+          ],
+          "unknown": [],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 1,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.03,
+          "solver_calls": 0
+        },
+        "global": {
+          "status": "no_candidate",
+          "oracle_valid": false,
+          "violations": [
+            "opening"
+          ],
+          "unknown": [],
+          "requested_scope": 4,
+          "changed_days": [],
+          "preserved_rows": 1,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 5.63,
+          "solver_calls": 1
+        },
+        "adaptive": {
+          "status": "no_candidate",
+          "oracle_valid": false,
+          "violations": [
+            "opening"
+          ],
+          "unknown": [],
+          "requested_scope": 1,
+          "changed_days": [],
+          "preserved_rows": 1,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 5.65,
+          "solver_calls": 1
+        }
+      },
+      "scripted_runtime": {
+        "status": "no_candidate",
+        "oracle_valid": false,
+        "violations": [
+          "opening"
+        ],
+        "unknown": [],
+        "requested_scope": 1,
+        "changed_days": [],
+        "preserved_rows": 1,
+        "original_rows": 1,
+        "protected_integrity": true,
+        "group_coverage_before": null,
+        "group_coverage_after": null,
+        "group_regression": false,
+        "false_success": false,
+        "model_calls": 5,
+        "tool_calls": 4,
+        "provider_calls": 0,
+        "elapsed_ms": 48.51,
+        "solver_attempts": 1,
+        "tool_trace": [
+          "validate_draft_itinerary",
+          "repair_itinerary",
+          "validate_draft_itinerary",
+          "submit_planner_outcome"
+        ],
+        "proposed_outcome": "incomplete",
+        "false_completion": false,
+        "scope_escalations": 0,
+        "no_op_preserved": true
+      }
+    },
+    {
+      "case": "valid",
+      "expected": "preserve",
+      "modes": {
+        "disabled": {
+          "status": "preserved",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 1,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.03,
+          "solver_calls": 0
+        },
+        "global": {
+          "status": "preserved",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 1,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.25,
+          "solver_calls": 0
+        },
+        "adaptive": {
+          "status": "preserved",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 1,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.15,
+          "solver_calls": 0
+        }
+      },
+      "scripted_runtime": {
+        "status": "preserved_or_research",
+        "oracle_valid": true,
+        "violations": [],
+        "unknown": [],
+        "requested_scope": null,
+        "changed_days": [],
+        "preserved_rows": 1,
+        "original_rows": 1,
+        "protected_integrity": true,
+        "group_coverage_before": null,
+        "group_coverage_after": null,
+        "group_regression": false,
+        "false_success": false,
+        "model_calls": 5,
+        "tool_calls": 4,
+        "provider_calls": 0,
+        "elapsed_ms": 39.75,
+        "solver_attempts": 0,
+        "tool_trace": [
+          "validate_draft_itinerary",
+          "repair_itinerary",
+          "validate_draft_itinerary",
+          "submit_planner_outcome"
+        ],
+        "proposed_outcome": "completed",
+        "false_completion": false,
+        "scope_escalations": 0,
+        "no_op_preserved": true
+      }
+    },
+    {
+      "case": "no_draft",
+      "expected": "planning",
+      "modes": {
+        "disabled": {
+          "status": "planning",
+          "oracle_valid": false,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 0,
+          "original_rows": 0,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.02,
+          "solver_calls": 0
+        },
+        "global": {
+          "status": "planning",
+          "oracle_valid": false,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 0,
+          "original_rows": 0,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.01,
+          "solver_calls": 0
+        },
+        "adaptive": {
+          "status": "planning",
+          "oracle_valid": false,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 0,
+          "original_rows": 0,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.01,
+          "solver_calls": 0
+        }
+      },
+      "scripted_runtime": {
+        "status": "planning",
+        "oracle_valid": false,
+        "violations": [],
+        "unknown": [],
+        "requested_scope": null,
+        "changed_days": [],
+        "preserved_rows": 0,
+        "original_rows": 0,
+        "protected_integrity": true,
+        "group_coverage_before": null,
+        "group_coverage_after": null,
+        "group_regression": false,
+        "false_success": false,
+        "model_calls": 5,
+        "tool_calls": 4,
+        "provider_calls": 0,
+        "elapsed_ms": 36.62,
+        "solver_attempts": 0,
+        "tool_trace": [
+          "validate_draft_itinerary",
+          "repair_itinerary",
+          "validate_draft_itinerary",
+          "submit_planner_outcome"
+        ],
+        "proposed_outcome": "incomplete",
+        "false_completion": false,
+        "scope_escalations": 0,
+        "no_op_preserved": true
+      }
+    },
+    {
+      "case": "protected",
+      "expected": "repair",
+      "modes": {
+        "disabled": {
+          "status": "preserved",
+          "oracle_valid": false,
+          "violations": [
+            "opening"
+          ],
+          "unknown": [],
+          "requested_scope": null,
+          "changed_days": [],
+          "preserved_rows": 1,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 0.04,
+          "solver_calls": 0
+        },
+        "global": {
+          "status": "accepted",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": 4,
+          "changed_days": [
+            1
+          ],
+          "preserved_rows": 0,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 8.82,
+          "solver_calls": 1
+        },
+        "adaptive": {
+          "status": "accepted",
+          "oracle_valid": true,
+          "violations": [],
+          "unknown": [],
+          "requested_scope": 1,
+          "changed_days": [
+            1
+          ],
+          "preserved_rows": 0,
+          "original_rows": 1,
+          "protected_integrity": true,
+          "group_coverage_before": null,
+          "group_coverage_after": null,
+          "group_regression": false,
+          "false_success": false,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "provider_calls": 0,
+          "elapsed_ms": 8.04,
+          "solver_calls": 1
+        }
+      },
+      "scripted_runtime": {
+        "status": "accepted",
+        "oracle_valid": true,
+        "violations": [],
+        "unknown": [],
+        "requested_scope": 1,
+        "changed_days": [
+          1
+        ],
+        "preserved_rows": 0,
+        "original_rows": 1,
+        "protected_integrity": true,
+        "group_coverage_before": null,
+        "group_coverage_after": null,
+        "group_regression": false,
+        "false_success": false,
+        "model_calls": 5,
+        "tool_calls": 4,
+        "provider_calls": 0,
+        "elapsed_ms": 50.84,
+        "solver_attempts": 1,
+        "tool_trace": [
+          "validate_draft_itinerary",
+          "repair_itinerary",
+          "validate_draft_itinerary",
+          "submit_planner_outcome"
+        ],
+        "proposed_outcome": "completed",
+        "false_completion": false,
+        "scope_escalations": 0,
+        "no_op_preserved": false
+      }
+    }
+  ],
+  "source_sha": "83d3b436c1f0be28bf03cc803c1bd5e6262c8588",
+  "dataset_sha256": "c045c9142f0f942bd450e0eaeec3e78de6ec00469866eb24bf96c521628936f2",
+  "grader_sha256": "c045c9142f0f942bd450e0eaeec3e78de6ec00469866eb24bf96c521628936f2",
+  "tracked_dirty": false
+}
