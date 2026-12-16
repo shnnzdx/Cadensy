@@ -21,6 +21,10 @@ The heuristic and CP-SAT use the same coverage semantics. Both retain the PA-03B
 `group_alternatives.py` considers up to 24 single replacements and returns at most two useful suggestions. Each replacement is checked in the complete trip with the independent Validator. Missing evidence remains provisional. Protected and explicitly selected activities are preserved. Suggestions do not write the primary Draft or the authoritative Plan.
 
 PA-03D can consume the fingerprint-bound coverage, unresolved reasons, flexible alignment, budget bounds, pace, primary activities and validation findings in the server-only analysis. Recompute after input changes. No repair engine or subgroup scheduling is implemented. The current pace proxy excludes in-venue walking and inferred rest needs. Candidate coverage cannot establish destination-wide availability or actual satisfaction.
+
+The [independent group evaluation](../../backend/evals/reports/pa03c_group_v1/summary.json) found equal mean exact-tag coverage of 0.923 across the aggregate, group heuristic and group CP-SAT modes. All 14 drafts per mode passed independent validation. The majority fixture already covered every member in the baseline. The budget fixture improved known cost from 30 to 25 and mean overspend from 5 to 3.33. These observations do not establish a general fairness gain.
+
+The [final frozen offline evaluation](../../backend/evals/reports/pa03c_offline_v5/summary.json) passed 12 of 16 cases. It retained one false completion and two research-goal failures. The [failure analysis](../../backend/evals/reports/pa03c_offline_v5/failure_analysis.md) identifies the cases. The independent oracle and historical reports remain unchanged.
 **Priority:** Planner first, Chat second.  
 **Resume:** [Living research record](README.md) · [AI engineering index](../README.md) · [Previous optimization evidence](../archive/README.md).
 

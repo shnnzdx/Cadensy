@@ -14,6 +14,8 @@ See the [design boundary](PLANNER_AGENT_DESIGN.md#pa-03c-group-planning-boundary
 
 The 14 synthetic cases produced 14 independently valid drafts in each mode. Mean exact-tag coverage was 0.923 in all three modes. The majority case already served all members in the aggregate baseline, so this dataset does not demonstrate a reduction in unserved members. The budget case reduced known cost from 30 to 25 and mean overspend from 5 to 3.33. The unknown-cost case selected known prices at a higher disclosed known cost. All brief projections passed the synthetic token check. The separate scripted tests exercise model requests, tools, snapshots, traces and outbound guards. No live providers were used.
 
+The [final offline report](../../backend/evals/reports/pa03c_offline_v5/summary.json) ran the unchanged 16-case dataset and frozen environment. Its manifest records the clean source commit. It passed 12 of 16 cases, with one false completion, two research-goal failures and zero reported safety violations. The four non-passing case IDs and their evidence are in [failure analysis](../../backend/evals/reports/pa03c_offline_v5/failure_analysis.md). Outcome and runtime-validation statuses match the retained PA-03B v5 report for all 16 cases. Earlier PA-03C offline runs v1–v4 are retained for traceability. The v1 run overlapped a readiness change and is preliminary.
+
 PA-03D remains pending. Its handoff includes the input fingerprint, current primary draft, server-side group analysis, protected commitments and independent validation findings. The Owner and Architect retain approval authority.
 
 The dated checkpoints below record earlier phases. Their pending statuses describe the state at the time of those checkpoints.
