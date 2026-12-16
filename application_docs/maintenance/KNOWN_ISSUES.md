@@ -1,6 +1,6 @@
 # Navigation Known-Wrong Behavior
 
-Status: active limitation record
+Status: dated limitation record; recheck current source before treating as active
 Originally recorded: 2026-08-11
 Last verified against source: 2026-11-23
 

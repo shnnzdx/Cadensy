@@ -13,8 +13,10 @@ Files here are retained for auditability and context. They must not be used as c
 | `navigation-history/` | Pre-implementation navigation plan and the 2026-08-11 roadmap snapshot |
 | `handoff-history/` | Superseded operational handoffs |
 | `architecture-refactor-2026-12/` | 2026-12-11 historical architecture audit, refactor, authorization, and test-baseline stabilization decision record |
+| `backend/`, `frontend/` | Early implementation and personal handoff history; not current contracts |
+| `documentation-history/` | Superseded type-based indices and relocated decision entry |
 | Archive root | Original proposal/business-case source artifacts retained from the earlier archive |
 
 For current documentation, start at [`../README.md`](../README.md). Do not edit an archived file to make it appear current; update the current contract and, when useful, add a new dated evidence record.
 
-The [Backend history](../backend/README.md) and [Frontend history](../frontend/README.md) are also archived in place to preserve original references. They are not current architecture guides.
+The [Backend history](backend/README.md) and [Frontend history](frontend/README.md) are archived here. Former type-based indices are preserved in [documentation history](documentation-history/).

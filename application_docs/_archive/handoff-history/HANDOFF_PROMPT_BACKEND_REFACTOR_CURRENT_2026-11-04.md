@@ -1,9 +1,11 @@
 # Backend Refactor Continuation Prompt
 
-Status: current
+> Historical prompt; do not use as current instructions. See the [current maintenance handoff](../../maintenance/HANDOFF.md).
+
+Status: historical; superseded by application maintenance guidance
 Last reviewed: 2026-11-04
 
-Use this only for new broad backend cleanup or repository consolidation, not routine feature implementation. For [Collaboration V2](../tasks/governed-realtime-collaboration/README.md), A0 is already accepted; follow its small-team delivery plan, not this prompt as an additional assessment gate:
+Use this only for new broad backend cleanup or repository consolidation, not routine feature implementation. For [Collaboration V2](../../tasks/governed-realtime-collaboration/README.md), A0 is already accepted; follow its small-team delivery plan, not this prompt as an additional assessment gate:
 
 > Read `AGENTS.md`, `HANDOFF.md`, `application_docs/README.md`, `backend/README.md`, `backend/LOCAL_DEV.md`, `AI_enhanced/README.md`, and this prompt. Treat older files in `application_docs/backend/` as historical handoffs.
 >

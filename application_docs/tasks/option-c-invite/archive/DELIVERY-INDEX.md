@@ -5,8 +5,8 @@ Last reviewed: 2026-12-08
 
 - [Option C close-out record (2026-12-08)](OPTION-C-CLOSEOUT-2026-12-08.md): release runs, Owner-reported Release R0–R8, R9 final production acceptance, deferred items.
 - [Original independent design QA](QA-DESIGN-INVITE-C-rev5.5-c4f2cdea.md), preserved byte-for-byte.
-- [Design and implementation addendum](../../designs/option-c-invite/README.md).
-- [AWS cleanup runbook](../../../AWS/runbooks/option-c-invite/CLEANUP-RUNBOOK.md).
+- [Design and implementation addendum](DESIGN-INDEX.md).
+- [AWS cleanup runbook](../../../../AWS/runbooks/option-c-invite/CLEANUP-RUNBOOK.md).
 
 | PR | Reviewed head | State |
 | --- | --- | --- |

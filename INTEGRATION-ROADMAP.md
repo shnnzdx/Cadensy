@@ -59,4 +59,4 @@ Treat [`application_docs/README.md`](application_docs/README.md) as the applicat
 - Do not treat generated bundles as primary source.
 - Do not infer current production state from historical deployment reports.
 
-Active navigation limitations are documented in [`application_docs/known-issues/navigation-known-wrong-behavior.md`](application_docs/known-issues/navigation-known-wrong-behavior.md); current operational details are in [`HANDOFF.md`](HANDOFF.md).
+Active navigation limitations are documented in [`application_docs/maintenance/KNOWN_ISSUES.md`](application_docs/maintenance/KNOWN_ISSUES.md); current operational details are in [`HANDOFF.md`](HANDOFF.md).

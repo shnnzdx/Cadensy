@@ -18,7 +18,7 @@ Cadensy runs on a compact AWS architecture designed for a small pre-launch produ
 | Inspect release and CI contracts | [Active workflow inventory](../.github/workflows/README.md) |
 | Apply public presentation or release-note conventions | [GitHub presentation and release standard](../application_docs/designs/github-presentation/README.md) |
 | Review the current architecture and release decisions | [v0.4.0 architecture retrospective](../application_docs/tasks/lean-architecture-v040/01-architecture-decisions.md) |
-| Review recorded production state | [v0.4.0 release and incident evidence](../application_docs/tasks/lean-architecture-v040/03-production-incident-and-cost.md) · [v0.4.1 frontend delivery](../application_docs/delivery-records/2026-12-11-frontend-experience-upgrade-release.md) · [v0.4.1 release](https://github.com/shnnzdx/Cadensy/releases/tag/v0.4.1) |
+| Review recorded production state | [v0.4.0 release and incident evidence](../application_docs/tasks/lean-architecture-v040/03-production-incident-and-cost.md) · [v0.4.1 frontend delivery](../application_docs/tasks/product-wide-visual-unification/archive/2026-12-11-frontend-experience-upgrade-release.md) · [v0.4.1 release](https://github.com/shnnzdx/Cadensy/releases/tag/v0.4.1) |
 
 ## Cloud Architecture
 
@@ -211,9 +211,9 @@ ECR lifecycle protection is bounded: `keep-*` count 20, other tagged count 10, u
 | Initial AWS access, provisioning and cost guardrails | [Master context — historical](TRIPSYNC_AWS_MASTER_CONTEXT_FINAL.md) |
 | Initial infrastructure and HTTPS | [Completed phases](archive/completed-phases/) · [HTTPS setup](CUSTOM_DOMAIN_HTTPS_RESULT.md) |
 | Runtime secrets and provider transition | [Phase 6 secrets plan](PHASE6_RUNTIME_SECRETS_PLAN.md) · [Ollama retirement plan](DEEPSEEK_ONLY_OLLAMA_RETIREMENT_PLAN.md) |
-| Option C invite delivery | [Delivery evidence](../application_docs/delivery-records/option-c-invite/README.md) · [Migration runbook](runbooks/option-c-invite/CLEANUP-RUNBOOK.md) |
+| Option C invite delivery | [Delivery evidence](../application_docs/tasks/option-c-invite/README.md) · [Migration runbook](runbooks/option-c-invite/CLEANUP-RUNBOOK.md) |
 | v0.4.0 architecture, release incidents and FinOps | [Architecture decisions](../application_docs/tasks/lean-architecture-v040/01-architecture-decisions.md) · [Production evidence](../application_docs/tasks/lean-architecture-v040/03-production-incident-and-cost.md) |
-| v0.4.1 frontend-only promotion | [Delivery record](../application_docs/delivery-records/2026-12-11-frontend-experience-upgrade-release.md) · [Release notes](https://github.com/shnnzdx/Cadensy/releases/tag/v0.4.1) |
+| v0.4.1 frontend-only promotion | [Delivery record](../application_docs/tasks/product-wide-visual-unification/archive/2026-12-11-frontend-experience-upgrade-release.md) · [Release notes](https://github.com/shnnzdx/Cadensy/releases/tag/v0.4.1) |
 
 The original advisory conversation and Phase 1–10 decision chronology remain in the [AWS advisory session archive](archive/TRIPSYNC_AWS_ADVISORY_SESSION_HISTORY_2026-12-09.md). The [Route 53-oriented Phase 10 plan](PHASE10_HTTPS_CUSTOM_DOMAIN_PLAN.md) was superseded by manual Aliyun DNS and ACM setup. The [archived demo purge runbook](archive/CLOUD_DEMO_PURGE_RUNBOOK.md) and [retired workflows](archive/workflows/README.md) are historical material, not active procedures. Do not reactivate archived CD-01/CD-03 or Pydantic release workflows; the V040 workflow is the active release entry point. CD-03 did not itself execute real Pydantic provider acceptance.
 

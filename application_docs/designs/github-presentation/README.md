@@ -80,4 +80,4 @@ One plan. Every voice.
 
 A merge, green CI, tag, artifact publication, migration, deployment and production observation are distinct facts. Mark missing checks NOT RUN or UNKNOWN. Separate deterministic tests, synthetic browser acceptance and real-provider validation. Distinguish measured and projected cost. Never expose credentials or raw private data. Verify the actual release state instead of inferring it from dated documents.
 
-See [workflow inventory](../../../.github/workflows/README.md), [delivery records](../../delivery-records/README.md) and [releases](https://github.com/shnnzdx/Cadensy/releases). Metadata and social preview require separate settings operations; merging this guide does not configure them.
+See [workflow inventory](../../../.github/workflows/README.md), [delivery records](../../README.md) and [releases](https://github.com/shnnzdx/Cadensy/releases). Metadata and social preview require separate settings operations; merging this guide does not configure them.

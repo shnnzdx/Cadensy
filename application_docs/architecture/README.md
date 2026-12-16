@@ -8,7 +8,7 @@ Last reviewed: 2026-12-16
 - [Trip-independent X-Trip-Id](trip-independent-x-trip-id.md) — scoped pinned behavior evidence.
 - [Final Plan finalization](final-plan-finalization.md) — Plan-bound approval, independent validation and export authority.
 - [Release schema readiness](release-schema-readiness.md) — CW-07 forward migration and recovery contract.
-- [Option C design and implementation addendum](../designs/option-c-invite/README.md).
+- [Option C design and implementation addendum](../tasks/option-c-invite/README.md).
 - [Product contract](../product/PRODUCT.md) and [current handoff](../../HANDOFF.md).
 
 Source code remains in its existing directories. Local module READMEs retain development and build instructions.

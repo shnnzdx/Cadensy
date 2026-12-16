@@ -1,5 +1,7 @@
 # Technical Investigations and Audit Evidence
 
+> Historical archive: superseded index or redirect. For current ownership see the [application index](../../README.md). Original dated claims are retained.
+
 Status: current index of scoped investigations
 Last reviewed: 2026-11-23
 
@@ -9,7 +11,7 @@ This directory contains dated technical investigations: source audits, caller se
 
 | Record | Scope | Explicit limitation |
 | --- | --- | --- |
-| [DESIGN-04 Phase 1 Task 0 coverage closure](design-04-phase1-task0-coverage-note.md) | 2026-11-06 read-only re-run of trip-context HTTP caller searches at code pin 0a7f68b4aec8c91b0e19a8a09f133688b22beb86 | Not runtime proof, not an exhaustive caller inventory, and not independent QA |
+| [DESIGN-04 Phase 1 Task 0 coverage closure](../architecture-refactor-2026-12/design-04-phase1-task0-coverage-note.md) | 2026-11-06 read-only re-run of trip-context HTTP caller searches at code pin 0a7f68b4aec8c91b0e19a8a09f133688b22beb86 | Not runtime proof, not an exhaustive caller inventory, and not independent QA |
 
 ## Investigation record requirements
 
