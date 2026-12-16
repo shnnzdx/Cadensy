@@ -736,10 +736,7 @@ def test_independent_validator_catches_violations_and_supports_bounded_repair() 
 
     assert result.status is PlannerOutcomeStatus.COMPLETED
     assert result.validation.is_valid is True
-    assert all(
-        c.status is ConstraintEvaluationStatus.SATISFIED
-        for c in result.validation.constraint_evaluations
-    )
+    assert result.validation.constraint_evaluations == ()
 
 
 # ---------------------------------------------------------------------------

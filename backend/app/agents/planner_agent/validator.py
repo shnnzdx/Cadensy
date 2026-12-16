@@ -611,7 +611,11 @@ def validate_draft_itinerary(
                 or route.status is not EvidenceStatus.SUPPORTED
                 or not route_evidence_applies(route, day_date=day.day_date, departure_hour=orig_end)
             ):
-                collected_costs.append(ground_transport_cost_for_leg(None, trip_currency=brief.currency))
+                # A manually chosen walking/bicycle mode has no fare. Protected
+                # and optimized transitions require verified directional evidence.
+                cost_leg = None if (involves_protected or draft.optimization_source_fingerprint is not None
+                                    or draft.optimization_required_validation) else leg
+                collected_costs.append(ground_transport_cost_for_leg(cost_leg, trip_currency=brief.currency))
                 findings.append(
                     ValidationFinding(
                         code="ROUTE_EVIDENCE_MISSING",

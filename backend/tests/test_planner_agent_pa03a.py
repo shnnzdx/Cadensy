@@ -204,8 +204,9 @@ def test_unfilled_skeleton_need_cannot_be_certified_complete() -> None:
 
 
 def test_skeleton_revision_invalidates_a_previously_valid_draft() -> None:
-    brief, _, ws, tools = _setup()
+    brief, reader, ws, tools = _setup()
     ws.brief = replace(brief, end_date=brief.start_date)
+    reader._briefs[brief.trip_id] = ws.brief
     tools["search_places"].invoke({"query": "Kiyomizu"})
     tools["update_planning_skeleton"].invoke({
         "objectives": ["Visit a temple"],

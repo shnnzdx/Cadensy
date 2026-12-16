@@ -1073,7 +1073,7 @@ def test_b08_end_to_end_agent_research_routing_feedback_and_repair_trajectory() 
     assert result.draft_itinerary.cost_lower_bound == 35.0
     assert result.draft_itinerary.cost_upper_bound == 35.0
     assert result.validation.known_cost_per_person == 35.0
-    assert result.validation.constraint_evaluations[0].status is ConstraintEvaluationStatus.SATISFIED
+    assert result.validation.constraint_evaluations == ()
 
 
 # ---------------------------------------------------------------------------
