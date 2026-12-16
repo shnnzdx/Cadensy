@@ -275,6 +275,7 @@ class AuthoritativePlanSummary:
     revision: int = 0
     item_count: int = 0
     locked_or_booked_count: int = 0
+    itinerary_revision: int = 0
 
 
 @dataclass(frozen=True)
@@ -973,6 +974,7 @@ class PlannerRunResult:
     source_authorization_binding: str | None = None
     input_disclosure_codes: tuple[str, ...] = ()
     source_place_fingerprint: str | None = None
+    source_itinerary_revision: int | None = None
 
 
 @dataclass(frozen=True)

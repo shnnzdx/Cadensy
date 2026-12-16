@@ -200,6 +200,7 @@ class SqlAlchemyTripFactsReader:
                         plan_id=plan.id,
                         status=plan.status,
                         revision=int(plan.revision or 0),
+                        itinerary_revision=int(plan.itinerary_revision or 0),
                         item_count=sum(1 for item in plan_items if item.settledness != "removed"),
                         locked_or_booked_count=locked_count,
                     )

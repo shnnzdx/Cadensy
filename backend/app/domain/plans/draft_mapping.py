@@ -116,6 +116,7 @@ def map_draft_for_review(result: PlannerRunResult, places: Mapping[str, PlaceEvi
         issues.append("authorization")
     if (result.source_trip_id != context.trip_id or result.source_plan_revision != context.plan_revision
             or not context.current_brief
+            or result.source_itinerary_revision != context.current_brief.authoritative_plan.itinerary_revision
             or result.source_place_fingerprint != place_fingerprint(places)
             or result.source_authorization_binding != authorization_binding(context.trip_id, context.actor_id, context.current_brief)
             or result.source_input_fingerprint != brief_fingerprint(context.current_brief)):

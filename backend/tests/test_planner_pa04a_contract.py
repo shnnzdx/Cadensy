@@ -149,6 +149,21 @@ def test_snapshot_keeps_caller_requirements_and_reauthorizes():
             expected_actor_membership_id="actor", trip_reader=reader)
 
 
+def test_itinerary_revision_fences_preview_and_snapshot():
+    result, p, reader = run_valid()
+    _, _, _, _, _, ws, _ = setup_case("valid")
+    snapshot = export_run_snapshot(workspace=ws, goal="Plan a day")
+    changed = replace(p.brief, authoritative_plan=replace(p.brief.authoritative_plan,
+        itinerary_revision=p.brief.authoritative_plan.itinerary_revision + 1))
+    ctx = PublicationContext(p.brief.trip_id, p.brief.authoritative_plan.revision, True, True, False,
+                             p.brief.currency, "actor", changed)
+    assert not map_draft_for_review(result, p.places, ctx).eligible_for_publication_review
+    reader._briefs[p.brief.trip_id] = changed
+    restored, _ = restore_workspace_from_snapshot(snapshot, expected_trip_id=p.brief.trip_id,
+        expected_actor_membership_id="actor", trip_reader=reader)
+    assert restored.snapshot_stale
+
+
 @pytest.mark.parametrize("reason", ["budget_exhausted", "deadline_exceeded", "caller_cancelled"])
 def test_interrupted_run_cannot_complete(reason):
     from app.agents.planner_agent.contracts import ExecutionTerminationReason

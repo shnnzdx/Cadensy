@@ -1254,6 +1254,7 @@ def _finalize_outcome(**kwargs) -> PlannerRunResult:
         source_place_fingerprint=place_fingerprint(workspace.evidence_by_place_id),
         input_disclosure_codes=tuple(disclosure_codes),
         source_plan_revision=workspace.brief.authoritative_plan.revision if workspace.brief else None,
+        source_itinerary_revision=workspace.brief.authoritative_plan.itinerary_revision if workspace.brief else None,
         source_input_fingerprint=brief_fingerprint(workspace.brief) if workspace.brief else None,
         source_authorization_binding=authorization_binding(workspace.trip_id, workspace.actor_membership_id, workspace.brief)
             if workspace.brief else None), workspace)

@@ -228,6 +228,8 @@ def export_run_snapshot(
         raw_sources=raw_sources,
         snapshot_trust_origin="application_run_snapshot",
         planning_state={
+            "itinerary_revision": brief.authoritative_plan.itinerary_revision if brief else 0,
+            "plan_id": brief.authoritative_plan.plan_id if brief else None,
             "completion_requirements": [
                 {"kind": r.kind if (redact(r.subject) == r.subject
                     and r.kind in {"activity", "fact", "discovery", "research", "unsupported"}
@@ -345,7 +347,10 @@ def restore_workspace_from_snapshot(
 
     # FIX-06: Check trip_revision staleness against authoritative trip state
     current_rev = brief.authoritative_plan.revision
-    is_stale = snapshot.trip_revision != current_rev
+    saved_state = snapshot.planning_state or {}
+    is_stale = (snapshot.trip_revision != current_rev
+                or saved_state.get("itinerary_revision", 0) != brief.authoritative_plan.itinerary_revision
+                or ("plan_id" in saved_state and saved_state["plan_id"] != brief.authoritative_plan.plan_id))
     ws.snapshot_stale = is_stale
     if is_stale:
         ws.snapshot_stale_reason = (
