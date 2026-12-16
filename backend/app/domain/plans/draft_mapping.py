@@ -9,7 +9,7 @@ from typing import Mapping
 from ...agents.planner_agent.contracts import (
     ConstraintEvaluationStatus, CostKind, PlaceEvidence, PlannerOutcomeStatus, PlannerRunResult,
 )
-from ...agents.planner_agent.completion import authorization_binding, brief_fingerprint
+from ...agents.planner_agent.completion import authorization_binding, brief_fingerprint, place_fingerprint
 
 
 @dataclass(frozen=True)
@@ -74,12 +74,15 @@ _DISCLOSURES = {
     "legs": "Travel legs require a product representation before publication.",
     "place": "A place could not be mapped from verified evidence.",
     "execution": "Generation did not finish.",
+    "preferences": "Some participant preferences have not been submitted.",
 }
 
 
 def product_disclosures(result: PlannerRunResult) -> tuple[str, ...]:
     """Only fixed messages cross the shared product boundary."""
     codes = []
+    if "PREFERENCES_INCOMPLETE" in result.input_disclosure_codes:
+        codes.append("preferences")
     for check in result.completion_checks:
         if check.status is not ConstraintEvaluationStatus.SATISFIED:
             codes.append({"REQUIRED_FACT": "required_fact", "REQUIRED_ACTIVITY": "required_activity"}
@@ -110,6 +113,7 @@ def map_draft_for_review(result: PlannerRunResult, places: Mapping[str, PlaceEvi
         issues.append("authorization")
     if (result.source_trip_id != context.trip_id or result.source_plan_revision != context.plan_revision
             or not context.current_brief
+            or result.source_place_fingerprint != place_fingerprint(places)
             or result.source_authorization_binding != authorization_binding(context.trip_id, context.actor_id, context.current_brief)
             or result.source_input_fingerprint != brief_fingerprint(context.current_brief)):
         issues.append("stale")
@@ -151,5 +155,5 @@ def map_draft_for_review(result: PlannerRunResult, places: Mapping[str, PlaceEvi
     # Protected rows remain owned by the existing Plan. They are never emitted
     # as new activities or replaced by this mapping.
     return ProductPreview(result.status.value, not issues, tuple(activities), tuple(dict.fromkeys(issues)),
-        tuple(_DISCLOSURES[c] for c in dict.fromkeys(disclosures)), tuple(legs),
+        tuple(dict.fromkeys((*product_disclosures(result), *(_DISCLOSURES[c] for c in disclosures)))), tuple(legs),
         (("generator", "next_generation_planner"), ("validation", "independent")))

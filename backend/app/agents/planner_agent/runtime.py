@@ -1219,7 +1219,7 @@ def _last_ai_text(messages: list[Any]) -> str:
 
 def _finalize_outcome(**kwargs) -> PlannerRunResult:
     from .privacy_projection import project_outcome
-    from .completion import authorization_binding, brief_fingerprint, evaluate_requirements, requirements_from_goal
+    from .completion import authorization_binding, brief_fingerprint, evaluate_requirements, place_fingerprint, requirements_from_goal
     from .contracts import ConstraintEvaluationStatus
     from dataclasses import replace
     workspace = kwargs["workspace"]
@@ -1230,13 +1230,21 @@ def _finalize_outcome(**kwargs) -> PlannerRunResult:
     checks = evaluate_requirements(requirements, workspace)
     result = _decide_outcome(**kwargs)
     missing = any(c.status is not ConstraintEvaluationStatus.SATISFIED for c in checks)
-    interrupted = kwargs["budget_exhausted"] or kwargs["metrics"].termination_reason is ExecutionTerminationReason.BUDGET_EXHAUSTED
+    metrics = kwargs["metrics"]
+    interrupted = (kwargs["budget_exhausted"] or metrics.termination_reason is not ExecutionTerminationReason.NORMAL_COMPLETION
+        or metrics.cancellation_state.value != "none" or
+        (metrics.deadline_seconds is not None and metrics.elapsed_ms >= metrics.deadline_seconds * 1000))
     if result.status is PlannerOutcomeStatus.COMPLETED and (missing or interrupted or
             not kwargs["final_validation"].is_valid or workspace.draft_itinerary is None):
         result = replace(result, status=PlannerOutcomeStatus.INCOMPLETE,
             summary="Required planning checks remain incomplete.",
             blockers=("Required planning checks need review before completion.",))
+    incomplete_preferences = bool(workspace.brief and (
+        any(f in {"member_preferences", "member_preferences_incomplete"} for f in workspace.brief.unknown_facts)
+        or any(not p.submitted for p in workspace.brief.member_preferences)))
     return project_outcome(replace(result, completion_checks=checks, source_trip_id=workspace.trip_id,
+        source_place_fingerprint=place_fingerprint(workspace.evidence_by_place_id),
+        input_disclosure_codes=("PREFERENCES_INCOMPLETE",) if incomplete_preferences else (),
         source_plan_revision=workspace.brief.authoritative_plan.revision if workspace.brief else None,
         source_input_fingerprint=brief_fingerprint(workspace.brief) if workspace.brief else None,
         source_authorization_binding=authorization_binding(workspace.trip_id, workspace.actor_membership_id, workspace.brief)

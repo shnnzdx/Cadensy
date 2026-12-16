@@ -970,6 +970,8 @@ class PlannerRunResult:
     source_plan_revision: int | None = None
     source_input_fingerprint: str | None = None
     source_authorization_binding: str | None = None
+    input_disclosure_codes: tuple[str, ...] = ()
+    source_place_fingerprint: str | None = None
 
 
 @dataclass(frozen=True)

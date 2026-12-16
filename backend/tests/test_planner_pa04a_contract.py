@@ -115,6 +115,8 @@ def test_product_mapping_authorization_freshness_and_loss():
         assert not map_draft_for_review(result, p.places, bad).eligible_for_publication_review
     assert not map_draft_for_review(replace(result, status=PlannerOutcomeStatus.INCOMPLETE),
                                     p.places, ctx).eligible_for_publication_review
+    assert not map_draft_for_review(result, {"a": replace(p.places["a"], price_per_person=999)}, ctx
+                                    ).eligible_for_publication_review
     day = result.draft_itinerary.days[0]
     for kind in (CostKind.UNKNOWN, CostKind.RANGE):
         a = replace(day.activities[0], cost_kind=kind, cost_lower_bound=5, cost_upper_bound=10,
@@ -160,3 +162,14 @@ def test_unsupported_required_constraint_is_never_satisfied():
     brief = replace(p.brief, hard_constraints=(HardConstraintSpec("unknown", "unsupported", {}, ""),))
     report = validate_draft_itinerary(brief=brief, draft=draft, verified_places=p.places)
     assert not report.is_valid and report.constraint_evaluations[0].status is Status.INSUFFICIENT_DATA
+
+
+def test_unsubmitted_preferences_are_disclosed_without_blocking_initial_plan():
+    from app.agents.planner_agent.runtime import _finalize_outcome
+    result, p, _ = run_valid()
+    _, _, _, _, _, ws, _ = setup_case("valid")
+    ws.brief = replace(p.brief, unknown_facts=("member_preferences_incomplete",))
+    final = _finalize_outcome(workspace=ws, final_validation=result.validation, task_plan=(),
+        messages=[], budget_exhausted=False, metrics=result.metrics)
+    assert final.status is PlannerOutcomeStatus.COMPLETED
+    assert "Some participant preferences have not been submitted." in product_disclosures(final)

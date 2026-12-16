@@ -25,6 +25,10 @@ def authorization_binding(trip_id, actor_id, brief):
     return hashlib.sha256(repr((trip_id, actor_id, brief_fingerprint(brief))).encode()).hexdigest()
 
 
+def place_fingerprint(places):
+    return hashlib.sha256(repr(tuple(sorted(places.items()))).encode()).hexdigest()
+
+
 def requirements_from_goal(goal: str) -> tuple[GoalRequirement, ...]:
     """Recognize a small explicit research grammar. Unsupported commands need review.
 
