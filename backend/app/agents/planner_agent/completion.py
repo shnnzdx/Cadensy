@@ -56,9 +56,19 @@ def requirements_from_goal(goal: str) -> tuple[GoalRequirement, ...]:
         if subjects:
             requirements.extend(GoalRequirement("activity", s) for s in subjects)
             consumed.append(match.span())
+    for match in re.finditer(r"\bfind\s+(?:an?\s+)?([^,.;]+?)\s+in\s+([^,.;]+?)(?=\s+via\b|[,.;]|$)", goal, re.I):
+        requirements.append(GoalRequirement("discovery", match.group(1).strip()))
+        consumed.append(match.span())
+        # Geographic resolution is part of the discovery check.
+        tail = re.match(r"\s*(?:via web search)?\s*,\s*resolve its geographic entity", goal[match.end():], re.I)
+        if tail:
+            consumed.append((match.end(), match.end() + tail.end()))
+    for match in re.finditer(r"\bconduct multi-step\s+(.+?)\s+research across several web sources\b", goal, re.I):
+        requirements.append(GoalRequirement("research", match.group(1).strip(), min_independent_sources=3))
+        consumed.append(match.span())
     # Detect explicit research or inclusion commands outside the supported grammar.
     commands = re.finditer(r"\b(?:cross[- ]check|verify|research|investigate|confirm|must|visiting|find|"
-                           r"required|ensure|compare|check|book|reserve)\b", goal, re.I)
+                           r"required|ensure|compare|check|book|reserve|resolve)\b", goal, re.I)
     if any(not any(a <= m.start() < b for a, b in consumed) for m in commands):
         requirements.append(GoalRequirement("unsupported", ""))
     return tuple(requirements)
@@ -79,6 +89,26 @@ def evaluate_requirements(requirements, workspace):
                    {_norm(p.place_id), _norm(p.name), _norm(p.local_name)} - {""}}
             scheduled = {a.place_id for d in draft.days for a in d.activities} if draft else set()
             if ids & scheduled:
+                status = Status.SATISFIED
+        elif req.kind == "discovery" and req.subject:
+            from .contracts import EntityResolutionStatus
+            code = "REQUIRED_DISCOVERY"
+            scheduled = {a.place_id for d in draft.days for a in d.activities} if draft else set()
+            for match in workspace.entity_matches.values():
+                p = places.get(match.matched_place_id)
+                if (match.status is EntityResolutionStatus.RESOLVED and match.navigable
+                        and match.coordinates_verified and p and p.provenance.verified and p.place_id in scheduled
+                        and any(_norm(req.subject) in _norm(h.title + " " + h.snippet)
+                                and _norm(p.name) in _norm(h.title + " " + h.snippet)
+                                for h in store.web_hits_by_id.values())):
+                    status = Status.SATISFIED
+                    break
+        elif req.kind == "research" and req.subject:
+            code = "REQUIRED_RESEARCH"
+            hits = [h for h in store.web_hits_by_id.values()
+                    if _norm(req.subject) in _norm(h.title + " " + h.snippet)]
+            urls = {canonicalize_url(h.url) for h in hits if urlsplit(h.url).scheme in {"http", "https"}}
+            if len(urls) >= max(1, req.min_independent_sources) and len(workspace.successful_web_queries) >= 2:
                 status = Status.SATISFIED
         elif req.kind == "fact" and req.subject and req.fact_type in {"price", "opening_hours"}:
             code = "REQUIRED_FACT"

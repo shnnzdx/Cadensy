@@ -1242,9 +1242,17 @@ def _finalize_outcome(**kwargs) -> PlannerRunResult:
     incomplete_preferences = bool(workspace.brief and (
         any(f in {"member_preferences", "member_preferences_incomplete"} for f in workspace.brief.unknown_facts)
         or any(not p.submitted for p in workspace.brief.member_preferences)))
+    disclosure_codes = ["PREFERENCES_INCOMPLETE"] if incomplete_preferences else []
+    if workspace.brief:
+        budgets = [c for c in workspace.brief.hard_constraints if c.kind == "budget_ceiling"]
+        if budgets and all(c.visibility == "everyone" for c in budgets) and any(
+            e.kind == "budget_ceiling" and e.status is ConstraintEvaluationStatus.INSUFFICIENT_DATA
+            for e in kwargs["final_validation"].constraint_evaluations
+        ):
+            disclosure_codes.append("REQUIRED_BUDGET_UNVERIFIED")
     return project_outcome(replace(result, completion_checks=checks, source_trip_id=workspace.trip_id,
         source_place_fingerprint=place_fingerprint(workspace.evidence_by_place_id),
-        input_disclosure_codes=("PREFERENCES_INCOMPLETE",) if incomplete_preferences else (),
+        input_disclosure_codes=tuple(disclosure_codes),
         source_plan_revision=workspace.brief.authoritative_plan.revision if workspace.brief else None,
         source_input_fingerprint=brief_fingerprint(workspace.brief) if workspace.brief else None,
         source_authorization_binding=authorization_binding(workspace.trip_id, workspace.actor_membership_id, workspace.brief)

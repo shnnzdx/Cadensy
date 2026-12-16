@@ -230,7 +230,7 @@ def export_run_snapshot(
         planning_state={
             "completion_requirements": [
                 {"kind": r.kind if (redact(r.subject) == r.subject
-                    and r.kind in {"activity", "fact", "unsupported"}
+                    and r.kind in {"activity", "fact", "discovery", "research", "unsupported"}
                     and r.fact_type in {None, "price", "opening_hours"}
                     and r.audience in {None, "adult", "child", "student", "senior", "general"}) else "unsupported",
                  "subject": redact(r.subject) if redact(r.subject) == r.subject else "",
@@ -654,6 +654,7 @@ def _serialize_draft(draft: DraftItinerary) -> dict[str, Any]:
                         "cost_lower_bound": a.cost_lower_bound,
                         "cost_upper_bound": a.cost_upper_bound,
                         "cost_upper_reliable": a.cost_upper_reliable,
+                        "cost_currency": a.cost_currency,
                     }
                     for a in d.activities
                 ],
@@ -690,7 +691,7 @@ def _deserialize_draft(data: dict[str, Any]) -> DraftItinerary:
                 cost_kind=CostKind(a.get("cost_kind", "unknown")),
                 cost_lower_bound=a.get("cost_lower_bound"),
                 cost_upper_bound=a.get("cost_upper_bound"),
-                cost_upper_reliable=bool(a.get("cost_upper_reliable", False)),
+                cost_upper_reliable=bool(a.get("cost_upper_reliable", False)), cost_currency=a.get("cost_currency"),
             )
             for a in d.get("activities") or ()
         )

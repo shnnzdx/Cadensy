@@ -127,6 +127,12 @@ def test_product_mapping_authorization_freshness_and_loss():
         assert preview.activities[0].price_per_person is None and preview.disclosures
         if kind is CostKind.RANGE:
             assert not preview.eligible_for_publication_review
+    foreign = replace(day.activities[0], cost_currency="EUR")
+    changed = replace(result, draft_itinerary=replace(result.draft_itinerary,
+                      days=(replace(day, activities=(foreign,)),)))
+    preview = map_draft_for_review(changed, p.places, ctx)
+    assert not preview.eligible_for_publication_review
+    assert preview.activities[0].price_per_person is None and preview.activities[0].currency == "EUR"
 
 
 def test_snapshot_keeps_caller_requirements_and_reauthorizes():
@@ -173,3 +179,20 @@ def test_unsubmitted_preferences_are_disclosed_without_blocking_initial_plan():
         messages=[], budget_exhausted=False, metrics=result.metrics)
     assert final.status is PlannerOutcomeStatus.COMPLETED
     assert "Some participant preferences have not been submitted." in product_disclosures(final)
+
+
+@pytest.mark.parametrize("visibility", ["everyone", "planning_only"])
+def test_budget_disclosure_respects_visibility(visibility):
+    from app.agents.planner_agent.runtime import _finalize_outcome
+    result, _, _ = run_valid()
+    _, p, draft, _, _, ws, _ = setup_case("valid")
+    budget = HardConstraintSpec("private-budget", "budget_ceiling", {"max_total_per_person": 17.42},
+                                "private", visibility=visibility)
+    ws.brief = replace(p.brief, hard_constraints=(budget,))
+    ws.evidence_by_place_id["a"] = replace(p.places["a"], price_per_person=None)
+    report = validate_draft_itinerary(brief=ws.brief, draft=draft, verified_places=ws.evidence_by_place_id)
+    final = _finalize_outcome(workspace=ws, final_validation=report, task_plan=(),
+        messages=[], budget_exhausted=False, metrics=result.metrics)
+    assert final.status is not PlannerOutcomeStatus.COMPLETED
+    assert ("A required budget could not be verified." in product_disclosures(final)) == (visibility == "everyone")
+    assert "17.42" not in repr(final) and "private-budget" not in repr(final)

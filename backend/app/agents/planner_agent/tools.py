@@ -106,6 +106,7 @@ class PlanningWorkspace:
     brief: TripPlanningBrief | None = None
     goal: str = ""
     completion_requirements: tuple | None = None
+    successful_web_queries: set[str] = field(default_factory=set)
     evidence_by_place_id: dict[str, PlaceEvidence] = field(default_factory=dict)
     route_evidence_by_id: dict[str, RouteEvidence] = field(default_factory=dict)
     evidence_store: EvidenceStore = field(default_factory=EvidenceStore)
@@ -910,6 +911,12 @@ def build_planner_tools(
         )
         return cap_tool_output(framed, budget.max_tool_output_chars)
 
+    def _record_successful_search(query, outcome):
+        if outcome.status == "ok" and outcome.hits:
+            import hashlib
+            key = hashlib.sha256(" ".join(query.casefold().split()).encode()).hexdigest()
+            workspace.commit_if_active(lifecycle, lambda: workspace.successful_web_queries.add(key))
+
     def _search_web_sync(
         query: str,
         mode: Literal["standard", "supplementary", "cross_check"] = "standard",
@@ -929,6 +936,7 @@ def build_planner_tools(
             time_range=time_range,
             force_refresh=force_refresh,
         )
+        _record_successful_search(query, outcome)
         return _search_web_format(outcome, max_results)
 
     async def _search_web_async(
@@ -950,6 +958,7 @@ def build_planner_tools(
             time_range=time_range,
             force_refresh=force_refresh,
         )
+        _record_successful_search(query, outcome)
         return _search_web_format(outcome, max_results)
 
     search_web = StructuredTool.from_function(

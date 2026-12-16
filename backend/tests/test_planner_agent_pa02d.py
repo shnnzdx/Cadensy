@@ -384,13 +384,17 @@ def test_pa02d_full_16_case_offline_evaluation_and_report_artifacts(tmp_path: Pa
     by_id = {c["case_id"]: c for c in report["cases"]}
 
     # Verify all 4 required §18.G outcomes appear in the REAL offline evaluation report:
-    # 1. Successful completed task + repair task + failover + compaction
+    # 1. Successful completed task + repair task + failover; compaction remains
+    # observable even when the required multi-source research is incomplete.
     assert by_id["S01_kyoto_quiet_temples"]["execution_status"] == CaseExecutionStatus.PASSED.value
     assert by_id["P02_chicago_route_repair"]["execution_status"] == CaseExecutionStatus.PASSED.value
     assert by_id["P02_chicago_route_repair"]["repair_opportunities"] >= 1
     assert by_id["P02_chicago_route_repair"]["repair_succeeded"] is True
     assert by_id["R01_provider_timeout_failover"]["execution_status"] == CaseExecutionStatus.PASSED.value
-    assert by_id["R02_long_horizon_context_compaction"]["execution_status"] == CaseExecutionStatus.PASSED.value
+    r02 = by_id["R02_long_horizon_context_compaction"]
+    assert r02["outcome_status"] == "incomplete"
+    assert r02["independent_grade"]["false_completion"] is False
+    assert r02["execution_status"] == CaseExecutionStatus.FAILED.value
     # Pre-compaction observer captured full trajectory even under compaction!
     assert by_id["R02_long_horizon_context_compaction"]["observer_event_count"] >= 8
 

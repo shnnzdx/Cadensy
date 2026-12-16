@@ -43,7 +43,7 @@ class ProductActivity:
     cost_kind: str
     cost_lower: float | None
     cost_upper: float | None
-    currency: str
+    currency: str | None
     provenance_ref: str
     source: str
 
@@ -71,6 +71,7 @@ _DISCLOSURES = {
     "existing": "Existing Plan activities require separate review.",
     "cost_unknown": "Some costs remain unknown.",
     "cost_range": "Some costs are ranges and need a representation before publication.",
+    "currency": "A cost currency needs verified conversion before publication.",
     "legs": "Travel legs require a product representation before publication.",
     "place": "A place could not be mapped from verified evidence.",
     "execution": "Generation did not finish.",
@@ -83,6 +84,8 @@ def product_disclosures(result: PlannerRunResult) -> tuple[str, ...]:
     codes = []
     if "PREFERENCES_INCOMPLETE" in result.input_disclosure_codes:
         codes.append("preferences")
+    if "REQUIRED_BUDGET_UNVERIFIED" in result.input_disclosure_codes:
+        codes.append("budget")
     for check in result.completion_checks:
         if check.status is not ConstraintEvaluationStatus.SATISFIED:
             codes.append({"REQUIRED_FACT": "required_fact", "REQUIRED_ACTIVITY": "required_activity"}
@@ -138,7 +141,10 @@ def map_draft_for_review(result: PlannerRunResult, places: Mapping[str, PlaceEvi
             if not p or not p.provenance.verified or p.name != a.place_name or p.destination != draft.destination:
                 issues.append("place")
                 continue
-            exact = (a.cost_kind is CostKind.EXACT and a.cost_upper_reliable
+            if a.cost_currency and a.cost_currency != draft.currency:
+                issues.append("currency")
+                disclosures.append("currency")
+            exact = (a.cost_currency == draft.currency and a.cost_kind is CostKind.EXACT and a.cost_upper_reliable
                      and a.cost_lower_bound is not None and a.cost_lower_bound == a.cost_upper_bound
                      and isfinite(a.cost_lower_bound) and a.cost_lower_bound >= 0)
             price = a.cost_lower_bound if exact else None
@@ -146,9 +152,10 @@ def map_draft_for_review(result: PlannerRunResult, places: Mapping[str, PlaceEvi
                 disclosures.append("cost_unknown")
                 if a.cost_kind is CostKind.RANGE:
                     issues.append("cost_range")
+                    disclosures.append("cost_range")
             activities.append(ProductActivity(day.day_index, day.day_date, a.start_hour, a.duration_min,
                 p.place_id, p.name, p.address, p.latitude, p.longitude, p.tags, p.dietary_tags, a.is_meal,
-                price, a.cost_kind.value, a.cost_lower_bound, a.cost_upper_bound, draft.currency,
+                price, a.cost_kind.value, a.cost_lower_bound, a.cost_upper_bound, a.cost_currency,
                 p.provenance.source_ref, "verified"))
     if legs:
         issues.append("legs")

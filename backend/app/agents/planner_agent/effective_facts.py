@@ -100,6 +100,7 @@ def reproject_draft_with_effective_facts(
                     cost_lower_bound=eff.cost.min_amount,
                     cost_upper_bound=eff.cost.max_amount,
                     cost_upper_reliable=eff.cost.reliable_upper_bound,
+                    cost_currency=eff.cost.currency,
                 )
             )
 

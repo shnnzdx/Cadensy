@@ -410,6 +410,7 @@ class DraftActivity:
     cost_lower_bound: float | None = None
     cost_upper_bound: float | None = None
     cost_upper_reliable: bool = False
+    cost_currency: str | None = None
 
 
 @dataclass(frozen=True)
