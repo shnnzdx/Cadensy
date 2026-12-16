@@ -9,6 +9,7 @@ object selector only and is never accepted as authentication."""
 from __future__ import annotations
 
 import asyncio
+from html import escape as html_escape
 import json
 import os
 import re
@@ -49,6 +50,7 @@ from ..domain.chat import service as chat_service
 from ..domain.conversations import service as conversation_service
 from ..domain.plans import booking as plan_booking
 from ..domain.plans import card_operations
+from ..domain.plans.current_plan import current_plan_for_trip
 from ..domain.plans import direct_edits
 from ..domain.plans import item_approvals
 from ..domain.plans import generator as plan_generator
@@ -56,6 +58,7 @@ from ..domain.preferences import reminders as preference_reminders
 from ..domain.preferences import service as pref_service
 from ..domain.analytics.activation import InviteOpenContext
 from ..domain.trips import final_plan as final_plan_service
+from ..domain.trips.final_validation import export_projection
 from ..domain.trips import service as trip_service
 from ..observability.invite_access_log import install_invite_access_log_redaction
 from ..realtime.runtime import PostgresTripListener, RealtimeHub
@@ -593,6 +596,7 @@ class InviteJoinRequest(BaseModel):
 
 class FinalPlanApproveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    plan_id: str = Field(min_length=1, max_length=64)
     itinerary_revision: int = Field(ge=0)
 
 
@@ -701,7 +705,7 @@ def _plan_out(db: Session, trip_id: str, me: TripMembership | None = None) -> di
     trip = db.scalar(select(Trip).where(Trip.id == trip_id))
     if trip is None:
         raise HTTPException(404, "Trip not found")
-    plan = db.scalar(select(Plan).where(Plan.trip_id == trip_id))
+    plan = current_plan_for_trip(db, trip_id)
     if plan is None:
         raise HTTPException(404, "No plan yet")
     if not plan.workspace_cards_initialized:
@@ -2066,7 +2070,7 @@ def _raise_final_plan(exc: Exception) -> None:
     if isinstance(exc, final_plan_service.FinalPlanClosed):
         raise HTTPException(409, "invite_closed") from exc
     if isinstance(exc, final_plan_service.FinalPlanStale):
-        raise HTTPException(409, "itinerary_revision_stale") from exc
+        raise HTTPException(409, "final_plan_stale") from exc
     raise exc
 
 
@@ -2083,6 +2087,89 @@ def get_final_plan(
         _raise_final_plan(exc)
 
 
+@app.get("/api/trips/{trip_id}/final-plan/validate")
+def validate_final_plan(
+    trip_id: str,
+    db: Session = Depends(get_session),
+    me: TripMembership = Depends(current_membership),
+) -> dict:
+    _require_scoped_trip(db, me, trip_id)
+    try:
+        _trip, _current, plan, status = final_plan_service.lock_finalization_context(
+            db, trip_id, me
+        )
+    except final_plan_service.FinalPlanNotParticipant as exc:
+        _raise_final_plan(exc)
+    if plan is None:
+        return {"plan_id": None, "validation_status": "blocked", "issues": [
+            {"code": "plan_not_active", "severity": "blocking", "affected_card_ids": [],
+             "message": "The current plan is not active."}
+        ]}
+    if not status["approval_complete"]:
+        return {
+            "plan_id": plan.id,
+            "itinerary_revision": plan.itinerary_revision,
+            "validation_status": "pending_approval",
+            "issues": [],
+        }
+    validation = status.get("validation") or {}
+    validation["approval_complete"] = status["approval_complete"]
+    return validation
+
+
+@app.get("/api/trips/{trip_id}/final-plan/export")
+def export_final_plan(
+    trip_id: str,
+    db: Session = Depends(get_session),
+    me: TripMembership = Depends(current_membership),
+) -> Response:
+    _require_scoped_trip(db, me, trip_id)
+    try:
+        trip, _current, plan, status = final_plan_service.lock_finalization_context(
+            db, trip_id, me
+        )
+    except final_plan_service.FinalPlanNotParticipant as exc:
+        _raise_final_plan(exc)
+    if plan is None or not status["approval_complete"]:
+        raise HTTPException(409, "final_approval_pending")
+    validation = status.get("validation") or {}
+    if validation.get("validation_status") != "passed":
+        raise HTTPException(409, "final_validation_blocked")
+
+    projection, activities, time_cards = export_projection(db, plan)
+    activity_by_id = {row.id: row for row in activities}
+    time_by_id = {row.id: row for row in time_cards}
+    days: dict[str, list[str]] = {}
+    for entry in projection.activities:
+        activity = activity_by_id[entry.activity_card_id]
+        clock = time_by_id.get(entry.time_card_id or "")
+        time_text = f"{int(clock.time_value):02d}:{int(round((clock.time_value % 1) * 60)) % 60:02d}" if clock else "Time not set"
+        booked = " · Booked" if activity.settledness == "booked" else ""
+        place = f" — {html_escape(activity.place)}" if activity.place else ""
+        days.setdefault(entry.day_date.isoformat(), []).append(
+            f"<li><time>{time_text}</time> — <strong>{html_escape(activity.title)}</strong>{place}{booked}</li>"
+        )
+    day_sections = "".join(
+        f"<section><h2>{html_escape(day)}</h2><ol>{''.join(rows)}</ol></section>"
+        for day, rows in sorted(days.items())
+    )
+    warning_rows = [row for row in validation.get("warnings", [])]
+    warnings = "" if not warning_rows else "<aside><h2>Notes</h2><ul>" + "".join(
+        f"<li>{html_escape(str(row.get('message', '')))}</li>" for row in warning_rows
+    ) + "</ul></aside>"
+    title = html_escape(trip.name or "Trip itinerary")
+    document = (
+        "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+        f"<title>{title} — Itinerary</title><style>body{{font:16px/1.5 system-ui,sans-serif;max-width:800px;margin:2rem auto;padding:0 1rem;color:#20252b}}h1{{margin-bottom:.2rem}}section{{break-inside:avoid}}li{{margin:.5rem 0}}@media print{{body{{max-width:none;margin:0}}}}</style>"
+        f"<body><main><h1>{title}</h1><p>Plan {html_escape(plan.id)} · revision {plan.itinerary_revision}</p>{day_sections}{warnings}</main></body></html>"
+    )
+    filename = f"itinerary-{plan.id}-r{plan.itinerary_revision}.html"
+    return JSONResponse(
+        content={"filename": filename, "content_type": "text/html; charset=utf-8", "html": document},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @app.post("/api/trips/{trip_id}/final-plan/approve")
 def approve_final_plan(
     trip_id: str,
@@ -2093,7 +2180,7 @@ def approve_final_plan(
     _require_scoped_trip(db, me, trip_id)
     try:
         payload = final_plan_service.approve_final_plan(
-            db, trip_id, me, body.itinerary_revision
+            db, trip_id, me, body.plan_id, body.itinerary_revision
         )
     except final_plan_service.FinalPlanNotReady as exc:
         return JSONResponse(

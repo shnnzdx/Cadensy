@@ -68,7 +68,7 @@ def _constraint_params(row: MemberConstraint) -> dict:
     return params
 
 
-def _load_constraints(db: Session, trip_id: str) -> list[Constraint]:
+def load_trip_constraints(db: Session, trip_id: str) -> list[Constraint]:
     """Read the group's hard constraints without touching private wording."""
     rows = db.scalars(
         select(MemberConstraint)
@@ -188,7 +188,7 @@ def classify_change(
         requested_by_membership_id=actor_membership_id,
     )
     verdict = _with_reason_code(
-        classify(change, _load_constraints(db, trip.id)),
+        classify(change, load_trip_constraints(db, trip.id)),
         booked=(item.settledness == "booked"),
     )
     # Never allow schedule-conflict handling to mask a required-constraint finding.

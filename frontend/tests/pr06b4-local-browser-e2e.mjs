@@ -118,6 +118,18 @@ async function waitForWorkspaceSseRead(session, sinceAt, timeoutMs = 4_000) {
     return null
   }, { sinceAt, timeout: timeoutMs })
 }
+async function waitForRealtimeScope(session, sinceAt, scope, timeoutMs = 6_000) {
+  return session.frame.locator('body').evaluate(async (_body, args) => {
+    const deadline = Date.now() + args.timeout
+    while (Date.now() < deadline) {
+      const event = window.__cw06RealtimeEvidence?.events.find(entry => entry.at >= args.sinceAt
+        && entry.event === 'invalidate' && entry.data?.scopes?.includes(args.scope))
+      if (event) return event
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    return null
+  }, { sinceAt, scope, timeout: timeoutMs })
+}
 async function login(browser, account, contextOptions = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1080 }, ...contextOptions });
   await context.addInitScript(() => {
@@ -312,6 +324,188 @@ async function openPlanCanvas(session) {
   if (await firstClosedDay.count()) await firstClosedDay.click();
   await session.frame.locator('.dayCanvasViewport').first().waitFor({ state: 'visible', timeout: 20_000 });
   return canvas;
+}
+
+async function openSpecificTripPlan(session, tripId) {
+  await session.frame.getByRole('link', { name: /my trips/i }).first().click()
+  const title = session.frame.getByText('CW-07 Finalization Browser Acceptance', { exact: true }).first()
+  await title.waitFor({ state: 'visible', timeout: 15_000 })
+  await title.click()
+  await session.frame.getByRole('link', { name: 'Plan', exact: true }).waitFor({ state: 'visible', timeout: 15_000 })
+  await session.frame.getByRole('link', { name: 'Plan', exact: true }).click()
+  await session.frame.locator('.itineraryCanvas').waitFor({ state: 'visible', timeout: 20_000 })
+  await session.frame.locator('.finalPlanPanel').waitFor({ state: 'visible', timeout: 20_000 })
+  const firstClosedDay = session.frame.locator('button.accordionHead[aria-expanded="false"]').first()
+  if (await firstClosedDay.count()) await firstClosedDay.click()
+  await session.frame.locator('body').evaluate(async (_body, expectedTripId) => {
+    const deadline = Date.now() + 8_000
+    while (Date.now() < deadline) {
+      if (window.__cw06RealtimeEvidence?.events.some(entry => entry.event === 'ready' && entry.data?.trip_id === expectedTripId)) return
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    throw new Error(`CW-07 browser context did not establish SSE for ${expectedTripId}; observed=${JSON.stringify(window.__cw06RealtimeEvidence)}`)
+  }, tripId)
+}
+
+async function exerciseCw07FinalizationAcceptance(browser) {
+  const scenario = fixture.finalization
+  assert.ok(scenario?.trip_id && scenario?.plan_id, 'the local fixture must include a CW-07 two-member Plan')
+  const owner = await login(browser, fixture.owner_a)
+  const member = await login(browser, fixture.member)
+  await openSpecificTripPlan(owner, scenario.trip_id)
+  await openSpecificTripPlan(member, scenario.trip_id)
+  let memberMainFrameNavigations = 0
+  member.page.on('framenavigated', frame => {
+    if (frame === member.page.mainFrame()) memberMainFrameNavigations += 1
+  })
+  const mainFrameNavigationBaseline = memberMainFrameNavigations
+
+  const tripId = scenario.trip_id
+  const planId = scenario.plan_id
+  const cardPath = `/api/plans/${planId}/card-operations`
+  const workspacePath = `/api/plans/${planId}/workspace`
+  const finalPath = `/api/trips/${tripId}/final-plan`
+  const initial = await browserApi(owner, workspacePath, { tripId })
+  assert.equal(initial.response.status, 200)
+  const timeCard = initial.body.time_cards.find(row => row.id === scenario.time_card_ids[1])
+  assert.ok(timeCard)
+
+  // A real Account in one authenticated browser context writes through the
+  // semantic Card Operations API; record whether the other member's no-reload
+  // render was attributable to scoped SSE or to the existing polling fallback.
+  const observedAt = Date.now()
+  const update = await browserApi(owner, cardPath, {
+    tripId,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `cw07-time-${Date.now()}` },
+    body: JSON.stringify({ operations: [{
+      action: 'update_time_card',
+      card_id: timeCard.id,
+      expected_version: timeCard.card_version,
+      patch: { time_value: 11.25 },
+    }] }),
+  })
+  assert.equal(update.response.status, 200)
+  const observed = await waitForWorkspaceSseRead(member, observedAt, 6_000)
+  const observedScopes = await member.frame.locator('body').evaluate((_body, sinceAt) =>
+    window.__cw06RealtimeEvidence.events
+      .filter(entry => entry.at >= sinceAt && entry.event === 'invalidate')
+      .flatMap(entry => entry.data?.scopes || []), observedAt)
+  const memberTimeCard = member.frame.locator(`[data-cw-card-id="${timeCard.id}"]`)
+  await memberTimeCard.waitFor({ state: 'visible' })
+  const renderedTime = await member.frame.locator('body').evaluate(async (_body, cardId) => {
+    const deadline = Date.now() + 12_000
+    while (Date.now() < deadline) {
+      if (document.querySelector(`[data-cw-card-id="${CSS.escape(cardId)}"]`)?.getAttribute('data-cw-time-value') === '11.25') return true
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    return false
+  }, timeCard.id)
+  assert.equal(renderedTime, true, 'the second member must render the persisted TimeCard value without page reload')
+
+  const approve = async session => {
+    const button = session.frame.getByRole('button', { name: 'Approve', exact: true })
+    await button.waitFor({ state: 'visible' })
+    const responsePromise = session.page.waitForResponse(response =>
+      response.request().method() === 'POST' && response.url().includes(`/api/trips/${tripId}/final-plan/approve`),
+    )
+    await button.click()
+    const response = await responsePromise
+    const result = await response.json()
+    assert.equal(response.status(), 200, `the authenticated member approval must commit successfully: ${JSON.stringify(result)}`)
+    return result
+  }
+  const firstApprovalAt = Date.now()
+  const firstApproval = await approve(owner)
+  const memberApprovalEvent = await waitForRealtimeScope(member, firstApprovalAt, 'approvals', 1_000)
+  if (!memberApprovalEvent) {
+    const serverState = await browserApi(member, finalPath, { tripId })
+    console.log(JSON.stringify({ cw07ApprovalDiagnostics: { firstApproval, serverState: serverState.body } }))
+  }
+  await member.frame.getByText('1 of 2 approved', { exact: true }).waitFor({ timeout: 20_000 })
+  const finalApprovalAt = Date.now()
+  await approve(member)
+  const ownerApprovalEvent = await waitForRealtimeScope(owner, finalApprovalAt, 'approvals', 1_000)
+  await owner.frame.getByText('All current participants approved this itinerary version.', { exact: true }).waitFor({ timeout: 20_000 })
+  await owner.frame.getByText('Validation blocked', { exact: true }).waitFor({ timeout: 20_000 })
+  const overlapIssue = owner.frame.locator('[aria-label="Final itinerary validation"] li')
+    .filter({ hasText: 'These activities overlap.' })
+  await overlapIssue.waitFor()
+  assert.ok((await overlapIssue.textContent()).includes(scenario.day_date), 'the validation issue must include its affected day')
+  await overlapIssue.getByRole('button', { name: 'Show affected cards' }).click()
+  await owner.frame.locator(`.canvasActivity[data-cw-card-id="${scenario.activity_card_ids[0]}"].isHighlighted`).waitFor()
+  const blockedExport = await browserApi(owner, `${finalPath}/export`, { tripId })
+  assert.equal(blockedExport.response.status, 409, 'overlapping activities must be blocked by the server export gate')
+  assert.equal(blockedExport.body.detail, 'final_validation_blocked')
+
+  // Repair only the TimeCard through the same semantic operation. The edit
+  // invalidates both approvals; both real members must approve the new version.
+  const overlapWorkspace = await browserApi(member, workspacePath, { tripId })
+  const repairCard = overlapWorkspace.body.time_cards.find(row => row.id === timeCard.id)
+  const repaired = await browserApi(member, cardPath, {
+    tripId,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `cw07-repair-${Date.now()}` },
+    body: JSON.stringify({ operations: [{
+      action: 'update_time_card',
+      card_id: repairCard.id,
+      expected_version: repairCard.card_version,
+      patch: { time_value: 12.25 },
+    }] }),
+  })
+  assert.equal(repaired.response.status, 200)
+  await owner.frame.getByText(/members need re-approval after itinerary updates/).waitFor({ timeout: 8_000 })
+  await approve(owner)
+  await approve(member)
+  await owner.frame.getByText('Validation passed', { exact: true }).waitFor({ timeout: 8_000 })
+
+  const exportResponse = await browserApi(member, `${finalPath}/export`, { tripId })
+  assert.equal(exportResponse.response.status, 200)
+  assert.match(exportResponse.body.html, /CW-07 Finalization Browser Acceptance/)
+  assert.match(exportResponse.body.html, /CW07 First Museum/)
+  assert.match(exportResponse.body.html, /CW07 Second Museum/)
+  const downloadStarted = owner.page.waitForEvent('download')
+  await owner.frame.getByRole('button', { name: 'Download itinerary', exact: true }).click()
+  const download = await downloadStarted
+  assert.match(download.suggestedFilename(), /^itinerary-.*-r\d+\.html$/)
+
+  const beforeStaleEdit = await browserApi(owner, workspacePath, { tripId })
+  const staleCard = beforeStaleEdit.body.time_cards.find(row => row.id === timeCard.id)
+  const staleEdit = await browserApi(owner, cardPath, {
+    tripId,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `cw07-stale-${Date.now()}` },
+    body: JSON.stringify({ operations: [{
+      action: 'update_time_card',
+      card_id: staleCard.id,
+      expected_version: staleCard.card_version,
+      patch: { time_value: 12.5 },
+    }] }),
+  })
+  assert.equal(staleEdit.response.status, 200)
+  await owner.frame.getByText(/members need re-approval after itinerary updates/).waitFor({ timeout: 8_000 })
+  const staleExport = await browserApi(member, `${finalPath}/export`, { tripId })
+  assert.equal(staleExport.response.status, 409)
+  assert.equal(staleExport.body.detail, 'final_approval_pending')
+  assert.equal(memberMainFrameNavigations, mainFrameNavigationBaseline, 'the second member must not need a top-level page reload')
+  assert.deepEqual(owner.pageErrors, [])
+  assert.deepEqual(member.pageErrors, [])
+  report('CW07-TWO-MEMBER-FINALIZATION', 'PASS', JSON.stringify({
+    accounts: 2,
+    timeCardSync: observed ? 'workspace SSE followed by authoritative Workspace refetch' : 'polling fallback; no attributable workspace SSE in this trace',
+    observedScopes,
+    approvalSseAttributed: Boolean(memberApprovalEvent && ownerApprovalEvent),
+    approvalObservedScopes: [memberApprovalEvent?.data?.scopes || [], ownerApprovalEvent?.data?.scopes || []],
+    authoritativeWorkspaceRead: Boolean(observed),
+    browserReloaded: memberMainFrameNavigations !== mainFrameNavigationBaseline,
+    overlappingExportBlocked: true,
+    editInvalidatedApproval: true,
+    reapprovalValidationExport: true,
+    staleExportBlocked: true,
+    filename: download.suggestedFilename(),
+  }))
+  await owner.context.close()
+  await member.context.close()
 }
 
 async function pointerDrag(session, source, destination) {
@@ -1809,6 +2003,7 @@ try {
     const session = await login(browser, fixture.organizer);
     await exerciseCw05CanvasAcceptance(browser, session);
     await session.context.close();
+    await exerciseCw07FinalizationAcceptance(browser);
   } else if (runtimeOff) {
     const session = await login(browser, fixture.organizer);
     await openPersonal(session);

@@ -25,6 +25,7 @@ from ...db.models import (
 from ..idempotency import CanonicalPayloadError, canonical_request_json
 from ..membership_policy import current_participant_membership_clause, is_current_participant
 from . import direct_edits, helpers, item_approvals
+from .current_plan import current_plan_for_trip
 from .card_ordering import PositionKeyError, key_between
 from .schedule_conflicts import advisory_issues
 from .workspace_cards import WorkspaceProjection, initialize_workspace_cards, project_workspace
@@ -115,6 +116,9 @@ def execute_card_operations(db: Session, command: CardCommand) -> CardCommandRes
     )
     if plan is None:
         raise CardNotFound("Workspace Plan is not available")
+    current_plan = current_plan_for_trip(db, trip.id)
+    if current_plan is None or current_plan.id != plan.id:
+        raise CardNotFound("Workspace Plan is no longer current")
 
     activities = list(
         db.scalars(
@@ -383,6 +387,9 @@ def workspace_snapshot(db: Session, *, plan_id: str, actor: TripMembership) -> d
     trip, plan, membership = rows[0][0], rows[0][1], rows[0][2]
     if not is_current_participant(membership):
         raise CardNotFound("Workspace Trip is not available")
+    current_plan = current_plan_for_trip(db, trip.id)
+    if current_plan is None or current_plan.id != plan.id:
+        raise CardNotFound("Workspace Plan is no longer current")
     activity_rows: dict[str, PlanItem] = {}
     time_rows: dict[str, TimeCard] = {}
     approval_values: dict[str, tuple[int, int, bool]] = {}

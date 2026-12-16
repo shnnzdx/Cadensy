@@ -29,6 +29,7 @@ V040_HEAD = "e5f6a7b8c9d0"
 _POST_V040_COLUMNS = {
     "plan": {"workspace_cards_initialized"},
     "plan_item": {"position_key", "card_version"},
+    "final_plan_approval": {"bound_plan_id"},
 }
 _POST_V040_TABLES = {"time_card", "workspace_presence"}
 

@@ -53,6 +53,8 @@ import {
   sendCardOperationAttempt,
 } from './plan-feature/cardOperationContract.js'
 import { SemanticMutationQueue } from './plan-feature/semanticMutationQueue.js'
+import { isCurrentFinalPlanRequest } from './plan-feature/finalPlanPanelContract.js'
+import { enqueuePresenceRequest } from './presenceRequestQueue.js'
 import { useWorkspaceUiStore } from './workspaceUiStore.js'
 
 const emptyPlanEpoch = tripId => ({
@@ -344,6 +346,7 @@ export function TripAppProvider({ children }) {
   const changeRequestInflightRef = useRef(new Map())
   const planEpochRef = useRef(emptyPlanEpoch(activeTripId))
   const planFetchSeqRef = useRef(0)
+  const finalPlanFetchSeqRef = useRef(new Map())
   const updatesFetchSeqRef = useRef(0)
   const tripFetchSeqRef = useRef(0)
   const meFetchSeqRef = useRef(0)
@@ -608,25 +611,30 @@ export function TripAppProvider({ children }) {
   })
   const presencePayloadRef = useRef(null)
   const presenceHeartbeatTimerRef = useRef(null)
+  const presenceRequestQueueRef = useRef(Promise.resolve())
   const requestJsonForPresenceRef = useRef(requestJson)
   requestJsonForPresenceRef.current = requestJson
-  const sendPresenceHeartbeat = useCallback(async payload => {
-    if (
-      !payload
-      || activeTripIdRef.current !== payload.tripId
-      || membershipIdRef.current !== payload.membershipId
-      || planIdRef.current !== payload.planId
-      || sessionRuntime.getRequestEpoch() !== payload.requestEpoch
-    ) return null
-    try {
-      return await requestJsonForPresenceRef.current(`/api/trips/${encodeURIComponent(payload.tripId)}/workspace-presence`, {
-        method: 'PUT',
-        body: JSON.stringify(payload.body),
-      })
-    } catch {
-      return null
-    }
-  }, [sessionRuntime])
+  const sendPresenceHeartbeat = useCallback(payload => enqueuePresenceRequest(
+    presenceRequestQueueRef,
+    async () => {
+      if (
+        !payload
+        || presencePayloadRef.current !== payload
+        || activeTripIdRef.current !== payload.tripId
+        || membershipIdRef.current !== payload.membershipId
+        || planIdRef.current !== payload.planId
+        || sessionRuntime.getRequestEpoch() !== payload.requestEpoch
+      ) return null
+      try {
+        return await requestJsonForPresenceRef.current(`/api/trips/${encodeURIComponent(payload.tripId)}/workspace-presence`, {
+          method: 'PUT',
+          body: JSON.stringify(payload.body),
+        })
+      } catch {
+        return null
+      }
+    },
+  ), [sessionRuntime])
   useEffect(() => () => {
     if (presenceHeartbeatTimerRef.current) window.clearInterval(presenceHeartbeatTimerRef.current)
   }, [])
@@ -662,7 +670,7 @@ export function TripAppProvider({ children }) {
     }
     presencePayloadRef.current = payload
     const response = await sendPresenceHeartbeat(payload)
-    if (response && !presenceHeartbeatTimerRef.current) {
+    if (response && presencePayloadRef.current === payload && !presenceHeartbeatTimerRef.current) {
       presenceHeartbeatTimerRef.current = window.setInterval(() => {
         void sendPresenceHeartbeat(presencePayloadRef.current)
       }, 10000)
@@ -671,20 +679,31 @@ export function TripAppProvider({ children }) {
   }, [activeTripId, membershipId, planId, sendPresenceHeartbeat, sessionRuntime])
   const endWorkspacePresence = useCallback(async () => {
     if (!presenceSessionIdRef.current || !activeTripId) return null
+    const requestTripId = activeTripId
+    const requestMembershipId = membershipId
+    const requestEpoch = sessionRuntime.getRequestEpoch()
+    const sessionId = presenceSessionIdRef.current
     presencePayloadRef.current = null
     if (presenceHeartbeatTimerRef.current) {
       window.clearInterval(presenceHeartbeatTimerRef.current)
       presenceHeartbeatTimerRef.current = null
     }
-    try {
-      return await requestJson(`/api/trips/${encodeURIComponent(activeTripId)}/workspace-presence`, {
-        method: 'DELETE',
-        body: JSON.stringify({ session_id: presenceSessionIdRef.current }),
-      })
-    } catch {
-      return null
-    }
-  }, [activeTripId, requestJson])
+    return enqueuePresenceRequest(presenceRequestQueueRef, async () => {
+      if (
+        activeTripIdRef.current !== requestTripId
+        || membershipIdRef.current !== requestMembershipId
+        || sessionRuntime.getRequestEpoch() !== requestEpoch
+      ) return null
+      try {
+        return await requestJsonForPresenceRef.current(`/api/trips/${encodeURIComponent(requestTripId)}/workspace-presence`, {
+          method: 'DELETE',
+          body: JSON.stringify({ session_id: sessionId }),
+        })
+      } catch {
+        return null
+      }
+    })
+  }, [activeTripId, membershipId, sessionRuntime])
   const workspaceWriteMutation = useMutation({
     mutationKey: ['workspace-write'],
     mutationFn: ({ path, options }) => requestJson(path, options),
@@ -1517,15 +1536,56 @@ export function TripAppProvider({ children }) {
   }, [requestJson])
 
   const loadFinalPlan = useCallback(async tripId => {
-    return requestJson(`/api/trips/${tripId}/final-plan`)
-  }, [requestJson])
+    const requestMembershipId = membershipIdRef.current
+    const requestEpoch = sessionRuntime.getRequestEpoch()
+    const scope = JSON.stringify([requestEpoch, requestMembershipId, tripId])
+    const seq = (finalPlanFetchSeqRef.current.get(scope) || 0) + 1
+    finalPlanFetchSeqRef.current.set(scope, seq)
+    const next = await requestJson(`/api/trips/${encodeURIComponent(tripId)}/final-plan`)
+    if (!isCurrentFinalPlanRequest({
+      requestTripId: tripId,
+      activeTripId: activeTripIdRef.current,
+      requestMembershipId,
+      currentMembershipId: membershipIdRef.current,
+      requestEpoch,
+      currentEpoch: sessionRuntime.getRequestEpoch(),
+      requestSequence: seq,
+      currentSequence: finalPlanFetchSeqRef.current.get(scope),
+    })) return null
+    return next
+  }, [requestJson, sessionRuntime])
 
-  const approveFinalPlan = useCallback(async (tripId, itineraryRevision) => {
+  const approveFinalPlan = useCallback(async (tripId, planId, itineraryRevision) => {
     return requestJson(`/api/trips/${tripId}/final-plan/approve`, {
       method: 'POST',
-      body: JSON.stringify({ itinerary_revision: itineraryRevision }),
+      body: JSON.stringify({ plan_id: planId, itinerary_revision: itineraryRevision }),
     })
   }, [requestJson])
+
+  const exportFinalPlan = useCallback(async tripId => {
+    const requestTripId = tripId
+    const requestMembershipId = membershipIdRef.current
+    const requestPlanId = planIdRef.current
+    const requestEpoch = sessionRuntime.getRequestEpoch()
+    const result = await requestJson(`/api/trips/${tripId}/final-plan/export`)
+    if (
+      activeTripIdRef.current !== requestTripId
+      || membershipIdRef.current !== requestMembershipId
+      || planIdRef.current !== requestPlanId
+      || sessionRuntime.getRequestEpoch() !== requestEpoch
+    ) throw new Error('The workspace changed before the itinerary download was prepared.')
+    const blob = new Blob([result.html], { type: result.content_type || 'text/html' })
+    const url = URL.createObjectURL(blob)
+    try {
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = result.filename || 'itinerary.html'
+      anchor.click()
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+    return result
+  }, [requestJson, sessionRuntime])
 
   const getInvite = useCallback(async token => {
     return requestInviteWithTokenFallback({
@@ -2542,6 +2602,7 @@ export function TripAppProvider({ children }) {
     revokeInvite,
     loadFinalPlan,
     approveFinalPlan,
+    exportFinalPlan,
     getInvite,
     joinInvite,
     joinAccountInvite,

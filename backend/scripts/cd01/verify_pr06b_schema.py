@@ -11,6 +11,7 @@ from sqlalchemy.pool import NullPool
 
 
 PR06B_HEAD = "e5f6a7b8c9d0"
+CW07_HEAD = "d31f07b4c82a"
 PHASE_B_HEAD = "d4e5f6a7b8c9"
 REV1_REVISION = "c0a1e8d4b5f2"
 PRIOR_REVISION = "c8e1d4a90b27"
@@ -139,6 +140,25 @@ REQUIRED_TRIGGERS = (
         "CREATE TRIGGER cadensy_plan_change_lock_trip_trg BEFORE INSERT ON plan_change FOR EACH ROW EXECUTE FUNCTION cadensy_plan_change_lock_trip()",
     ),
 )
+CW07_REQUIRED_TRIGGERS = (
+    REQUIRED_TRIGGERS[0],
+    (
+        "cadensy_plan_item_bump_trg",
+        "plan_item",
+        "CREATE TRIGGER cadensy_plan_item_bump_trg AFTER INSERT OR DELETE OR UPDATE OF plan_id, day_index, day_date, position_key, start_hour, duration_min, title, local_title, place, price_per_person, tags, dietary_tags, is_meal, lat, lng, photo_url, settledness ON plan_item FOR EACH ROW EXECUTE FUNCTION cadensy_plan_item_bump_itinerary()",
+    ),
+    REQUIRED_TRIGGERS[2],
+    (
+        "cadensy_time_card_lock_trip_trg",
+        "time_card",
+        "CREATE TRIGGER cadensy_time_card_lock_trip_trg BEFORE INSERT OR UPDATE OF plan_id ON time_card FOR EACH ROW EXECUTE FUNCTION cadensy_time_card_lock_trip()",
+    ),
+    (
+        "cadensy_time_card_bump_trg",
+        "time_card",
+        "CREATE TRIGGER cadensy_time_card_bump_trg AFTER INSERT OR DELETE OR UPDATE OF plan_id, day_index, day_date, time_value, position_key ON time_card FOR EACH ROW EXECUTE FUNCTION cadensy_time_card_bump_itinerary()",
+    ),
+)
 ACTIVE_ACCOUNT_INDEX = "ux_trip_membership_active_account"
 ACTIVATION_DEDUP_INDEX = "uq_activation_event_dedup_key"
 REALTIME_TRIGGER_TABLES = (
@@ -185,6 +205,7 @@ def _assert_v2_revision_chain() -> None:
     a2 = (versions / "a2c1e7d9f204_item_approval_collaboration.py").read_text(encoding="utf-8")
     phase_b = (versions / "d4e5f6a7b8c9_phase_b_realtime_collaboration.py").read_text(encoding="utf-8")
     v040 = (versions / "e5f6a7b8c9d0_v040_lean_schema_cleanup.py").read_text(encoding="utf-8")
+    cw07 = (versions / "d31f07b4c82a_cw07_bind_final_approval_to_plan.py").read_text(encoding="utf-8")
     if (
         'revision: str = "c0a1e8d4b5f2"' not in rev1
         or 'down_revision: str | Sequence[str] | None = "c8e1d4a90b27"' not in rev1
@@ -206,6 +227,8 @@ def _assert_v2_revision_chain() -> None:
         or f'down_revision: str | Sequence[str] | None = "{A2_HEAD}"' not in phase_b
         or f'revision: str = "{PR06B_HEAD}"' not in v040
         or f'down_revision: str | Sequence[str] | None = "{PHASE_B_HEAD}"' not in v040
+        or f'revision: str = "{CW07_HEAD}"' not in cw07
+        or f'down_revision: str | Sequence[str] | None = "b6c06f4e1a20"' not in cw07
     ):
         raise SchemaVerificationError("A2, Phase B, and v0.4.0 migrations do not form the reviewed chain")
 
@@ -353,7 +376,7 @@ def _require_realtime_trigger(connection, name: str, table: str) -> None:  # typ
         raise SchemaVerificationError(f"{name} is not the reviewed realtime trigger")
 
 
-def _verify_v2_catalog(connection) -> None:  # type: ignore[no-untyped-def]
+def _verify_v2_catalog(connection, *, cw07: bool = False) -> None:  # type: ignore[no-untyped-def]
     for table, column, data_type, length, nullable, default in REQUIRED_COLUMNS:
         _require_column(connection, table, column, data_type, length, nullable, default)
     for table, name, definition in REQUIRED_CONSTRAINTS:
@@ -362,9 +385,13 @@ def _verify_v2_catalog(connection) -> None:  # type: ignore[no-untyped-def]
         _require_partial_index(connection, index_name, table, columns, predicate)
     for name, arguments, result in REQUIRED_FUNCTIONS:
         _require_function(connection, name, arguments, result)
-    for name, table, definition in REQUIRED_TRIGGERS:
+    for name, table, definition in (CW07_REQUIRED_TRIGGERS if cw07 else REQUIRED_TRIGGERS):
         _require_trigger(connection, name, table, definition)
-    for name, table in REALTIME_TRIGGER_TABLES:
+    realtime_triggers = (
+        row for row in REALTIME_TRIGGER_TABLES
+        if not (cw07 and row[1] == "mutation_idempotency")
+    )
+    for name, table in realtime_triggers:
         _require_realtime_trigger(connection, name, table)
 
 
@@ -487,15 +514,31 @@ def verify(engine, *, expected_head: str = PR06B_HEAD) -> None:  # type: ignore[
             raise SchemaVerificationError(
                 "activation_event dedup_key unique index is not the reviewed definition"
             )
-        _verify_v2_catalog(connection)
+        _verify_v2_catalog(connection, cw07=expected_head == CW07_HEAD)
+        if expected_head == CW07_HEAD:
+            _require_column(
+                connection,
+                "final_plan_approval",
+                "bound_plan_id",
+                "character varying",
+                32,
+                "YES",
+                None,
+            )
+            _require_constraint(
+                connection,
+                "final_plan_approval",
+                "fk_final_plan_approval_bound_plan_trip",
+                "FOREIGN KEY (bound_plan_id, trip_id) REFERENCES plan(id, trip_id) ON DELETE CASCADE",
+            )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-head", default=PR06B_HEAD)
     args = parser.parse_args()
-    if args.expected_head != PR06B_HEAD:
-        raise SystemExit("schema verifier only accepts the reviewed PR-06B head")
+    if args.expected_head not in {PR06B_HEAD, CW07_HEAD}:
+        raise SystemExit("schema verifier only accepts reviewed V040 or CW-07 heads")
     engine = create_engine(_database_url(), poolclass=NullPool)
     try:
         verify(engine, expected_head=args.expected_head)

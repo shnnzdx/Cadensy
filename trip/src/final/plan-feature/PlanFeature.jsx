@@ -933,7 +933,7 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
           <p>{view.railDay === 'all' ? 'Select any pin or activity to sync focus. Lines show sequence order.' : `${view.railDays[0]?.date || ''} · Pins follow saved stop order.`}</p>
         </div>
       </div>
-      <FinalPlanApprovalPanel tripId={currentTrip.id} app={app}/>
+      <FinalPlanApprovalPanel tripId={currentTrip.id} app={app} canvas={view.canvas} onFocusIssue={actions.focusValidationIssue}/>
     </aside>}
     {view.drawerItem && <div className="planAssistantRail">
       <AssistantDrawer item={view.drawerItem} mode={view.drawerMode} onClose={actions.closeDrawer} onCommand={onCommand} onResolvedOutcome={resolution => {
@@ -942,7 +942,7 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
           actions.focusPlanItem(resolution.itemId)
         }
       }} inline/>
-      <FinalPlanApprovalPanel tripId={currentTrip.id} app={app}/>
+      <FinalPlanApprovalPanel tripId={currentTrip.id} app={app} canvas={view.canvas} onFocusIssue={actions.focusValidationIssue}/>
     </div>}
   </div>
   <AddStopDialog context={view.addStopContext} app={app} onClose={actions.closeAddStop}/>

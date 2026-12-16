@@ -1,12 +1,10 @@
-"""Controlled production-schema decision for the V040 daily release entry point.
+"""Controlled forward-schema decision for the protected daily release entry point.
 
-This deliberately has only three outcomes:
-1. An already-compatible V040 catalog (``e5f6a7b8c9d0``) is verified read-only
-   without mutation.
-2. The recognized v0.3.5 head (``d4e5f6a7b8c9``) is migrated forward ONLY with
-   explicit disposal authorization AND ``--apply``, delegating execution to the
-   PostgreSQL advisory-lock runner (``run_pr06b_schema_migration.run``).
-3. Every other catalog fails closed.  It never stamps, downgrades, or guesses.
+The current CW-07 head is verified read-only. Recognized V040/CW-01/CW-06 heads
+can advance to that target under the advisory-lock runner. The legacy v0.3.5
+head is a separate one-way data-disposal transition and still requires explicit
+authorization plus ``--apply``. Every unknown or ahead catalog fails closed.
+The script never stamps or downgrades.
 """
 
 from __future__ import annotations
@@ -23,12 +21,16 @@ from sqlalchemy.pool import NullPool
 
 V035_HEAD = "d4e5f6a7b8c9"
 V040_HEAD = "e5f6a7b8c9d0"
+CW01_HEAD = "aa1c0d1e0001"
+CW06_HEAD = "b6c06f4e1a20"
+CURRENT_HEAD = "d31f07b4c82a"
+FORWARD_COMPATIBLE_STARTS = frozenset({V040_HEAD, CW01_HEAD, CW06_HEAD})
 DISPOSAL_ENV = "CADENSY_V040_ALLOW_LEGACY_DATA_DISPOSAL"
 DEFAULT_TIMEOUT_SECONDS = 900
 
 
 class ReleaseSchemaError(RuntimeError):
-    """The live catalog is not safe for the requested V040 release action."""
+    """The connected catalog is not safe for the requested forward release action."""
 
 
 def _load_locked_runner():
@@ -41,12 +43,14 @@ def _load_locked_runner():
 
 
 def decide_action(current_revision: str | None, *, destructive_opt_in: bool) -> str:
-    if current_revision == V040_HEAD:
+    if current_revision == CURRENT_HEAD:
         return "verify-only"
+    if current_revision in FORWARD_COMPATIBLE_STARTS:
+        return "migrate-cw07-forward"
     if current_revision == V035_HEAD:
         if not destructive_opt_in:
             raise ReleaseSchemaError(
-                f"{V035_HEAD} requires explicit {DISPOSAL_ENV}=1 for the one-way V040 migration"
+            f"{V035_HEAD} requires explicit {DISPOSAL_ENV}=1 for the one-way V040 migration"
             )
         return "migrate-v035-to-v040"
     raise ReleaseSchemaError(
@@ -136,8 +140,8 @@ def run_schema_decision(
     os.environ["DATABASE_URL"] = database_url
     try:
         runner.run(
-            expected_start=V035_HEAD,
-            target=V040_HEAD,
+            expected_start=before or "",
+            target=CURRENT_HEAD,
             timeout_seconds=timeout_seconds,
         )
     except Exception as exc:
@@ -149,11 +153,11 @@ def run_schema_decision(
             os.environ["DATABASE_URL"] = previous_env
 
     after = current_revision(database_url)
-    if after != V040_HEAD:
+    if after != CURRENT_HEAD:
         raise ReleaseSchemaError(
-            f"V040 migration did not reach {V040_HEAD}; found {after or 'none'}"
+            f"CW-07 schema migration did not reach {CURRENT_HEAD}; found {after or 'none'}"
         )
-    return "migrated-v035-to-v040"
+    return "migrated-cw07-forward" if before != V035_HEAD else "migrated-v035-to-cw07"
 
 
 def main() -> None:
@@ -191,9 +195,9 @@ def main() -> None:
         raise SystemExit(f"V040 schema contract failed: {exc}") from exc
 
     if outcome == "verify-only":
-        print(f"V040 schema action: verify-only ({V040_HEAD})")
+        print(f"CW-07 schema action: verify-only ({CURRENT_HEAD})")
     else:
-        print(f"V040 schema action: migrated {V035_HEAD} -> {V040_HEAD} (advisory-locked)")
+        print(f"CW-07 schema action: forward migration completed (advisory-locked, {CURRENT_HEAD})")
 
 
 if __name__ == "__main__":
