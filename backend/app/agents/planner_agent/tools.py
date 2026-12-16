@@ -1936,7 +1936,13 @@ def build_planner_tools(
                 "error": "Planning state changed during validation; retry against current state." if stale_during_validation
                          else "Run is closed or cancelled; validation not committed.",
             }
-        return cap_tool_output(_serialize_validation(report), budget.max_tool_output_chars)
+        from .completion import evaluate_requirements
+        from .contracts import ConstraintEvaluationStatus
+        response = _serialize_validation(report)
+        response["outstanding_required_tasks"] = [c.code for c in evaluate_requirements(
+            workspace.completion_requirements or (), workspace)
+            if c.status is not ConstraintEvaluationStatus.SATISFIED][:6]
+        return cap_tool_output(response, budget.max_tool_output_chars)
 
     @tool("submit_planner_outcome", args_schema=SubmitOutcomeArgs)
     def submit_planner_outcome(

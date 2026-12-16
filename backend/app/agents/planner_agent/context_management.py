@@ -288,6 +288,9 @@ def build_domain_state_anchor(
         )
         if progress_state.get("group_research_actions"):
             optional_lines.append(f"Public research actions: {progress_state['group_research_actions'][:3]}")
+        if progress_state.get("outstanding_required_tasks"):
+            optional_lines.append(f"Required tasks outstanding: {progress_state['outstanding_required_tasks'][:6]}. "
+                                  "Use the caller request to gather evidence or adjust the Draft.")
         if progress_state.get("repair_guidance"):
             optional_lines.append(f"Repair guidance: {progress_state['repair_guidance'][:3]}")
     if workspace.planning_skeleton is not None:

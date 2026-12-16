@@ -9,7 +9,10 @@ from typing import Mapping
 from ...agents.planner_agent.contracts import (
     ConstraintEvaluationStatus, CostKind, PlaceEvidence, PlannerOutcomeStatus, PlannerRunResult,
 )
-from ...agents.planner_agent.completion import authorization_binding, brief_fingerprint, place_fingerprint
+from ...agents.planner_agent.completion import (
+    authorization_binding, brief_fingerprint, place_fingerprint, candidate_fingerprint,
+    evidence_fingerprint, requirements_fingerprint, requirements_from_goal,
+)
 
 
 @dataclass(frozen=True)
@@ -23,6 +26,9 @@ class PublicationContext:
     currency: str
     actor_id: str
     current_brief: object
+    current_evidence_fingerprint: str | None = None
+    current_requirements: tuple = ()
+    current_goal: str = ""
 
 
 @dataclass(frozen=True)
@@ -104,6 +110,30 @@ def product_disclosures(result: PlannerRunResult) -> tuple[str, ...]:
     return tuple(_DISCLOSURES[c] for c in dict.fromkeys(codes))
 
 
+def map_activity_for_preview(day, activity, place, currency):
+    """Pure field mapping. Eligibility is assessed separately by the full contract."""
+    a, p = activity, place
+    issues, disclosures = [], []
+    if not p or not p.provenance.verified or p.name != a.place_name:
+        return None, ("place",), ()
+    if a.cost_currency and a.cost_currency != currency:
+        issues.append("currency")
+        disclosures.append("currency")
+    exact = (a.cost_currency == currency and a.cost_kind is CostKind.EXACT and a.cost_upper_reliable
+             and a.cost_lower_bound is not None and a.cost_lower_bound == a.cost_upper_bound
+             and isfinite(a.cost_lower_bound) and a.cost_lower_bound >= 0)
+    if not exact:
+        disclosures.append("cost_unknown")
+        if a.cost_kind is CostKind.RANGE:
+            issues.append("cost_range")
+            disclosures.append("cost_range")
+    mapped = ProductActivity(day.day_index, day.day_date, a.start_hour, a.duration_min,
+        p.place_id, p.name, p.address, p.latitude, p.longitude, p.tags, p.dietary_tags, a.is_meal,
+        a.cost_lower_bound if exact else None, a.cost_kind.value, a.cost_lower_bound, a.cost_upper_bound,
+        a.cost_currency, p.provenance.source_ref, "verified")
+    return mapped, tuple(issues), tuple(disclosures)
+
+
 def map_draft_for_review(result: PlannerRunResult, places: Mapping[str, PlaceEvidence],
                          context: PublicationContext) -> ProductPreview:
     """Map only a currently authorized, independently accepted candidate.
@@ -123,6 +153,12 @@ def map_draft_for_review(result: PlannerRunResult, places: Mapping[str, PlaceEvi
         issues.append("stale")
     if context.existing_active_items:
         issues.append("existing")
+    current_requirements = (*context.current_requirements, *requirements_from_goal(context.current_goal))
+    if (not result.validated_candidate_fingerprint
+            or result.validated_candidate_fingerprint != candidate_fingerprint(result)
+            or result.requirements_fingerprint != requirements_fingerprint(current_requirements)
+            or result.effective_evidence_fingerprint != (context.current_evidence_fingerprint or evidence_fingerprint())):
+        issues.append("stale")
     if (result.status is not PlannerOutcomeStatus.COMPLETED or not result.validation.is_valid
             or any(c.status is not ConstraintEvaluationStatus.SATISFIED for c in result.completion_checks)
             or not result.draft_itinerary):
@@ -139,25 +175,14 @@ def map_draft_for_review(result: PlannerRunResult, places: Mapping[str, PlaceEvi
         legs.extend((day.day_date, leg) for leg in day.planned_legs)
         for a in day.activities:
             p = places.get(a.place_id)
-            if not p or not p.provenance.verified or p.name != a.place_name or p.destination != draft.destination:
+            if not p or p.destination != draft.destination:
                 issues.append("place")
                 continue
-            if a.cost_currency and a.cost_currency != draft.currency:
-                issues.append("currency")
-                disclosures.append("currency")
-            exact = (a.cost_currency == draft.currency and a.cost_kind is CostKind.EXACT and a.cost_upper_reliable
-                     and a.cost_lower_bound is not None and a.cost_lower_bound == a.cost_upper_bound
-                     and isfinite(a.cost_lower_bound) and a.cost_lower_bound >= 0)
-            price = a.cost_lower_bound if exact else None
-            if not exact:
-                disclosures.append("cost_unknown")
-                if a.cost_kind is CostKind.RANGE:
-                    issues.append("cost_range")
-                    disclosures.append("cost_range")
-            activities.append(ProductActivity(day.day_index, day.day_date, a.start_hour, a.duration_min,
-                p.place_id, p.name, p.address, p.latitude, p.longitude, p.tags, p.dietary_tags, a.is_meal,
-                price, a.cost_kind.value, a.cost_lower_bound, a.cost_upper_bound, a.cost_currency,
-                p.provenance.source_ref, "verified"))
+            mapped, new_issues, new_disclosures = map_activity_for_preview(day, a, p, draft.currency)
+            issues.extend(new_issues)
+            disclosures.extend(new_disclosures)
+            if mapped:
+                activities.append(mapped)
     if legs:
         issues.append("legs")
     # Protected rows remain owned by the existing Plan. They are never emitted

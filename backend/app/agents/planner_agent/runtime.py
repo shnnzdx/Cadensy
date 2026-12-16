@@ -319,6 +319,10 @@ def _build_progress_state(
     optional_gaps: list[str] = []
     irrelevant_gaps: list[str] = []
     brief = workspace.brief
+    from .completion import evaluate_requirements
+    from .contracts import ConstraintEvaluationStatus
+    outstanding = [c.code for c in evaluate_requirements(workspace.completion_requirements or (), workspace)
+                   if c.status is not ConstraintEvaluationStatus.SATISFIED][:6]
     from .group_intelligence import research_feedback
     selected = ([a.place_id for d in workspace.draft_itinerary.days for a in d.activities]
                 if workspace.draft_itinerary else list(workspace.evidence_by_place_id))
@@ -349,8 +353,12 @@ def _build_progress_state(
                 )
                 conflict_bucket.append(f"conflict:{pid}.{fact_type}")
 
-    if val_status == "valid" and draft_exists:
+    if outstanding and rem_main > reserve_calls:
+        next_action = "resolve_required_tasks_or_report_incomplete"
+    elif val_status == "valid" and draft_exists and not outstanding:
         next_action = "submit_outcome"
+    elif outstanding:
+        next_action = "finalize_or_report_incomplete"
     elif val_status == "invalid" and draft_exists:
         from .repair import diagnose
         diagnosis = diagnose(workspace.last_validation)
@@ -390,6 +398,7 @@ def _build_progress_state(
         "in_finalization_reserve": rem_main <= reserve_calls,
         "draft_exists": draft_exists,
         "validation_status": val_status,
+        "outstanding_required_tasks": outstanding,
         "known_required_research_gaps": known_gaps[:6],
         "relevant_research_gaps": relevant_gaps[:6],
         "optional_research_gaps": optional_gaps[:6],
@@ -1250,7 +1259,7 @@ def _finalize_outcome(**kwargs) -> PlannerRunResult:
             for e in kwargs["final_validation"].constraint_evaluations
         ):
             disclosure_codes.append("REQUIRED_BUDGET_UNVERIFIED")
-    return project_outcome(replace(result, completion_checks=checks, source_trip_id=workspace.trip_id,
+    result = project_outcome(replace(result, completion_checks=checks, source_trip_id=workspace.trip_id,
         source_place_fingerprint=place_fingerprint(workspace.evidence_by_place_id),
         input_disclosure_codes=tuple(disclosure_codes),
         source_plan_revision=workspace.brief.authoritative_plan.revision if workspace.brief else None,
@@ -1258,6 +1267,11 @@ def _finalize_outcome(**kwargs) -> PlannerRunResult:
         source_input_fingerprint=brief_fingerprint(workspace.brief) if workspace.brief else None,
         source_authorization_binding=authorization_binding(workspace.trip_id, workspace.actor_membership_id, workspace.brief)
             if workspace.brief else None), workspace)
+    from .completion import candidate_fingerprint, evidence_fingerprint, requirements_fingerprint
+    result = replace(result, requirements_fingerprint=requirements_fingerprint(requirements),
+        effective_evidence_fingerprint=evidence_fingerprint(workspace.evidence_store,
+            workspace.route_evidence_by_id, workspace.entity_matches, workspace.successful_web_queries))
+    return replace(result, validated_candidate_fingerprint=candidate_fingerprint(result))
 
 
 def _decide_outcome(

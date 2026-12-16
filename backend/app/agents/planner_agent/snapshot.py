@@ -231,13 +231,11 @@ def export_run_snapshot(
             "itinerary_revision": brief.authoritative_plan.itinerary_revision if brief else 0,
             "plan_id": brief.authoritative_plan.plan_id if brief else None,
             "completion_requirements": [
-                {"kind": r.kind if (redact(r.subject) == r.subject
-                    and r.kind in {"activity", "fact", "discovery", "research", "unsupported"}
-                    and r.fact_type in {None, "price", "opening_hours"}
-                    and r.audience in {None, "adult", "child", "student", "senior", "general"}) else "unsupported",
-                 "subject": redact(r.subject) if redact(r.subject) == r.subject else "",
-                 "fact_type": r.fact_type, "min_independent_sources": r.min_independent_sources,
-                 "audience": r.audience if r.audience in {None, "adult", "child", "student", "senior", "general"} else None}
+                {"kind": r.kind, "subject": r.subject, "fact_type": r.fact_type,
+                 "min_independent_sources": r.min_independent_sources, "audience": r.audience}
+                if redact(r.subject) == r.subject else
+                {"kind": "unsupported", "subject": "", "fact_type": None,
+                 "min_independent_sources": 1, "audience": None}
                 for r in requirements
             ],
             "skeleton": (
@@ -406,9 +404,14 @@ def restore_workspace_from_snapshot(
     state = snapshot.planning_state or {}
     from .contracts import GoalRequirement
     from .completion import requirements_from_goal
+    def _restore_requirement(row):
+        try:
+            return GoalRequirement(**row) if isinstance(row, dict) else GoalRequirement("unsupported", "")
+        except (TypeError, ValueError):
+            return GoalRequirement("unsupported", "")
     raw_requirements = state.get("completion_requirements")
     ws.completion_requirements = (
-        tuple(GoalRequirement(**r) for r in raw_requirements)
+        tuple(_restore_requirement(r) for r in raw_requirements)
         if raw_requirements is not None else requirements_from_goal(snapshot.goal)
     )
     valid_statuses = {"relevant", "shortlisted", "selected", "discarded"}

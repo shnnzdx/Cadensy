@@ -832,11 +832,27 @@ class PlannerBudget:
 class GoalRequirement:
     """Caller-owned requirement. The model cannot remove or satisfy it by declaration."""
 
-    kind: str  # activity | fact | unsupported
+    kind: str
     subject: str
     fact_type: str | None = None
     min_independent_sources: int = 1
     audience: str | None = None
+
+    def __post_init__(self):
+        kinds = {"activity", "fact", "discovery", "research", "unsupported"}
+        valid = (isinstance(self.kind, str) and self.kind in kinds
+                 and isinstance(self.subject, str) and len(self.subject) <= 200
+                 and not any(ord(c) < 32 for c in self.subject)
+                 and type(self.min_independent_sources) is int and 1 <= self.min_independent_sources <= 5
+                 and self.fact_type in (None, "price", "opening_hours")
+                 and self.audience in (None, "adult", "child", "student", "senior", "general")
+                 and (self.kind == "fact" and self.fact_type is not None
+                      or self.kind != "fact" and self.fact_type is None and self.audience is None)
+                 and (self.kind == "unsupported" or bool(self.subject.strip())))
+        if not valid or self.kind == "unsupported":
+            for name, value in (("kind", "unsupported"), ("subject", ""), ("fact_type", None),
+                                ("audience", None), ("min_independent_sources", 1)):
+                object.__setattr__(self, name, value)
 
 
 @dataclass(frozen=True)
@@ -975,6 +991,9 @@ class PlannerRunResult:
     input_disclosure_codes: tuple[str, ...] = ()
     source_place_fingerprint: str | None = None
     source_itinerary_revision: int | None = None
+    requirements_fingerprint: str | None = None
+    effective_evidence_fingerprint: str | None = None
+    validated_candidate_fingerprint: str | None = None
 
 
 @dataclass(frozen=True)

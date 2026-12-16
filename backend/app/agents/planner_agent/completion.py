@@ -29,6 +29,46 @@ def place_fingerprint(places):
     return hashlib.sha256(repr(tuple(sorted(places.items()))).encode()).hexdigest()
 
 
+def _source_host(url):
+    try:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower().removeprefix("www.")
+        if parsed.scheme not in {"http", "https"} or not host or parsed.username or parsed.password:
+            return ""
+        parts = host.split(".")
+        if len(parts) < 2:
+            return ""
+        # Group subdomains conservatively under their publisher domain.
+        suffix = 3 if len(parts[-1]) == 2 and parts[-2] in {"co", "com", "org", "gov", "ac", "net"} else 2
+        return ".".join(parts[-suffix:])
+    except ValueError:
+        return ""
+
+
+def requirements_fingerprint(requirements):
+    return hashlib.sha256(repr(tuple(requirements)).encode("utf8")).hexdigest()
+
+
+def evidence_fingerprint(store=None, routes=None, matches=None, queries=None):
+    rows = (tuple(sorted((k, repr(v)) for k, v in store.facts_by_id.items())) if store else (),
+            tuple(sorted((k, repr(v)) for k, v in store.conflicts_by_id.items())) if store else (),
+            tuple(sorted((k, repr(v)) for k, v in store._raw_sources.items())) if store else (),
+            tuple(sorted((k, repr(v)) for k, v in store.web_hits_by_id.items())) if store else (),
+            tuple(sorted((k, repr(v)) for k, v in (routes or {}).items())),
+            tuple(sorted((k, repr(v)) for k, v in (matches or {}).items())),
+            tuple(sorted(queries or ())))
+    return hashlib.sha256(repr(rows).encode("utf8")).hexdigest()
+
+
+def candidate_fingerprint(result):
+    payload = (result.status, result.draft_itinerary, result.validation, result.completion_checks,
+               result.requirements_fingerprint, result.effective_evidence_fingerprint,
+               result.source_trip_id, result.source_plan_revision, result.source_itinerary_revision,
+               result.source_input_fingerprint, result.source_authorization_binding,
+               result.source_place_fingerprint)
+    return hashlib.sha256(repr(payload).encode("utf8")).hexdigest()
+
+
 def requirements_from_goal(goal: str) -> tuple[GoalRequirement, ...]:
     """Recognize a small explicit research grammar. Unsupported commands need review.
 
@@ -111,34 +151,50 @@ def evaluate_requirements(requirements, workspace):
             if len(urls) >= max(1, req.min_independent_sources) and len(workspace.successful_web_queries) >= 2:
                 status = Status.SATISFIED
         elif req.kind == "fact" and req.subject and req.fact_type in {"price", "opening_hours"}:
+            from .effective_facts import current_fact_support, resolve_effective_activity_facts
             code = "REQUIRED_FACT"
             ids = {p.place_id for p in places.values() if p.provenance.verified
                    and _norm(req.subject) in {_norm(p.place_id), _norm(p.name), _norm(p.local_name)} - {""}}
-            facts = [f for f in store.facts_by_id.values() if f.subject_place_id in ids
-                     and f.fact_type == req.fact_type
-                     and (not req.audience or _norm(f.audience) == _norm(req.audience))
-                     and (not f.applicable_date or (workspace.brief and
-                          f.applicable_date in {d.isoformat() for d in workspace.brief.planned_dates}))]
-            conflict = any(f.status is EvidenceStatus.CONFLICTING for f in facts) or any(
-                not c.resolved and c.subject_place_id in ids and c.fact_type == req.fact_type
-                for c in store.conflicts_by_id.values())
-            usable = [f for f in facts if f.status is EvidenceStatus.SUPPORTED
-                      and f.verification_level in {VerificationLevel.SEMANTICALLY_VERIFIED,
-                                                   VerificationLevel.CONSTRAINT_ELIGIBLE}
-                      and f.source_evidence_id in store._raw_sources
-                      and urlsplit(f.original_source_url).scheme in {"http", "https"}
-                      and f.value is not None]
-            # Independent sources must agree on the same subject and applicability.
-            groups = {}
-            for f in usable:
-                key = (f.subject_place_id, repr(f.value), _norm(f.currency), _norm(f.unit),
-                       _norm(f.audience), f.applicable_date, f.applicable_days)
-                groups.setdefault(key, []).append(f)
-            for group in groups.values():
-                urls = {canonicalize_url(f.original_source_url) for f in group}
-                providers = {_norm(f.source_provider) for f in group} - {""}
-                if not conflict and len(urls) >= max(1, req.min_independent_sources) and len(providers) >= max(1, req.min_independent_sources):
-                    status = Status.SATISFIED
-                    break
+            dates = workspace.brief.planned_dates if workspace.brief else ()
+            def supported(place_id, day):
+                facts = current_fact_support(evidence_store=store, place_id=place_id,
+                    fact_type=req.fact_type, day_date=day,
+                    audience=(req.audience or "adult") if req.fact_type == "price" else req.audience)
+                effective = resolve_effective_activity_facts(place=places[place_id], day_date=day,
+                    trip_currency=workspace.brief.currency, participant_count=workspace.brief.participant_count,
+                    audience=req.audience or "adult", evidence_store=store)
+                if not any(f.evidence_id in effective.active_evidence_ids for f in facts):
+                    return False
+                groups = {}
+                for f in facts:
+                    if (f.verification_level not in {VerificationLevel.SEMANTICALLY_VERIFIED,
+                                                      VerificationLevel.CONSTRAINT_ELIGIBLE}
+                            or f.source_evidence_id not in store._raw_sources or f.value is None):
+                        continue
+                    raw = store._raw_sources[f.source_evidence_id]
+                    if f.original_source_url != raw.original_url:
+                        continue
+                    host = _source_host(raw.canonical_url)
+                    if not host or not f.supporting_excerpt.strip():
+                        continue
+                    if req.fact_type == "price" and (not f.currency or len(f.currency.strip()) != 3
+                            or _norm(f.unit) not in {"per_person", "per_group", "per_visit"}
+                            or _norm(f.audience) not in {req.audience or "adult", "general"}):
+                        continue
+                    key = (repr(f.value), _norm(f.currency), _norm(f.unit),
+                           _norm(f.audience) or "general")
+                    groups.setdefault(key, []).append((host, _norm(f.supporting_excerpt)))
+                for rows in groups.values():
+                    # Distinct search providers or URL paths do not establish independence.
+                    hosts, excerpts = set(), set()
+                    for host, excerpt in sorted(rows):
+                        if host not in hosts and excerpt not in excerpts:
+                            hosts.add(host)
+                            excerpts.add(excerpt)
+                    if len(hosts) >= req.min_independent_sources:
+                        return True
+                return False
+            if dates and any(all(supported(pid, day) for day in dates) for pid in ids):
+                status = Status.SATISFIED
         checks.append(CompletionCheck(code, status))
     return tuple(checks)
