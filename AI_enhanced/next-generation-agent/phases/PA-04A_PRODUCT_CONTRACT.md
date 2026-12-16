@@ -112,3 +112,9 @@ The [closeout evaluation](../../../backend/evals/reports/pa04a_closeout_offline_
 [Run 49902283860](https://github.com/shnnzdx/Cadensy/actions/runs/49902283860) failed at Docker Registry authentication for Backend Full Regression, Migration Runner Image Proof and Production Pydantic Image Proof. The observed errors were authentication required, 401 and 429 failed login attempts. Cloud and Engineering Harness owners should restore registry authentication and rate-limit capacity. No business test pass is inferred from those blocked jobs. A new HEAD triggers the full CI gates.
 
 PA-04B still needs Owner decisions on solo budget and meal-cap parity, shared-date coverage, removed-only PlanItems, durable place and provenance identity, cost ranges and route legs. Preview eligibility alone does not authorize a write. No publication or asynchronous generation was implemented.
+
+### Final verification
+
+Full backend regression passed 1,383 tests with 10 warnings on disposable PostgreSQL and mock AI. PA-04A focused tests passed 36; PA-02B and PA-03D regressions also passed. `pip check` and Harness validation passed.
+
+Both CI runs for `9314c5a3dfb3663433e5a6454c4de5adf5caed36` completed with the same registry blocker. [CI run](https://github.com/shnnzdx/Cadensy/actions/runs/49905946932) and [second run](https://github.com/shnnzdx/Cadensy/actions/runs/49905934500) passed frontend and documentation checks. Backend Full Regression failed during container initialization, and both image proofs failed during image build with registry 401/429 authentication errors. Backend CI tests and image proofs remain unverified in CI. Cloud and Engineering Harness owners must restore registry access before rerunning those gates. This documentation-only update leaves the tested code unchanged.
