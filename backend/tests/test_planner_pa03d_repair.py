@@ -257,3 +257,23 @@ def test_private_values_absent_from_actual_repair_output_and_snapshot():
     for value in ("17.42", "private-identity", "private-slot", "secret-interest", "private constraint"):
         assert value not in json.dumps(output)
         assert value not in snapshot
+
+def test_inflight_attempt_cannot_authorize_escalation(monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    import app.agents.planner_agent.tools as module
+    _, _, _, _, _, _, tools = setup_case("opening")
+    entered, release = threading.Event(), threading.Event()
+    def wait(problem, **kw):
+        entered.set()
+        assert release.wait(5)
+        return optimize_itinerary(problem, **kw)
+    monkeypatch.setattr(module, "optimize_itinerary", wait)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(tools["repair_itinerary"].invoke, {})
+        assert entered.wait(5)
+        try:
+            assert tools["repair_itinerary"].invoke({"scope": 4})["status"] == "scope"
+        finally:
+            release.set()
+        assert future.result()["status"] == "accepted"

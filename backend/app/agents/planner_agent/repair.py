@@ -1,5 +1,6 @@
 """Bounded, finding-driven repair of run-local drafts. All diagnostics are internal."""
 from dataclasses import dataclass, replace
+from collections import Counter
 import hashlib
 from time import monotonic
 
@@ -141,7 +142,7 @@ def report_for(problem, draft, current_brief):
 
 
 def _issues(report):
-    return {(f.code, f.day_index, f.place_id) for f in report.errors}
+    return Counter((f.code, f.day_index, f.place_id) for f in report.errors)
 
 
 def group_comparison(problem, before, candidate):
@@ -203,7 +204,12 @@ def assess(problem, before, candidate, bounds, current_brief, *, allow_partial=T
     else:
         status = "rejected"
     # A coverage loss is recorded as a trade-off, and only accepted for hard progress.
-    regression = (old_cov.minimum or 0) > (new_cov.minimum or 0) or new_cov.unserved > old_cov.unserved
+    regression = ((old_cov.minimum or 0) > (new_cov.minimum or 0)
+                  or new_cov.unserved > old_cov.unserved or new_cov.mean < old_cov.mean)
+    if status == "partial" and any("BUDGET" in f.code for f in new.errors):
+        if (new.known_cost_per_person > old.known_cost_per_person
+                or new.unknown_price_count > old.unknown_price_count):
+            status = "rejected"
     if regression and not progress:
         status = "rejected"
     return status, old, new, diff, regression

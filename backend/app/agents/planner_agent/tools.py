@@ -1734,7 +1734,7 @@ def build_planner_tools(
                 return "scope"
             workspace.repair_active = True
             history.append({"attempt": attempt_key, "state": state_key, "origin": state_key, "scope": chosen_scope,
-                            "status": "rejected"})
+                            "status": "running"})
             return "reserved"
         active, reserved = workspace.commit_if_active(lifecycle, reserve)
         if not active or reserved != "reserved":
