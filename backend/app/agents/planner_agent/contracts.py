@@ -15,8 +15,9 @@ State separation invariant:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from enum import Enum
+from math import isfinite
 from typing import Any
 
 
@@ -213,6 +214,15 @@ class ProtectedCommitment:
     title: str
     place: str
     protection: str  # booked | consensus | settled
+    price_per_person: float | None = None
+    price_source: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    time_card_id: str | None = None
+    tags: tuple[str, ...] = ()
+    dietary_tags: tuple[str, ...] = ()
+    is_meal: bool = False
+    currency: str | None = None
 
 
 @dataclass(frozen=True)
@@ -433,6 +443,7 @@ class DraftItinerary:
         "Covers activities, meals, and ground transport only; excludes lodging and flights."
     )
     effective_fact_evidence_ids: tuple[str, ...] = ()
+    optimization_source_fingerprint: str | None = None
 
 
 @dataclass(frozen=True)
@@ -579,6 +590,31 @@ class RouteEvidence:
     departure_time_iso: str | None = None
     status: EvidenceStatus = EvidenceStatus.SUPPORTED
     limitations: tuple[str, ...] = ()
+
+
+def route_evidence_applies(route: RouteEvidence, *, day_date: date, departure_hour: float) -> bool:
+    """Fail closed on departure-specific route evidence outside its local time.
+
+    Without a destination timezone contract, offset-bearing route departure
+    times cannot be mapped safely to the itinerary's local wall time. Untimed
+    route evidence remains usable. A 15-minute tolerance on naive local times
+    matches the new-activity placement grid; fixed times retain their minutes.
+    """
+    if route.status is not EvidenceStatus.SUPPORTED:
+        return False
+    if (not isfinite(route.estimated_duration_sec) or route.estimated_duration_sec < 0
+            or not isfinite(route.route_distance_m) or route.route_distance_m < 0):
+        return False
+    if route.departure_time_iso is None:
+        return True
+    try:
+        departure = datetime.fromisoformat(route.departure_time_iso.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if departure.tzinfo is not None:
+        return False
+    wall_hour = departure.hour + departure.minute / 60 + departure.second / 3600
+    return departure.date() == day_date and abs(wall_hour - departure_hour) <= 0.25 + 1e-6
 
 
 @dataclass(frozen=True)

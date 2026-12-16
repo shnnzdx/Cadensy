@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date
+from math import isfinite
 from typing import Any
 
 from .contracts import (
@@ -107,8 +108,14 @@ def reproject_draft_with_effective_facts(
             (leg.origin_place_id, leg.destination_place_id): leg
             for leg in day.planned_legs
         }
-        for idx in range(len(sorted_acts) - 1):
-            pair = (sorted_acts[idx].place_id, sorted_acts[idx + 1].place_id)
+        combined = sorted(
+            [(act.place_id, act.start_hour) for act in sorted_acts]
+            + [(c.item_id, c.start_hour) for c in brief.protected_commitments
+               if c.day_date == day.day_date and c.start_hour is not None],
+            key=lambda row: (row[1], row[0]),
+        )
+        for idx in range(len(combined) - 1):
+            pair = (combined[idx][0], combined[idx + 1][0])
             leg = leg_by_pair.get(pair)
             collected_costs.append(
                 ground_transport_cost_for_leg(leg, trip_currency=brief.currency)
@@ -123,6 +130,22 @@ def reproject_draft_with_effective_facts(
                 planned_legs=day.planned_legs,
             )
         )
+
+    for commitment in brief.protected_commitments:
+        if (commitment.price_per_person is not None and isfinite(commitment.price_per_person)
+                and commitment.price_per_person >= 0 and commitment.price_source == "verified"
+                and commitment.currency == brief.currency):
+            collected_costs.append(CostEstimate(
+                kind=CostKind.EXACT, scope=CostScope.ACTIVITY, currency=brief.currency,
+                unit=PricingUnit.PER_PERSON, min_amount=commitment.price_per_person,
+                max_amount=commitment.price_per_person,
+                reliable_lower_bound=True, reliable_upper_bound=True,
+            ))
+        else:
+            collected_costs.append(CostEstimate(
+                kind=CostKind.UNKNOWN, scope=CostScope.ACTIVITY, currency=brief.currency,
+                unit=PricingUnit.PER_PERSON,
+            ))
 
     cost_agg = aggregate_cost_intervals(collected_costs, trip_currency=brief.currency)
     has_unknown_prices = (
@@ -144,6 +167,7 @@ def reproject_draft_with_effective_facts(
         cost_upper_bound=cost_agg.upper_bound,
         cost_scope_note=draft.cost_scope_note,
         effective_fact_evidence_ids=tuple(dict.fromkeys(effective_ev_ids)),
+        optimization_source_fingerprint=draft.optimization_source_fingerprint,
     )
 
 

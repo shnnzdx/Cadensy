@@ -171,6 +171,7 @@ class SqlAlchemyTripFactsReader:
                     time_cards = list(session.scalars(select(TimeCard).where(TimeCard.plan_id == plan.id)))
                     projection = project_workspace(time_cards, plan_items, plan_id=plan.id)
                     times = {row.activity_card_id: row.time_value for row in projection.activities}
+                    time_ids = {row.activity_card_id: row.time_card_id for row in projection.activities}
                     protected_commitments = tuple(
                         ProtectedCommitment(
                             item_id=item.id,
@@ -180,6 +181,15 @@ class SqlAlchemyTripFactsReader:
                             title=item.title,
                             place=item.place,
                             protection=("booked" if item.settledness == "booked" else "consensus" if item.consensus_protected_at is not None else "settled"),
+                            price_per_person=item.price_per_person,
+                            price_source=item.source,
+                            latitude=item.lat,
+                            longitude=item.lng,
+                            time_card_id=time_ids.get(item.id) if plan.workspace_cards_initialized else None,
+                            tags=tuple(item.tags or ()),
+                            dietary_tags=tuple(item.dietary_tags or ()),
+                            is_meal=bool(item.is_meal),
+                            currency=plan.currency,
                         )
                         for item in sorted(plan_items, key=lambda i: (i.day_date, i.position_key, i.id))
                         if item.settledness != "removed" and (item.settledness in {"settled", "booked"} or item.consensus_protected_at is not None)

@@ -33,6 +33,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+import asyncio
 import threading
 from typing import Any, Callable, Literal, TypeVar
 
@@ -74,6 +75,7 @@ from .security import (
     truncate_text,
 )
 from .validator import validate_draft_itinerary
+from .optimization import OptimizationProblem, OptimizationStatus, optimize_itinerary
 
 
 @dataclass
@@ -119,6 +121,7 @@ class PlanningWorkspace:
     repeated_empty_search_count: int = 0
     _empty_search_keys: set[str] = field(default_factory=set)
     last_validation: ValidationReport | None = None
+    optimization_fingerprint: str | None = None
     proposed_outcome: ProposedOutcome | None = None
     tool_call_names: list[str] = field(default_factory=list)
     evidence_recovery_counts: dict[str, int] = field(default_factory=dict)
@@ -390,6 +393,11 @@ class UpdateDraftArgs(BaseModel):
     )
 
 
+class OptimizeItineraryArgs(BaseModel):
+    use_solver: bool | None = Field(default=None, description="Override adaptive CP-SAT selection when needed.")
+    max_solver_seconds: float = Field(default=2.0, ge=0.05, le=5.0)
+
+
 class PlanningDayInput(BaseModel):
     day_date: str
     theme: str = ""
@@ -539,6 +547,7 @@ def build_planner_tools(
         def _commit() -> None:
             workspace.planning_skeleton = skeleton
             workspace.last_validation = None
+            workspace.optimization_fingerprint = None
             if workspace.first_skeleton_turn is None:
                 workspace.first_skeleton_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
             workspace.last_progress_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
@@ -570,6 +579,9 @@ def build_planner_tools(
             for place in places:
                 workspace.evidence_by_place_id[place.place_id] = place
                 workspace.evidence_store.register_place_source(place)
+            if places:
+                workspace.last_validation = None
+                workspace.optimization_fingerprint = None
             if not places:
                 if search_key in workspace._empty_search_keys:
                     workspace.repeated_empty_search_count += 1
@@ -673,6 +685,8 @@ def build_planner_tools(
             def _write() -> None:
                 workspace.evidence_by_place_id[place.place_id] = place
                 workspace.evidence_store.register_place_source(place)
+                workspace.last_validation = None
+                workspace.optimization_fingerprint = None
 
             committed, _ = workspace.commit_if_active(lifecycle, _write)
             if not committed:
@@ -713,6 +727,9 @@ def build_planner_tools(
             for p in fetched:
                 workspace.evidence_by_place_id[p.place_id] = p
                 workspace.evidence_store.register_place_source(p)
+            if fetched:
+                workspace.last_validation = None
+                workspace.optimization_fingerprint = None
             known = list(workspace.evidence_by_place_id.values())
             match = resolve_web_candidate_to_places(
                 candidate_name=candidate_name.strip(),
@@ -1079,6 +1096,7 @@ def build_planner_tools(
                 entity_identity_verified=entity_ok,
             )
             workspace.last_validation = None
+            workspace.optimization_fingerprint = None
             return fact_obj, note_str
 
         committed, res = workspace.commit_if_active(lifecycle, _write_fact)
@@ -1112,7 +1130,9 @@ def build_planner_tools(
         r = outcome.route
         committed, _ = workspace.commit_if_active(
             lifecycle,
-            lambda: workspace.route_evidence_by_id.__setitem__(r.route_evidence_id, r),
+            lambda: (workspace.route_evidence_by_id.__setitem__(r.route_evidence_id, r),
+                     setattr(workspace, "last_validation", None),
+                     setattr(workspace, "optimization_fingerprint", None)),
         )
         if not committed:
             return {
@@ -1135,6 +1155,16 @@ def build_planner_tools(
             "message": outcome.message,
         }
 
+    def _route_endpoint(place_id: str) -> PlaceEvidence | Any | None:
+        place = workspace.evidence_by_place_id.get(place_id)
+        if place is not None and place.provenance.verified:
+            return place
+        # Authorized Plan facts are read-only. Only coordinates marked verified
+        # by the existing product source contract can seed a provider route.
+        return next((c for c in _ensure_brief().protected_commitments
+                     if c.item_id == place_id and c.price_source == "verified"
+                     and c.latitude is not None and c.longitude is not None), None)
+
     def _get_route_sync(
         origin_place_id: str,
         destination_place_id: str,
@@ -1143,8 +1173,8 @@ def build_planner_tools(
         force_refresh: bool = False,
     ) -> dict[str, Any]:
         workspace.tool_call_names.append("get_route")
-        origin = workspace.evidence_by_place_id.get(origin_place_id)
-        dest = workspace.evidence_by_place_id.get(destination_place_id)
+        origin = _route_endpoint(origin_place_id)
+        dest = _route_endpoint(destination_place_id)
         if origin is None or dest is None:
             return {
                 "status": "invalid_request",
@@ -1181,8 +1211,8 @@ def build_planner_tools(
         force_refresh: bool = False,
     ) -> dict[str, Any]:
         workspace.tool_call_names.append("get_route")
-        origin = workspace.evidence_by_place_id.get(origin_place_id)
-        dest = workspace.evidence_by_place_id.get(destination_place_id)
+        origin = _route_endpoint(origin_place_id)
+        dest = _route_endpoint(destination_place_id)
         if origin is None or dest is None:
             return {
                 "status": "invalid_request",
@@ -1459,6 +1489,7 @@ def build_planner_tools(
                 workspace.first_draft_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
             workspace.last_progress_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
             workspace.last_validation = None
+            workspace.optimization_fingerprint = None
             workspace.planning_events.append("draft_updated")
             # Draft membership is the provisional selection. Explicit Skeleton
             # decisions stay separate, so replacing a Draft releases its old places.
@@ -1492,11 +1523,95 @@ def build_planner_tools(
             "validation_status": "pending",
         }
 
+    def _optimization_problem() -> OptimizationProblem:
+        return OptimizationProblem(
+            brief=_ensure_brief(), places=dict(workspace.evidence_by_place_id),
+            routes=dict(workspace.route_evidence_by_id),
+            skeleton=workspace.planning_skeleton,
+            decisions=dict(workspace.candidate_decisions),
+            evidence_store=workspace.evidence_store,
+        )
+
+    def _record_optimization(result: Any, problem: OptimizationProblem) -> dict[str, Any]:
+        if problem.fingerprint != _optimization_problem().fingerprint:
+            return {"status": "stale", "error": "Planning inputs changed during optimization; retry with current state."}
+        if result.draft is not None:
+            def _commit_optimized() -> None:
+                workspace.draft_itinerary = result.draft
+                workspace.last_validation = None
+                workspace.optimization_fingerprint = result.source_fingerprint
+                workspace.planning_events.append("draft_optimized")
+                if workspace.first_draft_turn is None:
+                    workspace.first_draft_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
+                workspace.last_progress_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
+            committed, _ = workspace.commit_if_active(lifecycle, _commit_optimized)
+            if not committed:
+                return {"status": "rejected", "error": "Run is closed or cancelled."}
+        return {
+            "status": result.status.value,
+            "method": result.method,
+            "draft_updated": result.draft is not None,
+            "source_fingerprint": result.source_fingerprint,
+            "provisional_reasons": list(result.provisional_reasons)[:20],
+            "blockers": list(result.blockers),
+            "route_verification_needed": [list(pair) for pair in result.route_verification_needed],
+            "candidate_count": result.candidate_count,
+            "route_edges_considered": result.route_edges_considered,
+            "elapsed_ms": result.elapsed_ms,
+            "objective_components": dict(result.objective_components),
+            "time_granularity_min": result.time_granularity_min,
+            "note": "Candidate only. INFEASIBLE applies to the current candidate pool, not the destination. Research missing facts and routes, then run independent validation.",
+        }
+
+    def _optimize_sync(use_solver: bool | None = None, max_solver_seconds: float = 2.0) -> dict[str, Any]:
+        workspace.tool_call_names.append("optimize_itinerary")
+        problem = _optimization_problem()
+        remaining = lifecycle.clock.remaining_seconds() if lifecycle else None
+        seconds = min(max_solver_seconds, max(0.05, remaining - 0.2)) if remaining is not None else max_solver_seconds
+        result = optimize_itinerary(problem, use_solver=use_solver, deadline_seconds=seconds)
+        return _record_optimization(result, problem)
+
+    async def _optimize_async(use_solver: bool | None = None, max_solver_seconds: float = 2.0) -> dict[str, Any]:
+        workspace.tool_call_names.append("optimize_itinerary")
+        problem = _optimization_problem()
+        remaining = lifecycle.clock.remaining_seconds() if lifecycle else None
+        seconds = min(max_solver_seconds, max(0.05, remaining - 0.2)) if remaining is not None else max_solver_seconds
+        cancel = threading.Event()
+        task = asyncio.create_task(asyncio.to_thread(
+            optimize_itinerary, problem, use_solver=use_solver,
+            deadline_seconds=seconds, cancel_event=cancel,
+        ))
+        try:
+            result = await asyncio.shield(task)
+        except asyncio.CancelledError:
+            cancel.set()
+            try:
+                await asyncio.shield(task)
+            except Exception:
+                pass
+            raise
+        return _record_optimization(result, problem)
+
+    optimize_itinerary_tool = StructuredTool.from_function(
+        func=_optimize_sync, coroutine=_optimize_async,
+        name="optimize_itinerary",
+        description="Build and install a provisional cross-day candidate from current Skeleton, places, facts, protected anchors and sparse routes. Independent validation remains required.",
+        args_schema=OptimizeItineraryArgs,
+    )
+
     @tool("validate_draft_itinerary")
     def validate_draft_itinerary_tool() -> dict[str, Any]:
         """Run the independent deterministic validator on the current Draft Itinerary and return errors and warnings."""
         workspace.tool_call_names.append("validate_draft_itinerary")
         brief = _ensure_brief()
+        enforce_fresh = bool(brief.protected_commitments or (
+            workspace.draft_itinerary and workspace.draft_itinerary.optimization_source_fingerprint))
+        try:
+            latest_brief = trip_reader.read_trip_brief(
+                trip_id=workspace.trip_id, actor_membership_id=workspace.actor_membership_id,
+            ) if enforce_fresh else None
+        except Exception:
+            latest_brief = None
 
         def _validate_and_store() -> ValidationReport:
             rep = validate_draft_itinerary(
@@ -1507,6 +1622,9 @@ def build_planner_tools(
                 route_evidence_by_id=workspace.route_evidence_by_id,
                 planning_skeleton=workspace.planning_skeleton,
                 candidate_decisions=workspace.candidate_decisions,
+                current_optimization_fingerprint=_optimization_problem().fingerprint,
+                current_brief=latest_brief,
+                require_current_brief=enforce_fresh,
             )
             workspace.last_validation = rep
             workspace.planning_events.append("validation_attempted")
@@ -1569,6 +1687,7 @@ def build_planner_tools(
         record_research_fact,
         read_research_evidence,
         update_draft_itinerary,
+        optimize_itinerary_tool,
         validate_draft_itinerary_tool,
         submit_planner_outcome,
     ]
@@ -1664,6 +1783,8 @@ def _serialize_brief(brief: TripPlanningBrief) -> dict[str, Any]:
                 "title": c.title,
                 "place": c.place,
                 "protection": c.protection,
+                "cost_status": "verified" if c.price_per_person is not None and c.price_source == "verified" and c.currency == brief.currency else "unknown",
+                "route_coordinates_verified": c.latitude is not None and c.longitude is not None and c.price_source == "verified",
             }
             for c in brief.protected_commitments
         ],

@@ -1,5 +1,6 @@
 # Canonical reproducible backend, migration-runner, evaluation, and test environment.
 # Resolved on Python 3.13.5.  Keep this as the single dependency closure.
+absl-py==2.5.1
 alembic==1.20.0
 annotated-doc==0.0.5
 annotated-types==0.8.0
@@ -21,6 +22,7 @@ httptools==0.8.0
 httpx==0.28.1
 httpx2==2.13.1
 idna==3.18
+immutabledict==4.3.1
 iniconfig==2.3.0
 jiter==0.16.0
 jsonpatch==1.48
@@ -38,12 +40,16 @@ logfire-api==5.1.1
 Mako==1.4.3
 MarkupSafe==3.0.4
 meteorjson==3.13.0
+numpy==2.5.5
 openai==3.24.0
 opening-hours-py==2.1.6
 opentelemetry-api==1.45.0
 ormsgpack==1.13.1
+ortools==9.15.6755
 packaging==26.3
+pandas==3.1.2
 pluggy==1.6.0
+protobuf==6.33.6
 psycopg==3.3.4
 psycopg-binary==3.3.4
 pydantic==2.13.4
@@ -52,6 +58,7 @@ pydantic-graph==2.54.0
 pydantic_core==2.46.4
 Pygments==2.20.0
 pytest==9.1.1
+python-dateutil==4.0.0
 python-dotenv==1.2.2
 PyYAML==6.0.3
 regex==2026.9.29
