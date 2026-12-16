@@ -28,6 +28,7 @@ from app.db.models import (
     Plan,
     PlanItem,
     PlanItemChangeRequest,
+    TimeCard,
     Trip,
     TripMembership,
     UpdateNotice,
@@ -98,6 +99,91 @@ def seed_fixture(output: Path) -> None:
             status="joined",
         )
         db.add(owner_membership)
+
+        # A purpose-built CW-07 scenario with two real accounts, no required
+        # member constraints, two complete card pairs, and an initial overlap.
+        finalization_trip = Trip(
+            name="CW-07 Finalization Browser Acceptance",
+            destination="Chicago",
+            preferred_start_date=date(2027, 5, 10),
+            preferred_end_date=date(2027, 5, 10),
+            expected_group_size=2,
+            status="planning",
+            created_by_user_id=owner.id,
+        )
+        db.add(finalization_trip)
+        db.flush()
+        finalization_owner_membership = TripMembership(
+            trip_id=finalization_trip.id,
+            user_id=owner.id,
+            role="organizer",
+            join_method="creator",
+            status="joined",
+        )
+        finalization_member_membership = TripMembership(
+            trip_id=finalization_trip.id,
+            user_id=member.id,
+            role="participant",
+            join_method="invite_account",
+            status="joined",
+        )
+        finalization_plan = Plan(
+            trip_id=finalization_trip.id,
+            status="active",
+            estimated_total_per_person=0,
+            workspace_cards_initialized=True,
+        )
+        db.add_all([
+            finalization_owner_membership,
+            finalization_member_membership,
+            finalization_plan,
+        ])
+        db.flush()
+        finalization_day = date(2027, 5, 10)
+        finalization_times = [
+            TimeCard(
+                plan_id=finalization_plan.id,
+                day_index=0,
+                day_date=finalization_day,
+                position_key="a0",
+                time_value=10.0,
+            ),
+            TimeCard(
+                plan_id=finalization_plan.id,
+                day_index=0,
+                day_date=finalization_day,
+                position_key="a1",
+                time_value=11.0,
+            ),
+        ]
+        finalization_activities = [
+            PlanItem(
+                plan_id=finalization_plan.id,
+                day_index=0,
+                day_date=finalization_day,
+                position_key="a0",
+                start_hour=10.0,
+                duration_min=90,
+                title="CW07 First Museum",
+                place="Chicago",
+                source="e2e_fixture",
+                settledness="loose",
+            ),
+            PlanItem(
+                plan_id=finalization_plan.id,
+                day_index=0,
+                day_date=finalization_day,
+                position_key="a1",
+                start_hour=11.0,
+                duration_min=60,
+                title="CW07 Second Museum",
+                place="Chicago",
+                source="e2e_fixture",
+                settledness="loose",
+            ),
+        ]
+        db.add_all([*finalization_times, *finalization_activities])
+        db.flush()
 
         # J05 proves that an Account session is global while Trip authority is
         # local. This is initial fixture data, not a lifecycle bypass.
@@ -252,6 +338,15 @@ def seed_fixture(output: Path) -> None:
             "organizer": {"email": ORGANIZER_EMAIL, "password": ORGANIZER_PASSWORD, "user_id": organizer.id},
             "member": {"email": MEMBER_EMAIL, "password": MEMBER_PASSWORD, "membership_id": member_membership.id, "user_id": member.id},
             "owner_a": {"email": OWNER_EMAIL, "password": OWNER_PASSWORD, "membership_id": owner_membership.id, "user_id": owner.id},
+            "finalization": {
+                "trip_id": finalization_trip.id,
+                "plan_id": finalization_plan.id,
+                "day_date": finalization_day.isoformat(),
+                "time_card_ids": [row.id for row in finalization_times],
+                "activity_card_ids": [row.id for row in finalization_activities],
+                "owner_membership_id": finalization_owner_membership.id,
+                "member_membership_id": finalization_member_membership.id,
+            },
             "unrelated_trip_id": unrelated_trip.id,
             "unrelated_membership_id": unrelated_membership.id,
             "collection_trip_ids": collection_trip_ids,
@@ -259,7 +354,14 @@ def seed_fixture(output: Path) -> None:
             "seeded_replacement_place_ids": seeded_place_ids,
         }
     output.write_text(json.dumps(payload), encoding="utf-8")
-    print(json.dumps({"seeded": True, "trip_id": trip.id, "plan_id": plan.id, "plan_item_id": item.id}))
+    print(json.dumps({
+        "seeded": True,
+        "trip_id": trip.id,
+        "plan_id": plan.id,
+        "plan_item_id": item.id,
+        "finalization_trip_id": finalization_trip.id,
+        "finalization_plan_id": finalization_plan.id,
+    }))
 
 
 def assert_submission(conversation_id: str, key: str, expected: int) -> None:
