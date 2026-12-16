@@ -156,7 +156,7 @@ def run():
                 status = "planning"
             elif mode != "disabled":
                 report = repair.report_for(p, initial, p.brief)
-                diagnosis = repair.diagnose(report)
+                diagnosis = repair.diagnose(report, problem=p, draft=initial)
                 bounded = repair.bounds_for(initial, diagnosis)
                 if not report.is_valid and bounded:
                     scope, bounds = bounded

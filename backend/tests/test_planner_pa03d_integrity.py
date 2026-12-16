@@ -130,3 +130,19 @@ def test_partial_must_not_worsen_remaining_hard_violation(monkeypatch, code):
     assert repair.assess(p, before, after, bounds, p.brief)[0] == "rejected"
     if code == "HARD_CONSTRAINT_BUDGET_CEILING":
         assert not repair._no_worse(p, before, after, old, replace(new, unknown_price_count=1))
+
+
+@pytest.mark.parametrize("name", ["evidence", "escalation", "partial", "three_days", "protected"])
+def test_supplemental_finalization(name):
+    from evals.planner.repair_integrated_v1 import CASES, run_case
+    result = run_case(next(c for c in CASES if c.name == name))
+    assert result["final_status"] == "completed" and result["oracle_valid"]
+    assert not result["false_success"] and result["protected_integrity"]
+    statuses = [r["status"] for r in result["trace"] if r["tool"] == "repair_itinerary"]
+    if name == "escalation":
+        assert statuses == ["no_candidate", "accepted"]
+    if name == "partial":
+        assert statuses == ["no_candidate", "partial", "accepted"]
+    if name == "three_days":
+        assert result["actual_changed_days"] == (1,)
+        assert result["preserved_rows"] == 2 and result["group_regression"] is False
