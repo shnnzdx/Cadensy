@@ -3,10 +3,16 @@
 *Design the travel intelligence first. Choose tools and frameworks to serve it.*
 
 **Date:** 2026-12-12  
-**Updated:** 2026-12-15 UTC
-**Status:** PA-02D merged. PA-03A Adaptive Planning Foundation is on `codex/pa03a-adaptive-planning-foundation` against Main `f01c87ad3c16f0e87f7db28dfea73204ddccf3c5` for Draft PR review; no production generation connection.
+**Updated:** 2026-12-16 UTC
+**Status:** PA-02D and PA-03A merged. PA-03B implemented and locally verified against Main `e6bad08f4fbe7dc44ecfea05e2fe7000debf82b2`; Architect review pending. No production generation connection.
 **Priority:** Planner first, Chat second.  
 **Resume:** [Living research record](README.md) · [AI engineering index](../README.md) · [Previous optimization evidence](../archive/README.md).
+
+## PA-03B optimization boundary
+
+The approved B01 hierarchical objective, B02 heuristic-seeded CP-SAT, B03 progressive sparse routing, B04 protection-aware anchors and B05 adaptive time granularity are implemented locally. The [living record](README.md) contains the exact source, limits, test evidence and remaining risks. The framework-neutral optimizer proposes a Draft from current Skeleton, candidates, effective facts, hard/flexible constraints, preferences, fixed Plan commitments and cached directional routes. It makes no provider or Plan write. The Agent can use its blocker/route-needs output to research selectively, then must run independent validation. Solver `OPTIMAL` certifies only the bounded model; unknown evidence, budget upper bounds or routes cannot be promoted to business completion by that status. The approved PA-03A state separation and independent finalization gate remain authoritative.
+
+PA-03C receives anonymous member preference and coverage inputs for whole-trip group utility, without an invented satisfaction score. PA-03D receives bounded optimizer diagnostics, source fingerprint and validation findings for adaptive repair, without a repair loop in PA-03B. Production application of a Draft still requires its separate authorized product boundary.
 
 ## PA-03A approved direction and implemented boundary
 

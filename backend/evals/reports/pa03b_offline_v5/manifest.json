@@ -1,0 +1,73 @@
+{
+  "actual_global_usage": {
+    "cases_executed": 16,
+    "frozen_research_requests": 30,
+    "judge_calls": 0,
+    "live_paid_provider_requests": 0,
+    "planner_model_attempts": 87,
+    "research_requests": 30,
+    "summary_model_attempts": 0
+  },
+  "agentevals_version": "0.0.9",
+  "dataset_sha256": "8cf00ab0635cacf38bfda8d0c440b26659b8dfc32b7e015ec021b7648674f940",
+  "dataset_version": "planner_agent_v1.0",
+  "default_context_profile": {
+    "model_context_window": 32000,
+    "pruning_trigger_ratio": 0.45,
+    "summarization_trigger_ratio": 0.8
+  },
+  "dirty_worktree": false,
+  "effective_planner_model_types": [
+    "eval_scripted_offline"
+  ],
+  "effective_provider_modes": [
+    "frozen_synthetic"
+  ],
+  "effective_summary_model_types": [],
+  "eval_lock_sha256": "4ae16406b8457d6cf14139c59432eb641acffd9b192c0fe649e23307446752a3",
+  "evaluation_mode": "offline",
+  "execution_timestamp_utc": "2026-12-16T04:51:18.493568+00:00",
+  "experiment_configs": [
+    {
+      "config_id": "A_progressive_current",
+      "description": "Current progressive compression (45% pruning / 80% summarization)",
+      "enable_pruning": true,
+      "enable_summarization": true,
+      "inject_oracle_prices": false,
+      "inject_oracle_routes": false,
+      "model_context_window_override": null,
+      "oracle_assisted": false,
+      "pruning_trigger_ratio": 0.45,
+      "summarization_trigger_ratio": 0.8
+    }
+  ],
+  "frozen_environment_version": "frozen_env_v1.0",
+  "git_sha": "2f0a6d2d3f14b4f64e4bbcff65b19287ff13ed4f",
+  "global_budget": {
+    "max_total_cases_executed": 64,
+    "max_total_judge_calls": 40,
+    "max_total_planner_model_attempts": 200,
+    "max_total_research_requests": 200,
+    "max_total_summary_model_attempts": 40,
+    "per_run_deadline_seconds": 30.0
+  },
+  "grader_version": "pa02d_correction_v4",
+  "judge_model": "none",
+  "max_output_tokens": 2048,
+  "max_retries": 0,
+  "observed_model_metadata": {
+    "model_names": [],
+    "system_fingerprints": []
+  },
+  "optimization_version": "pa02d_p08_p13_v1",
+  "planner_model": "eval_scripted_offline",
+  "price_reference": "offline_zero_cost",
+  "production_lock_sha256": "7cdfed3680e687422e9f3f5d0392c1515ef2b2ddb6ba482d81579b4019a53f0f",
+  "python_version": "3.13.13",
+  "rubric_version": "cadensy_trajectory_rubric_v1",
+  "runtime_version": "planner_agent_pa02d_completion_v2",
+  "summary_model": "eval_scripted_offline",
+  "temperature": 0.2,
+  "thinking_mode": "n/a",
+  "trial_count": 1
+}

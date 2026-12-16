@@ -56,6 +56,7 @@ from .security import truncate_text
 from .semantic_verification import verify_candidate_fact_semantics
 from .tools import PlanningWorkspace
 from .validator import validate_draft_itinerary
+from .optimization import OptimizationProblem
 
 SNAPSHOT_SCHEMA_VERSION = "1.1"
 
@@ -572,6 +573,10 @@ def restore_workspace_from_snapshot(
         route_evidence_by_id=ws.route_evidence_by_id,
         planning_skeleton=ws.planning_skeleton,
         candidate_decisions=ws.candidate_decisions,
+        current_optimization_fingerprint=OptimizationProblem(
+            brief, ws.evidence_by_place_id, ws.route_evidence_by_id,
+            ws.planning_skeleton, ws.candidate_decisions, ws.evidence_store,
+        ).fingerprint,
     )
 
     return ws, dict(snapshot.consumed_usage)
@@ -584,6 +589,8 @@ def _serialize_draft(draft: DraftItinerary) -> dict[str, Any]:
         "assumptions": list(draft.assumptions),
         "tradeoffs": list(draft.tradeoffs),
         "cost_scope_note": draft.cost_scope_note,
+        "optimization_source_fingerprint": draft.optimization_source_fingerprint,
+        "optimization_required_validation": draft.optimization_required_validation,
         "days": [
             {
                 "day_index": d.day_index,
@@ -677,4 +684,6 @@ def _deserialize_draft(data: dict[str, Any]) -> DraftItinerary:
                 "Covers activities, meals, and ground transport only; excludes lodging and flights.",
             )
         ),
+        optimization_source_fingerprint=data.get("optimization_source_fingerprint"),
+        optimization_required_validation=bool(data.get("optimization_required_validation", False)),
     )

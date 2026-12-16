@@ -58,6 +58,7 @@ from .contracts import (
     ValidationReport,
 )
 from .effective_facts import reproject_draft_with_effective_facts
+from .optimization import OptimizationProblem
 from .lifecycle import (
     BudgetedChatModel,
     ModelCallBudgetExceededError,
@@ -92,6 +93,9 @@ Core rules:
    - Preserve listed protected commitments. Required constraints are hard;
      flexible constraints, ideal budget, pace and interests are preferences.
 4. Validate drafts independently and repair errors within budget.
+   Use `optimize_itinerary` when cross-day allocation or scheduling is complex.
+   It writes only a provisional Draft; research its missing route/fact list and
+   run `validate_draft_itinerary` before claiming completion.
 5. Be honest when blocked:
    - If required trip information (such as dates) is missing or ambiguous, call
      `submit_planner_outcome` with status="needs_clarification" and concrete
@@ -116,6 +120,7 @@ EXPECTED_EXPOSED_TOOL_NAMES: frozenset[str] = frozenset(
         "record_research_fact",
         "read_research_evidence",
         "update_draft_itinerary",
+        "optimize_itinerary",
         "validate_draft_itinerary",
         "submit_planner_outcome",
     }
@@ -877,6 +882,16 @@ async def run_planner_agent_async(
             evidence_store=workspace.evidence_store,
         )
 
+    enforce_fresh = bool(brief.protected_commitments or (
+        workspace.draft_itinerary and workspace.draft_itinerary.optimization_source_fingerprint))
+    try:
+        latest_brief = await lifecycle.run_sync_db(
+            lambda: trip_reader.read_trip_brief(
+                trip_id=request.trip_id, actor_membership_id=request.actor_membership_id,
+            )
+        , allow_closed=True) if enforce_fresh else None
+    except Exception:
+        latest_brief = None
     final_validation = validate_draft_itinerary(
         brief=brief,
         draft=workspace.draft_itinerary,
@@ -885,6 +900,13 @@ async def run_planner_agent_async(
         route_evidence_by_id=workspace.route_evidence_by_id,
         planning_skeleton=workspace.planning_skeleton,
         candidate_decisions=workspace.candidate_decisions,
+        current_optimization_fingerprint=OptimizationProblem(
+            brief, workspace.evidence_by_place_id, workspace.route_evidence_by_id,
+            workspace.planning_skeleton, workspace.candidate_decisions,
+            workspace.evidence_store,
+        ).fingerprint,
+        current_brief=latest_brief,
+        require_current_brief=enforce_fresh,
     )
     if (
         request.budget.lifecycle.overall_deadline_seconds is not None
@@ -1080,6 +1102,16 @@ def run_planner_agent(
         )
 
     # INDEPENDENT FINAL VALIDATION (outside model discretion)
+    enforce_fresh = bool(brief.protected_commitments or (
+        workspace.draft_itinerary and workspace.draft_itinerary.optimization_source_fingerprint))
+    try:
+        latest_brief = lifecycle.run_sync_db_blocking(
+            lambda: trip_reader.read_trip_brief(
+                trip_id=request.trip_id, actor_membership_id=request.actor_membership_id,
+            )
+        , allow_closed=True) if enforce_fresh else None
+    except Exception:
+        latest_brief = None
     final_validation = validate_draft_itinerary(
         brief=brief,
         draft=workspace.draft_itinerary,
@@ -1088,6 +1120,13 @@ def run_planner_agent(
         route_evidence_by_id=workspace.route_evidence_by_id,
         planning_skeleton=workspace.planning_skeleton,
         candidate_decisions=workspace.candidate_decisions,
+        current_optimization_fingerprint=OptimizationProblem(
+            brief, workspace.evidence_by_place_id, workspace.route_evidence_by_id,
+            workspace.planning_skeleton, workspace.candidate_decisions,
+            workspace.evidence_store,
+        ).fingerprint,
+        current_brief=latest_brief,
+        require_current_brief=enforce_fresh,
     )
 
     metrics = _build_execution_metrics(

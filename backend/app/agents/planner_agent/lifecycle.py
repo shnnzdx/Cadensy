@@ -19,7 +19,7 @@ Design principles:
 from __future__ import annotations
 
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from dataclasses import dataclass, field
 import threading
 import time
@@ -291,6 +291,10 @@ class RunLifecycleController:
         with self._lock:
             return self._cancellation_state is not CancellationState.NONE
 
+    def is_set(self) -> bool:
+        """Thread-safe cancellation probe used by bounded worker operations."""
+        return self.is_cancel_requested()
+
     def check_active(self) -> None:
         """Raise RunCancelledError or RunDeadlineExceededError if run must stop."""
         if self.is_cancel_requested():
@@ -338,7 +342,7 @@ class RunLifecycleController:
             }:
                 self._cancellation_state = CancellationState.TERMINATED
 
-    async def run_sync_db(self, fn: Callable[[], T]) -> T:
+    async def run_sync_db(self, fn: Callable[[], T], *, allow_closed: bool = False) -> T:
         """Execute a short-lived sync DB function on the globally bounded worker pool.
 
         Distinguishes queued (not-yet-started, cancellable) work from already-running
@@ -360,7 +364,7 @@ class RunLifecycleController:
             entered_fn = False
             try:
                 while not acquired:
-                    if not self.can_commit_state():
+                    if not allow_closed and not self.can_commit_state():
                         if self.is_cancel_requested():
                             raise RunCancelledError(
                                 "Queued sync DB work aborted before start due to cancellation."
@@ -371,7 +375,9 @@ class RunLifecycleController:
                     acquired = self._sync_db_semaphore.acquire(timeout=0.02)
 
                 # Re-check Deadline & Cancellation right before executing DB work
-                if not self.can_commit_state():
+                if allow_closed:
+                    self.check_active()
+                elif not self.can_commit_state():
                     if self.is_cancel_requested():
                         raise RunCancelledError(
                             "Sync DB work aborted before execution due to cancellation."
@@ -410,7 +416,7 @@ class RunLifecycleController:
 
         raw_future.add_done_callback(_on_done)
         async_fut = asyncio.wrap_future(raw_future, loop=loop)
-        rem = self.clock.remaining_for_work()
+        rem = self.clock.remaining_seconds() if allow_closed else self.clock.remaining_for_work()
         if rem is not None:
             try:
                 return await asyncio.wait_for(asyncio.shield(async_fut), timeout=max(0.01, rem))
@@ -420,6 +426,62 @@ class RunLifecycleController:
                     "Overall run deadline expired while waiting for sync DB read."
                 ) from exc
         return await async_fut
+
+    def run_sync_db_blocking(self, fn: Callable[[], T], *, allow_closed: bool = False) -> T:
+        """Run a short sync read on the same bounded pool under this run's deadline."""
+        self.check_active()
+        executor = _get_global_sync_db_executor()
+        worker_started = threading.Event()
+
+        def _tracked() -> T:
+            worker_started.set()
+            acquired = False
+            entered = False
+            try:
+                while not acquired:
+                    if not allow_closed and not self.can_commit_state():
+                        self.check_active()
+                    acquired = self._sync_db_semaphore.acquire(timeout=0.02)
+                if allow_closed:
+                    self.check_active()
+                else:
+                    self.check_active()
+                with self._lock:
+                    self._queued_sync_ops = max(0, self._queued_sync_ops - 1)
+                    self._unfinished_sync_ops += 1
+                entered = True
+                try:
+                    return fn()
+                finally:
+                    with self._lock:
+                        self._unfinished_sync_ops = max(0, self._unfinished_sync_ops - 1)
+            finally:
+                if not entered:
+                    with self._lock:
+                        self._queued_sync_ops = max(0, self._queued_sync_ops - 1)
+                if acquired:
+                    self._sync_db_semaphore.release()
+
+        with self._lock:
+            self._queued_sync_ops += 1
+        future = executor.submit(_tracked)
+        with self._lock:
+            self._pending_sync_futures.add(future)
+        future.add_done_callback(lambda done: self._discard_sync_future(done, worker_started))
+        remaining = self.clock.remaining_seconds() if allow_closed else self.clock.remaining_for_work()
+        try:
+            return future.result(timeout=remaining)
+        except FutureTimeoutError as exc:
+            future.cancel()
+            raise RunDeadlineExceededError(
+                "Overall run deadline expired while waiting for sync DB read."
+            ) from exc
+
+    def _discard_sync_future(self, future: Any, worker_started: threading.Event | None = None) -> None:
+        with self._lock:
+            self._pending_sync_futures.discard(future)
+            if future.cancelled() and worker_started is not None and not worker_started.is_set():
+                self._queued_sync_ops = max(0, self._queued_sync_ops - 1)
 
     def record_finalization_reserve_exceeded(self) -> None:
         with self._lock:

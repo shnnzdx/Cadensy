@@ -108,6 +108,7 @@ class AdaptiveResearchRouter:
         geo_provider: GeoPlacesProvider | None = None,
         routing_provider: RoutingProvider | None = None,
         lifecycle: Any = None,
+        state_lock: Any = None,
         resolve_dns_on_extract: bool = False,
         dns_resolver: DnsResolver | None = None,
     ) -> None:
@@ -120,6 +121,7 @@ class AdaptiveResearchRouter:
         self._geo_provider = geo_provider
         self._routing_provider = routing_provider
         self._lifecycle = lifecycle
+        self._state_lock = state_lock
         self._resolve_dns = resolve_dns_on_extract
         self._dns_resolver = dns_resolver
 
@@ -662,14 +664,21 @@ class AdaptiveResearchRouter:
                     message="Run closed or cancelled before page could be committed.",
                 )
             with self._lock:
-                stored = self._evidence.register_extracted_page(
-                    url=raw_page.url,
-                    title=raw_page.title,
-                    content_excerpt=raw_page.content,
-                    source_provider=raw_page.source_provider,
-                    truncated=raw_page.truncated,
-                )
-                self._extract_cache[cache_key] = stored
+                def _register() -> ExtractedPage:
+                    stored_page = self._evidence.register_extracted_page(
+                        url=raw_page.url,
+                        title=raw_page.title,
+                        content_excerpt=raw_page.content,
+                        source_provider=raw_page.source_provider,
+                        truncated=raw_page.truncated,
+                    )
+                    self._extract_cache[cache_key] = stored_page
+                    return stored_page
+                if self._state_lock is not None:
+                    with self._state_lock:
+                        stored = _register()
+                else:
+                    stored = _register()
             return ExtractOutcome(
                 status="ok",
                 page=stored,
@@ -1153,6 +1162,12 @@ class AdaptiveResearchRouter:
         return (), last_err
 
     def _register_raw_hits(self, raw_hits: Sequence[RawWebHit]) -> tuple[WebSearchHit, ...]:
+        if self._state_lock is not None:
+            with self._state_lock:
+                return self._register_raw_hits_unlocked(raw_hits)
+        return self._register_raw_hits_unlocked(raw_hits)
+
+    def _register_raw_hits_unlocked(self, raw_hits: Sequence[RawWebHit]) -> tuple[WebSearchHit, ...]:
         seen_urls: set[str] = set()
         registered: list[WebSearchHit] = []
         for raw in raw_hits:
@@ -1282,14 +1297,21 @@ class AdaptiveResearchRouter:
                 )
                 continue
 
-            stored = self._evidence.register_extracted_page(
-                url=raw_page.url,
-                title=raw_page.title,
-                content_excerpt=raw_page.content,
-                source_provider=raw_page.source_provider,
-                truncated=raw_page.truncated,
-            )
-            self._extract_cache[cache_key] = stored
+            def _register() -> ExtractedPage:
+                stored_page = self._evidence.register_extracted_page(
+                    url=raw_page.url,
+                    title=raw_page.title,
+                    content_excerpt=raw_page.content,
+                    source_provider=raw_page.source_provider,
+                    truncated=raw_page.truncated,
+                )
+                self._extract_cache[cache_key] = stored_page
+                return stored_page
+            if self._state_lock is not None:
+                with self._state_lock:
+                    stored = _register()
+            else:
+                stored = _register()
             return ExtractOutcome(
                 status="ok",
                 page=stored,

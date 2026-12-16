@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date
-from math import asin, cos, radians, sin, sqrt
+from math import asin, cos, isfinite, radians, sin, sqrt
 from typing import TYPE_CHECKING
 
 from .contracts import (
@@ -24,11 +24,14 @@ from .contracts import (
     ConstraintEvaluationStatus,
     CostEstimate,
     CostKind,
+    CostScope,
     DraftItinerary,
+    EvidenceStatus,
     HardConstraintSpec,
     OpeningHoursStatus,
     PlaceEvidence,
     PlannedLeg,
+    PricingUnit,
     PlanningSkeleton,
     RouteEvidence,
     TransportMode,
@@ -37,6 +40,7 @@ from .contracts import (
     ValidationReport,
     ValidationSeverity,
     VerificationLevel,
+    route_evidence_applies,
 )
 from .cost_model import aggregate_cost_intervals, evaluate_interval_budget_ceiling
 from .effective_facts import ground_transport_cost_for_leg, resolve_effective_activity_facts
@@ -58,6 +62,9 @@ def validate_draft_itinerary(
     planning_buffer_min_by_mode: Mapping[str, int] | None = None,
     planning_skeleton: PlanningSkeleton | None = None,
     candidate_decisions: Mapping[str, str] | None = None,
+    current_optimization_fingerprint: str | None = None,
+    current_brief: TripPlanningBrief | None = None,
+    require_current_brief: bool = False,
 ) -> ValidationReport:
     """Validate a candidate DraftItinerary against effective facts, routes, and hard constraints."""
     findings: list[ValidationFinding] = []
@@ -110,6 +117,30 @@ def validate_draft_itinerary(
             constraint_evaluations=unverified_evals,
         )
 
+    if draft.optimization_source_fingerprint is not None and draft.optimization_source_fingerprint != current_optimization_fingerprint:
+        findings.append(ValidationFinding(
+            code="STALE_OPTIMIZATION_RESULT", severity=ValidationSeverity.ERROR,
+            message="Optimization inputs changed; optimize the current planning state again.",
+        ))
+    if require_current_brief:
+        if current_brief is None or (
+            current_brief.trip_id != brief.trip_id
+            or current_brief.authoritative_plan != brief.authoritative_plan
+            or current_brief.protected_commitments != brief.protected_commitments
+            or current_brief.hard_constraints != brief.hard_constraints
+            or current_brief.flexible_constraints != brief.flexible_constraints
+            or current_brief.soft_preferences != brief.soft_preferences
+            or current_brief.member_preferences != brief.member_preferences
+            or current_brief.currency != brief.currency
+            or current_brief.start_date != brief.start_date
+            or current_brief.end_date != brief.end_date
+            or current_brief.participant_count != brief.participant_count
+        ):
+            findings.append(ValidationFinding(
+                code="STALE_AUTHORIZED_TRIP_FACTS", severity=ValidationSeverity.ERROR,
+                message="Authorized trip or Plan facts changed or could not be refreshed.",
+            ))
+
     planned_dates = brief.planned_dates
     for day in draft.days:
         for activity in day.activities:
@@ -130,16 +161,31 @@ def validate_draft_itinerary(
             severity=ValidationSeverity.ERROR,
             message="The planning skeleton still lists unfilled slots or outstanding blockers.",
         ))
-    if brief.protected_commitments:
-        findings.append(ValidationFinding(
-            code="PROTECTED_COMMITMENTS_NOT_IN_DRAFT",
-            severity=ValidationSeverity.ERROR,
-            message=(
-                "Existing protected activities are read-only planning anchors, but the "
-                "standalone draft does not yet include their validated time and cost. "
-                "The combined itinerary cannot be certified complete."
-            ),
-        ))
+    protected_by_date: dict[date, list] = {}
+    seen_commitment_ids: set[str] = set()
+    for commitment in brief.protected_commitments:
+        if commitment.item_id in seen_commitment_ids:
+            findings.append(ValidationFinding(
+                code="DUPLICATE_PROTECTED_COMMITMENT", severity=ValidationSeverity.ERROR,
+                message="A protected activity appears more than once in the authorized Plan snapshot.",
+            ))
+        seen_commitment_ids.add(commitment.item_id)
+        protected_by_date.setdefault(commitment.day_date, []).append(commitment)
+        if commitment.day_date not in planned_dates:
+            findings.append(ValidationFinding(
+                code="PROTECTED_DATE_OUT_OF_RANGE", severity=ValidationSeverity.ERROR,
+                message="A protected activity is outside the current trip dates.",
+                place_id=commitment.item_id,
+            ))
+        if (commitment.start_hour is None or commitment.duration_min is None
+                or commitment.price_per_person is None or not isfinite(commitment.price_per_person)
+                or commitment.price_per_person < 0 or commitment.price_source != "verified"
+                or commitment.currency != brief.currency):
+            findings.append(ValidationFinding(
+                code="PROTECTED_COMMITMENTS_NOT_IN_DRAFT", severity=ValidationSeverity.ERROR,
+                message="Protected Plan activity lacks verified time, duration, or cost for joint validation.",
+                place_id=commitment.item_id,
+            ))
     planned_date_set = set(planned_dates)
     if not planned_dates:
         findings.append(
@@ -201,7 +247,8 @@ def validate_draft_itinerary(
                 )
             )
 
-        if not day.activities:
+        day_commitments = protected_by_date.get(day.day_date, ())
+        if not day.activities and not day_commitments:
             findings.append(
                 ValidationFinding(
                     code="EMPTY_DAY",
@@ -219,6 +266,13 @@ def validate_draft_itinerary(
         day_coords: list[tuple[float, float] | None] = []
 
         for act in sorted_activities:
+            if act.place_id in seen_commitment_ids:
+                findings.append(ValidationFinding(
+                    code="PROTECTED_COMMITMENT_DUPLICATED_IN_DRAFT",
+                    severity=ValidationSeverity.ERROR,
+                    message="The Draft must not recreate an existing protected Plan activity.",
+                    day_index=day.day_index, place_id=act.place_id,
+                ))
             checked_activities += 1
             evidence = verified_places.get(act.place_id)
             if evidence is None or not evidence.provenance.verified:
@@ -365,7 +419,9 @@ def validate_draft_itinerary(
                 findings.append(
                     ValidationFinding(
                         code="UNKNOWN_OPENING_HOURS",
-                        severity=ValidationSeverity.WARNING,
+                        severity=(ValidationSeverity.ERROR if (draft.optimization_source_fingerprint is not None
+                                                                or draft.optimization_required_validation)
+                                  else ValidationSeverity.WARNING),
                         message=f"Day {day.day_index} '{evidence.name}': {oh_eval.reason}",
                         day_index=day.day_index,
                         place_id=act.place_id,
@@ -444,6 +500,59 @@ def validate_draft_itinerary(
 
         # B05-B06 + FIX-02 + FIX-04: Planned transportation legs, ground transport cost,
         # travel time feasibility, and walking lower-bound accumulation
+        for commitment in day_commitments:
+            if commitment.start_hour is None or commitment.duration_min is None or commitment.duration_min <= 0:
+                findings.append(ValidationFinding(
+                    code="PROTECTED_TIME_INCOMPLETE", severity=ValidationSeverity.ERROR,
+                    message="Protected activity lacks a fixed start time or duration.",
+                    day_index=day.day_index, place_id=commitment.item_id,
+                ))
+                continue
+            start = commitment.start_hour
+            end = start + commitment.duration_min / 60.0
+            if not (0 <= start < 24) or end > 24:
+                findings.append(ValidationFinding(
+                    code="PROTECTED_TIME_INVALID", severity=ValidationSeverity.ERROR,
+                    message="Protected activity has an invalid time interval.",
+                    day_index=day.day_index, place_id=commitment.item_id,
+                ))
+            activity_windows.append((commitment.item_id, start, end))
+            _check_protected_hard_constraints(
+                commitment=commitment, start_hour=start, end_hour=end,
+                constraints=brief.hard_constraints, day_index=day.day_index,
+                findings=findings, violated=constraint_violated,
+                insufficient=constraint_insufficient,
+            )
+            if (commitment.price_per_person is not None and isfinite(commitment.price_per_person)
+                    and commitment.price_per_person >= 0 and commitment.price_source == "verified"
+                    and commitment.currency == brief.currency):
+                collected_costs.append(CostEstimate(
+                    kind=CostKind.EXACT, scope=CostScope.ACTIVITY,
+                    currency=brief.currency, unit=PricingUnit.PER_PERSON,
+                    min_amount=commitment.price_per_person,
+                    max_amount=commitment.price_per_person,
+                    reliable_lower_bound=True, reliable_upper_bound=True,
+                ))
+            else:
+                collected_costs.append(CostEstimate(
+                    kind=CostKind.UNKNOWN, scope=CostScope.ACTIVITY,
+                    currency=brief.currency, unit=PricingUnit.PER_PERSON,
+                ))
+                findings.append(ValidationFinding(
+                    code="PROTECTED_COST_UNKNOWN", severity=ValidationSeverity.WARNING,
+                    message="Protected activity cost is unknown or not reliably verified.",
+                    day_index=day.day_index, place_id=commitment.item_id,
+                ))
+        activity_windows.sort(key=lambda row: (row[1], row[0]))
+        for previous, following in zip(activity_windows, activity_windows[1:]):
+            if following[1] < previous[2] - 1e-6:
+                findings.append(ValidationFinding(
+                    code="PROTECTED_SCHEDULE_OVERLAP" if (previous[0] in seen_commitment_ids or following[0] in seen_commitment_ids) else "SCHEDULE_OVERLAP",
+                    severity=ValidationSeverity.ERROR,
+                    message="A protected activity overlaps another scheduled activity.",
+                    day_index=day.day_index, place_id=following[0],
+                ))
+
         leg_by_pair: dict[tuple[str, str], PlannedLeg] = {
             (leg.origin_place_id, leg.destination_place_id): leg
             for leg in day.planned_legs
@@ -456,6 +565,14 @@ def validate_draft_itinerary(
             orig_id, _, orig_end = activity_windows[idx]
             dest_id, dest_start, _ = activity_windows[idx + 1]
             leg = leg_by_pair.get((orig_id, dest_id))
+            involves_protected = orig_id in seen_commitment_ids or dest_id in seen_commitment_ids
+            if involves_protected and leg is None:
+                matching = [r for r in routes.values()
+                            if r.origin_place_id == orig_id and r.destination_place_id == dest_id
+                            and route_evidence_applies(r, day_date=day.day_date, departure_hour=orig_end)]
+                if matching:
+                    chosen = min(matching, key=lambda r: (r.estimated_duration_sec, r.route_evidence_id))
+                    leg = PlannedLeg(orig_id, dest_id, chosen.mode, chosen.route_evidence_id)
 
             # FIX-02: Every consecutive activity pair contributes its ground transport cost
             # (free for explicit walk/bicycle, explicit estimated_cost if provided, or UNKNOWN!)
@@ -464,6 +581,13 @@ def validate_draft_itinerary(
             )
 
             if leg is None:
+                if involves_protected or draft.optimization_source_fingerprint is not None or draft.optimization_required_validation:
+                    findings.append(ValidationFinding(
+                        code="PROTECTED_ROUTE_UNVERIFIED" if involves_protected else "ROUTE_EVIDENCE_MISSING",
+                        severity=ValidationSeverity.ERROR,
+                        message="Travel between adjacent activities lacks directional route evidence.",
+                        day_index=day.day_index, place_id=dest_id,
+                    ))
                 if day.planned_legs:
                     findings.append(
                         ValidationFinding(
@@ -487,11 +611,13 @@ def validate_draft_itinerary(
                 or route.origin_place_id != orig_id
                 or route.destination_place_id != dest_id
                 or route.mode is not leg.mode
+                or route.status is not EvidenceStatus.SUPPORTED
+                or not route_evidence_applies(route, day_date=day.day_date, departure_hour=orig_end)
             ):
                 findings.append(
                     ValidationFinding(
                         code="ROUTE_EVIDENCE_MISSING",
-                        severity=ValidationSeverity.WARNING,
+                        severity=ValidationSeverity.ERROR if involves_protected or draft.optimization_source_fingerprint is not None or draft.optimization_required_validation else ValidationSeverity.WARNING,
                         message=(
                             f"Day {day.day_index} leg {orig_id}->{dest_id} ({leg.mode.value}) "
                             "is missing verified directional route evidence."
@@ -666,6 +792,57 @@ def validate_draft_itinerary(
         unknown_price_count=cost_agg.unknown_count,
         estimated_walk_km_by_day=walk_km_by_day,
     )
+
+
+def _check_protected_hard_constraints(
+    *, commitment, start_hour: float, end_hour: float,
+    constraints: tuple[HardConstraintSpec, ...], day_index: int,
+    findings: list[ValidationFinding], violated: dict[str, list[str]],
+    insufficient: dict[str, list[str]],
+) -> None:
+    """Check the existing Plan anchor against the same applicable hard facts."""
+    for hc in constraints:
+        cid = hc.constraint_id
+        reason = None
+        unknown = False
+        if hc.kind == "time_window":
+            earliest = hc.params.get("earliest_hour")
+            latest = hc.params.get("latest_hour")
+            if (earliest is not None and start_hour < float(earliest) - 1e-6) or (
+                latest is not None and end_hour > float(latest) + 1e-6
+            ):
+                reason = "Protected activity conflicts with a required time window."
+        elif hc.kind == "date_range":
+            first = _parse_date(hc.params.get("start"))
+            last = _parse_date(hc.params.get("end"))
+            if (first and commitment.day_date < first) or (last and commitment.day_date > last):
+                reason = "Protected activity conflicts with a required date range."
+        elif hc.kind == "avoid_tag":
+            avoided = {str(t).casefold() for t in hc.params.get("tags", ())}
+            if avoided & {t.casefold() for t in commitment.tags}:
+                reason = "Protected activity conflicts with a required avoidance tag."
+            elif commitment.price_source != "verified":
+                unknown = True
+        elif hc.kind == "dietary" and commitment.is_meal:
+            required = {str(t).casefold() for t in hc.params.get("required_tags", ())}
+            if required and commitment.price_source == "verified":
+                if not required <= {t.casefold() for t in commitment.dietary_tags}:
+                    reason = "Protected meal does not satisfy a required dietary tag."
+            elif required:
+                unknown = True
+        if reason:
+            violated[cid].append(reason)
+            findings.append(ValidationFinding(
+                code="PROTECTED_HARD_CONSTRAINT", severity=ValidationSeverity.ERROR,
+                message=reason, day_index=day_index, place_id=commitment.item_id,
+            ))
+        elif unknown:
+            insufficient[cid].append("Protected activity attributes are not verified.")
+            findings.append(ValidationFinding(
+                code="PROTECTED_HARD_CONSTRAINT_UNVERIFIED", severity=ValidationSeverity.ERROR,
+                message="Protected activity attributes are insufficient for a required constraint.",
+                day_index=day_index, place_id=commitment.item_id,
+            ))
 
 
 def _check_activity_hard_constraints(
