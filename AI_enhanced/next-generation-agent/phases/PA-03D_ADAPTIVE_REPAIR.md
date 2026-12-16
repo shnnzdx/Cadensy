@@ -103,3 +103,7 @@ All five supplemental runtime cases completed and passed their independent check
 The [new frozen offline report](../../../backend/evals/reports/pa03d_integrity_offline_v1/) remains 12/16, with one false completion, two research-goal failures and zero reported safety violations. S03 remains a mandatory PA-04 acceptance gate. Before product success is enabled, fix the fact/completion gap or reliably block the insufficiently verified result. K01, K03, H01 and the historical Pilot 03 R02 retain their prior classifications.
 
 Repeated-place repair remains unsupported. Comparable severity measurements are limited to the existing reliable evidence. Neither policy comparison establishes a separate architecture advantage. No paid calls, merge, deployment or PA-04 implementation were performed.
+
+## Closeout verification
+
+The full backend suite passed 1,346 tests with 10 warnings in 257.84 seconds against disposable local PostgreSQL. Two additional historical-candidate tests passed in the focused suite after collection of that run. The combined PA-03D focused suites passed 49 tests. The full suite covers Planner, Validator, optimization, group, lifecycle, privacy, preferences and collaboration regressions. `pip check` and the six-feature Engineering Harness validation passed. CI results are tracked on PR #130.
