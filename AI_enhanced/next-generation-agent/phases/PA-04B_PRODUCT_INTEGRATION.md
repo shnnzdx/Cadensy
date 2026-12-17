@@ -2,7 +2,7 @@
 
 ## Status
 
-Local implementation for Architect Review, based on PR #131 at `c5d079bd7f344213e82d61b6b07bb2ffac39185f`. Owner directed work to proceed on that branch while #131 remains unmerged. No merge, push, deployment or paid evaluation was performed. The remote registry authentication blocker on #131 remains unresolved. No remote CI has run for this local commit.
+[Draft PR #132](https://github.com/shnnzdx/Cadensy/pull/132) is aligned to Main `a7f528c094eb9ddf6f8c822a7d21bedb4f7c0809` after [#131](https://github.com/shnnzdx/Cadensy/pull/131) merged. The earlier stacked review and CI remain historical evidence. Current CI results are recorded on #132. Architect Final Review remains pending. No merge of #132, deployment, runtime activation or paid evaluation was performed.
 
 ## Approved decisions
 
@@ -51,7 +51,23 @@ The PostgreSQL integration tests exercise a real scripted Planner, authenticated
 - An empty disposable PostgreSQL instance upgraded through Alembic to `e04b20261217`. Historical migration checks remain separate.
 - The Trip Node tests passed 39 checks. The frontend direct-edit, workspace and final-approval checks passed 44. `pip check` and Harness map validation passed.
 - A local scripted API request measured 296.1 ms end to end. Read took 43.7 ms, execution 197.8 ms, publication 47.1 ms and acceptance 0.5 ms. The model reported 5 ms and no external provider was called. The read and publication timings include transaction acquisition and commit, so they bound lock holding time rather than measuring it directly. The sample is not a production latency estimate.
-- No remote CI ran for this local implementation. PR #131's earlier registry authentication failure remains a separate infrastructure issue.
+- The original stacked PR passed [six CI jobs](https://github.com/shnnzdx/Cadensy/actions/runs/49946078886). #131's earlier registry failure was resolved on its second attempt. The current review uses Main as its base.
+
+## Architect integrity closeout
+
+FIX-01 retains the Trip → Membership → Plan fence until the legacy generator commits. Legacy uses the same eligibility and replay checks as Next. Legacy still holds the transaction during its existing generation calls. Next continues to execute outside the product transaction and rechecks before publication.
+
+FIX-02 persists date-scoped opening hours and the effective route buffer. Final validation rechecks the current time, duration, date and place. Approval rejects blocked published plans and export revalidates. Reliable cost bounds include ground transport. A crossing interval or missing currency cannot establish a ceiling. Existing unknown optional facts remain warnings.
+
+FIX-03 projects internal diagnostics into fixed organizer-facing codes. Budget-specific messages require shareable budget sources. Unsubmitted preferences are disclosed and the Trip client consumes the codes. Required task failures use a generic safe message.
+
+FIX-04 exercises a scripted two-activity Runtime-to-Product flow with a frozen route provider, card ordering, buffer persistence, transport cost and subsequent workspace edits. [PostgreSQL tests](../../../backend/tests/test_pa04b_integrity_closeout.py) cover all three runtime races, replay, authorization, cost ranges, currency, disclosures and single-activity approval blocking. Existing [integration tests](../../../backend/tests/test_planner_pa04b_integration.py) retain rollback, cancellation and stale-input coverage.
+
+The final [frozen offline report](../../../backend/evals/reports/pa04b_integrity_closeout_v1/) binds clean code `5470a85c38abede1336c03acdf730d9540679bc1`. It records 10/16 passes, 7 full planning successes, zero false completions and false infeasibilities, one validator false positive, and zero paid calls. S02, S03, K01, K03, H01 and R02 remain failures. Earlier reports and graders are unchanged.
+
+The full backend run passed 1,420 tests with 10 warnings in 317.28 seconds. The focused publication suites and cross-day solver check passed 37 tests. Frontend build and all 350 frontend/Trip tests passed. Migration tests upgraded an isolated database to `e04b20261217`. `pip check` and Harness validation passed. An earlier concurrent-load run had one solver timeout assertion and a subsequent run stalled on a PostgreSQL DDL lock. The completed run used connection tracing and passed. No scoring or timeout rules were changed.
+
+PA-04C can reuse the current lifecycle and publication fence after Owner authorization. Durable jobs and progress UI remain unimplemented. Legacy transaction duration and cooperative cancellation remain operational limitations. Scripted results do not establish live provider quality or production latency.
 
 ## Remaining limits and handoff
 
