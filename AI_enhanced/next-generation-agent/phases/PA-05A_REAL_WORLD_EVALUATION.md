@@ -230,3 +230,21 @@ The run stopped while assembling the S03 report. `trace_measurements` compared a
 No model identity, final validation, token usage or execution trace was persisted for S03. No conclusions about draft reliability, guarded completion or travel value can be drawn. The approved Runtime and historical evaluation data remain unchanged. No paid retry was made.
 
 Recommend reviewing a minimal evaluation-only null-handling fix and report persistence on failure. Any further paid execution needs an explicit decision about the unrun cases and the lost S03 result.
+
+## PA-05 — Evaluation Reliability Hotfix
+
+The Pilot 06 incident remains unchanged. Local inspection found the temporary execution wrapper, start marker and dry-run output. These establish launch and configuration only. No recoverable S03 trace, token usage or grade was found in those files or the incident directory. S03 remains unscored and P02/R02 remain not run.
+
+The evaluation runner now writes an atomic, per-case JSON checkpoint immediately after the Runtime returns and before grading or measurement. It includes the safe Runtime projection, redacted trace and grounding, available usage, model metadata and configuration identifiers. Free-form output and validation messages are omitted. `regrade_checkpoint` supports offline grading with the original case and grader. Redacted information and provider billing cannot be reconstructed. File checkpoints cannot guarantee recovery if the process stops before the write completes.
+
+Measurement counts only a successful draft update with a positive integer activity count. Missing, null and invalid values do not establish a first draft. Infrastructure errors stop further cases, retain available usage and checkpoints, and leave remaining cases NOT_RUN. Incomplete reports are explicitly marked. Existing report directories are never reused.
+
+### Zero-paid verification
+
+The focused PA-05 tests passed 43 checks, including real Runner execution with scripted models, injected grading and measurement errors, checkpoint and report-write failures, redaction, and offline replay matching the original independent grades. Four additional PA-02D Runner contract checks passed. `pip check` and Harness map validation passed. Network connections were blocked in the new tests except the local loopback sockets required by Windows asyncio. No paid model or live provider was called.
+
+### Remaining-case dry run
+
+Run `python -m evals.planner.pa05bc --remaining` from `backend/` to inspect the plan without calls. It selects only P02 and R02, one trial each, with 24 main attempts, six summary attempts, 48 frozen research requests, zero live or judge calls and 120 seconds per case. Runtime source hash remains `b449c0ee3fbd7917c8f2d8e114e878025a29497f15a672590cde4a68efc1730c`. Scenario hash `f1eb1703daf947cabbbdb11758075015a5ad3c2d36fddd2c8e7f045ecc1a457c`. Configuration fingerprint `072e396eb247d0c27f6cee60343ae7a43e5722065b9a1be308c7d842c0dcbd16`.
+
+Estimated maximum-attempt model cost is $0.1809–$0.3617 using [DeepSeek published Flash rates](https://api-docs.deepseek.com/quick_start/pricing/) and 100% cache-miss input. This is not a guaranteed spend cap. The legacy model alias is served as V4.1 Flash according to the provider. The dry run grants no paid authorization. A future run requires Owner approval and a new writable report directory. S03 is excluded.

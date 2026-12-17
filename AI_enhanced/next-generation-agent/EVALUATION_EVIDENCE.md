@@ -70,3 +70,5 @@ Pilot 05 comparative evidence preserves [Control](../../backend/evals/reports/pa
 The [Draft reliability offline report](../../backend/evals/reports/pa05bc_draft_reliability_offline_v1/) binds code af338b539faa7112583a735d8b210ec86644c6e. Pilot 06 remains a dry run.
 
 [Pilot 06 incident record](../../backend/evals/reports/pa05bc_pilot06_controlled_v1/) preserves the interrupted run and unknown metrics. No quality comparison is available.
+
+The [reliability hotfix record](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--evaluation-reliability-hotfix) documents zero-paid fault injection, offline checkpoint replay and the P02/R02-only dry run. The original incident and historical evaluations remain unchanged.

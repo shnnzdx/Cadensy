@@ -91,7 +91,7 @@ def test_trace_wall_time_does_not_sum_parallel_calls():
         {"event_type": "tool_call_finished", "elapsed_ms": 30, "payload": {"tool_name": "search_web", "latency_ms": 20}},
         {"event_type": "tool_call_finished", "elapsed_ms": 35, "payload": {"tool_name": "search_places", "latency_ms": 15}},
         {"event_type": "tool_call_requested", "elapsed_ms": 36, "payload": {"tool_name": "optimize_itinerary"}},
-        {"event_type": "draft_updated", "elapsed_ms": 40, "payload": {"activity_count": 2}},
+        {"event_type": "draft_updated", "elapsed_ms": 40, "payload": {"status": "draft_updated", "activity_count": 2}},
         {"event_type": "validation_completed", "elapsed_ms": 45, "payload": {"is_valid": True}},
     ]
     measured = trace_measurements(events)
