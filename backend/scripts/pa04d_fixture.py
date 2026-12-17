@@ -9,6 +9,8 @@ guard()
 from app.db.session import SessionLocal
 from app.db.models import User, Plan, PlanItem, TimeCard, TripMembership
 from app.domain.auth import hash_password
+from app.domain.plans.workspace_cards import project_workspace
+from app.domain.plans.published_evidence import current_route
 from sqlalchemy import select, func
 
 if sys.argv[1] == "seed":
@@ -27,8 +29,23 @@ elif sys.argv[1] == "check":
         if not plan:
             raise SystemExit("missing plan")
         count = lambda model: db.scalar(select(func.count()).select_from(model).where(model.plan_id == plan.id))
+        items = list(db.scalars(select(PlanItem).where(PlanItem.plan_id == plan.id)))
+        times = list(db.scalars(select(TimeCard).where(TimeCard.plan_id == plan.id)))
+        projection = project_workspace(times, items, plan_id=plan.id)
+        by_id = {item.id: item for item in items}
+        routes = []
+        for left, right in zip(projection.activities, projection.activities[1:]):
+            if left.day_date != right.day_date:
+                continue
+            route = current_route(by_id[left.activity_card_id], by_id[right.activity_card_id],
+                                  left.time_value, right.time_value)
+            if route:
+                routes.append(route)
         print(json.dumps({"activities": count(PlanItem), "times": count(TimeCard),
                           "published": bool(plan.planning_publication), "revision": plan.revision,
+                          "place_identities": len({(i.planning_evidence or {}).get("place_id")
+                              for i in items if (i.planning_evidence or {}).get("place_id")}),
+                          "bound_routes": len(routes), "route_buffers": [r["buffer_min"] for r in routes],
                           "range_costs": sum((i.planning_evidence or {}).get("cost", {}).get("kind") == "range"
                               and (i.planning_evidence or {}).get("cost", {}).get("upper_reliable") is True
                               for i in db.scalars(select(PlanItem).where(PlanItem.plan_id == plan.id))),

@@ -93,3 +93,7 @@ Publication changes the authoritative plan fingerprint. For a successful run, th
 The [targeted test](../../../backend/tests/test_pa04c_closeout.py) publishes a real scripted Runtime-to-Product plan with an unsubmitted participant, then changes visibility and membership. The [frontend contract tests](../../../trip/tests/generation-lifecycle.test.mjs) cover same-version withdrawal, action availability, stale responses and terminal protection. No Planner intelligence, validator, dataset, grader or performance experiment was changed.
 
 FIX-05 verification on code SHA `d6f9a823095cd2687693c6f9af1870f59ce738b8` passed 48 targeted PostgreSQL and publication tests, including the PA-04C lifecycle suite. Full backend regression passed 1,449 tests with zero JUnit skips and 10 existing warnings. Frontend regression passed 358 tests with one opt-in browser test skipped. The generation contract tests passed separately. Final remote CI is recorded on the PR checks page.
+
+## Merged checkpoint
+
+PR #134 merged at `c46b9f31411aa509da4f984dd8ed6b1642399562`. [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50086162489) passed six jobs. PA-04D records subsequent controlled product acceptance. Earlier review checkpoints above are historical.

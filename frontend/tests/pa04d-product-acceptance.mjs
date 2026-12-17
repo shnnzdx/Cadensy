@@ -141,6 +141,8 @@ async function verifyPublication(session) {
   const check = databaseCheck(trip);
   assert.ok(check.published && check.activities >= 2 && check.times >= 2);
   assert.ok(check.range_costs >= 1 && check.routes >= 1 && check.hours >= 2);
+  assert.ok(check.place_identities >= 2 && check.bound_routes >= 1);
+  assert.ok(check.route_buffers.includes(10));
   const workspace = await api(session, '/api/plans/' + trip.plan_id + '/workspace');
   assert.equal(workspace.status, 200);
   assert.ok(workspace.body.activity_cards.length >= 2 && workspace.body.time_cards.length >= 2);
@@ -218,7 +220,9 @@ try {
   await verifyPublication(owner);
   await screenshot(owner.page, 'solo-workspace');
   await editTime(owner, 1, '12:15');
+  assert.equal(databaseCheck(owner.trip).bound_routes, 0);
   await editTime(owner, 1, '12:00');
+  assert.equal(databaseCheck(owner.trip).bound_routes, 1);
   await approve(owner);
   await exportPlan(owner, 'Chicago');
   record('A', { result: 'PASS', level: 'L3' });
@@ -252,6 +256,7 @@ try {
   }
   const staleCard = ws.time_cards[1];
   await editTime(group, 1, '10:30');
+  assert.equal(databaseCheck(group.trip).bound_routes, 0);
   const stale = await api(a, '/api/plans/' + group.trip.plan_id + '/card-operations', {
     method: 'POST', headers: { 'Idempotency-Key': 'pa04d-stale-card-001' },
     body: JSON.stringify({ operations: [{ action: 'update_time_card', card_id: staleCard.id,

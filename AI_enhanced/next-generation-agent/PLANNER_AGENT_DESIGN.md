@@ -196,3 +196,7 @@ The product selects the runtime through trusted server configuration. Initial pl
 ## PA-04C generation lifecycle
 
 The Next path accepts a durable PostgreSQL run, executes through the existing Planner and publishes under the shared product and run fences. The existing SSE stream invalidates authorized status. Legacy remains synchronous and default. See the [phase record](phases/PA-04C_GENERATION_LIFECYCLE.md) for limits and measured results.
+
+## PA-04D product acceptance
+
+The [integrated acceptance record](phases/PA-04D_PRODUCT_ACCEPTANCE.md) exercises the real product journey with controlled external intelligence. Initial workspace eligibility shares the publication history check. Collaborative approval can retain a temporary overlap while fresh export validation blocks it. The Next runtime remains opt-in.

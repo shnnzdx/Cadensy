@@ -16,6 +16,8 @@ An approval is valid only for the tuple `(trip_id, membership_id, bound_plan_id,
 
 Members may approve a persisted current version even when it contains conflicts. Once every current participant approves that same Plan and revision, the backend runs deterministic validation against persisted PlanItems, TimeCards, the independent workspace projection, current trusted trip facts, and Required constraints. It never reads optimistic overlays, local drafts, drag previews, or Planner candidate state. Unknown values are not treated as zero; required evidence gaps block validation, while optional missing place, price, or duration facts are warnings.
 
+For Planner-published plans the existing approval evidence gate remains in force except for a schedule overlap accompanied only by route, total-cost, or opening-hours evidence gaps. This permits the collaborative conflict repair journey. Export always requires a fresh passing validation.
+
 Known time overlap, duplicate or decreasing time order, unpaired cards, invalid bounds, stale planning facts, and proven Required-constraint violations block export. Ordinary edits remain available after a blocked validation. A changed card version invalidates the old approval through `itinerary_revision`.
 
 `GET /api/trips/{trip_id}/final-plan/export` requires a current participant, complete approvals for the selected Plan and revision, and a fresh passing validation. It locks the Trip, eligible roster, and current Plan while it rechecks authority and captures the projection. Exported HTML is generated from that captured projection with user text escaped. No saved validation result acts as an authorization token.
