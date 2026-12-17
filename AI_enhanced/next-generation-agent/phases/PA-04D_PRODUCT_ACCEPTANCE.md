@@ -2,7 +2,7 @@
 
 ## Scope and status
 
-Controlled product acceptance passed for scenarios A–F at the evidence levels below. The local branch awaits Architect Review. No production activation, live evaluation, deployment or merge is authorized.
+Controlled product acceptance passed for scenarios A–F at the evidence levels below. Architect approved [PR #135](https://github.com/shnnzdx/Cadensy/pull/135) at `d05ae7e94062a52785a3d998854191529973b987`. [Final CI](https://github.com/shnnzdx/Cadensy/actions/runs/50110417213) passed all six jobs. Owner merge is pending. No production activation, live evaluation or deployment is authorized.
 
 Main baseline `c46b9f31411aa509da4f984dd8ed6b1642399562` contains [PR #134](https://github.com/shnnzdx/Cadensy/pull/134). [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50086162489) passed six jobs. The acceptance code SHA is `5e294f3b4c6c5e17e13336e5459d2bcf62af6704`. Later documentation commits do not change the tested product code.
 
@@ -48,6 +48,14 @@ PA-05 requires separate authorization for real model and provider evaluation. Re
 - Full PostgreSQL-backed backend regression at `cbdf57b7b3ce97950d0b130b505de79945f88e65`: 1,452 passed, 10 warnings, zero skips or failures, 361.97 seconds. The only subsequent code change before the browser run removed preference inputs from test logging.
 - Frontend and Trip regression at `5e294f3b4c6c5e17e13336e5459d2bcf62af6704`: 359 passed, one opt-in browser test skipped, zero failures. The frontend build and Trip preview build passed. The opt-in generation browser check passed separately.
 - The full Harness browser run at `5e294f3b4c6c5e17e13336e5459d2bcf62af6704` passed A–F. The generated embedded preview was rebuilt for the run and restored afterward. The disposable database was migrated from empty to head.
-- The existing Canvas, durable Chat and product-wide Chromium Harness flows passed separately. The generation browser contract also passed separately with its opt-in flag. Canvas synchronization used the existing polling fallback where SSE attribution was unavailable. and the mapped targeted check passed. The PostgreSQL suite includes migration, product, authorization, privacy, lifecycle and finalization tests.
-- No new remote CI was triggered because Push is outside this authorization. The existing Main CI is linked above.
+- The existing Canvas, durable Chat and product-wide Chromium Harness flows passed separately. The generation browser contract also passed separately with its opt-in flag. Canvas synchronization used the existing polling fallback where SSE attribution was unavailable. The mapped targeted check passed. The PostgreSQL suite includes migration, product, authorization, privacy, lifecycle and finalization tests.
+- [Final PR CI](https://github.com/shnnzdx/Cadensy/actions/runs/50110417213) passed all six jobs at the approved HEAD. The documentation update after approval triggers a fresh CI run.
 - Earlier browser attempts exposed stale participant views and timing-sensitive keyboard interaction. The harness now reloads before approval, retries a failed time edit once, and checks the persisted result. An existing source characterization was updated for the eligibility condition. An earlier parallel backend run had two timing failures. The serial full runs passed.
+
+## Merge record
+
+The approved PR awaits Owner merge. Record the actual merge commit and subsequent Main CI here after merge. PA-04 will then be COMPLETE — Controlled Product Engineering & Acceptance.
+
+## Remaining limitations
+
+Scenario D uses L1–L3 evidence, with some negative cases covered by runtime or contract tests. The model and providers are controlled. Collaboration uses SSE and polling fallback. Price export covers the supported current evidence, and approval exceptions cover only the implemented conflict combinations. Privacy canaries establish the tested scope only. The historical frozen baseline is 10/16 with one Validator false positive. Live quality, execution speed, cost and production capacity remain unverified. Legacy remains the default and the production Next runtime is not activated.

@@ -48,3 +48,7 @@ The [frozen offline report](../../backend/evals/reports/pa04c_architect_closeout
 ## PA-04D controlled product acceptance
 
 The [acceptance report](phases/PA-04D_PRODUCT_ACCEPTANCE.md) records real Chromium, API, PostgreSQL and Runner evidence with scripted intelligence. The historical frozen 10/16 evaluation was not rerun. Planner intelligence, Validator, dataset and grader were unchanged. No live or paid evaluation was performed.
+
+## PA-04D Architect approval
+
+[PR #135](https://github.com/shnnzdx/Cadensy/pull/135) was approved at `d05ae7e94062a52785a3d998854191529973b987`. [Final CI](https://github.com/shnnzdx/Cadensy/actions/runs/50110417213) passed six jobs. The [phase record](phases/PA-04D_PRODUCT_ACCEPTANCE.md) preserves the controlled A–F evidence and limitations. No new frozen evaluation was run. The actual merge commit and Main CI remain to be recorded after Owner merge.
