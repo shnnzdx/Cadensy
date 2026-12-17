@@ -6,15 +6,16 @@
 
 Cadensy runs on a compact AWS architecture designed for a small pre-launch product. Separate frontend and backend containers share a private PostgreSQL database through the backend, with controlled artifact publication, schema-aware releases and explicit operational authorization.
 
-> **Recorded baseline · v0.4.1 · 2026-12-11.** This index summarizes repository and release evidence, not a fresh inspection of AWS. Verify actual infrastructure, permissions, costs and recovery state before an authorized operation. TripSync names are retained where they identify existing resources or historical records.
+> **Current state · 2026-12-17.** Cadensy migrated from ALB + ECS Fargate to a single `t3.small` EC2 host with Caddy (`i-09941dadfacc81c30`, EIP `3.230.124.156`) sharing the existing private RDS PostgreSQL 18 instance (`tripsync-postgres-pr06b-prod-20261020-01`). Legacy ALB and ECS services were deleted, and both EC2 and RDS are currently **stopped (standby)** pending Aliyun DNS cutover. See [EC2 + Caddy migration runbook](EC2_CADDY_MIGRATION_2026-12-17.md). TripSync names are retained where they identify existing resources or historical records.
 
 ## Start here
 
 | Goal | Entry point |
 | --- | --- |
-| Open the application | [app.cadensy.top](https://app.cadensy.top) · [API health](https://app.cadensy.top/api/health) |
-| Locate AWS resources and consoles | [URL and resource index](TRIPSYNC_AWS_URLS.md) — includes historical references; verify against current release evidence |
-| Understand the domain and routing | [Custom domain and HTTPS](CUSTOM_DOMAIN_HTTPS_RESULT.md) — original setup record; its database identifier predates the current RDS instance |
+| Start, stop, or cut over DNS for current EC2 setup | [EC2 + Caddy migration and standby runbook](EC2_CADDY_MIGRATION_2026-12-17.md) |
+| Open the application (when started) | [app.cadensy.top](https://app.cadensy.top) · [API health](https://app.cadensy.top/api/health) |
+| Locate AWS resources and consoles | [URL and resource index](TRIPSYNC_AWS_URLS.md) |
+| Historical ALB / ACM domain setup | [Custom domain and HTTPS (archived)](archive/CUSTOM_DOMAIN_HTTPS_RESULT.md) |
 | Inspect release and CI contracts | [Active workflow inventory](../.github/workflows/README.md) |
 | Apply public presentation or release-note conventions | [GitHub presentation and release standard](../application_docs/designs/github-presentation/README.md) |
 | Review the current architecture and release decisions | [v0.4.0 architecture retrospective](../application_docs/tasks/lean-architecture-v040/01-architecture-decisions.md) |
@@ -22,49 +23,47 @@ Cadensy runs on a compact AWS architecture designed for a small pre-launch produ
 
 ## Cloud Architecture
 
-The public application uses Aliyun-managed DNS and an ACM certificate on an Application Load Balancer. Path-based routing separates the public site and embedded trip workspace from the FastAPI API. The database is not exposed to the public internet.
+The public application uses Aliyun-managed DNS pointing to a single `t3.small` EC2 host (`3.230.124.156`) running Caddy (automatic Let's Encrypt HTTPS and path-based reverse proxy) alongside the frontend and backend Docker containers. Path-based routing separates the public site and embedded trip workspace from the FastAPI API. The RDS PostgreSQL database remains private and is not exposed to the public internet.
 
 ```mermaid
 flowchart TD
     U["Web browser"] --> DNS["Aliyun DNS<br/>app.cadensy.top"]
-    DNS -.->|Resolves ALB hostname| L["Application Load Balancer<br/>HTTPS · ACM"]
-    U -->|HTTPS| L
-    subgraph VPC["AWS · us-east-1 · application network"]
-        F["Frontend ECS Fargate<br/>Vinext + embedded React workspace"]
-        B["Backend ECS Fargate<br/>FastAPI · PydanticAI"]
-        D[("Private RDS<br/>PostgreSQL")]
-        L -->|Public and workspace routes| F
-        L -->|/api/*| B
-        B -->|Authorized database access| D
+    DNS -.->|A record · 3.230.124.156| CADDY["Caddy Reverse Proxy<br/>Auto HTTPS · Let's Encrypt"]
+    U -->|HTTPS| CADDY
+    subgraph VPC["AWS · us-east-1 · vpc-0d1a573d0e3c80907"]
+        subgraph EC2["EC2 t3.small · i-09941dadfacc81c30 (Docker Compose)"]
+            CADDY -->|Public and workspace routes| F["Frontend container<br/>Vinext + embedded React · :3000"]
+            CADDY -->|/api/*| B["Backend container<br/>FastAPI · PydanticAI · :8000"]
+        end
+        D[("Private RDS<br/>PostgreSQL 18 · db.t4g.micro")]
+        B -->|SG TCP 5432| D
     end
-    E["Amazon ECR"] -.->|Image pull| F
-    E -.->|Image pull| B
-    S["SSM Parameter Store"] -.->|Runtime secret references| B
-    F -.-> C["CloudWatch Logs"]
-    B -.-> C
+    E["Amazon ECR"] -.->|Image pull| EC2
+    S["SSM Parameter Store"] -.->|Runtime secrets & SSM admin| EC2
     B --> P["External providers<br/>DeepSeek · Geoapify · Unsplash"]
     classDef primary fill:#254963,stroke:#254963,color:#FFFFFF,stroke-width:1px;
     classDef app fill:#E8F0F3,stroke:#8FAFB9,color:#254963,stroke-width:1px;
     classDef neutral fill:#F7F9FA,stroke:#D7E0E3,color:#526775,stroke-width:1px;
-    class L primary;
+    class CADDY primary;
     class F,B,D app;
-    class U,DNS,E,S,C,P neutral;
+    class U,DNS,E,S,P neutral;
     style VPC fill:none,stroke:#8FAFB9,stroke-dasharray:4 4
+    style EC2 fill:none,stroke:#254963,stroke-dasharray:2 2
     linkStyle default stroke:#6F919E,stroke-width:1px;
 ```
 
-*FIG AWS-01 — Logical cloud topology · Request routing, persistence and operational dependencies. Not a subnet or firewall configuration diagram.*
+*FIG AWS-01 — Current logical cloud topology (2026-12-17) · Single-EC2 + Caddy host with private RDS. Legacy ALB and ECS Fargate services have been retired.*
 
-| Layer | Recorded architecture |
+| Layer | Current architecture (2026-12-17) |
 | --- | --- |
 | Region | `us-east-1` |
-| Entry | Aliyun DNS, ALB path routing, ACM HTTPS |
-| Compute | ECS Fargate: frontend and backend services, one task each at the recorded baseline |
-| Persistence | Private, single-AZ RDS PostgreSQL; seven-day automated backup retention and deletion protection recorded |
-| Delivery | GitHub Actions, immutable ECR digests, ECS service promotion |
-| Operations | SSM Parameter Store, CloudWatch, separate protected data operations |
+| Entry | Aliyun DNS (`A` → `3.230.124.156`), Caddy reverse proxy and automatic Let's Encrypt HTTPS |
+| Compute | Single EC2 `t3.small` (`i-09941dadfacc81c30`), Docker Compose (`caddy`, `frontend`, `backend`), currently **stopped (standby)** |
+| Persistence | Private, single-AZ RDS PostgreSQL 18 (`tripsync-postgres-pr06b-prod-20261020-01`, `db.t4g.micro`, 20 GB `gp3`, 1-day automated backups, KMS-encrypted), currently **stopped (standby)** |
+| Delivery | Immutable ECR digests pulled via `/opt/cadensy/deploy.sh` over AWS SSM (no SSH port 22 exposed) |
+| Operations | SSM Parameter Store (`/tripsync/backend/prod/*`), EC2 IAM Role (`cadensy-ec2-host-role`), start/stop standby controls |
 
-The design deliberately avoids adding infrastructure without a demonstrated need. It is not a multi-region or high-availability claim. The cost audit recorded no NAT gateway or VPC endpoints; recheck actual network configuration before changing it.
+The design deliberately avoids adding infrastructure without a demonstrated need. It is not a multi-region or high-availability claim. There is no ALB, ECS service, NAT gateway, or VPC endpoint active. See [EC2 + Caddy migration runbook](EC2_CADDY_MIGRATION_2026-12-17.md) for active vs standby cost estimates (~$36/mo active, ~$9.14/mo standby pre-tax).
 
 ## Recorded Release Baseline
 
@@ -191,10 +190,11 @@ ECR lifecycle protection is bounded: `keep-*` count 20, other tagged count 10, u
 
 | Operation | Approved entry point / reference |
 | --- | --- |
-| Release | [V040 release workflow](../.github/workflows/release-daily-v040.yml) |
+| Start / stop / deploy EC2 host | [EC2 + Caddy migration runbook](EC2_CADDY_MIGRATION_2026-12-17.md) |
+| Release (legacy ECS V040) | [V040 release workflow](../.github/workflows/release-daily-v040.yml) |
 | Fixed cloud accounts | [Runbook](CLOUD_FIXED_ACCOUNTS_RUNBOOK.md) · [protected upsert workflow](../.github/workflows/cloud-fixed-accounts-upsert.yml) |
 | Obsolete demo data | [Protected demo purge workflow](../.github/workflows/cloud-demo-purge.yml) |
-| Custom domain or HTTPS | [Aliyun / ACM setup record](CUSTOM_DOMAIN_HTTPS_RESULT.md) |
+| Historical ALB / ACM HTTPS | [Aliyun / ACM setup record (archived)](archive/CUSTOM_DOMAIN_HTTPS_RESULT.md) |
 | Public acceptance | [Production browser workflow](../.github/workflows/operation-public-production-e2e.yml) |
 | Local operator setup | [URL index — local AWS credential source](TRIPSYNC_AWS_URLS.md#local-aws-operator-credential-source) |
 
@@ -208,14 +208,15 @@ ECR lifecycle protection is bounded: `keep-*` count 20, other tagged count 10, u
 
 | Milestone | Evidence |
 | --- | --- |
-| Initial AWS access, provisioning and cost guardrails | [Master context — historical](TRIPSYNC_AWS_MASTER_CONTEXT_FINAL.md) |
-| Initial infrastructure and HTTPS | [Completed phases](archive/completed-phases/) · [HTTPS setup](CUSTOM_DOMAIN_HTTPS_RESULT.md) |
-| Runtime secrets and provider transition | [Phase 6 secrets plan](PHASE6_RUNTIME_SECRETS_PLAN.md) · [Ollama retirement plan](DEEPSEEK_ONLY_OLLAMA_RETIREMENT_PLAN.md) |
+| Initial AWS access, provisioning and cost guardrails | [Master context — archived](archive/TRIPSYNC_AWS_MASTER_CONTEXT_FINAL.md) |
+| Initial infrastructure and HTTPS | [Completed phases](archive/completed-phases/) · [HTTPS setup — archived](archive/CUSTOM_DOMAIN_HTTPS_RESULT.md) |
+| Runtime secrets and provider transition | [Phase 6 secrets plan — archived](archive/PHASE6_RUNTIME_SECRETS_PLAN.md) · [Ollama retirement plan — archived](archive/DEEPSEEK_ONLY_OLLAMA_RETIREMENT_PLAN.md) |
 | Option C invite delivery | [Delivery evidence](../application_docs/tasks/option-c-invite/README.md) · [Migration runbook](runbooks/option-c-invite/CLEANUP-RUNBOOK.md) |
 | v0.4.0 architecture, release incidents and FinOps | [Architecture decisions](../application_docs/tasks/lean-architecture-v040/01-architecture-decisions.md) · [Production evidence](../application_docs/tasks/lean-architecture-v040/03-production-incident-and-cost.md) |
 | v0.4.1 frontend-only promotion | [Delivery record](../application_docs/tasks/product-wide-visual-unification/archive/2026-12-11-frontend-experience-upgrade-release.md) · [Release notes](https://github.com/shnnzdx/Cadensy/releases/tag/v0.4.1) |
+| Single-EC2 + Caddy migration & ALB/ECS retirement | [EC2 + Caddy migration runbook (2026-12-17)](EC2_CADDY_MIGRATION_2026-12-17.md) |
 
-The original advisory conversation and Phase 1–10 decision chronology remain in the [AWS advisory session archive](archive/TRIPSYNC_AWS_ADVISORY_SESSION_HISTORY_2026-12-09.md). The [Route 53-oriented Phase 10 plan](PHASE10_HTTPS_CUSTOM_DOMAIN_PLAN.md) was superseded by manual Aliyun DNS and ACM setup. The [archived demo purge runbook](archive/CLOUD_DEMO_PURGE_RUNBOOK.md) and [retired workflows](archive/workflows/README.md) are historical material, not active procedures. Do not reactivate archived CD-01/CD-03 or Pydantic release workflows; the V040 workflow is the active release entry point. CD-03 did not itself execute real Pydantic provider acceptance.
+The original advisory conversation and Phase 1–10 decision chronology remain in the [AWS advisory session archive](archive/TRIPSYNC_AWS_ADVISORY_SESSION_HISTORY_2026-12-09.md). The [Route 53-oriented Phase 10 plan (archived)](archive/PHASE10_HTTPS_CUSTOM_DOMAIN_PLAN.md) was superseded by manual Aliyun DNS and ACM setup, which in turn was superseded by Caddy automatic HTTPS on EC2. The [archived demo purge runbook](archive/CLOUD_DEMO_PURGE_RUNBOOK.md) and [retired workflows](archive/workflows/README.md) are historical material, not active procedures. Do not reactivate archived CD-01/CD-03 or Pydantic release workflows. CD-03 did not itself execute real Pydantic provider acceptance.
 
 ## Maintenance Boundary
 
