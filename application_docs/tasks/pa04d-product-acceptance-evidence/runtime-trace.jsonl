@@ -63,13 +63,6 @@
 {"tool": "submit_planner_outcome", "status": null, "error_code": null, "errors": []}
 {"tool": "get_trip_planning_brief", "status": null, "error_code": null, "errors": []}
 {"tool": "search_places", "status": "ok", "error_code": null, "errors": []}
-{"tool": "search_web", "status": "ok", "error_code": null, "errors": []}
-{"tool": "read_web_page", "status": "ok", "error_code": null, "errors": []}
-{"tool": "record_research_fact", "status": "supported", "error_code": null, "errors": []}
-{"tool": "get_route", "status": "ok", "error_code": null, "errors": []}
-{"tool": "update_draft_itinerary", "status": "draft_updated", "error_code": null, "errors": []}
-{"tool": "validate_draft_itinerary", "status": null, "error_code": null, "errors": []}
-{"tool": "submit_planner_outcome", "status": null, "error_code": null, "errors": []}
 {"tool": "get_trip_planning_brief", "status": null, "error_code": null, "errors": []}
 {"tool": "search_places", "status": "ok", "error_code": null, "errors": []}
 {"tool": "search_web", "status": "ok", "error_code": null, "errors": []}

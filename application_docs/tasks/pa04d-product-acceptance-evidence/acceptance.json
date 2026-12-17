@@ -1,5 +1,5 @@
 {
-  "source_sha": "f9f2f05b6ac8e2162846b44397ba9e048b7152f0",
+  "source_sha": "5e294f3b4c6c5e17e13336e5459d2bcf62af6704",
   "source_clean_excluding_generated_preview": true,
   "selection": "ALL",
   "runtime": "real-next-planner-and-generation-runner",
@@ -19,8 +19,7 @@
       "status": 200
     },
     {
-      "step": "preferences-saved",
-      "interest": "Culture"
+      "step": "preferences-saved"
     },
     {
       "step": "generate-admitted",
@@ -89,16 +88,13 @@
       "step": "member-joined"
     },
     {
-      "step": "preferences-saved",
-      "interest": "Nature"
+      "step": "preferences-saved"
     },
     {
-      "step": "preferences-saved",
-      "interest": "Food"
+      "step": "preferences-saved"
     },
     {
-      "step": "preferences-saved",
-      "interest": "Culture"
+      "step": "preferences-saved"
     },
     {
       "step": "generate-admitted",
@@ -179,8 +175,7 @@
       "step": "member-joined"
     },
     {
-      "step": "preferences-saved",
-      "interest": "Culture"
+      "step": "preferences-saved"
     },
     {
       "step": "generate-admitted",
@@ -208,8 +203,7 @@
       "members": 2
     },
     {
-      "step": "preferences-saved",
-      "interest": "Nature"
+      "step": "preferences-saved"
     },
     {
       "step": "C",
@@ -228,8 +222,7 @@
       "status": 200
     },
     {
-      "step": "preferences-saved",
-      "interest": "Culture"
+      "step": "preferences-saved"
     },
     {
       "step": "generate-admitted",
@@ -254,8 +247,7 @@
       "status": 200
     },
     {
-      "step": "preferences-saved",
-      "interest": "Culture"
+      "step": "preferences-saved"
     },
     {
       "step": "generate-admitted",
@@ -280,8 +272,7 @@
       "status": 200
     },
     {
-      "step": "preferences-saved",
-      "interest": "Culture"
+      "step": "preferences-saved"
     },
     {
       "step": "generate-admitted",
@@ -326,8 +317,7 @@
       "step": "member-joined"
     },
     {
-      "step": "preferences-saved",
-      "interest": "Culture"
+      "step": "preferences-saved"
     },
     {
       "step": "generate-admitted",

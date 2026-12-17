@@ -29,3 +29,5 @@ Preference and constraint writers take a Trip key-share lock before changing fac
 Migration `d31f07b4c82a` adds nullable `final_plan_approval.bound_plan_id` and a same-Trip composite foreign key. It intentionally does not backfill historical rows. Older application versions ignore the nullable column; the new application requires explicit approval for rows where it is null. The migration is forward-only for release planning; application rollback does not imply schema downgrade.
 
 See [release schema readiness](release-schema-readiness.md) for gated migration and recovery steps.
+
+For a Planner-published plan, the HTML export also displays current public cost evidence. Reliable ranges retain both bounds, estimates are labeled, and stale or unknown costs remain unverified. Private budget thresholds are never included.

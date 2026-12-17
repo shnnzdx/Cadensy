@@ -4,7 +4,7 @@
 
 Controlled product acceptance passed for scenarios A–F at the evidence levels below. The local branch awaits Architect Review. No production activation, live evaluation, deployment or merge is authorized.
 
-Main baseline `c46b9f31411aa509da4f984dd8ed6b1642399562` contains [PR #134](https://github.com/shnnzdx/Cadensy/pull/134). [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50086162489) passed six jobs. The acceptance code SHA is `bcf39a81525b300e0266d4ca72355fbb3d60f62a`. Later documentation commits do not change the tested product code.
+Main baseline `c46b9f31411aa509da4f984dd8ed6b1642399562` contains [PR #134](https://github.com/shnnzdx/Cadensy/pull/134). [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50086162489) passed six jobs. The acceptance code SHA is `5e294f3b4c6c5e17e13336e5459d2bcf62af6704`. Later documentation commits do not change the tested product code.
 
 ## Contract
 
@@ -31,13 +31,23 @@ User actions run in the browser. Supplemental API reads assert authorization, st
 
 | Observed failure | Classification and cause | Repair and evidence |
 | --- | --- | --- |
+| Export omitted applicable price evidence. | Product disclosure defect. The HTML renderer showed titles and times without persisted cost bounds. | Render current verified ranges and exact prices, explicitly label estimates and unknown costs, and suppress stale or mismatched evidence. [Cost tests](../../../backend/tests/test_pa04d_export_cost.py) and browser export assertions cover the change. |
 | A new dated Trip showed an empty calendar without a Generate entry. Joining also advanced the workspace revision before initial publication. | Product contract defect. Date placeholders and revisions were treated as publication evidence. | The workspace projects initial eligibility using the same persisted-history check as admission. The UI uses that projection. [Focused tests](../../../backend/tests/test_pa04d_initial_planning.py) and [view contract](../../../trip/tests/pa04d-initial-workspace.test.mjs) cover empty and previously used workspaces. |
 | A collaboratively edited overlap prevented approval. | Product contract defect. Publication validation coupled approval to a temporary schedule conflict. | Permit approval for overlap with only associated evidence gaps. Other publication validation failures retain the existing approval gate. Fresh export validation still blocks the overlap. Scenario F exercises repair and reapproval. |
 
-No Planner intelligence, independent Validator, dataset, Oracle or grader changed. The product approval gate and initial eligibility projection changed. Historical evaluation and performance reports remain intact. The approval exception is deliberately limited to overlap and the listed associated evidence gaps.
+No Planner intelligence, independent Validator, dataset, Oracle or grader changed. The product approval gate and initial eligibility projection changed. Historical evaluation and performance reports remain intact. The export now includes current public cost evidence without private budget thresholds. The approval exception is deliberately limited to overlap and the listed associated evidence gaps.
 
 ## Boundaries and PA-05 handoff
 
 This proves the tested controlled journeys, including negative cases, within the synthetic fixtures. It does not establish live model quality, provider reliability, production latency, cost or capacity. The historical frozen baseline remains 10/16, seven full planning successes, zero false completions and infeasibilities, and one historical validator disagreement. PA-04D did not rerun that evaluation because the Planner evaluation path was unchanged.
 
 PA-05 requires separate authorization for real model and provider evaluation. Retain S02, S03, K01, K03, H01 and R02 as quality inputs, including S03's incomplete evidence protection. Measure research quality, constraint satisfaction, group outcomes, repair, latency, tokens and cost per successful plan. Legacy retirement remains gated on PA-05, separately authorized controlled activation and observed reliability. No legacy deletion or activation occurred.
+
+## Verification
+
+- Full PostgreSQL-backed backend regression at `cbdf57b7b3ce97950d0b130b505de79945f88e65`: 1,452 passed, 10 warnings, zero skips or failures, 361.97 seconds. The only subsequent code change before the browser run removed preference inputs from test logging.
+- Frontend and Trip regression at `5e294f3b4c6c5e17e13336e5459d2bcf62af6704`: 359 passed, one opt-in browser test skipped, zero failures. The frontend build and Trip preview build passed. The opt-in generation browser check passed separately.
+- The full Harness browser run at `5e294f3b4c6c5e17e13336e5459d2bcf62af6704` passed A–F. The generated embedded preview was rebuilt for the run and restored afterward. The disposable database was migrated from empty to head.
+- The existing Canvas, durable Chat and product-wide Chromium Harness flows passed separately. The generation browser contract also passed separately with its opt-in flag. Canvas synchronization used the existing polling fallback where SSE attribution was unavailable. and the mapped targeted check passed. The PostgreSQL suite includes migration, product, authorization, privacy, lifecycle and finalization tests.
+- No new remote CI was triggered because Push is outside this authorization. The existing Main CI is linked above.
+- Earlier browser attempts exposed stale participant views and timing-sensitive keyboard interaction. The harness now reloads before approval, retries a failed time edit once, and checks the persisted result. An existing source characterization was updated for the eligibility condition. An earlier parallel backend run had two timing failures. The serial full runs passed.
