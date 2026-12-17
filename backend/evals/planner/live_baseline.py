@@ -109,6 +109,22 @@ class FactReview:
         return "verified"
 
 
+def _geoapify_keys() -> tuple[str, str]:
+    """Resolve place/geocoding and routing keys for isolated evaluation."""
+    import os
+
+    places = os.environ.get("GEOAPIFY_API_KEY0", "").strip()
+    routing = os.environ.get("GEOAPIFY_API_KEY1", "").strip()
+    if places or routing:
+        if not places or not routing:
+            raise RuntimeError("Both Geoapify evaluation keys are required")
+        return places, routing
+    shared = os.environ.get("GEOAPIFY_API_KEY", "").strip()
+    if not shared:
+        raise RuntimeError("Geoapify evaluation configuration required")
+    return shared, shared
+
+
 def compose_live(case_id: str, *, owner_authorized: bool = False) -> dict:
     """Construct isolated dependencies only. Does not invoke a model or provider."""
     if not owner_authorized:
@@ -117,9 +133,8 @@ def compose_live(case_id: str, *, owner_authorized: bool = False) -> dict:
     if case is None:
         raise ValueError("Unknown synthetic live case")
     config = provider_catalog()["deepseek"]
-    import os
-    geo_key = os.environ.get("GEOAPIFY_API_KEY", "").strip()
-    if (not config.api_key or not geo_key or config.model not in APPROVED_DEEPSEEK_MODELS
+    places_key, routing_key = _geoapify_keys()
+    if (not config.api_key or config.model not in APPROVED_DEEPSEEK_MODELS
             or (config.base_url or "").rstrip("/") != "https://api.deepseek.com"):
         raise RuntimeError("Approved DeepSeek and Geoapify configuration required")
     brief = case.brief()
@@ -130,9 +145,9 @@ def compose_live(case_id: str, *, owner_authorized: bool = False) -> dict:
         place_reader=InMemoryPlaceEvidenceReader({}),
         web_search_providers=(DeepSeekSearchAdapter(api_key=config.api_key),),
         web_extract_providers=(DeepSeekFetchAdapter(api_key=config.api_key),),
-        geo_provider=GeoapifyPlacesAdapter(api_key=geo_key),
-        routing_provider=GeoapifyRoutingAdapter(api_key=geo_key),
-        protected_secrets=(config.api_key, geo_key),
+        geo_provider=GeoapifyPlacesAdapter(api_key=places_key),
+        routing_provider=GeoapifyRoutingAdapter(api_key=routing_key),
+        protected_secrets=tuple(dict.fromkeys((config.api_key, places_key, routing_key))),
     )
 
 

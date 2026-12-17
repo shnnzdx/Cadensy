@@ -127,3 +127,34 @@ def test_live_wrapper_with_real_runtime_and_frozen_dependencies(tmp_path, monkey
     result = asyncio.run(live.run_live_evaluation(output_dir=tmp_path / "real-runtime", owner_authorized=True))
     assert result["status"] == "REVIEW_PENDING"
     assert (tmp_path / "real-runtime" / "checkpoints" / "case-0001.json").is_file()
+
+def test_live_geoapify_keys_are_scoped_and_redacted(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("GEOAPIFY_API_KEY0", "places-test-key")
+    monkeypatch.setenv("GEOAPIFY_API_KEY1", "routing-test-key")
+    monkeypatch.setenv("GEOAPIFY_API_KEY", "legacy-test-key")
+    monkeypatch.setattr(live, "provider_catalog", lambda: {"deepseek": SimpleNamespace(
+        api_key="model-test-key", model="deepseek-v4-flash", base_url="https://api.deepseek.com")})
+    monkeypatch.setattr(live, "build_deepseek_chat_model", lambda **kwargs: object())
+    monkeypatch.setattr(live, "GeoapifyPlacesAdapter", lambda **kwargs: kwargs["api_key"])
+    monkeypatch.setattr(live, "GeoapifyRoutingAdapter", lambda **kwargs: kwargs["api_key"])
+    composition = live.compose_live("L01", owner_authorized=True)
+    assert composition["geo_provider"] == "places-test-key"
+    assert composition["routing_provider"] == "routing-test-key"
+    assert set(composition["protected_secrets"]) == {"model-test-key", "places-test-key", "routing-test-key"}
+
+
+def test_live_geoapify_partial_pair_fails_closed(monkeypatch):
+    monkeypatch.setenv("GEOAPIFY_API_KEY0", "places-test-key")
+    monkeypatch.delenv("GEOAPIFY_API_KEY1", raising=False)
+    monkeypatch.setenv("GEOAPIFY_API_KEY", "legacy-test-key")
+    with pytest.raises(RuntimeError, match="Both Geoapify"):
+        live._geoapify_keys()
+
+
+def test_live_geoapify_legacy_key_remains_supported(monkeypatch):
+    monkeypatch.delenv("GEOAPIFY_API_KEY0", raising=False)
+    monkeypatch.delenv("GEOAPIFY_API_KEY1", raising=False)
+    monkeypatch.setenv("GEOAPIFY_API_KEY", "legacy-test-key")
+    assert live._geoapify_keys() == ("legacy-test-key", "legacy-test-key")

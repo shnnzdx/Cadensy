@@ -335,3 +335,11 @@ H02 and H03 each passed full planning and final validation. Successful and valid
 The run used 17 main attempts, no summaries and 12 frozen requests. Summed Runtime latency was 17.922 s. Reported tokens imply USD 0.009185–0.018371 at published off-peak and peak rates. Actual billing is unknown. The API returned `deepseek-flash` and system fingerprint `73542ed2c8053d571c85d712aa4ac397`. No live provider or judge calls occurred.
 
 The [case analysis](../../../backend/evals/reports/pa05_pilot07_holdout_v1/failure_analysis.md) records task fulfillment, tool integrity, the H03 initial validation and reconciliation, and limitations. These single frozen-provider trials do not establish live quality or statistical significance. No Runtime, Dataset, Oracle or Grader changes were made. Await Architect review.
+
+## PA-05 — L01 Geoapify key configuration
+
+The isolated L01 composition accepts `GEOAPIFY_API_KEY0` for Places, Place Details and Geocoding, and `GEOAPIFY_API_KEY1` for Routing. Both are protected in checkpoint redaction. The legacy shared `GEOAPIFY_API_KEY` remains supported when neither numbered key is set. A partial numbered pair fails closed.
+
+The zero-paid preflight found both keys and the DeepSeek key present. The reviewed Runtime hash and L01 configuration fingerprint match. The approved model alias was selected in the process environment for the check. Travel dates remain valid on 2026-12-17. No provider call was made.
+
+[Geoapify project settings](https://myprojects.geoapify.com/help/projects/) govern quota and billing. Keys may share a project quota, and distinct keys do not establish available credits. Account usage remains unverified. L01 execution is on hold until the Owner confirms available quota and billing limits.
