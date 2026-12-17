@@ -125,12 +125,25 @@ def test_concurrent_publication(product, same_key):
         assert db.scalar(select(func.count()).select_from(PlanItem).where(PlanItem.plan_id == snapshot.plan_id)) == 1
 
 
-@pytest.mark.parametrize('change', ['budget', 'role', 'dates', 'revision', 'removed', 'time'])
+@pytest.mark.parametrize('change', ['budget', 'role', 'dates', 'revision', 'removed', 'time', 'join', 'leave'])
 def test_fences_changed_inputs(product, change):
     factory, _, _, trip, _ = product
+    other_id = None
+    if change == 'leave':
+        with factory.begin() as db:
+            other = TripMembership(trip_id=trip['id'], guest_display_name='Guest',
+                                   role='participant', status='joined')
+            db.add(other)
+            db.flush()
+            other_id = other.id
     snapshot, candidate = candidate_for(product)
     with factory.begin() as db:
-        if change == 'budget':
+        if change == 'join':
+            db.add(TripMembership(trip_id=trip['id'], guest_display_name='Guest',
+                                  role='participant', status='joined'))
+        elif change == 'leave':
+            db.get(TripMembership, other_id).status = 'removed'
+        elif change == 'budget':
             db.scalar(select(Preference).where(Preference.trip_membership_id == snapshot.actor_id)).maximum_budget = 5
         elif change == 'role':
             db.get(TripMembership, snapshot.actor_id).role = 'participant'

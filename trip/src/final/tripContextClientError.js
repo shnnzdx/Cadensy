@@ -56,6 +56,13 @@ export const addStopWarningText = error => {
 }
 
 export const generateItineraryErrorText = err => {
+  const code = err?.body?.detail?.code
+  if (code === 'STALE_CANDIDATE') return 'Trip requirements changed. Generate the itinerary again.'
+  if (code === 'WORKSPACE_EXISTS') return 'This trip already has workspace history.'
+  if (code === 'PREFERENCES_REQUIRED') return 'Fill your preferences before generating the first itinerary.'
+  if (code === 'CANCELLED') return 'Generation was cancelled.'
+  if (code === 'ROUTE_EVIDENCE_REQUIRED') return 'Travel times could not be verified. Try generating again.'
+  if (code === 'CANDIDATE_REJECTED') return 'The itinerary could not be verified. Try generating again.'
   const tripContext = tripContextClientText(err)
   if (tripContext) return tripContext
   if (err?.code === 'organizer_preference_missing' || err?.status === 422) {

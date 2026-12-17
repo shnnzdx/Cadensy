@@ -26,7 +26,7 @@ The runtime runs after the read transaction closes. Its server-only handoff deep
 
 ## Data and compatibility
 
-Migration `e04b20261217` adds nullable JSON columns to Plan and PlanItem. It makes no historical backfill. The migration is forward-only. Existing plans retain their original projection behavior. Published plans recompute reliable costs from bound evidence during final validation. Edits clear stale totals and invalidate affected evidence. The existing printable export checks final validation and approval and does not invent prices.
+Migration `e04b20261217` adds nullable JSON columns to Plan and PlanItem. It makes no historical backfill. The migration is forward-only. Existing plans retain their original projection behavior. Published plans recompute reliable costs from bound evidence during final validation. Edits clear stale totals and invalidate affected evidence. Cost bindings include date and time, and changes in participant count invalidate the published assumptions. The existing printable export checks final validation and approval and does not invent prices.
 
 A cost range can support a ceiling through a reliable upper bound without becoming an exact scalar. Routes are applicable only while their activity bindings and time context match. Missing route evidence blocks publication for consecutive activities. Final approval remains a separate action.
 
@@ -38,9 +38,18 @@ The run boundary accepts cancellation and propagates it to the Planner lifecycle
 
 ## Evidence
 
-The [frozen offline report](../../../backend/evals/reports/pa04b_verified_offline_v1/) binds to clean code SHA `f5a311f022fcc2a2ec69318d1570990fc5780a72`. It records 10/16 passes, 7 full planning successes, zero false completions, zero false infeasibilities and zero paid requests. The frozen validator false-positive metric remains 1. S02, S03, K01, K03, H01 and R02 remain failures. Historical reports, dataset and graders are unchanged.
+The [frozen offline report](../../../backend/evals/reports/pa04b_release_offline_v1/) binds to clean code SHA `a427239fdbb3b47f7d5c426d41a36c4015fbe0a3`. It records 10/16 passes, 7 full planning successes, zero false completions, zero false infeasibilities and zero paid requests. The frozen validator false-positive metric remains 1. S02, S03, K01, K03, H01 and R02 remain failures. Historical reports, dataset and graders are unchanged.
 
 The PostgreSQL integration tests exercise a real scripted Planner, authenticated API creation and preference submission, publication and workspace reads, replay, competing keys, stale inputs, cancellation, rollback, private constraints and evidence invalidation. Scripted execution times do not predict live model latency.
+
+## Verification and observations
+
+- The [release offline manifest](../../../backend/evals/reports/pa04b_release_offline_v1/manifest.json) records a clean worktree at `a427239fdbb3b47f7d5c426d41a36c4015fbe0a3`. Earlier local reports are retained.
+- The PostgreSQL integration suite passed 19 tests. It covers same-key replay, competing keys, membership join and exit, role and budget changes, changed dates and revisions, removed history, independent time cards, cancellation, rollback and private output.
+- An empty disposable PostgreSQL instance upgraded through Alembic to `e04b20261217`. Historical migration checks remain separate.
+- The Trip Node tests passed 39 checks. The frontend direct-edit, workspace and final-approval checks passed 44. `pip check` and Harness map validation passed.
+- A local scripted API request measured 296.1 ms end to end. Read took 43.7 ms, execution 197.8 ms, publication 47.1 ms and acceptance 0.5 ms. The model reported 5 ms and no external provider was called. The read and publication timings include transaction acquisition and commit, so they bound lock holding time rather than measuring it directly. The sample is not a production latency estimate.
+- No remote CI ran for this local implementation. PR #131's earlier registry authentication failure remains a separate infrastructure issue.
 
 ## Remaining limits and handoff
 

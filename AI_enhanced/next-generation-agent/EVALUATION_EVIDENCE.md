@@ -30,4 +30,4 @@ The [closeout report](../../backend/evals/reports/pa04a_closeout_offline_v1/) bi
 
 ## PA-04B local integration
 
-The [frozen offline report](../../backend/evals/reports/pa04b_verified_offline_v1/) binds clean code `f5a311f022fcc2a2ec69318d1570990fc5780a72`. It records 10/16 passes, 7 full planning successes, zero false completions, zero false infeasibilities and no paid calls. The frozen validator false-positive count remains 1. The [phase record](phases/PA-04B_PRODUCT_INTEGRATION.md) separates product integration evidence from scripted model quality.
+The [frozen offline report](../../backend/evals/reports/pa04b_release_offline_v1/) binds clean code `a427239fdbb3b47f7d5c426d41a36c4015fbe0a3`. It records 10/16 passes, 7 full planning successes, zero false completions, zero false infeasibilities and no paid calls. The frozen validator false-positive count remains 1. The [phase record](phases/PA-04B_PRODUCT_INTEGRATION.md) separates product integration evidence from scripted model quality.
