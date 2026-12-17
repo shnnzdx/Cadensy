@@ -51,6 +51,11 @@ def route_record(origin, destination, origin_hour, destination_hour, leg, route,
             or route.origin_place_id != leg.origin_place_id or route.destination_place_id != leg.destination_place_id
             or route.mode != leg.mode or origin.day_date != destination.day_date):
         return None
+    for item, lat, lng in ((origin, route.origin_lat, route.origin_lon),
+                           (destination, route.destination_lat, route.destination_lon)):
+        if (item.lat is None or item.lng is None or not all(isfinite(v) for v in (lat, lng, item.lat, item.lng))
+                or abs(item.lat - lat) > 1e-6 or abs(item.lng - lng) > 1e-6):
+            return None
     cost = leg.estimated_cost
     if cost is None and leg.mode.value in {'walk', 'bicycle'}:
         cost_data = {'kind': 'exact', 'lower': 0, 'upper': 0, 'currency': None, 'upper_reliable': True}
@@ -94,7 +99,8 @@ def verified_cost(item, currency):
         return None
     cost = data.get('cost') or {}
     upper = cost.get('upper')
-    if (cost.get('currency') != currency or not cost.get('upper_reliable') or
+    if (cost.get('kind') not in ('exact', 'range') or cost.get('currency') != currency
+            or not cost.get('upper_reliable') or
             not isinstance(upper, (int, float)) or not isfinite(upper) or upper < 0):
         return None
     return upper
@@ -119,7 +125,8 @@ def published_costs(items, projection, currency):
             return None, None
         cost = route.get('cost') or {}
         value = cost.get('upper')
-        if (not cost.get('upper_reliable') or cost.get('currency') not in (None, currency)
+        if (cost.get('kind') not in ('exact', 'range') or not cost.get('upper_reliable')
+                or cost.get('currency') not in (None, currency)
                 or not isinstance(value, (int, float)) or not isfinite(value) or value < 0):
             return None, None
         total += value
