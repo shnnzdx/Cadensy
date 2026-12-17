@@ -2824,6 +2824,9 @@ def save_my_preferences(
         result = pref_service.save_mine(
             db, me, pref_service.PreferenceData(**body.model_dump())
         )
+    except pref_service.MembershipNotAuthorized as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except pref_service.PreferenceBudgetInvalid as exc:
         raise HTTPException(400, "ideal_budget_exceeds_maximum") from exc
     except pref_service.PreferenceDateOutOfTripRange as exc:
@@ -2842,6 +2845,9 @@ def add_my_constraint(
     _require_scoped_trip(db, me, trip_id)
     try:
         row, conflicts = pref_service.add_constraint(db, me, **body.model_dump())
+    except pref_service.MembershipNotAuthorized as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except (
         pref_service.UnknownConstraintKind,
         pref_service.InvalidConstraintParams,
@@ -2862,6 +2868,9 @@ def patch_my_constraint(
         row, conflicts = pref_service.update_constraint(
             db, me, constraint_id, params=body.params, importance=body.importance
         )
+    except pref_service.MembershipNotAuthorized as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except pref_service.InvalidConstraintParams as exc:
         raise HTTPException(422, str(exc)) from exc
     except pref_service.NotYours as exc:
@@ -2878,6 +2887,9 @@ def delete_my_constraint(
 ) -> dict:
     try:
         pref_service.delete_constraint(db, me, constraint_id)
+    except pref_service.MembershipNotAuthorized as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except pref_service.NotYours as exc:
         raise HTTPException(404, str(exc)) from exc
     db.commit()
