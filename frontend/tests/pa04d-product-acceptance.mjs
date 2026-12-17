@@ -88,7 +88,7 @@ async function preferences(session, interest = 'Culture', budget = '100', shareB
   const saved = page.waitForResponse(r => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith('/preferences/me'));
   await page.getByRole('button', { name: 'Save preferences' }).click();
   assert.equal((await saved).status(), 200);
-  record('preferences-saved', { interest });
+  record('preferences-saved');
 }
 async function startRun(session) {
   const { page } = session;
