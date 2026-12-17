@@ -2,7 +2,7 @@
 
 ## Status
 
-[Draft PR #132](https://github.com/shnnzdx/Cadensy/pull/132) is aligned to Main `a7f528c094eb9ddf6f8c822a7d21bedb4f7c0809` after [#131](https://github.com/shnnzdx/Cadensy/pull/131) merged. The earlier stacked review and CI remain historical evidence. Current CI results are recorded on #132. Architect Final Review remains pending. No merge of #132, deployment, runtime activation or paid evaluation was performed.
+[Draft PR #132](https://github.com/shnnzdx/Cadensy/pull/132) is aligned to Main `a7f528c094eb9ddf6f8c822a7d21bedb4f7c0809` after [#131](https://github.com/shnnzdx/Cadensy/pull/131) merged. The earlier stacked review and CI remain historical evidence. The [closeout CI](https://github.com/shnnzdx/Cadensy/actions/runs/49956811401) passed all six jobs at `e279485c8ce7bebc0b74527d3d389585b338edd4`, including both image proofs. The [push CI](https://github.com/shnnzdx/Cadensy/actions/runs/49956803409) also passed. The final documentation update is checked by the current CI linked on #132. Architect Final Review remains pending. No merge of #132, deployment, runtime activation or paid evaluation was performed.
 
 ## Approved decisions
 
