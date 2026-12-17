@@ -98,3 +98,57 @@ def test_new_source_check_rejects_duplicate_or_unmatched_evidence(monkeypatch):
     grounding["facts"][1]["supporting_excerpt"] = "Invented text"
     grade = grade_pilot_scenario(case=case, run_result=result, grounding=grounding)
     assert not grade.full_planning_success and grade.false_completion
+
+
+def test_s03_sources_are_recordable_through_real_tools():
+    from app.agents.planner_agent.completion import evaluate_requirements, requirements_from_goal
+    from app.agents.planner_agent.contracts import ConstraintEvaluationStatus, ResearchBudget
+    from app.agents.planner_agent.router import AdaptiveResearchRouter
+    from app.agents.planner_agent.tools import PlanningWorkspace, build_planner_tools
+    from evals.planner.dataset_v1 import build_brief_from_spec
+    from evals.planner.environment import build_frozen_readers
+
+    case = pilot_cases()[0]
+    brief = build_brief_from_spec(case.trip_brief_spec)
+    trip, places, search, fetch, geo, route, _ = build_frozen_readers(case, brief, product_equivalent=True)
+    ws = PlanningWorkspace("test", brief.trip_id, "eval-member-1", brief=brief, goal=case.user_task)
+    ws.completion_requirements = requirements_from_goal(case.user_task)
+    router = AdaptiveResearchRouter(budget=ResearchBudget(), evidence_store=ws.evidence_store,
+        protected_registry=ws.protected_registry, web_search_providers=search, web_extract_providers=fetch,
+        place_reader=places, geo_provider=geo, routing_provider=route)
+    tools = {t.name: t for t in build_planner_tools(
+        workspace=ws, trip_reader=trip, place_reader=places, research_router=router)}
+    tools["search_places"].invoke({"query": "Art Institute of Chicago"})
+    hits = tools["search_web"].invoke({"query": "Chicago Art Institute admission price"})["results"]
+    assert len(hits) == 2
+    for hit in hits:
+        result = tools["record_research_fact"].invoke({"subject_place_id": "chi-aic", "fact_type": "price",
+            "value": 32, "source_evidence_id": hit["evidence_id"], "supporting_excerpt": hit["snippet"],
+            "currency": "USD", "unit": "per_person", "audience": "adult"})
+        assert result["status"] == "supported"
+    checks = evaluate_requirements(ws.completion_requirements, ws)
+    assert checks and all(c.status is ConstraintEvaluationStatus.SATISFIED for c in checks)
+
+
+def test_r02_research_requirement_is_reachable_with_one_provider():
+    from app.agents.planner_agent.completion import evaluate_requirements, requirements_from_goal
+    from app.agents.planner_agent.contracts import ConstraintEvaluationStatus, ResearchBudget
+    from app.agents.planner_agent.router import AdaptiveResearchRouter
+    from app.agents.planner_agent.tools import PlanningWorkspace, build_planner_tools
+    from evals.planner.dataset_v1 import build_brief_from_spec
+    from evals.planner.environment import build_frozen_readers
+
+    case = pilot_cases()[2]
+    brief = build_brief_from_spec(case.trip_brief_spec)
+    trip, places, search, fetch, geo, route, _ = build_frozen_readers(case, brief, product_equivalent=True)
+    ws = PlanningWorkspace("test", brief.trip_id, "eval-member-1", brief=brief, goal=case.user_task)
+    ws.completion_requirements = requirements_from_goal(case.user_task)
+    router = AdaptiveResearchRouter(budget=ResearchBudget(), evidence_store=ws.evidence_store,
+        protected_registry=ws.protected_registry, web_search_providers=search, web_extract_providers=fetch,
+        place_reader=places, geo_provider=geo, routing_provider=route)
+    tools = {t.name: t for t in build_planner_tools(
+        workspace=ws, trip_reader=trip, place_reader=places, research_router=router)}
+    tools["search_web"].invoke({"query": "Kyoto walking research"})
+    tools["search_web"].invoke({"query": "Kyoto autumn gardens"})
+    checks = evaluate_requirements(ws.completion_requirements, ws)
+    assert checks and all(c.status is ConstraintEvaluationStatus.SATISFIED for c in checks)

@@ -60,3 +60,7 @@ The [baseline record](phases/PA-05A_REAL_WORLD_EVALUATION.md) records Pilot 04's
 ## PA-05A Pilot 04 controlled results
 
 The [authorized run](../../backend/evals/reports/pa05a_pilot04_controlled_v1/) at code `b0320b9c695de51eefcbb0952f0993eb1c25a6d5` produced 0/3 full plans, 36 main attempts, 21 frozen requests and no live or judge calls. Reported-token cost is estimated at $0.021032 off-peak or $0.042064 peak. Cost per successful plan is undefined. See the [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md) for case findings and comparison limits.
+
+## PA-05B/C local preparation
+
+The [historical offline run](../../backend/evals/reports/pa05bc_historical_offline_v1/) at `f309dc681df22b4e759a2868182a5f5f0e19739a` retained 10/16 passes and seven full plans. The [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md) separates the versioned scenario corrections from runtime changes. Pilot 05 has a dry-run plan only.

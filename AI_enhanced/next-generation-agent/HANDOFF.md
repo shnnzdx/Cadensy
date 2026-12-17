@@ -60,3 +60,7 @@ The [PA-05A record](phases/PA-05A_REAL_WORLD_EVALUATION.md) documents the zero-p
 ## PA-05A Pilot 04 closeout
 
 The Owner authorized one $1.00 controlled pilot. The [report](../../backend/evals/reports/pa05a_pilot04_controlled_v1/) binds code `b0320b9c695de51eefcbb0952f0993eb1c25a6d5`. S03, P02 and R02 all reached the main-call cap with 0/3 full plans. The [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md) records the evidence, cost estimates and hypotheses for Architect review. No rerun, optimization, Live evaluation, deployment or merge was performed.
+
+## PA-05B/C local closeout
+
+The local branch `codex/pa05bc-targeted-execution` builds on the unmerged #136 head. The [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md) documents the typed tool protocol, explicit model-note reconciliation, versioned scenarios and Pilot 05 dry run. The original 16-case offline run remains 10/16. No paid Pilot 05, Live run or push is authorized. Wait for Owner authorization and review #136's merge status before future delivery.

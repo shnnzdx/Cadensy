@@ -112,3 +112,39 @@ The model wall times observed were 16.003 s, 16.073 s and 13.057 s respectively.
 Pilot 03 passed S03 and P02 and failed R02. Its P02 submitted on the last legal turn, while R02 formed no draft. Pilot 04 produced a valid R02 draft and an invalid P02 draft, with S03 still lacking the required evidence. Runtime code, deadline, context profile, grader and possibly served model revision differ. Each case has one stochastic sample. No statistically significant improvement or single-mechanism cause is established.
 
 The strongest observed bottleneck is the 12-attempt cap in all three cases, well before the 120 s deadline. Proposed investigations for Architect review are the research-to-draft transition for S03, the unfilled-needs feedback and repair path for P02, and the valid-draft-to-submit transition for R02. These are hypotheses for future controlled tests. No optimization or additional pilot was performed.
+
+## PA-05B/C — targeted execution preparation
+
+Local code commit `f309dc681df22b4e759a2868182a5f5f0e19739a` is based on the Pilot 04 PR head `dfe7f286187a745c734b6a2ee2fdb59bff8297f4`. [PR #136](https://github.com/shnnzdx/Cadensy/pull/136) was open and unmerged at preparation. This local branch therefore retains that ancestry. Recheck Main after Owner merge before publishing subsequent work.
+
+### Reachability and evidence
+
+| Original case | Product-equivalent reachability | Evidence and change |
+| --- | --- | --- |
+| S03 | Unreachable | V1 exposes the price through Tavily only. The product-equivalent environment removes Tavily, and the V1 grader requires two provider names. The new scenario exposes two independently worded price sources through DeepSeek Search. |
+| P02 | Reachable | The original place and directional route fixtures suffice. A scripted product-equivalent run passed. Pilot 04 retained a route blocker after the route was obtained. The original case and grader remain in use. |
+| R02 | Unreachable | The runtime requires three distinct source URLs and two successful queries. V1 has two documents. The new scenario has three meaningful sources on distinct domains; a real tool-level test satisfies the requirement with two queries. |
+
+The new S03 scenario uses a versioned independent-source check alongside the existing grader. It requires matching supported facts from two distinct publisher domains and different excerpts. The historical provider-count rule remains unchanged for V1. The new S03 and R02 scores cannot be compared directly with Pilot 04. The [scenario definitions](../../../backend/evals/planner/scenarios_pa05bc.py) are separate from V1; no Oracle is supplied to the Agent.
+
+### Runtime changes
+
+The Pilot 04 Skeleton requests contained unsupported day fields and placeholder place IDs. The tool now declares typed day and candidate fields, rejects extra fields, and gives an initial objectives-only example. Candidate IDs must be discovered. Semantic rejections identify the next action.
+
+Model notes remain distinct from caller requirements and hard constraints. Validation identifies the note-review action. An explicit reconciliation request clears model notes only after the current draft passes independent constraint validation and all caller requirements are satisfied. Changed authorization, missing evidence and invalid drafts still block reconciliation. Revalidation or reoptimization is required afterward. The finalization reserve preserves research access while required tasks remain outstanding.
+
+These changes address confirmed protocol and state issues. Whether the model uses the new feedback efficiently remains unmeasured.
+
+### Verification
+
+The [historical offline run](../../../backend/evals/reports/pa05bc_historical_offline_v1/) binds clean code `f309dc681df22b4e759a2868182a5f5f0e19739a`. It retained 10/16 passes, seven full plans, zero false completions and infeasibilities, and one historical validator disagreement. Historical reports remain unchanged. Focused schema, reconciliation, completion and evaluation regressions passed (83 tests). Tool-level tests demonstrate reachable S03 and R02 evidence and reject stale authorization and missing required goals.
+
+### Pilot 05 dry run
+
+From `backend`, run `python -m evals.planner.pa05bc` for the zero-paid plan. The shared configuration uses `deepseek-v4-flash`, disabled thinking, temperature 0.2, 32K context, 2048 output tokens and 120 seconds per case. One arm has three cases, 36 main attempts, nine summary attempts, 72 frozen requests and zero live or judge calls.
+
+Configuration fingerprint `1401adb1a40d9bcb4bc1439a35f85798fc0e9cbd24c0c6b95e2868bdd3a7ed0c`. Scenario content SHA-256 `dac0dc948378094c28ff40d08b9fc35d25c92d81c68df4f5166acee801f60b70`. Planner source hash `68e2857a38acfcfc9781e857b26557b4dfc7fcbbaffaa1e964269d7e3784d8fc`.
+
+Estimated model cost per arm is $0.2713–$0.5426 at maximum attempts and cache-miss input, subject to the published pricing assumptions. A comparison of both runtimes needs a separately authorized budget for two arms, up to 72 main, 18 summary and 144 frozen requests in total. Use identical versioned scenarios, grader and limits for both arms. Record the runtime SHA for each and keep Pilot 04 as historical evidence. The baseline runtime needs the evaluation-only scenario and grader adapter applied to its checkout before a comparable run.
+
+Report full success, false completion/infeasibility, schema and Skeleton rejections, first/valid draft timing and attempts, required-task gaps, note-review findings, latency and cost per successful plan. Note-review findings are observed proxies for stale notes; their cause requires trace review. No paid Pilot 05, Live evaluation, push, merge or deployment was performed.
