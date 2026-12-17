@@ -234,3 +234,33 @@ def test_actual_dispatcher_idle_two_trips_and_recovery(product, monkeypatch):
             await runner.stop()
             await task
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("change", ["visibility", "role", "removed"])
+def test_disclosure_rechecks_current_membership_and_visibility(product, change):
+    from app.db.models import Preference, TripMembership
+    factory, client, headers, trip, _ = product
+    first = enqueue(product)
+    job = claim(factory)
+    with factory.begin() as db:
+        runs.terminate(db, trip["id"], job[0], "worker-one", job[3], "blocked", "PLANNING_BLOCKED",
+                       ["REQUIRED_BUDGET_EXCEEDED"])
+    url = f"/api/trips/{trip['id']}/generation-runs/{first['run_id']}"
+    assert client.get(url, headers=headers).json()["disclosures"] == ["REQUIRED_BUDGET_EXCEEDED"]
+    with factory.begin() as db:
+        if change == "visibility":
+            pref = db.scalar(select(Preference).where(Preference.trip_membership_id == trip["membership_id"]))
+            pref.budget_visibility = "planning_only" if pref.budget_visibility != "planning_only" else "everyone"
+        else:
+            member = db.get(TripMembership, trip["membership_id"])
+            if change == "role":
+                member.role = "participant"
+            else:
+                member.status = "removed"
+    response = client.get(url, headers=headers)
+    if change == "removed":
+        assert response.status_code in (403, 404)
+    else:
+        assert response.status_code == 200
+        assert response.json()["disclosures"] == []
+        assert response.json()["safe_reason_code"] == "PLANNING_BLOCKED"
