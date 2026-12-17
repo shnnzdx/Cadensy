@@ -51,4 +51,8 @@ The [acceptance report](phases/PA-04D_PRODUCT_ACCEPTANCE.md) records real Chromi
 
 ## PA-04D Architect approval
 
-[PR #135](https://github.com/shnnzdx/Cadensy/pull/135) was approved at `d05ae7e94062a52785a3d998854191529973b987`. [Final CI](https://github.com/shnnzdx/Cadensy/actions/runs/50110417213) passed six jobs. The [phase record](phases/PA-04D_PRODUCT_ACCEPTANCE.md) preserves the controlled A–F evidence and limitations. No new frozen evaluation was run. The actual merge commit and Main CI remain to be recorded after Owner merge.
+[PR #135](https://github.com/shnnzdx/Cadensy/pull/135) was approved at `d05ae7e94062a52785a3d998854191529973b987`. [Final CI](https://github.com/shnnzdx/Cadensy/actions/runs/50110417213) passed six jobs. The [phase record](phases/PA-04D_PRODUCT_ACCEPTANCE.md) preserves the controlled A–F evidence and limitations. Merge commit `6977435f769df1781776a34e0996b492ed672060` passed [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50122387504), six jobs.
+
+## PA-05A evaluation preparation
+
+The [baseline record](phases/PA-05A_REAL_WORLD_EVALUATION.md) records Pilot 04's zero-paid dry run, proposed limits, independent live cases and historical failure hypotheses. No new paid results are available.

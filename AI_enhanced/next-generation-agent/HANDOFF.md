@@ -50,3 +50,9 @@ PA-04C merged through [#134](https://github.com/shnnzdx/Cadensy/pull/134) at `c4
 ## PA-04D Architect final approval
 
 Architect approved [#135](https://github.com/shnnzdx/Cadensy/pull/135) at `d05ae7e94062a52785a3d998854191529973b987`. [Final CI](https://github.com/shnnzdx/Cadensy/actions/runs/50110417213) passed six jobs. The PR is ready for Owner merge. After merge, record the actual merge commit and Main CI in the existing phase records. PA-04 then closes as COMPLETE — Controlled Product Engineering & Acceptance. PA-05 awaits Owner and Architect research and architecture discussion. No paid evaluation, live provider experiment, production activation, deployment or Legacy deletion is authorized.
+
+## PA-05A local evaluation preparation
+
+PA-04D merged at `6977435f769df1781776a34e0996b492ed672060`; [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50122387504) passed six jobs. PA-04 is COMPLETE — Controlled Product Engineering & Acceptance. The previous approval checkpoint is retained above.
+
+The [PA-05A record](phases/PA-05A_REAL_WORLD_EVALUATION.md) documents the zero-paid Pilot 04 plan and live evaluation limits. Await Owner authorization before any paid call. Live execution remains disabled pending independent fact review. No production activation or deployment was performed.
