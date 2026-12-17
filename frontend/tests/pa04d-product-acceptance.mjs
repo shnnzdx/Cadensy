@@ -167,7 +167,8 @@ async function editTime(session, index, value) {
     const saved = session.page.waitForResponse(r => r.request().method() === 'POST'
       && new URL(r.url()).pathname.endsWith('/card-operations'), { timeout: 6000 }).catch(() => null);
     await input.fill(value);
-    await input.press('Tab');
+    await input.press('Enter');
+    if (await input.count()) await input.blur();
     await saved;
     const read = await api(session, '/api/plans/' + session.trip.plan_id + '/workspace');
     if (read.body.time_cards[index]?.time_value === expected) {
