@@ -23,7 +23,7 @@
 | PA-03D — Adaptive Repair | [Record](phases/PA-03D_ADAPTIVE_REPAIR.md) | [#130](https://github.com/shnnzdx/Cadensy/pull/130) |
 | PA-04A — Product Contract | [Record](phases/PA-04A_PRODUCT_CONTRACT.md) | [#131](https://github.com/shnnzdx/Cadensy/pull/131), merged |
 | PA-04B — Product Integration | [Record](phases/PA-04B_PRODUCT_INTEGRATION.md) | [#132](https://github.com/shnnzdx/Cadensy/pull/132), merged at `927e5e8c41e1525303e2e7e66283b4288ef28985` |
-| PA-04C — Generation Lifecycle | [Record](phases/PA-04C_GENERATION_LIFECYCLE.md) | Local implementation, Architect Review pending |
+| PA-04C — Generation Lifecycle | [Record](phases/PA-04C_GENERATION_LIFECYCLE.md) | [Draft #134](https://github.com/shnnzdx/Cadensy/pull/134), Architect Final Review pending |
 
 [Evaluation evidence index](EVALUATION_EVIDENCE.md) · [Architect continuation](HANDOFF.md)
 

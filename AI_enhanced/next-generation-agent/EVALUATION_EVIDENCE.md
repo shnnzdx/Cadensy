@@ -39,3 +39,8 @@ The [frozen closeout report](../../backend/evals/reports/pa04b_integrity_closeou
 ## PA-04C local evaluation
 
 The [frozen report](../../backend/evals/reports/pa04c_offline_v1/) binds clean code 3f0b99d718fa82623223547516a4b196abd523ed. It retains 10/16 passes, 7 full planning successes, zero false completions and false infeasibilities, one historical validator false positive and zero paid calls. The [controlled benchmark](../../backend/evals/reports/pa04c_generation_benchmark_v1.json) uses five samples per mode and a synthetic delay. Acknowledgement improved, end-to-end latency did not. Prior reports remain unchanged.
+
+
+## PA-04C Architect closeout
+
+The [frozen offline report](../../backend/evals/reports/pa04c_architect_closeout_offline_v1/) binds clean code `1d4d82fb814bb07e3d62fca845b5d90127d4edf9`. It retains 10/16 passes, seven full plans, zero false completions and infeasibilities, zero safety violations and one historical validator false positive. No paid calls were made. The [actual dispatcher report](../../backend/evals/reports/pa04c_actual_dispatcher_v1.json) measures a single controlled, deliberately held execution through the running dispatcher. The earlier blocking comparison remains preserved.

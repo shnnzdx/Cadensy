@@ -1,0 +1,45 @@
+{
+  "ack_ms": [
+    35.29,
+    47.96
+  ],
+  "first_progress_ms": 263,
+  "two_trip_elapsed_ms": 2331.7,
+  "workspace_read_ms": 18.25,
+  "first_run_metrics": {
+    "queue_wait_ms": 5,
+    "first_progress_ms": 263,
+    "execution_ms": 2103.0,
+    "provider_call_ms": 0.0,
+    "provider_wall_ms": 0.0,
+    "provider_calls": 0,
+    "optimization_repair_call_ms": 0.0,
+    "validation_call_ms": 16.0,
+    "model_ms": 15,
+    "main_attempts": 5,
+    "summary_attempts": 0,
+    "cache_hits": 0,
+    "input_tokens_reported": null,
+    "output_tokens_reported": null,
+    "publication_precommit_ms": 70.57
+  },
+  "second_run_metrics": {
+    "queue_wait_ms": 6,
+    "first_progress_ms": 219,
+    "execution_ms": 2096.45,
+    "provider_call_ms": 0.0,
+    "provider_wall_ms": 0.0,
+    "provider_calls": 0,
+    "optimization_repair_call_ms": 0.0,
+    "validation_call_ms": 18.0,
+    "model_ms": 8,
+    "main_attempts": 5,
+    "summary_attempts": 0,
+    "cache_hits": 0,
+    "input_tokens_reported": null,
+    "output_tokens_reported": null,
+    "publication_precommit_ms": 68.95
+  },
+  "conditions": "Actual serve, local PostgreSQL, scripted runtime, held execution until queue recovery; one controlled run",
+  "code_sha": "1d4d82fb814bb07e3d62fca845b5d90127d4edf9"
+}
