@@ -42,7 +42,7 @@ Run from backend with a disposable local PostgreSQL TEST_DATABASE_URL and the ex
 
 - python -m pytest tests -q --disable-warnings
 - python -m pytest tests/test_pa04c_generation_lifecycle.py tests/test_activation_migration_postgres.py tests/test_v040_schema_migration.py -q
-- CADENSY_RUN_LIFECYCLE_BENCHMARK=1 python -m pytest tests/test_pa04c_generation_benchmark.py -q
+- CADENSY_RUN_LIFECYCLE_BENCHMARK=1 python -m pytest tests/manual/pa04c_generation_benchmark.py -q
 - python -m evals.planner --mode offline --output <new-report-directory>
 - python -m pip check
 - From frontend, npm test. From trip, npm run build and CADENSY_RUN_GENERATION_BROWSER=1 node --test tests/generation-lifecycle.browser.test.mjs.
@@ -82,3 +82,14 @@ The runner retains two global valid leases, two local workers, 32 queued runs an
 PA-04D can use the existing run contract and scoped recovery hooks after Owner authorization. Full product browser acceptance and production resource observations remain open. No PA-04D implementation, paid evaluation, deployment, Legacy deletion or production activation was performed. Remote checks are tracked on [PR #134](https://github.com/shnnzdx/Cadensy/pull/134/checks).
 
 The [code-head CI run](https://github.com/shnnzdx/Cadensy/actions/runs/49975978046) passed the classifier, backend full regression and strict skip gate, both backend image proofs, and frontend regression/build. The documentation-only check was skipped by the workflow classifier. The final documentation commit triggers a fresh PR check, tracked on the PR.
+
+
+## FIX-05 disclosure consistency
+
+The latest authorized status may update disclosure and action availability at the same lifecycle version. Context epochs, request sequences, run identity, monotonic versions and terminal state protection remain in force. The workspace notice derives from the current projection and disappears when the disclosure is withdrawn. A rejected generation response produces no success notice.
+
+Publication changes the authoritative plan fingerprint. For a successful run, the original organizer can receive the currently re-derived preference-submission notice after publication. Historical budget and goal diagnostics still require the original full facts and visibility fingerprint. The publication candidate freshness checks remain unchanged.
+
+The [targeted test](../../../backend/tests/test_pa04c_closeout.py) publishes a real scripted Runtime-to-Product plan with an unsubmitted participant, then changes visibility and membership. The [frontend contract tests](../../../trip/tests/generation-lifecycle.test.mjs) cover same-version withdrawal, action availability, stale responses and terminal protection. No Planner intelligence, validator, dataset, grader or performance experiment was changed.
+
+FIX-05 verification on code SHA `d6f9a823095cd2687693c6f9af1870f59ce738b8` passed 48 targeted PostgreSQL and publication tests, including the PA-04C lifecycle suite. Full backend regression passed 1,449 tests with zero JUnit skips and 10 existing warnings. Frontend regression passed 358 tests with one opt-in browser test skipped. The generation contract tests passed separately. Final remote CI is recorded on the PR checks page.

@@ -37,3 +37,8 @@ PA-04B completed and [PR #132](https://github.com/shnnzdx/Cadensy/pull/132) merg
 ## PA-04C targeted closeout
 
 Draft [PR #134](https://github.com/shnnzdx/Cadensy/pull/134) contains FIX-01–04 and awaits Architect Final Review. The [phase record](phases/PA-04C_GENERATION_LIFECYCLE.md) records admission and recovery, response fencing, safe disclosures and actual dispatcher evidence. Clean evaluation SHA is 1d4d82fb814bb07e3d62fca845b5d90127d4edf9. Backend 1,448 passed with zero JUnit skips. Frontend 355 passed with one opt-in browser test passed separately. The [PR checks](https://github.com/shnnzdx/Cadensy/pull/134/checks) own the current CI result. PA-04D requires separate Owner authorization. No merge, deployment or paid evaluation was performed.
+
+
+## PA-04C final disclosure closeout
+
+FIX-05 separates lifecycle versions from current authorization projections. Successful publication rechecks the organizer's current preference-submission disclosure. The workspace notice follows the latest projection. [Draft PR #134](https://github.com/shnnzdx/Cadensy/pull/134) remains open for Architect Final Review. See the [phase record](phases/PA-04C_GENERATION_LIFECYCLE.md) for verification and [PR checks](https://github.com/shnnzdx/Cadensy/pull/134/checks) for final CI. PA-04D remains separately authorized.
