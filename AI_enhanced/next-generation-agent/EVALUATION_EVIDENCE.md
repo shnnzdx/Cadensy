@@ -51,4 +51,28 @@ The [acceptance report](phases/PA-04D_PRODUCT_ACCEPTANCE.md) records real Chromi
 
 ## PA-04D Architect approval
 
-[PR #135](https://github.com/shnnzdx/Cadensy/pull/135) was approved at `d05ae7e94062a52785a3d998854191529973b987`. [Final CI](https://github.com/shnnzdx/Cadensy/actions/runs/50110417213) passed six jobs. The [phase record](phases/PA-04D_PRODUCT_ACCEPTANCE.md) preserves the controlled A–F evidence and limitations. No new frozen evaluation was run. The actual merge commit and Main CI remain to be recorded after Owner merge.
+[PR #135](https://github.com/shnnzdx/Cadensy/pull/135) was approved at `d05ae7e94062a52785a3d998854191529973b987`. [Final CI](https://github.com/shnnzdx/Cadensy/actions/runs/50110417213) passed six jobs. The [phase record](phases/PA-04D_PRODUCT_ACCEPTANCE.md) preserves the controlled A–F evidence and limitations. Merge commit `6977435f769df1781776a34e0996b492ed672060` passed [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50122387504), six jobs.
+
+## PA-05A evaluation preparation
+
+The [baseline record](phases/PA-05A_REAL_WORLD_EVALUATION.md) records Pilot 04's zero-paid dry run, proposed limits, independent live cases and historical failure hypotheses. The subsequent authorized execution is recorded below.
+
+## PA-05A Pilot 04 controlled results
+
+The [authorized run](../../backend/evals/reports/pa05a_pilot04_controlled_v1/) at code `b0320b9c695de51eefcbb0952f0993eb1c25a6d5` produced 0/3 full plans, 36 main attempts, 21 frozen requests and no live or judge calls. Reported-token cost is estimated at $0.021032 off-peak or $0.042064 peak. Cost per successful plan is undefined. See the [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md) for case findings and comparison limits.
+
+## PA-05B/C local preparation
+
+The [historical offline run](../../backend/evals/reports/pa05bc_historical_offline_v1/) at `f309dc681df22b4e759a2868182a5f5f0e19739a` retained 10/16 passes and seven full plans. The [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md) separates the versioned scenario corrections from runtime changes. Pilot 05 has a dry-run plan only.
+
+Pilot 05 comparative evidence preserves [Control](../../backend/evals/reports/pa05bc_pilot05_control_v1/) and [Treatment](../../backend/evals/reports/pa05bc_pilot05_treatment_v1/). Both scored 0/3 full plans. See the [case analysis](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05bc--pilot-05-comparative-evaluation) for limitations and cost estimates.
+
+The [Draft reliability offline report](../../backend/evals/reports/pa05bc_draft_reliability_offline_v1/) binds code af338b539faa7112583a735d8b210ec86644c6e. Pilot 06 remains a dry run.
+
+[Pilot 06 incident record](../../backend/evals/reports/pa05bc_pilot06_controlled_v1/) preserves the interrupted run and unknown metrics. No quality comparison is available.
+
+The [reliability hotfix record](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--evaluation-reliability-hotfix) documents zero-paid fault injection, offline checkpoint replay and the P02/R02-only dry run. The original incident and historical evaluations remain unchanged.
+
+[Pilot 06 continuation](../../backend/evals/reports/pa05bc_pilot06_remaining_v1/) ran P02 and R02 once under the Owner's $0.50 authorization. P02 passed and R02 exhausted its model-call budget with unfilled planning needs. The [case comparison](../../backend/evals/reports/pa05bc_pilot06_remaining_v1/failure_analysis.md) uses only the same two Pilot 05 Treatment cases. S03 remains unknown.
+
+Architect accepted the pilot engineering work at `011df515d934f6d1bab9c486fcc5512a255381f8`. The [push CI](https://github.com/shnnzdx/Cadensy/actions/runs/50169759867) passed. The [PR CI](https://github.com/shnnzdx/Cadensy/actions/runs/50169770079) was still running its backend check at closeout review. See the [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05-pilot-closeout-and-next-stage-gate) for the scope and merge gate.

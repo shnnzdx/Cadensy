@@ -1,0 +1,15 @@
+{
+  "status": "COMPLETE",
+  "failure": null,
+  "actual_global_usage": {
+    "cases_executed": 2,
+    "usage_complete": true,
+    "unmetered_cases": 0,
+    "planner_model_attempts": 20,
+    "summary_model_attempts": 0,
+    "frozen_research_requests": 15,
+    "live_paid_provider_requests": 0,
+    "research_requests": 15,
+    "judge_calls": 0
+  }
+}

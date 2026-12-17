@@ -1,0 +1,15 @@
+{
+  "report_status": "infrastructure_error_before_report_write",
+  "full_planning_success": null,
+  "schema_rejections": null,
+  "malformed_tool_calls": null,
+  "successful_drafts": null,
+  "main_model_attempts": null,
+  "total_latency_seconds": null,
+  "estimated_cost_usd": null,
+  "cost_per_successful_plan": null,
+  "false_completion": null,
+  "false_infeasibility": null,
+  "comparison_reference": "pa05bc_pilot05_treatment_v1",
+  "reason": "Run data lost before report serialization"
+}

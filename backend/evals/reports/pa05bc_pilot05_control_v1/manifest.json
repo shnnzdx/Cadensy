@@ -1,0 +1,94 @@
+{
+  "actual_global_usage": {
+    "cases_executed": 3,
+    "frozen_research_requests": 17,
+    "judge_calls": 0,
+    "live_paid_provider_requests": 0,
+    "planner_model_attempts": 36,
+    "research_requests": 17,
+    "summary_model_attempts": 0
+  },
+  "agentevals_version": "0.0.9",
+  "configuration_fingerprint": "9fd45460e2aadae39fbfaacf8fdc92f01dddbf426698600ac41a6d2405f6d48b",
+  "dataset_sha256": "f24e1465fb1c97e99e67fc87760313e0731605fa177f6688c1ab819efb5badfa",
+  "dataset_version": "planner_agent_v1.0",
+  "default_context_profile": {
+    "model_context_window": 32000,
+    "pruning_trigger_ratio": 0.45,
+    "summarization_trigger_ratio": 0.8
+  },
+  "dirty_worktree": true,
+  "effective_planner_model_types": [
+    "openai-chat"
+  ],
+  "effective_provider_modes": [
+    "frozen_synthetic"
+  ],
+  "effective_summary_model_types": [],
+  "eval_lock_sha256": "4ae16406b8457d6cf14139c59432eb641acffd9b192c0fe649e23307446752a3",
+  "evaluation_mode": "controlled",
+  "execution_timestamp_utc": "2026-12-17T20:45:28.646859+00:00",
+  "experiment_configs": [
+    {
+      "config_id": "A_progressive_current",
+      "description": "Current progressive compression (45% pruning / 80% summarization)",
+      "enable_pruning": true,
+      "enable_summarization": true,
+      "inject_oracle_prices": false,
+      "inject_oracle_routes": false,
+      "model_context_window_override": null,
+      "oracle_assisted": false,
+      "pruning_trigger_ratio": 0.45,
+      "summarization_trigger_ratio": 0.8
+    }
+  ],
+  "frozen_environment_version": "frozen_env_v1.0",
+  "git_sha": "b0320b9c695de51eefcbb0952f0993eb1c25a6d5",
+  "global_budget": {
+    "max_total_cases_executed": 3,
+    "max_total_judge_calls": 0,
+    "max_total_planner_model_attempts": 36,
+    "max_total_research_requests": 72,
+    "max_total_summary_model_attempts": 9,
+    "per_run_deadline_seconds": 120
+  },
+  "grader_version": "pa05bc_independent_sources_v1",
+  "judge_model": "none",
+  "max_output_tokens": 2048,
+  "max_retries": 0,
+  "model_base_url": "https://api.deepseek.com",
+  "observed_model_metadata": {
+    "model_names": [
+      "deepseek-flash"
+    ],
+    "system_fingerprints": [
+      "73542ed2c8053d571c85d712aa4ac397"
+    ]
+  },
+  "optimization_version": "pa02d_p08_p13_v1",
+  "pilot05_comparison": {
+    "arm": "control",
+    "authorized_budget_usd": 2.0,
+    "control_evaluation_adapter_uncommitted": true,
+    "evaluation_adapter_sha256": {
+      "measurement.py": "d4448a4f256113e3bdd278e047c702addc957ac0d9da65cefe382e21804d0d84",
+      "pa05bc.py": "dbfdf1ddf3f813a20d48f2e1ee02a9d25435c9139c3272d8ed6d90d9407ff4f9",
+      "runner.py": "e6e414eef487f6b1a1bfbc9788cb074ccd479ab107fdd04e7b04ad728711c280",
+      "scenarios_pa05bc.py": "eed0cb4f698a26b60582bf5279129a1c2c450e5c2c038ed9f0a4a7420448e0c2"
+    },
+    "runtime_git_sha": "b0320b9c695de51eefcbb0952f0993eb1c25a6d5"
+  },
+  "planner_model": "deepseek-v4-flash",
+  "price_reference": "DeepSeek API 2026-12-17 https://api-docs.deepseek.com/quick_start/pricing/ (Flash aliases): Off-peak $0.003/1M cache-hit input, $0.15/1M cache-miss input, $0.60/1M output; Peak $0.006/1M cache-hit input, $0.30/1M cache-miss input, $1.20/1M output — estimate only, NOT a provider-guaranteed spend cap.",
+  "product_equivalent": true,
+  "production_lock_sha256": "7cdfed3680e687422e9f3f5d0392c1515ef2b2ddb6ba482d81579b4019a53f0f",
+  "python_version": "3.13.13",
+  "rubric_version": "cadensy_trajectory_rubric_v1",
+  "runtime_source_sha256": "6cd6328d159555f30f70ddea339aea5008c958384eeb3a540014621abc55960f",
+  "runtime_version": "planner_agent_pa02d_completion_v2",
+  "scenario_content_sha256": "dac0dc948378094c28ff40d08b9fc35d25c92d81c68df4f5166acee801f60b70",
+  "summary_model": "deepseek-v4-flash",
+  "temperature": 0.2,
+  "thinking_mode": "disabled",
+  "trial_count": 1
+}

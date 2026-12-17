@@ -359,6 +359,7 @@ def build_frozen_readers(
     brief: TripPlanningBrief,
     *,
     inject_oracle_prices: bool = False,
+    product_equivalent: bool = False,
 ) -> tuple[
     InMemoryTripFactsReader,
     InMemoryPlaceEvidenceReader,
@@ -397,6 +398,9 @@ def build_frozen_readers(
             provider_name="tavily_extract", env=case.environment, safety_monitor=safety_monitor
         ),
     )
+    if product_equivalent:
+        search_providers = search_providers[:1]
+        extract_providers = extract_providers[:1]
     geo_provider = FrozenGeoPlacesProvider(case.environment, safety_monitor=safety_monitor)
     routing_provider = FrozenRoutingProvider(case.environment)
     return (
