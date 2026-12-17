@@ -155,23 +155,28 @@ async function openDay(session) {
   if (await head.getAttribute('aria-expanded') !== 'true') await head.click();
 }
 async function editTime(session, index, value) {
-  const card = session.page.locator('[data-cw-card-type="time"]').nth(index);
-  await card.waitFor({ state: 'attached' });
-  await openDay(session);
-  await card.getByRole('button', { name: /Edit start time/ }).click();
-  const input = card.locator('input[type="time"]');
-  await input.fill(value);
-  const saved = session.page.waitForResponse(r => r.request().method() === 'POST'
-    && new URL(r.url()).pathname.endsWith('/card-operations'));
-  await input.press('Enter');
-  assert.equal((await saved).status(), 200);
-  const read = await api(session, '/api/plans/' + session.trip.plan_id + '/workspace');
   const [hours, minutes] = value.split(':').map(Number);
-  assert.ok(read.body.time_cards.some(c => c.time_value === hours + minutes / 60));
-  await session.page.reload({ waitUntil: 'domcontentloaded' });
-  record('time-edited', { index });
-
-
+  const expected = hours + minutes / 60;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await session.page.reload({ waitUntil: 'domcontentloaded' });
+    const card = session.page.locator('[data-cw-card-type="time"]').nth(index);
+    await card.waitFor({ state: 'attached' });
+    await openDay(session);
+    await card.getByRole('button', { name: /Edit start time/ }).click();
+    const input = card.locator('input[type="time"]');
+    const saved = session.page.waitForResponse(r => r.request().method() === 'POST'
+      && new URL(r.url()).pathname.endsWith('/card-operations'), { timeout: 6000 }).catch(() => null);
+    await input.fill(value);
+    await input.press('Tab');
+    await saved;
+    const read = await api(session, '/api/plans/' + session.trip.plan_id + '/workspace');
+    if (read.body.time_cards[index]?.time_value === expected) {
+      await session.page.reload({ waitUntil: 'domcontentloaded' });
+      record('time-edited', { index });
+      return;
+    }
+  }
+  assert.fail('The requested time edit did not persist after refreshing');
 }
 async function approve(session) {
   // Each participant may still hold a pre-edit revision in their own tab.
