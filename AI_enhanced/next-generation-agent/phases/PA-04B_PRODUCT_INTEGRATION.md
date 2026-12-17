@@ -38,13 +38,15 @@ The run boundary accepts cancellation and propagates it to the Planner lifecycle
 
 ## Evidence
 
-The [frozen offline report](../../../backend/evals/reports/pa04b_release_offline_v1/) binds to clean code SHA `a427239fdbb3b47f7d5c426d41a36c4015fbe0a3`. It records 10/16 passes, 7 full planning successes, zero false completions, zero false infeasibilities and zero paid requests. The frozen validator false-positive metric remains 1. S02, S03, K01, K03, H01 and R02 remain failures. Historical reports, dataset and graders are unchanged.
+The [frozen offline report](../../../backend/evals/reports/pa04b_architect_offline_v1/) binds to clean code SHA `c762b91e98732f041e3575d8ef6068e5a9155a6d`. It records 10/16 passes, 7 full planning successes, zero false completions, zero false infeasibilities and zero paid requests. The frozen validator false-positive metric remains 1. S02, S03, K01, K03, H01 and R02 remain failures. Historical reports, dataset and graders are unchanged.
 
 The PostgreSQL integration tests exercise a real scripted Planner, authenticated API creation and preference submission, publication and workspace reads, replay, competing keys, stale inputs, cancellation, rollback, private constraints and evidence invalidation. Scripted execution times do not predict live model latency.
 
 ## Verification and observations
 
-- The [release offline manifest](../../../backend/evals/reports/pa04b_release_offline_v1/manifest.json) records a clean worktree at `a427239fdbb3b47f7d5c426d41a36c4015fbe0a3`. Earlier local reports are retained.
+- The full backend regression passed 1,401 tests in 287.59 seconds with 10 warnings. The final focused PostgreSQL integration run passed 19 tests.
+
+- The [release offline manifest](../../../backend/evals/reports/pa04b_architect_offline_v1/manifest.json) records a clean worktree at `c762b91e98732f041e3575d8ef6068e5a9155a6d`. Earlier local reports are retained.
 - The PostgreSQL integration suite passed 19 tests. It covers same-key replay, competing keys, membership join and exit, role and budget changes, changed dates and revisions, removed history, independent time cards, cancellation, rollback and private output.
 - An empty disposable PostgreSQL instance upgraded through Alembic to `e04b20261217`. Historical migration checks remain separate.
 - The Trip Node tests passed 39 checks. The frontend direct-edit, workspace and final-approval checks passed 44. `pip check` and Harness map validation passed.
