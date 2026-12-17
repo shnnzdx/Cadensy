@@ -85,4 +85,4 @@ PR #136 merged at `1e5cedebc6fa6ad47a371ddb651d8ac13f8b3e22` and [Main CI](https
 
 ## PA-05 — Pilot 07 controlled Holdout
 
-[Pilot 07](../../../backend/evals/reports/pa05_pilot07_holdout_v1/) completed H02 and H03 once each under the Owner's USD 0.50 authorization. Both passed, with 17 main attempts, 12 frozen requests and estimated model cost of USD 0.009185–0.018371. H01 remains blocked and L01 was not run. See the [phase analysis](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--pilot-07-controlled-holdout-results). Await Architect review.
+[Pilot 07](../../backend/evals/reports/pa05_pilot07_holdout_v1/) completed H02 and H03 once each under the Owner's USD 0.50 authorization. Both passed, with 17 main attempts, 12 frozen requests and estimated model cost of USD 0.009185–0.018371. H01 remains blocked and L01 was not run. See the [phase analysis](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--pilot-07-controlled-holdout-results). Await Architect review.

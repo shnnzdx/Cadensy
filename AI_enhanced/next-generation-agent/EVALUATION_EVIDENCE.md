@@ -85,4 +85,4 @@ See the [final preflight](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--holdout-
 
 ## PA-05 — Pilot 07 evidence
 
-The [controlled Holdout report](../../../backend/evals/reports/pa05_pilot07_holdout_v1/) binds the clean evaluation SHA and retains per-case checkpoints and redacted traces. H02/H03 passed 2/2. [Case analysis](../../../backend/evals/reports/pa05_pilot07_holdout_v1/failure_analysis.md) separates the blocked H01 from executed cases and records token-based cost estimates. L01 remains unexecuted.
+The [controlled Holdout report](../../backend/evals/reports/pa05_pilot07_holdout_v1/) binds the clean evaluation SHA and retains per-case checkpoints and redacted traces. H02/H03 passed 2/2. [Case analysis](../../backend/evals/reports/pa05_pilot07_holdout_v1/failure_analysis.md) separates the blocked H01 from executed cases and records token-based cost estimates. L01 remains unexecuted.
