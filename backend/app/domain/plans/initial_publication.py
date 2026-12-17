@@ -1,0 +1,223 @@
+"""Initial planning: short authorized read, detached execution, atomic publication."""
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+import logging
+import time
+import re
+
+from sqlalchemy import select
+
+from ...agents.planner_agent.capabilities import SqlAlchemyTripFactsReader
+from ...agents.planner_agent.completion import authorization_binding, brief_fingerprint
+from ...agents.planner_agent.handoff import validate_candidate
+from ...agents.planner_agent.effective_facts import resolve_effective_activity_facts
+from ...db.models import (Trip, TripMembership, Preference, MemberConstraint, MemberConstraintPrivate,
+    Plan, PlanItem, TimeCard, PlanChange, FinalPlanApproval, MutationIdempotency, new_id)
+from ..membership_policy import is_current_participant
+from ..analytics.activation import record_first_plan_change
+from .current_plan import current_plan_for_trip
+from .workspace_cards import initialize_workspace_cards, project_workspace
+from .published_evidence import activity_evidence, route_record, published_costs
+from . import generator
+
+
+log = logging.getLogger(__name__)
+
+
+class PublicationError(Exception):
+    def __init__(self, code, status=409):
+        self.code, self.status = code, status
+        super().__init__(code)
+
+
+@dataclass(frozen=True)
+class PlanningSnapshot:
+    trip_id: str
+    actor_id: str
+    brief: object
+    facts_revision: int
+    plan_id: str | None
+    fingerprint: str
+
+
+def _lock_facts(db, trip_id, actor_id):
+    trip = db.scalar(select(Trip).where(Trip.id == trip_id).with_for_update()
+                     .execution_options(populate_existing=True))
+    if not trip:
+        raise PublicationError('TRIP_NOT_FOUND', 404)
+    # Lock existing rows as well as the parent. Foreign-key inserts take key-share
+    # locks on their parents. Match the Trip -> Membership -> Plan lock order.
+    members = list(db.scalars(select(TripMembership).where(TripMembership.trip_id == trip_id)
+        .order_by(TripMembership.id).with_for_update().execution_options(populate_existing=True)))
+    actor = next((m for m in members if m.id == actor_id), None)
+    if not actor or not is_current_participant(actor) or actor.role != 'organizer':
+        raise PublicationError('ORGANIZER_REQUIRED', 403)
+    ids = [m.id for m in members]
+    prefs = list(db.scalars(select(Preference).where(Preference.trip_membership_id.in_(ids))
+        .order_by(Preference.trip_membership_id).with_for_update().execution_options(populate_existing=True)))
+    if actor.status != 'preferences_submitted' or not any(
+            p.trip_membership_id == actor_id and p.submitted_at is not None for p in prefs):
+        raise PublicationError('PREFERENCES_REQUIRED', 422)
+    constraints = list(db.scalars(select(MemberConstraint).where(MemberConstraint.trip_membership_id.in_(ids))
+        .order_by(MemberConstraint.id).with_for_update().execution_options(populate_existing=True)))
+    if constraints:
+        list(db.scalars(select(MemberConstraintPrivate).where(MemberConstraintPrivate.constraint_id.in_(
+            [c.id for c in constraints])).order_by(MemberConstraintPrivate.constraint_id).with_for_update()
+            .execution_options(populate_existing=True)))
+    plans = list(db.scalars(select(Plan).where(Plan.trip_id == trip_id).order_by(Plan.id)
+        .with_for_update().execution_options(populate_existing=True)))
+    for plan in plans:
+        has_item = db.scalar(select(PlanItem.id).where(PlanItem.plan_id == plan.id).limit(1))
+        has_time = db.scalar(select(TimeCard.id).where(TimeCard.plan_id == plan.id).limit(1))
+        has_change = db.scalar(select(PlanChange.id).where(PlanChange.plan_id == plan.id).limit(1))
+        if (has_item or has_time or has_change or plan.workspace_cards_initialized or plan.needs_refresh
+                or plan.status not in ('active', 'blocked') or plan.planning_publication):
+            raise PublicationError('WORKSPACE_EXISTS')
+    if trip.final_plan_approved_at or db.scalar(select(FinalPlanApproval.id).where(
+            FinalPlanApproval.trip_id == trip_id).limit(1)):
+        raise PublicationError('WORKSPACE_EXISTS')
+    if trip.status not in ('planning', 'upcoming'):
+        raise PublicationError('TRIP_NOT_ELIGIBLE')
+    return trip, current_plan_for_trip(db, trip_id)
+
+
+def _replay(db, trip_id, actor_id, key):
+    row = db.scalar(select(MutationIdempotency).where(MutationIdempotency.trip_id == trip_id,
+        MutationIdempotency.actor_membership_id == actor_id, MutationIdempotency.idempotency_key == key))
+    if row is None:
+        return None
+    fingerprint = _request_fingerprint(trip_id)
+    if row.operation_code != 'plan.initial.generate' or row.request_hmac != fingerprint:
+        raise PublicationError('IDEMPOTENCY_CONFLICT')
+    return dict(row.outcome_json)
+
+
+def _request_fingerprint(trip_id):
+    return sha256(('plan.initial.generate:v1:' + trip_id).encode()).hexdigest()
+
+
+def read_snapshot(db, trip_id, actor_id, key):
+    if not key or not re.fullmatch(r'[A-Za-z0-9_-]{8,128}', key):
+        raise PublicationError('IDEMPOTENCY_KEY_REQUIRED', 428)
+    # Authorization is checked even on replay. Workspace eligibility is checked
+    # after replay so a lost response can be recovered.
+    trip = db.scalar(select(Trip).where(Trip.id == trip_id).with_for_update()
+                     .execution_options(populate_existing=True))
+    if not trip:
+        raise PublicationError('TRIP_NOT_FOUND', 404)
+    actor = db.scalar(select(TripMembership).where(TripMembership.id == actor_id)
+                      .with_for_update().execution_options(populate_existing=True))
+    if not actor or actor.trip_id != trip_id or actor.role != 'organizer' or not is_current_participant(actor):
+        raise PublicationError('ORGANIZER_REQUIRED', 403)
+    replay = _replay(db, trip_id, actor_id, key)
+    if replay is not None:
+        return replay
+    trip, plan = _lock_facts(db, trip_id, actor_id)
+    brief = SqlAlchemyTripFactsReader(None).read_in_session(db, trip_id=trip_id, actor_membership_id=actor_id)
+    if not brief.planned_dates:
+        raise PublicationError('TRIP_DATES_REQUIRED', 422)
+    return PlanningSnapshot(trip_id, actor_id, brief, trip.planning_facts_revision,
+                            plan.id if plan else None, brief_fingerprint(brief))
+
+
+def publish(db, snapshot, candidate, key, cancel_event=None):
+    if cancel_event is not None and cancel_event.is_set():
+        raise PublicationError('CANCELLED')
+    # Replay before eligibility checks. All publication writers serialize on Trip.
+    trip = db.scalar(select(Trip).where(Trip.id == snapshot.trip_id).with_for_update()
+                     .execution_options(populate_existing=True))
+    if not trip:
+        raise PublicationError('TRIP_NOT_FOUND', 404)
+    actor = db.scalar(select(TripMembership).where(TripMembership.id == snapshot.actor_id)
+                      .with_for_update().execution_options(populate_existing=True))
+    if not actor or actor.trip_id != trip.id or actor.role != 'organizer' or not is_current_participant(actor):
+        raise PublicationError('ORGANIZER_REQUIRED', 403)
+    replay = _replay(db, trip.id, actor.id, key)
+    if replay is not None:
+        return replay
+    trip, plan = _lock_facts(db, trip.id, actor.id)
+    current = SqlAlchemyTripFactsReader(None).read_in_session(db, trip_id=trip.id, actor_membership_id=actor.id)
+    r = candidate.result
+    if (trip.planning_facts_revision != snapshot.facts_revision or (plan.id if plan else None) != snapshot.plan_id
+            or brief_fingerprint(current) != snapshot.fingerprint or r.source_trip_id != trip.id
+            or r.source_input_fingerprint != snapshot.fingerprint
+            or r.source_authorization_binding != authorization_binding(trip.id, actor.id, snapshot.brief)
+            or r.source_plan_revision != current.authoritative_plan.revision
+            or r.source_itinerary_revision != current.authoritative_plan.itinerary_revision):
+        raise PublicationError('STALE_CANDIDATE')
+    acceptance_start = time.perf_counter()
+    if not validate_candidate(candidate, current):
+        raise PublicationError('CANDIDATE_REJECTED', 422)
+    log.info('initial_planning acceptance_ms=%.1f', (time.perf_counter() - acceptance_start) * 1000)
+    if cancel_event is not None and cancel_event.is_set():
+        raise PublicationError('CANCELLED')
+    if plan is None:
+        plan = Plan(id=new_id(), trip_id=trip.id, status='active', currency=current.currency)
+        db.add(plan)
+        db.flush()
+    plan.currency = current.currency
+    plan.status, plan.blocked_reason, plan.needs_refresh = 'active', None, False
+    plan.planning_publication = {'version': 1, 'candidate_fingerprint': r.validated_candidate_fingerprint}
+    items = []
+    for day in r.draft_itinerary.days:
+        day_items = []
+        for activity in day.activities:
+            place = candidate.places[activity.place_id]
+            facts = resolve_effective_activity_facts(place=place, day_date=day.day_date,
+                trip_currency=current.currency, participant_count=current.participant_count,
+                evidence_store=candidate.evidence)
+            cost = facts.cost
+            exact = (cost.kind.value == 'exact' and cost.reliable_upper_bound and cost.reliable_lower_bound
+                     and cost.currency == current.currency and cost.min_amount == cost.max_amount)
+            row = PlanItem(id=new_id(), plan_id=plan.id, day_index=day.day_index, day_date=day.day_date,
+                start_hour=activity.start_hour, duration_min=activity.duration_min, title=place.name,
+                local_title=place.local_name, place=place.address or place.name,
+                price_per_person=cost.max_amount if exact else None, tags=list(place.tags),
+                dietary_tags=list(place.dietary_tags), is_meal=activity.is_meal, lat=place.latitude,
+                lng=place.longitude, source='verified' if place.provenance.verified else 'not_verified',
+                settledness='loose')
+            activity_evidence(row, activity, place, facts)
+            db.add(row)
+            day_items.append(row)
+            items.append(row)
+        if len(day.planned_legs) != max(0, len(day_items) - 1):
+            raise PublicationError('ROUTE_EVIDENCE_REQUIRED', 422)
+        for a, b, leg in zip(day_items, day_items[1:], day.planned_legs):
+            if (leg.origin_place_id != a.planning_evidence['place_id'] or
+                    leg.destination_place_id != b.planning_evidence['place_id']):
+                raise PublicationError('ROUTE_EVIDENCE_REQUIRED', 422)
+            b.incoming_route = route_record(a, b, a.start_hour, b.start_hour, leg,
+                candidate.routes.get(leg.route_evidence_id), int(plan.itinerary_revision or 0))
+            if not b.incoming_route or (a.start_hour + (a.duration_min or 0) / 60 +
+                    (b.incoming_route['duration_sec'] / 60 + (leg.buffer_min or 0)) / 60 > b.start_hour + 1e-6):
+                raise PublicationError('ROUTE_EVIDENCE_REQUIRED', 422)
+    db.flush()
+    for row in items:
+        db.add(PlanChange(plan_id=plan.id, plan_item_id=row.id, origin='ai_generate',
+            patch=generator._item_patch(row), reason='Generated by Planner agent.'))
+        record_first_plan_change(db, plan_id=plan.id, origin='ai_generate')
+    initialize_workspace_cards(db, plan=plan, activities=items)
+    db.flush()
+    times = list(db.scalars(select(TimeCard).where(TimeCard.plan_id == plan.id)))
+    projection = project_workspace(times, items, plan_id=plan.id)
+    _, plan.estimated_total_per_person = published_costs(items, projection, current.currency)
+    plan.revision = int(plan.revision or 0) + 1
+    db.flush()
+    db.refresh(plan)
+    for row in items:
+        if row.incoming_route:
+            row.incoming_route = {**row.incoming_route, 'revision': int(plan.itinerary_revision or 0)}
+    payload = {'plan_id': plan.id, 'status': 'active', 'days': generator._days_out(current.planned_dates, items),
+        'blocked_reason': None, 'blocked_code': None, 'generated_by': 'next_generation_planner',
+        'used_ai': True, 'planner_note': None, 'disclosure_codes': list(r.input_disclosure_codes)}
+    now = datetime.now(timezone.utc)
+    db.add(MutationIdempotency(trip_id=trip.id, actor_membership_id=actor.id, idempotency_key=key,
+        operation_code='plan.initial.generate', resource_kind='plan', resource_id=plan.id,
+        fingerprint_version=1, request_hmac=_request_fingerprint(trip.id), hmac_key_version='generate-v1-sha256',
+        outcome_contract_version=1, response_status=200, outcome_json=payload, aggregate_scope='plan',
+        resulting_plan_revision=plan.revision, completed_at=now, expires_at=now+timedelta(days=1)))
+    db.flush()
+    if cancel_event is not None and cancel_event.is_set():
+        raise PublicationError('CANCELLED')
+    return payload

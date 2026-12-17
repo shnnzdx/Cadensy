@@ -833,7 +833,7 @@ def test_rules_can_place_a_high_value_evening_activity_after_dinner(
     assert planner.category_allows_window(tuple(evening[0].tags or ()), "evening")
 
 
-def test_saved_limited_availability_limits_generation_to_shared_dates(
+def test_partial_availability_preserves_dates_and_blocks_generation(
     db: Session, monkeypatch
 ):
     setup = _make_trip(db, days=3, budget_ceiling=800.0)
@@ -855,13 +855,12 @@ def test_saved_limited_availability_limits_generation_to_shared_dates(
 
     result = generator.generate_plan(db, setup["trip"].id, setup["organizer"])
 
-    assert result.status == "active"
-    assert {item.day_index for item in result.items} == {2, 3}
-    assert all(item.day_date >= setup["trip"].preferred_start_date + timedelta(days=1) for item in result.items)
-    assert [
-        sum(item.day_index == day_index and not item.is_meal for item in result.items)
-        for day_index in range(1, 4)
-    ] == [0, 2, 4]
+    assert result.status == "blocked"
+    assert result.blocked_code == "AVAILABILITY_BLOCKED"
+    assert not result.items
+    assert [d["day_date"] for d in result.days] == [
+        (setup["trip"].preferred_start_date + timedelta(days=i)).isoformat() for i in range(3)
+    ]
 
 
 def test_disjoint_limited_availability_blocks_generation(
@@ -1248,7 +1247,7 @@ def test_missing_place_candidates_reports_the_actual_blocker(db: Session, monkey
     assert db.query(PlanItem).count() == 0
 
 
-def test_single_member_budget_ceiling_does_not_block_initial_generation(db: Session):
+def test_single_member_required_budget_blocks_initial_generation(db: Session):
     setup = _make_trip(db, days=4, budget_ceiling=1.0)
     participant_constraints = db.scalars(
         select(MemberConstraint).where(
@@ -1270,9 +1269,8 @@ def test_single_member_budget_ceiling_does_not_block_initial_generation(db: Sess
 
     result = generator.generate_plan(db, setup["trip"].id, setup["organizer"])
 
-    assert result.status == "active"
-    assert result.blocked_reason is None
-    assert len(result.items) == 20
+    assert result.status == "blocked"
+    assert not result.items
 
 
 def test_long_single_member_trip_can_reuse_places_across_days(db: Session):

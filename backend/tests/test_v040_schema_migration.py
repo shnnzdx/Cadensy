@@ -27,8 +27,8 @@ V040_HEAD = "e5f6a7b8c9d0"
 # to their own migration regression and must not make this archive check claim
 # that e5 had future schema.
 _POST_V040_COLUMNS = {
-    "plan": {"workspace_cards_initialized"},
-    "plan_item": {"position_key", "card_version"},
+    "plan": {"workspace_cards_initialized", "planning_publication"},
+    "plan_item": {"position_key", "card_version", "planning_evidence", "incoming_route"},
     "final_plan_approval": {"bound_plan_id"},
 }
 _POST_V040_TABLES = {"time_card", "workspace_presence"}

@@ -676,6 +676,7 @@ async def run_planner_agent_async(
     observer: Any = None,
     enable_pruning: bool = True,
     enable_summarization: bool = True,
+    internal_candidate_sink: Any = None,
 ) -> PlannerRunResult:
     """Execute one isolated, native-async, deadline-propagated Planner Agent run."""
     run_id = uuid.uuid4().hex
@@ -976,6 +977,7 @@ async def run_planner_agent_async(
         )
 
     return _finalize_outcome(
+        internal_candidate_sink=internal_candidate_sink,
         workspace=workspace,
         final_validation=final_validation,
         task_plan=task_plan,
@@ -1004,6 +1006,7 @@ def run_planner_agent(
     observer: Any = None,
     enable_pruning: bool = True,
     enable_summarization: bool = True,
+    internal_candidate_sink: Any = None,
 ) -> PlannerRunResult:
     """Execute one isolated, bounded Planner Agent run synchronously (backward-compatible)."""
     run_id = uuid.uuid4().hex
@@ -1193,6 +1196,7 @@ def run_planner_agent(
         )
 
     return _finalize_outcome(
+        internal_candidate_sink=internal_candidate_sink,
         workspace=workspace,
         final_validation=final_validation,
         task_plan=task_plan,
@@ -1231,6 +1235,7 @@ def _finalize_outcome(**kwargs) -> PlannerRunResult:
     from .completion import authorization_binding, brief_fingerprint, evaluate_requirements, place_fingerprint, requirements_from_goal
     from .contracts import ConstraintEvaluationStatus
     from dataclasses import replace
+    sink = kwargs.pop("internal_candidate_sink", None)
     workspace = kwargs["workspace"]
     workspace.last_validation = kwargs["final_validation"]
     requirements = workspace.completion_requirements
@@ -1259,14 +1264,18 @@ def _finalize_outcome(**kwargs) -> PlannerRunResult:
             for e in kwargs["final_validation"].constraint_evaluations
         ):
             disclosure_codes.append("REQUIRED_BUDGET_UNVERIFIED")
-    result = project_outcome(replace(result, completion_checks=checks, source_trip_id=workspace.trip_id,
+    result = replace(result, completion_checks=checks, source_trip_id=workspace.trip_id,
         source_place_fingerprint=place_fingerprint(workspace.evidence_by_place_id),
         input_disclosure_codes=tuple(disclosure_codes),
         source_plan_revision=workspace.brief.authoritative_plan.revision if workspace.brief else None,
         source_itinerary_revision=workspace.brief.authoritative_plan.itinerary_revision if workspace.brief else None,
         source_input_fingerprint=brief_fingerprint(workspace.brief) if workspace.brief else None,
         source_authorization_binding=authorization_binding(workspace.trip_id, workspace.actor_membership_id, workspace.brief)
-            if workspace.brief else None), workspace)
+            if workspace.brief else None)
+    if sink is not None and result.status is PlannerOutcomeStatus.COMPLETED:
+        from .handoff import capture_candidate
+        sink(capture_candidate(result, workspace, requirements, kwargs["final_validation"]))
+    result = project_outcome(result, workspace)
     from .completion import candidate_fingerprint, evidence_fingerprint, requirements_fingerprint
     result = replace(result, requirements_fingerprint=requirements_fingerprint(requirements),
         effective_evidence_fingerprint=evidence_fingerprint(workspace.evidence_store,

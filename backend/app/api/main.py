@@ -50,6 +50,7 @@ from ..domain.chat import service as chat_service
 from ..domain.conversations import service as conversation_service
 from ..domain.plans import booking as plan_booking
 from ..domain.plans import card_operations
+from ..domain.plans import planner_integration, initial_publication
 from ..domain.plans.current_plan import current_plan_for_trip
 from ..domain.plans import direct_edits
 from ..domain.plans import item_approvals
@@ -2457,6 +2458,7 @@ def generate_trip_plan(
     trip_id: str,
     authorization: str | None = Header(default=None),
     x_trip_id: str | None = Header(default=None),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ) -> dict:
     db = SessionLocal()
     try:
@@ -2465,7 +2467,25 @@ def generate_trip_plan(
         )
         _require_scoped_trip(db, me, trip_id)
         try:
+            runtime = planner_integration.selected_runtime()
+            if runtime == 'next':
+                actor_id = me.id
+                db.close()
+                return planner_integration.generate_next(SessionLocal, trip_id, actor_id, idempotency_key)
+            db.scalar(select(Trip).where(Trip.id == trip_id).with_for_update())
+            initial_publication._lock_facts(db, trip_id, me.id)
+            db.commit()
             result = plan_generator.generate_plan(db, trip_id, me)
+        except initial_publication.PublicationError as exc:
+            messages = {
+                'ORGANIZER_REQUIRED': 'Only the organizer can generate a plan.',
+                'PREFERENCES_REQUIRED': 'Submit organizer preferences before generating.',
+                'WORKSPACE_EXISTS': 'This trip already has workspace history.',
+                'STALE_CANDIDATE': 'Trip requirements changed. Generate again.',
+                'IDEMPOTENCY_KEY_REQUIRED': 'Generation requires an Idempotency-Key.',
+                'CANCELLED': 'Generation was cancelled.',
+            }
+            raise HTTPException(exc.status, {'code': exc.code, 'message': messages.get(exc.code, 'Planning could not be published safely.')}) from exc
         except plan_generator.OrganizerRequired as exc:
             raise HTTPException(403, str(exc)) from exc
         except plan_generator.OrganizerPreferencesRequired as exc:

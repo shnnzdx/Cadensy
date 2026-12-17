@@ -8,7 +8,9 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...db.models import Plan, PlanItem, TimeCard, Trip
+from ...db.models import Plan, PlanItem, TimeCard, Trip, Preference, TripMembership
+from ..membership_policy import current_participant_membership_clause
+from ..plans.published_evidence import published_costs, current_route
 from ..constraints.engine import SAFE_TEXT, violates
 from ..constraints.types import (
     ConstraintKind,
@@ -39,6 +41,8 @@ ISSUE_TEXT = {
     "time_without_activity": "A time card does not have a paired activity.",
     "missing_duration_evidence": "An activity duration is unknown, so this schedule cannot be fully checked.",
     "walking_distance_unknown": "Required walking-distance evidence is not available for this trip.",
+    "required_budget_exceeded": "The current itinerary exceeds a required budget.",
+    "route_evidence_unavailable": "Current travel time between activities cannot be verified.",
     "trip_total_unknown": "The total cost cannot be verified from the current activity price evidence.",
     "avoid_tag_evidence_missing": "Activity tags are missing, so a required avoid rule cannot be checked.",
     "dietary_evidence_missing": "Meal dietary evidence is missing for a required dietary rule.",
@@ -175,13 +179,46 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
     required_budget = any(
         row.kind is ConstraintKind.BUDGET_CEILING for row in constraints
     )
-    if required_budget and plan.estimated_total_per_person is None:
+    total = plan.estimated_total_per_person
+    walk_by_day = {}
+    if plan.planning_publication:
+        total, _ = published_costs(activities, projection, plan.currency)
+        prefs = list(db.scalars(select(Preference).join(TripMembership,
+            TripMembership.id == Preference.trip_membership_id).where(
+            TripMembership.trip_id == trip.id, current_participant_membership_clause(),
+            Preference.submitted_at.is_not(None), Preference.maximum_budget.is_not(None))))
+        required_budget = required_budget or bool(prefs)
+        if any(p.currency != plan.currency for p in prefs):
+            total = None
+        if total is not None and any(total > p.maximum_budget for p in prefs):
+            add_issue("required_budget_exceeded", "blocking")
+        times = {r.activity_card_id: r.time_value for r in projection.activities}
+        for day in {i.day_date for i in activities}:
+            ordered = [i for i in activities if i.day_date == day]
+            walking = 0.0
+            for a, b in zip(ordered, ordered[1:]):
+                route = current_route(a, b, times.get(a.id), times.get(b.id))
+                if (not route or a.duration_min is None or times.get(a.id) is None
+                        or times.get(b.id) is None or
+                        times[a.id] + (a.duration_min + route.get("buffer_min", 0)) / 60
+                        + route["duration_sec"] / 3600 > times[b.id] + 1e-6):
+                    add_issue("route_evidence_unavailable", "blocking", day_date=day_text(day),
+                              card_ids=[a.id, b.id])
+                    walking = None
+                    break
+                distance = route.get("walking_m")
+                if distance is None:
+                    walking = None
+                elif walking is not None:
+                    walking += distance / 1000
+            walk_by_day[day] = walking
+    if required_budget and total is None:
         add_issue(
             "trip_total_unknown",
             "blocking",
             card_ids=[item.id for item in activities],
         )
-    elif not required_budget and plan.estimated_total_per_person is None:
+    elif not required_budget and total is None:
         add_issue("estimated_total_unknown", "warning")
 
     for entry in projection.activities:
@@ -215,12 +252,12 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
         change = ProposedChange(
             before=item_view,
             after=item_view,
-            day_walk_km_after=None,
-            trip_total_after=plan.estimated_total_per_person,
+            day_walk_km_after=walk_by_day.get(item.day_date),
+            trip_total_after=total,
             requested_by_membership_id="",
         )
         for constraint in constraints:
-            if constraint.kind is ConstraintKind.WALK_LIMIT:
+            if constraint.kind is ConstraintKind.WALK_LIMIT and walk_by_day.get(item.day_date) is None:
                 add_issue(
                     "walking_distance_unknown",
                     "blocking",

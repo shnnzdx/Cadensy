@@ -2468,12 +2468,18 @@ export function TripAppProvider({ children }) {
     }
   }, [refreshPlan])
 
+  const generationKeysRef = useRef(new Map())
   const generatePlan = useCallback(async () => {
     const tripId = resolveActiveTripId()
     setLoading(current => ({ ...current, action: true }))
     setError('')
     try {
-      const result = await requestJson(`/api/trips/${tripId}/plans/generate`, { method: 'POST' })
+      const key = generationKeysRef.current.get(tripId) || createIdempotencyKey()
+      generationKeysRef.current.set(tripId, key)
+      const result = await requestJson(`/api/trips/${tripId}/plans/generate`, {
+        method: 'POST', headers: { 'Idempotency-Key': key },
+      })
+      generationKeysRef.current.delete(tripId)
       await Promise.all([refreshPlan(), refreshTrip(), refreshUpdates()])
       return result
     } finally {

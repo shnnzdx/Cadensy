@@ -282,7 +282,8 @@ def execute_card_operations(db: Session, command: CardCommand) -> CardCommandRes
             actor_membership_id=actor.id,
         )
 
-    projected_total = known_total if total_is_complete else None
+    projected_total = (None if plan.planning_publication else
+                       known_total if total_is_complete else None)
     if projected_total != plan.estimated_total_per_person:
         plan.estimated_total_per_person = projected_total
         changed = True
