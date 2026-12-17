@@ -41,7 +41,8 @@ from typing import Any, Callable, Literal, TypeVar
 T = TypeVar("T")
 
 from langchain_core.tools import BaseTool, StructuredTool, tool
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from .capabilities import PlaceEvidenceReader, TripFactsReader
 from .contracts import (
@@ -131,6 +132,7 @@ class PlanningWorkspace:
     repair_history: list[dict[str, Any]] = field(default_factory=list)
     repair_active: bool = False
     proposed_outcome: ProposedOutcome | None = None
+    completion_binding: tuple | None = None
     tool_call_names: list[str] = field(default_factory=list)
     evidence_recovery_counts: dict[str, int] = field(default_factory=dict)
     repeated_evidence_recoveries: int = 0
@@ -153,6 +155,16 @@ class PlanningWorkspace:
             if lifecycle is not None:
                 return lifecycle.commit_if_active(fn)
             return True, fn()
+
+
+def completion_state_binding(workspace: PlanningWorkspace) -> tuple:
+    """Called under the workspace lock. Final authorization is checked again on exit."""
+    from .optimization import OptimizationProblem
+    problem = OptimizationProblem(
+        workspace.brief, workspace.evidence_by_place_id, workspace.route_evidence_by_id,
+        workspace.planning_skeleton, workspace.candidate_decisions, workspace.evidence_store,
+    )
+    return (workspace.draft_itinerary, problem.fingerprint, workspace.completion_requirements)
 
 
 # ---------------------------------------------------------------------------
@@ -387,10 +399,24 @@ class DraftDayInput(BaseModel):
     )
 
 
+class CompactDraftStop(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    day: int = Field(ge=1, description="One-based trip day.")
+    place_id: str = Field(description="Exact discovered place ID.")
+    start_hour: float = Field(ge=0, lt=24, description="Decimal hour, e.g. 9.5 for 09:30.")
+    duration_min: int | None = Field(default=None, gt=0)
+    route_evidence_id: str | None = Field(default=None, description="Verified route from the previous stop on this day.")
+    mode: Literal["walk", "drive", "approximated_transit", "bicycle"] | None = None
+    buffer_min: int | None = Field(default=None, ge=0, le=120)
+
+
 class UpdateDraftArgs(BaseModel):
-    days: list[DraftDayInput] = Field(
-        description="Full candidate day-by-day schedule replacing the current draft."
-    )
+    model_config = ConfigDict(extra="forbid")
+    stops: list[CompactDraftStop] | None = Field(default=None, min_length=1,
+        description='Ordered stops, e.g. [{"day":1,"place_id":"<discovered ID>","start_hour":9.5}]. '
+                    'Dates come from the trip. Add incoming route_evidence_id and mode for transitions.')
+    # Accepted for existing scripted callers, omitted from the model-facing schema.
+    days: SkipJsonSchema[list[DraftDayInput] | None] = None
     assumptions: list[str] = Field(
         default_factory=list,
         description="Explicit assumptions made where facts were missing or ambiguous.",
@@ -399,6 +425,12 @@ class UpdateDraftArgs(BaseModel):
         default_factory=list,
         description="Explicit group preference trade-offs.",
     )
+
+    @model_validator(mode="after")
+    def require_one_schedule(self):
+        if (self.stops is None) == (self.days is None):
+            raise ValueError("Provide exactly one schedule.")
+        return self
 
 
 class OptimizeItineraryArgs(BaseModel):
@@ -493,6 +525,23 @@ def build_planner_tools(
     def safe_text(value: str) -> str:
         return workspace.protected_registry.redact(value)
 
+    def _mark_completion_ready(report: ValidationReport) -> bool:
+        # Called only inside the active workspace commit fence after fresh validation.
+        from .completion import evaluate_requirements, requirements_from_goal
+        from .contracts import ConstraintEvaluationStatus
+        requirements = workspace.completion_requirements
+        if requirements is None:
+            requirements = requirements_from_goal(workspace.goal)
+        if (not report.is_valid or workspace.draft_itinerary is None
+                or workspace.proposed_outcome is not None
+                or any(c.status is not ConstraintEvaluationStatus.SATISFIED
+                       for c in evaluate_requirements(requirements, workspace))):
+            return False
+        workspace.proposed_outcome = ProposedOutcome(
+            status=PlannerOutcomeStatus.COMPLETED, summary="Candidate itinerary ready for review.")
+        workspace.completion_binding = completion_state_binding(workspace)
+        return True
+
     def _serialize_workspace_place(place: PlaceEvidence, brief: TripPlanningBrief) -> dict[str, Any]:
         result = _serialize_place(place)
         readiness = _workspace_place_readiness(workspace, place, brief)
@@ -544,27 +593,29 @@ def build_planner_tools(
                     return {"status": "rejected", "code": "REQUIRED_TASKS_OUTSTANDING",
                             "outstanding_required_tasks": outstanding[:6], "next_action": "resolve_required_tasks"}
                 problem = _optimization_problem_unlocked()
-                cleared = replace(s, outstanding_blockers=(),
+                cleared = replace(s, revision=s.revision + 1, outstanding_blockers=(),
                     days=tuple(replace(d, unfilled_slots=()) for d in s.days))
+                cleared_problem = replace(problem, skeleton=cleared)
                 report = validate_draft_itinerary(
                     brief=copy.deepcopy(brief), draft=copy.deepcopy(workspace.draft_itinerary),
                     verified_places=copy.deepcopy(workspace.evidence_by_place_id),
                     evidence_store=copy.deepcopy(workspace.evidence_store),
                     route_evidence_by_id=copy.deepcopy(workspace.route_evidence_by_id),
                     planning_skeleton=cleared, candidate_decisions=dict(workspace.candidate_decisions),
-                    current_optimization_fingerprint=problem.fingerprint, current_brief=latest,
+                    current_optimization_fingerprint=cleared_problem.fingerprint, current_brief=latest,
                     require_current_brief=True)
                 if not report.is_valid:
                     return {"status": "rejected", "code": "DRAFT_NOT_VERIFIED",
                             "error_codes": [f.code for f in report.errors][:6],
                             "next_action": "resolve_validation_errors"}
-                workspace.planning_skeleton = replace(cleared, revision=s.revision + 1)
-                workspace.last_validation = None
+                workspace.planning_skeleton = cleared
+                workspace.last_validation = report
                 workspace.group_analysis = None
                 workspace.optimization_fingerprint = None
                 workspace.planning_events.append("model_notes_reconciled")
+                ready = _mark_completion_ready(report)
                 return {"status": "skeleton_updated", "revision": s.revision + 1,
-                        "next_action": "revalidate_draft_or_reoptimize",
+                        "next_action": "finalize" if ready else "revalidate_draft_or_reoptimize",
                         "note": "Only model notes were cleared after required goals and draft checks passed."}
             committed, result = workspace.commit_if_active(lifecycle, reconcile)
             return result if committed else {"status": "rejected", "error": "Run is closed or cancelled."}
@@ -1454,22 +1505,46 @@ def build_planner_tools(
 
     @tool("update_draft_itinerary", args_schema=UpdateDraftArgs)
     def update_draft_itinerary(
-        days: list[dict[str, Any]] | list[DraftDayInput],
+        stops: list[CompactDraftStop] | None = None,
+        days: list[dict[str, Any]] | list[DraftDayInput] | None = None,
         assumptions: list[str] | None = None,
         tradeoffs: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Create or replace the run-scoped candidate Draft Itinerary (never mutates the Authoritative Plan)."""
+        """Replace the candidate draft using ordered stops. Dates come from the trip. Include the incoming route ID for transitions when available."""
         workspace.tool_call_names.append("update_draft_itinerary")
         if workspace.repair_active:
             return {"status": "rejected", "error": "Use repair_itinerary to change a draft during repair."}
         brief = _ensure_brief()
+
+        if stops is not None:
+            if days is not None:
+                return {"status": "rejected", "error": "Provide stops or days, not both."}
+            grouped: dict[int, DraftDayInput] = {}
+            previous: CompactDraftStop | None = None
+            for raw in stops:
+                stop = raw if isinstance(raw, CompactDraftStop) else CompactDraftStop.model_validate(raw)
+                if stop.day > len(brief.planned_dates) or (previous and stop.day < previous.day):
+                    return {"status": "rejected", "error": "Stops must follow valid trip days in order."}
+                same_day = previous is not None and previous.day == stop.day
+                if not same_day and any(v is not None for v in (stop.route_evidence_id, stop.mode, stop.buffer_min)):
+                    return {"status": "rejected", "error": "The first stop of a day cannot have an incoming route."}
+                day = grouped.setdefault(stop.day, DraftDayInput(
+                    day_index=stop.day, day_date=brief.planned_dates[stop.day - 1].isoformat()))
+                day.activities.append(DraftActivityInput(place_id=stop.place_id,
+                    start_hour=stop.start_hour, duration_min=stop.duration_min))
+                if same_day and any(v is not None for v in (stop.route_evidence_id, stop.mode, stop.buffer_min)):
+                    day.planned_legs.append(PlannedLegInput(origin_place_id=previous.place_id,
+                        destination_place_id=stop.place_id, mode=stop.mode or "walk",
+                        route_evidence_id=stop.route_evidence_id, buffer_min=stop.buffer_min))
+                previous = stop
+            days = list(grouped.values())
 
         parsed_days: list[DraftDay] = []
         unverified_ids: list[str] = []
         collected_costs = []
         effective_ev_ids: list[str] = []
 
-        for raw_day in days:
+        for raw_day in days or ():
             day_obj = (
                 raw_day
                 if isinstance(raw_day, DraftDayInput)
@@ -1924,7 +1999,7 @@ def build_planner_tools(
             for a in alternatives]}
 
     @tool("validate_draft_itinerary")
-    def validate_draft_itinerary_tool() -> dict[str, Any]:
+    def validate_draft_itinerary_tool(finish_if_valid: bool = False) -> dict[str, Any]:
         """Run the independent deterministic validator on the current Draft Itinerary and return errors and warnings."""
         workspace.tool_call_names.append("validate_draft_itinerary")
         brief = _ensure_brief()
@@ -1984,6 +2059,8 @@ def build_planner_tools(
             else:
                 workspace.group_analysis = None
             workspace.planning_events.append("validation_attempted")
+            if finish_if_valid:
+                _mark_completion_ready(rep)
             return rep
 
         committed, report = workspace.commit_if_active(lifecycle, _validate_and_store)
@@ -2029,9 +2106,10 @@ def build_planner_tools(
             assumptions=tuple(safe_text(s) for s in assumptions or ()),
             tradeoffs=tuple(safe_text(s) for s in tradeoffs or ()),
         )
-        committed, _ = workspace.commit_if_active(
-            lifecycle, lambda: setattr(workspace, "proposed_outcome", proposed)
-        )
+        def record_proposal():
+            workspace.completion_binding = None
+            workspace.proposed_outcome = proposed
+        committed, _ = workspace.commit_if_active(lifecycle, record_proposal)
         if not committed:
             return {
                 "recorded": False,
@@ -2078,6 +2156,11 @@ def build_planner_tools(
             if t_name == "validate_draft_itinerary":
                 observer.record("validation_completed", {"is_valid": res.get("is_valid"), "error_count": len(res.get("errors") or [])})
                 observer.record_validation_snapshot(res)
+            elif t_name == "update_planning_skeleton" and res.get("status") == "skeleton_updated" and res.get("next_action") in {
+                "finalize", "revalidate_draft_or_reoptimize"
+            }:
+                observer.record("model_notes_reconciled", {"completion_ready": res.get("next_action") == "finalize"})
+                observer.record("validation_completed", {"is_valid": True, "error_count": 0})
             elif t_name == "update_draft_itinerary":
                 observer.record("draft_updated", {"status": res.get("status"), "activity_count": res.get("activity_count")})
             elif t_name == "record_research_fact":

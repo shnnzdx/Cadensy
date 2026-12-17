@@ -642,12 +642,9 @@ class BudgetedChatModel(BaseChatModel):
                 {
                     "id": itc.get("id") if isinstance(itc, dict) else getattr(itc, "id", None),
                     "name": itc.get("name") if isinstance(itc, dict) else getattr(itc, "name", None),
-                    "error": str(
-                        itc.get("error") if isinstance(itc, dict) else getattr(itc, "error", "")
-                    )[:200],
-                    "args_preview": str(
-                        itc.get("args") if isinstance(itc, dict) else getattr(itc, "args", "")
-                    )[:160],
+                    "error": "invalid_arguments",
+                    "argument_length": len(itc.get("args") or "") if isinstance(itc, dict)
+                                       and isinstance(itc.get("args"), str) else None,
                 }
                 for itc in raw_invalid
             ]

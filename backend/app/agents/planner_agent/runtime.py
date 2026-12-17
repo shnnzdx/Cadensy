@@ -20,6 +20,7 @@ Architecture decisions (PA-01):
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Callable, Iterable, Sequence
 from datetime import date
 import time
@@ -36,7 +37,7 @@ from langchain.agents.middleware import (
     ToolCallLimitMiddleware,
 )
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.errors import GraphRecursionError
 
 from .capabilities import PlaceEvidenceReader, TripFactsReader
@@ -93,6 +94,9 @@ Core rules:
    - Preserve listed protected commitments. Required constraints are hard;
      flexible constraints, ideal budget, pace and interests are preferences.
 4. Validate drafts independently and repair errors within budget.
+   Use ordered compact stops for update_draft_itinerary. Once the candidate
+   is ready, use validate_draft_itinerary with finish_if_valid=true. This
+   finishes only when current validation and required goals pass.
    Use `optimize_itinerary` when cross-day allocation or scheduling is complex.
    It writes only a provisional Draft; research its missing route/fact list and
    run `validate_draft_itinerary` before claiming completion.
@@ -236,6 +240,67 @@ class _ToolBoundaryObservationMiddleware(AgentMiddleware):
         return res
 
 
+def _argument_diagnostic(call: dict, response: AIMessage) -> dict:
+    """Describe parse failure without retaining model arguments."""
+    raw = call.get("args")
+    category, position = "unknown", None
+    if isinstance(raw, str):
+        try:
+            json.loads(raw)
+            category = "valid_json_adapter_error"
+        except json.JSONDecodeError as exc:
+            position = exc.pos
+            category = ("unterminated_string" if exc.msg.startswith("Unterminated string")
+                        else "unexpected_end" if exc.pos >= len(raw.rstrip())
+                        else "invalid_json")
+    metadata = response.response_metadata or {}
+    usage = response.usage_metadata or {}
+    return {"tool_name": call.get("name"), "category": category,
+            "argument_length": len(raw) if isinstance(raw, str) else None,
+            "parse_error_position": position, "finish_reason": metadata.get("finish_reason"),
+            "reported_output_tokens": usage.get("output_tokens")}
+
+
+class _PlannerModelCallLimit(ModelCallLimitMiddleware):
+    """Use the existing budget hook to finish a verified candidate before another call."""
+    def __init__(self, workspace: PlanningWorkspace, lifecycle: RunLifecycleController | None, limit: int):
+        super().__init__(run_limit=limit, exit_behavior="end")
+        self.workspace, self.lifecycle = workspace, lifecycle
+
+    @hook_config(can_jump_to=["end"])
+    def before_model(self, state: Any, runtime: Any) -> dict | None:
+        from .tools import completion_state_binding
+        ws = self.workspace
+        with ws._commit_lock:
+            if ws.completion_binding is not None:
+                if ((self.lifecycle is None or self.lifecycle.can_commit_state())
+                        and ws.completion_binding == completion_state_binding(ws)):
+                    return {"jump_to": "end"}
+                ws.completion_binding = None
+                ws.proposed_outcome = None
+        limit = super().before_model(state, runtime)
+        if limit:
+            return limit
+        messages = state.get("messages", [])
+        for i in range(len(messages) - 1, -1, -1):
+            message = messages[i]
+            if isinstance(message, AIMessage):
+                answered = {m.tool_call_id for m in messages[i + 1:] if isinstance(m, ToolMessage)}
+                replies = [ToolMessage(
+                    content='Invalid JSON. For update_draft_itinerary use compact stops, for example '
+                            '{"stops":[{"day":1,"place_id":"<discovered ID>","start_hour":9.5}]}. '
+                            'Include incoming route IDs for transitions. Do not invent IDs.',
+                    tool_call_id=c["id"], name=c.get("name"), status="error")
+                    for c in message.invalid_tool_calls
+                    if c.get("id") and c["id"] not in answered and c.get("name") == "update_draft_itinerary"]
+                return {"messages": replies} if replies else None
+        return None
+
+    @hook_config(can_jump_to=["end"])
+    async def abefore_model(self, state: Any, runtime: Any) -> dict | None:
+        return self.before_model(state, runtime)
+
+
 class _InvalidToolCallRecoveryMiddleware(AgentMiddleware):
     """Bound one recovery turn using LangChain's native invalid-call ToolMessage patch."""
 
@@ -251,6 +316,9 @@ class _InvalidToolCallRecoveryMiddleware(AgentMiddleware):
         if not isinstance(response, AIMessage) or not response.invalid_tool_calls:
             return None
         invalid = response.invalid_tool_calls
+        if self.observer is not None:
+            for call in invalid:
+                self.observer.record("invalid_tool_argument_diagnostic", _argument_diagnostic(call, response))
         prior_call_ids = {
             call.get("id") for message in messages[:-1] if isinstance(message, AIMessage)
             for call in (*message.tool_calls, *message.invalid_tool_calls)
@@ -291,6 +359,7 @@ class _InvalidToolCallRecoveryMiddleware(AgentMiddleware):
 
     async def aafter_model(self, state: Any, runtime: Any) -> dict[str, str] | None:
         return self.after_model(state, runtime)
+
 
 
 def _build_progress_state(
@@ -473,10 +542,7 @@ def create_planner_agent(
 
     middleware: list[Any] = [
         TodoListMiddleware(),
-        ModelCallLimitMiddleware(
-            run_limit=budget.max_model_calls,
-            exit_behavior="end",
-        ),
+        _PlannerModelCallLimit(workspace, lifecycle, budget.max_model_calls),
         ToolCallLimitMiddleware(
             run_limit=budget.max_tool_calls,
             exit_behavior="continue",

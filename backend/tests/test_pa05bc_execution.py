@@ -42,7 +42,8 @@ def test_reconciliation_checks_goals_and_draft_before_clearing_notes():
     accepted = tools["update_planning_skeleton"].invoke({"objectives": ["Culture"], "reconcile_model_notes": True})
     assert accepted["status"] == "skeleton_updated"
     assert not ws.planning_skeleton.outstanding_blockers
-    assert ws.last_validation is None
+    assert ws.last_validation.is_valid
+    assert accepted["next_action"] == "finalize"
     assert tools["validate_draft_itinerary"].invoke({})["is_valid"] is True
 
 
