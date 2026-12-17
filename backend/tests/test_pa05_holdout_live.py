@@ -7,7 +7,7 @@ import pytest
 
 from app.agents.planner_agent.contracts import PlannerOutcomeStatus, PlannerRunResult, ValidationReport
 from evals.planner import live_baseline as live
-from evals.planner.pa05_holdout import HOLDOUT_IDS, holdout_configuration
+from evals.planner.pa05_holdout import EXECUTABLE_HOLDOUT_IDS, HOLDOUT_IDS, holdout_configuration
 from evals.planner.runner import build_dry_run_plan
 
 
@@ -23,12 +23,12 @@ def no_external_network(monkeypatch):
     monkeypatch.setenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
 
 
-def test_holdout_dry_run_is_limited_to_three_cases():
+def test_holdout_dry_run_excludes_blocked_case():
     config = holdout_configuration()
     plan = build_dry_run_plan(**config)
-    assert plan.case_ids == HOLDOUT_IDS
+    assert plan.case_ids == EXECUTABLE_HOLDOUT_IDS == HOLDOUT_IDS[1:]
     assert (plan.max_planned_planner_attempts, plan.max_planned_summary_attempts,
-            plan.max_planned_research_requests) == (36, 9, 72)
+            plan.max_planned_research_requests) == (24, 6, 48)
     assert plan.max_planned_live_provider_requests == plan.max_planned_judge_calls == 0
     assert not plan.paid_calls_authorized and plan.product_equivalent
 

@@ -78,3 +78,7 @@ The authorized [Pilot 06 continuation](../../backend/evals/reports/pa05bc_pilot0
 Architect accepted reviewed HEAD `011df515d934f6d1bab9c486fcc5512a255381f8`. The [push CI](https://github.com/shnnzdx/Cadensy/actions/runs/50169759867) passed, and the [PR CI](https://github.com/shnnzdx/Cadensy/actions/runs/50169770079) backend check was still running at review. Await Owner merge of [#136](https://github.com/shnnzdx/Cadensy/pull/136) before starting Holdout and Live readiness from latest Main.
 
 PR #136 merged at `1e5cedebc6fa6ad47a371ddb651d8ac13f8b3e22` and [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50173393792) passed. [Holdout and Live readiness](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--holdout-and-live-readiness) is prepared. H01 needs constraint review in the scripted check, while H02 and H03 passed. L01 requires dated independent source review and separate Owner authorization before any paid calls.
+
+## PA-05 — Holdout and Live final preflight
+
+[Final preflight](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--holdout-and-live-final-preflight) records H01 as blocked by missing runtime transport cost evidence, with H02/H03 selected for a two-case dry run. L01 official-source review and conditional cost estimates are recorded there. All 51 PA-05 tests and pip check passed without paid calls. Separate Owner authorization and date-specific review remain required.

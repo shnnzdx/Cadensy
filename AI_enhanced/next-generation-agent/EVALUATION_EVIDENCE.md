@@ -78,3 +78,7 @@ The [reliability hotfix record](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--ev
 Architect accepted the pilot engineering work at `011df515d934f6d1bab9c486fcc5512a255381f8`. The [push CI](https://github.com/shnnzdx/Cadensy/actions/runs/50169759867) passed. The [PR CI](https://github.com/shnnzdx/Cadensy/actions/runs/50169770079) was still running its backend check at closeout review. See the [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05-pilot-closeout-and-next-stage-gate) for the scope and merge gate.
 
 [PR #136](https://github.com/shnnzdx/Cadensy/pull/136) merged at `1e5cedebc6fa6ad47a371ddb651d8ac13f8b3e22` with [successful Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50173393792). [Holdout and Live readiness](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--holdout-and-live-readiness) records the zero-paid dry run, scripted reachability results and L01 review requirements. Paid evaluation remains unauthorized.
+
+## PA-05 — Final preflight evidence
+
+See the [final preflight](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--holdout-and-live-final-preflight) for the H01 observed cost chain, independent Grader distinction, H02/H03 and L01 dry runs, official sources and budget limitations. H01 is excluded as blocked. No paid evaluation was executed.

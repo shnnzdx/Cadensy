@@ -290,3 +290,38 @@ The runner checkpoints the safe result and trace before assembling the report. A
 ### Verification and limits
 
 The focused PA-05 suite passed 49 tests, including the live wrapper through the real Runtime with frozen dependencies and injected failure with a redacted partial checkpoint. `pip check` passed. External network calls were blocked in the new tests. No paid Holdout or Live evaluation was run. The existing historical evaluations and incident reports remain unchanged. Await separate Owner authorization for real execution.
+
+## PA-05 — Holdout and Live final preflight
+
+### H01 blocked in the frozen environment
+
+The zero-paid [diagnostic](../../../backend/evals/planner/pa05_h01_diagnosis.py) runs the real Runtime with a scripted model and product-equivalent frozen providers. Run `python -m evals.planner.pa05_h01_diagnosis` from `backend/` to inspect the observed chain. The diagnostic observes existing calls without injecting Oracle values.
+
+- The frozen environment contains one directed Osaka Castle → Paprika route, approximated transit, 1,200 seconds, with a fixture fare of JPY 240.
+- `FrozenRoutingProvider` returns supported distance and duration in `RouteEvidence`. That contract has no fare field. The generated `PlannedLeg` has no estimated cost.
+- `ground_transport_cost_for_leg` consequently returns UNKNOWN. The actual aggregation has JPY 2,800 as its known lower bound, no reliable upper bound and one unknown cost. Internal budget validation returns `insufficient_data`, and the shared finding is `REQUIRED_CONSTRAINT_REVIEW`. Dietary validation passes.
+- The independent historical Grader reads the Oracle route fare and reports JPY 3,040 and budget satisfaction. This is a difference in evidence available to the two evaluators. The route interface also lacks a reliable fare bound, so a runtime budget defect is not established by this case. No Runtime, Dataset, Oracle or Grader changes were made.
+
+H01 is BLOCKED for the current frozen product-equivalent experiment and excluded from the executable denominator. Its previous result remains preserved. The final planned cases are H02 and H03, one trial each. Their earlier scripted reachability evidence does not establish live-model success. No paid Holdout was run.
+
+### Dry runs and budget
+
+Run `python -m evals.planner.pa05_preflight` from `backend/` for both plans and the independent review checklist. The Holdout fingerprint is `b1aa3f87fa2f543ee981e6750a81488349f9ee3b12eea7528fdbe68ac3b89692`. It permits 24 main and 6 summary attempts, 48 frozen research requests, 120 seconds per case, and zero live provider or judge calls. At 32K input and 2,048 output tokens per attempt with cache misses, the estimated model cost is USD 0.1809–0.3617. Suggested separate Owner authorization is USD 0.50.
+
+L01 retains fingerprint `459eeceadb7998cac27d7f3f514cc7f535a56cbb00f28731ca75119f521ffb71`. It permits 12 main and 3 summary attempts, 6 searches, 4 fetches, 6 combined place operations and 8 routes. The model estimate is USD 0.090432–0.180864 at maximum attempts with cache misses. Standalone DeepSeek Search and Fetch are USD 0.0045 and 0.003 respectively at the request limits. The combined estimate is USD 0.097932–0.188364 before Geoapify. [DeepSeek pricing](https://api-docs.deepseek.com/quick_start/pricing/) lists peak and off-peak rates and currently serves the legacy Flash alias as V4.1 Flash.
+
+[Geoapify pricing](https://www.geoapify.com/pricing/) is credit-based. [Places](https://apidocs.geoapify.com/docs/places/places/), [details](https://apidocs.geoapify.com/docs/place-details/) and [routing](https://apidocs.geoapify.com/docs/routing/routing/) costs vary by results and features. A place search may also issue a geocoding HTTP request. Simple local requests illustrate roughly 14–26 credits, including up to six geocodes and up to 30 results per search. Actual account quota, credit consumption and USD billing remain unknown. Suggested L01 authorization is USD 0.50 conditional on available existing Geoapify quota and account limits. Neither suggestion is a guaranteed provider spending cap.
+
+### L01 independent official-source review
+
+Checked 2026-12-17 for Chicago, December 22–23, 2026. This reviewer-only information is never passed to the Agent or used to alter its goals.
+
+- [Art Institute admissions](https://sales.artic.edu/Admissions) lists Tuesday closed and Wednesday 11:00–17:00 for public viewing, with 10:00–11:00 reserved for members on open days. The [museum shop](https://shop.artic.edu/pages/store-information) identifies the Michigan Avenue entrance at 111 S Michigan Avenue. Schedule feasibility is conditional on the Wednesday date and confirmation of exceptions and ticket availability. The official ticket page did not expose a reliable date-specific adult price in this review.
+- [Chicago Architecture Center](https://www.architecture.org/visit-the-center/) identifies the exhibition center at 111 E Wacker Drive, distinct from the Marquette Hub and cruise dock. Its regular Tuesday and Wednesday hours are 10:00–17:00, with last entry one hour before closing. The published holiday closure list does not name December 22–23. Listed adult center admission is USD 15, with separate eligibility and tour inclusion rules. Date-specific availability remains subject to confirmation.
+- [CTA fares](https://www.transitchicago.com/fares/) provide published fare and transfer rules. No directed journey, departure time, actual fare or final USD 180 per-person total has been verified. Verify the actual itinerary independently before declaring success.
+
+The [review checklist](../../../backend/evals/planner/pa05_preflight.py) covers exact identity and branch, local scheduled duration and last entry, holiday exceptions, adult and residency pricing, directed routes and transfers, fare bounds, total budget, both required goals and source conflicts. Missing evidence stays unverified. The existing isolated runner, checkpoint and separate authorization gate remain in place. Dates expire after the trip start; review again before execution.
+
+### Verification
+
+All seven PA-05 test files passed, 51 tests. `pip check` passed. The tests include the real scripted Runtime H01 diagnosis and the live wrapper with frozen dependencies. No paid model, Search/Fetch or Geoapify calls were made. Historical reports and fixtures remain unchanged. Await Architect review and separate Owner authorization for either experiment.
