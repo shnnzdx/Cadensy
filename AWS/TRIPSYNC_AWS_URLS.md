@@ -1,37 +1,38 @@
 # TripSync AWS URL Index
 
-Date: 2026-08-17
+Date: 2026-12-17 (updated from 2026-08-17)
 
 Region: us-east-1
 
-This is the compact entry point for TripSync AWS URLs, console links, workflow links, resource names, and current AWS documentation.
+This is the compact entry point for Cadensy / TripSync AWS URLs, resource names, and current AWS documentation.
 
-## Live Application
+## Current Runtime (2026-12-17 · Single EC2 + Caddy · Standby)
+
+- **EC2 host**: `i-09941dadfacc81c30` (`cadensy-prod-ec2`, `t3.small`, currently **stopped**)
+- **Elastic IP**: `3.230.124.156` (`eipalloc-081c8b461c8926012`)
+- **EC2 Security Group**: `sg-02e484dc8e0266746` (`cadensy-ec2-web-sg`, TCP 80/443 only)
+- **EC2 IAM Role / Profile**: `cadensy-ec2-host-role` / `cadensy-ec2-host-profile`
+- **RDS instance**: `tripsync-postgres-pr06b-prod-20261020-01` (private `db.t4g.micro`, PostgreSQL 18.3, 1-day backup retention, currently **stopped**)
+- **Retired on 2026-12-17**: `tripsync-backend-alb`, `tripsync-backend-tg`, `tripsync-frontend-tg`, `tripsync-frontend-service`, `tripsync-backend-service`
+- **Runbook & DNS cutover**: `AWS/EC2_CADDY_MIGRATION_2026-12-17.md`
+
+## Live Application (When EC2 & RDS Are Started + DNS Cut Over)
 
 ```text
 Frontend public URL:
 https://app.cadensy.top
 
-Legacy ALB HTTP URL:
-http://tripsync-backend-alb-2124233156.us-east-1.elb.amazonaws.com
+Direct EC2 HTTP verification URL (pre-DNS cutover):
+http://3.230.124.156
 
 Frontend login route:
 https://app.cadensy.top/login
 
-Legacy ALB login route:
-http://tripsync-backend-alb-2124233156.us-east-1.elb.amazonaws.com/login
-
 Embedded Trip static entry:
 https://app.cadensy.top/trip-app/index.html
 
-Legacy ALB embedded Trip static entry:
-http://tripsync-backend-alb-2124233156.us-east-1.elb.amazonaws.com/trip-app/index.html
-
 Backend health endpoint:
 https://app.cadensy.top/api/health
-
-Legacy ALB backend health endpoint:
-http://tripsync-backend-alb-2124233156.us-east-1.elb.amazonaws.com/api/health
 
 Expected health response:
 {"ok":true}
@@ -184,18 +185,20 @@ tripsync-postgres.cqv0oqgogc0p.us-east-1.rds.amazonaws.com
 
 ```text
 AWS/README.md
-AWS/TRIPSYNC_AWS_MASTER_CONTEXT_FINAL.md
+AWS/EC2_CADDY_MIGRATION_2026-12-17.md
 AWS/TRIPSYNC_AWS_URLS.md
-AWS/CUSTOM_DOMAIN_HTTPS_RESULT.md
-AWS/PHASE10_HTTPS_CUSTOM_DOMAIN_PLAN.md
 AWS/CLOUD_FIXED_ACCOUNTS_RUNBOOK.md
-GitHub CD-02 DeepSeek-only activation workflow
-AWS/PHASE6_RUNTIME_SECRETS_PLAN.md
 ```
 
-Completed Phase 3-9 documents:
+Archived historical setup and phase documents:
 
 ```text
+AWS/archive/
+AWS/archive/CUSTOM_DOMAIN_HTTPS_RESULT.md
+AWS/archive/TRIPSYNC_AWS_MASTER_CONTEXT_FINAL.md
+AWS/archive/PHASE10_HTTPS_CUSTOM_DOMAIN_PLAN.md
+AWS/archive/PHASE6_RUNTIME_SECRETS_PLAN.md
+AWS/archive/DEEPSEEK_ONLY_OLLAMA_RETIREMENT_PLAN.md
 AWS/archive/completed-phases/
 ```
 
