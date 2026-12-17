@@ -2473,9 +2473,7 @@ export function TripAppProvider({ children }) {
     }
   }, [refreshPlan])
 
-  const generationRun = useGenerationRun(activeTripId, membershipId, requestJson, run => {
-    const disclosure = generationDisclosureText(run.disclosures)
-    if (disclosure) notify(disclosure)
+  const generationRun = useGenerationRun(activeTripId, membershipId, requestJson, () => {
     refreshPlan()
     refreshTrip()
     refreshUpdates()
@@ -2503,6 +2501,7 @@ export function TripAppProvider({ children }) {
       }
       if (!generationRun.receive(scope, undefined)) return null
       await Promise.all([refreshPlan(), refreshTrip(), refreshUpdates()])
+      if (!generationRun.isCurrent(scope)) return null
       const disclosure = generationDisclosureText(result.disclosure_codes)
       if (disclosure) notify(disclosure)
       return result
@@ -2512,7 +2511,7 @@ export function TripAppProvider({ children }) {
     } finally {
       setLoading(current => ({ ...current, action: false }))
     }
-  }, [notify, refreshPlan, refreshTrip, refreshUpdates, requestJson, resolveActiveTripId, generationRun.begin, generationRun.receive])
+  }, [notify, refreshPlan, refreshTrip, refreshUpdates, requestJson, resolveActiveTripId, generationRun.begin, generationRun.isCurrent, generationRun.receive])
 
   const remindMember = useCallback(async targetMembershipId => {
     const tripId = resolveActiveTripId()

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTripApp } from '../TripAppState.jsx'
-import { generationOutcomeText, generationRequestErrorText } from '../tripContextClientError.js'
+import { generationDisclosureText, generationOutcomeText, generationRequestErrorText } from '../tripContextClientError.js'
 import { generationIsActive, generationPhaseText } from '../useGenerationRun.js'
 import TripMap from '../TripMap.jsx'
 import { resolveTripCover, tripCoverImageUrlForVariant } from '../trip-cover.js'
@@ -25,7 +25,7 @@ import {
   timeInputFromHour,
 } from './directEditContract.js'
 import './itinerary-canvas.css'
-import { addStopWarningText, generateItineraryErrorText } from '../tripContextClientError.js'
+import { addStopWarningText } from '../tripContextClientError.js'
 import { selectDisplayedTrip } from '../route-trip-selection.js'
 import { createActivityCardOperation, createTimeCardOperation } from './cardOperationContract.js'
 
@@ -479,7 +479,7 @@ function NewTripPlan({ currentTrip }) {
     setBlockedCode('')
     try {
       const result = await app.generatePlan()
-      if (result.run_id) return
+      if (!result || result.run_id) return
       if (result.status === 'blocked') {
         setBlockedReason(result.blocked_reason || 'The required budget limit is too low for the available places.')
         setBlockedCode(result.blocked_code || '')
@@ -487,7 +487,7 @@ function NewTripPlan({ currentTrip }) {
       }
       app.notify('Itinerary generated')
     } catch (err) {
-      setGenerateError(generateItineraryErrorText(err))
+      setGenerateError(generationRequestErrorText(err))
     }
   }
 
@@ -894,6 +894,8 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
   } = usePlanInteractionRuntime({ currentTrip })
   const app = view.app
   const isOrganizer = app.currentUser?.role === 'organizer'
+  const generationDisclosure = isOrganizer && app.generationRun?.state === 'succeeded'
+    ? generationDisclosureText(app.generationRun.disclosures) : ''
 
   if (!app.loading.initial && view.days.length === 0) return <NewTripPlan currentTrip={currentTrip}/>
 
@@ -932,6 +934,7 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
   <div className={cx('planSplit', 'itineraryWorkspace', !view.drawerItem && 'withMap', view.drawerItem && 'withAssistant')}>
     <section className="planMainPane">
       <OfflineChangeSummaryBanner tripId={currentTrip.id} membershipId={app.membershipId} app={app} />
+      {generationDisclosure && <div className="planNotice" role="status"><div><strong>Generation disclosure</strong><p>{generationDisclosure}</p></div></div>}
       {app.loading.initial && <div className="planNotice"><span>…</span><div><strong>Loading trip data</strong><p>Fetching the current plan from the backend.</p></div></div>}
       {app.error && <div className="planNotice"><span>!</span><div><strong>Backend request failed</strong><p>{app.error}</p></div><button type="button" onClick={app.refreshAll}>Retry</button></div>}
       {app.planNeedsRefresh && <div className="planNotice planRefreshNotice"><span>↻</span><div><strong>Preferences updated</strong><p>Your current plan was generated using earlier preferences and has not been changed. Future replans and change proposals will use the latest planning inputs.</p></div><Link to={tripHref(currentTrip.id, 'preferences')}>Review →</Link></div>}

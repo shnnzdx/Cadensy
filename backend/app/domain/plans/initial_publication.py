@@ -41,6 +41,12 @@ class PlanningSnapshot:
     fingerprint: str
 
 
+def preferences_incomplete(brief):
+    # Submission completeness is a current group status visible to the organizer.
+    return (any(f in ('member_preferences', 'member_preferences_incomplete') for f in brief.unknown_facts)
+            or any(not p.submitted for p in brief.member_preferences))
+
+
 def _lock_facts(db, trip_id, actor_id):
     trip = db.scalar(select(Trip).where(Trip.id == trip_id).with_for_update()
                      .execution_options(populate_existing=True))

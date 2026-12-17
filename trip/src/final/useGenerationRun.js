@@ -19,7 +19,17 @@ export function acceptGenerationResponse(previous, incoming) {
   if (previous.run_id !== incoming.run_id) {
     return incoming.created_at && previous.created_at && incoming.created_at < previous.created_at ? previous : incoming
   }
-  if (incoming.state_version <= previous.state_version) return previous
+  if (incoming.state_version < previous.state_version) return previous
+  if (incoming.state_version === previous.state_version) {
+    // Status authorization can change independently of the durable run version.
+    // The caller has already fenced context, request sequence and run identity.
+    const projection = {}
+    for (const key of ['disclosures', 'safe_reason_code', 'cancellation_available',
+      'retry_available', 'attempt_limit_reached']) {
+      if (Object.hasOwn(incoming, key)) projection[key] = incoming[key]
+    }
+    return { ...previous, ...projection }
+  }
   if (!generationIsActive(previous)) return previous
   return incoming
 }
@@ -79,6 +89,8 @@ export function useGenerationRun(tripId, membershipId, requestJson, onSuccess) {
   const success = useRef(onSuccess)
   success.current = onSuccess
   const begin = useCallback(kind => scope.current.begin(kind), [])
+  const isCurrent = useCallback(token => Boolean(token && token.identity === scope.current.identity
+    && token.epoch === scope.current.epoch), [])
   const receive = useCallback((token, value, error) => {
     const previous = scope.current.value
     if (!scope.current.finish(token, value, error)) return false
@@ -136,5 +148,5 @@ export function useGenerationRun(tripId, membershipId, requestJson, onSuccess) {
   }, [tripId, requestJson, begin, receive])
   const cancel = useCallback(() => action('cancel'), [action])
   const retry = useCallback(key => action('retry', key), [action])
-  return { run: view?.epoch === scope.current.epoch ? view.value : null, refresh, begin, receive, cancel, retry }
+  return { run: view?.epoch === scope.current.epoch ? view.value : null, refresh, begin, isCurrent, receive, cancel, retry }
 }

@@ -6,7 +6,7 @@ from sqlalchemy import select, func, text, delete
 from ...db.models import (PlanningGenerationRun as Run, PlanningGenerationKey as Key,
                            Trip, TripMembership, new_id)
 from ..membership_policy import is_current_participant
-from .initial_publication import PublicationError, read_snapshot
+from .initial_publication import PublicationError, read_snapshot, preferences_incomplete
 
 ACTIVE = ('queued', 'running', 'publishing')
 TERMINAL = ('succeeded', 'blocked', 'cancelled', 'failed', 'interrupted', 'timed_out')
@@ -65,12 +65,19 @@ def project(db, row, actor):
         from ...agents.planner_agent.capabilities import SqlAlchemyTripFactsReader
         from ...agents.planner_agent.completion import brief_fingerprint
         trip = db.get(Trip, row.trip_id)
-        if trip and trip.planning_facts_revision == row.facts_revision:
+        if trip:
             try:
                 brief = SqlAlchemyTripFactsReader(None).read_in_session(
                     db, trip_id=row.trip_id, actor_membership_id=actor.id)
-                if brief_fingerprint(brief) == row.fingerprint:
+                if trip.planning_facts_revision == row.facts_revision and brief_fingerprint(brief) == row.fingerprint:
                     codes = [c for c in row.disclosures if c in SAFE_DISCLOSURES]
+                elif (row.state == 'succeeded' and 'PREFERENCES_INCOMPLETE' in row.disclosures
+                      and preferences_incomplete(brief)):
+                    # Publication changes the authoritative plan. Re-derive only
+                    # this currently visible submission status for the organizer.
+                    # Historical budget and goal diagnostics still require the
+                    # original full authorization fingerprint.
+                    codes = ['PREFERENCES_INCOMPLETE']
             except Exception:
                 pass
     return descriptor(row, actor.role == 'organizer', codes)

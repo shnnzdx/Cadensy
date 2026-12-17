@@ -264,3 +264,31 @@ def test_disclosure_rechecks_current_membership_and_visibility(product, change):
         assert response.status_code == 200
         assert response.json()["disclosures"] == []
         assert response.json()["safe_reason_code"] == "PLANNING_BLOCKED"
+
+
+def test_success_rederives_visible_submission_disclosure_after_publication(product):
+    from app.db.models import TripMembership, Preference
+    factory, client, headers, trip, _ = product
+    with factory.begin() as db:
+        guest = TripMembership(trip_id=trip["id"], guest_display_name="Guest",
+                               role="participant", status="joined")
+        db.add(guest)
+        db.flush()
+        guest_id = guest.id
+    first = enqueue(product)
+    execute_claim(factory, claim(factory), "worker-one", Event())
+    url = f"/api/trips/{trip['id']}/generation-runs/{first['run_id']}"
+    result = client.get(url, headers=headers).json()
+    assert result["state"] == "succeeded", result
+    assert result["disclosures"] == ["PREFERENCES_INCOMPLETE"], result
+    with factory.begin() as db:
+        row = db.get(Run, first["run_id"])
+        # A historical private diagnostic must not be replayed after facts change.
+        row.disclosures = ["PREFERENCES_INCOMPLETE", "REQUIRED_BUDGET_UNVERIFIED"]
+        pref = db.scalar(select(Preference).where(Preference.trip_membership_id == trip["membership_id"]))
+        pref.budget_visibility = "planning_only" if pref.budget_visibility != "planning_only" else "everyone"
+    changed = client.get(url, headers=headers).json()
+    assert changed["disclosures"] == ["PREFERENCES_INCOMPLETE"]
+    with factory.begin() as db:
+        db.get(TripMembership, guest_id).status = "removed"
+    assert client.get(url, headers=headers).json()["disclosures"] == []

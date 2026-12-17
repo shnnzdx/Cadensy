@@ -61,3 +61,44 @@ test('retry fences old polling and terminal states', () => {
   scope.select('A:other')
   assert.equal(scope.finish(retry, next), false)
 })
+
+test('latest status updates authorization on an unchanged terminal version', () => {
+  const scope = new GenerationRequestScope()
+  scope.select('trip:organizer')
+  const original = { run_id: 'run', state: 'succeeded', state_version: 8,
+    disclosures: ['PREFERENCES_INCOMPLETE'], safe_reason_code: null,
+    cancellation_available: false, retry_available: true, attempt_limit_reached: false }
+  scope.finish(scope.begin(), original)
+  const old = scope.begin()
+  const latest = scope.begin()
+  scope.finish(latest, { ...original, disclosures: [], safe_reason_code: null,
+    retry_available: false, attempt_limit_reached: true })
+  assert.deepEqual(scope.value.disclosures, [])
+  assert.equal(scope.value.retry_available, false)
+  assert.equal(scope.value.attempt_limit_reached, true)
+  assert.equal(scope.finish(old, original), false)
+  scope.finish(scope.begin(), { ...original, state: 'running', state_version: 9 })
+  assert.equal(scope.value.state, 'succeeded')
+  assert.deepEqual(scope.value.disclosures, [])
+})
+
+test('active permissions can change without a lifecycle transition', () => {
+  const scope = new GenerationRequestScope()
+  scope.select('trip:member')
+  const run = { run_id: 'run', state: 'running', state_version: 2, cancellation_available: true }
+  scope.finish(scope.begin(), run)
+  scope.finish(scope.begin(), { ...run, cancellation_available: false, retry_available: false })
+  assert.equal(scope.value.state, 'running')
+  assert.equal(scope.value.cancellation_available, false)
+})
+
+test('late generate responses are rejected after a context change', async () => {
+  const scope = new GenerationRequestScope()
+  scope.select('A:member')
+  const token = scope.begin('action')
+  scope.select('B:member')
+  const result = scope.finish(token, { run_id: 'old', state: 'succeeded', state_version: 3 })
+    ? scope.value : null
+  assert.equal(result, null)
+  assert.equal(scope.value, null)
+})

@@ -14,7 +14,7 @@ from ...agents.planner_agent.contracts import (PlannerRequest, PlannerBudget, Li
 from ...agents.planner_agent.runtime import build_deepseek_chat_model, run_planner_agent_async
 from ...agents.planner_agent.providers import DeepSeekSearchAdapter, DeepSeekFetchAdapter, GeoapifyPlacesAdapter
 from ...agents.planner_agent.routing import GeoapifyRoutingAdapter
-from .initial_publication import PublicationError, read_snapshot, publish
+from .initial_publication import PublicationError, read_snapshot, publish, preferences_incomplete
 
 log = logging.getLogger(__name__)
 
@@ -86,8 +86,7 @@ class RunTimings:
 def product_diagnostics(report, checks, brief):
     """Project internal diagnostics for the organizer without private values."""
     codes = []
-    if brief and (any(f in ('member_preferences', 'member_preferences_incomplete') for f in brief.unknown_facts)
-                  or any(not p.submitted for p in brief.member_preferences)):
+    if brief and preferences_incomplete(brief):
         codes.append('PREFERENCES_INCOMPLETE')
     budgets = [c for c in brief.hard_constraints if c.kind == 'budget_ceiling'] if brief else []
     visible = bool(budgets) and all(c.visibility in ('everyone', 'organizer') or
