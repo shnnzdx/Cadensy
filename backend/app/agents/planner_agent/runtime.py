@@ -677,6 +677,7 @@ async def run_planner_agent_async(
     enable_pruning: bool = True,
     enable_summarization: bool = True,
     internal_candidate_sink: Any = None,
+    internal_diagnostics_sink: Any = None,
 ) -> PlannerRunResult:
     """Execute one isolated, native-async, deadline-propagated Planner Agent run."""
     run_id = uuid.uuid4().hex
@@ -978,6 +979,7 @@ async def run_planner_agent_async(
 
     return _finalize_outcome(
         internal_candidate_sink=internal_candidate_sink,
+        internal_diagnostics_sink=internal_diagnostics_sink,
         workspace=workspace,
         final_validation=final_validation,
         task_plan=task_plan,
@@ -1007,6 +1009,7 @@ def run_planner_agent(
     enable_pruning: bool = True,
     enable_summarization: bool = True,
     internal_candidate_sink: Any = None,
+    internal_diagnostics_sink: Any = None,
 ) -> PlannerRunResult:
     """Execute one isolated, bounded Planner Agent run synchronously (backward-compatible)."""
     run_id = uuid.uuid4().hex
@@ -1197,6 +1200,7 @@ def run_planner_agent(
 
     return _finalize_outcome(
         internal_candidate_sink=internal_candidate_sink,
+        internal_diagnostics_sink=internal_diagnostics_sink,
         workspace=workspace,
         final_validation=final_validation,
         task_plan=task_plan,
@@ -1236,12 +1240,15 @@ def _finalize_outcome(**kwargs) -> PlannerRunResult:
     from .contracts import ConstraintEvaluationStatus
     from dataclasses import replace
     sink = kwargs.pop("internal_candidate_sink", None)
+    diagnostics_sink = kwargs.pop("internal_diagnostics_sink", None)
     workspace = kwargs["workspace"]
     workspace.last_validation = kwargs["final_validation"]
     requirements = workspace.completion_requirements
     if requirements is None:
         requirements = requirements_from_goal(workspace.goal)
     checks = evaluate_requirements(requirements, workspace)
+    if diagnostics_sink is not None:
+        diagnostics_sink(kwargs["final_validation"], checks, workspace.brief)
     result = _decide_outcome(**kwargs)
     missing = any(c.status is not ConstraintEvaluationStatus.SATISFIED for c in checks)
     metrics = kwargs["metrics"]

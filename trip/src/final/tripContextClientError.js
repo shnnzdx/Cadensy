@@ -71,3 +71,16 @@ export const generateItineraryErrorText = err => {
   if (err?.status === 409) return 'An itinerary already exists.'
   return 'Could not generate the itinerary. Try again in a moment.'
 }
+
+// Only fixed product messages are displayed. Unknown codes are ignored.
+export const generationDisclosureText = codes => {
+  const messages = {
+    PREFERENCES_INCOMPLETE: 'Some members have not submitted preferences. Their requirements may not be included.',
+    REQUIRED_BUDGET_UNVERIFIED: 'A required budget could not be verified from available costs.',
+    REQUIRED_BUDGET_EXCEEDED: 'A required budget could not be met.',
+    REQUIRED_GOAL_INCOMPLETE: 'A required planning task could not be verified.',
+  }
+  return [...new Set(Array.isArray(codes) ? codes : [])]
+    .filter(code => typeof code === 'string' && Object.hasOwn(messages, code))
+    .map(code => messages[code]).join(' ')
+}

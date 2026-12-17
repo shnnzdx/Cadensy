@@ -2472,10 +2472,10 @@ def generate_trip_plan(
                 actor_id = me.id
                 db.close()
                 return planner_integration.generate_next(SessionLocal, trip_id, actor_id, idempotency_key)
-            db.scalar(select(Trip).where(Trip.id == trip_id).with_for_update())
-            initial_publication._lock_facts(db, trip_id, me.id)
+            payload = initial_publication.generate_legacy(db, trip_id, me.id, idempotency_key,
+                                                         _generator_result_out)
             db.commit()
-            result = plan_generator.generate_plan(db, trip_id, me)
+            return payload
         except initial_publication.PublicationError as exc:
             messages = {
                 'ORGANIZER_REQUIRED': 'Only the organizer can generate a plan.',
@@ -2494,8 +2494,6 @@ def generate_trip_plan(
             raise HTTPException(409, str(exc)) from exc
         except plan_generator.TripNotFound as exc:
             raise HTTPException(404, str(exc)) from exc
-        db.commit()
-        return _generator_result_out(result)
     finally:
         db.close()
 

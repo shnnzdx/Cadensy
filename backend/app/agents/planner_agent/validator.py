@@ -46,6 +46,12 @@ from .cost_model import aggregate_cost_intervals, evaluate_interval_budget_ceili
 from .effective_facts import ground_transport_cost_for_leg, resolve_effective_activity_facts
 from .opening_hours import evaluate_opening_hours
 
+
+def effective_route_buffer(leg, buffers=None):
+    """Use the same transition allowance for validation and persistence."""
+    return max(0, int(leg.buffer_min if leg.buffer_min is not None else
+                      (buffers or {}).get(leg.mode.value, 0)))
+
 if TYPE_CHECKING:
     from .evidence import EvidenceStore
 
@@ -698,11 +704,7 @@ def validate_draft_itinerary(
                     )
                 )
 
-            buffer_min = (
-                leg.buffer_min
-                if leg.buffer_min is not None
-                else int(buffers.get(leg.mode.value, 0))
-            )
+            buffer_min = effective_route_buffer(leg, buffers)
             available_min = (dest_start - orig_end) * 60.0
             required_min = (route.estimated_duration_sec / 60.0) + max(0, buffer_min)
             if available_min < required_min - 1e-3:

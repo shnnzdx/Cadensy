@@ -121,7 +121,7 @@ def read_snapshot(db, trip_id, actor_id, key):
                             plan.id if plan else None, brief_fingerprint(brief))
 
 
-def publish(db, snapshot, candidate, key, cancel_event=None):
+def publish(db, snapshot, candidate, key, cancel_event=None, disclosures=()):
     if cancel_event is not None and cancel_event.is_set():
         raise PublicationError('CANCELLED')
     # Replay before eligibility checks. All publication writers serialize on Trip.
@@ -178,7 +178,8 @@ def publish(db, snapshot, candidate, key, cancel_event=None):
                 dietary_tags=list(place.dietary_tags), is_meal=activity.is_meal, lat=place.latitude,
                 lng=place.longitude, source='verified' if place.provenance.verified else 'not_verified',
                 settledness='loose')
-            activity_evidence(row, activity, place, facts)
+            activity_evidence(row, activity, place, facts,
+                hours_required=r.draft_itinerary.optimization_required_validation)
             db.add(row)
             day_items.append(row)
             items.append(row)
@@ -191,7 +192,7 @@ def publish(db, snapshot, candidate, key, cancel_event=None):
             b.incoming_route = route_record(a, b, a.start_hour, b.start_hour, leg,
                 candidate.routes.get(leg.route_evidence_id), int(plan.itinerary_revision or 0))
             if not b.incoming_route or (a.start_hour + (a.duration_min or 0) / 60 +
-                    (b.incoming_route['duration_sec'] / 60 + (leg.buffer_min or 0)) / 60 > b.start_hour + 1e-6):
+                    (b.incoming_route['duration_sec'] / 60 + b.incoming_route['buffer_min']) / 60 > b.start_hour + 1e-6):
                 raise PublicationError('ROUTE_EVIDENCE_REQUIRED', 422)
     db.flush()
     for row in items:
@@ -211,14 +212,48 @@ def publish(db, snapshot, candidate, key, cancel_event=None):
             row.incoming_route = {**row.incoming_route, 'revision': int(plan.itinerary_revision or 0)}
     payload = {'plan_id': plan.id, 'status': 'active', 'days': generator._days_out(current.planned_dates, items),
         'blocked_reason': None, 'blocked_code': None, 'generated_by': 'next_generation_planner',
-        'used_ai': True, 'planner_note': None, 'disclosure_codes': list(r.input_disclosure_codes)}
-    now = datetime.now(timezone.utc)
-    db.add(MutationIdempotency(trip_id=trip.id, actor_membership_id=actor.id, idempotency_key=key,
-        operation_code='plan.initial.generate', resource_kind='plan', resource_id=plan.id,
-        fingerprint_version=1, request_hmac=_request_fingerprint(trip.id), hmac_key_version='generate-v1-sha256',
-        outcome_contract_version=1, response_status=200, outcome_json=payload, aggregate_scope='plan',
-        resulting_plan_revision=plan.revision, completed_at=now, expires_at=now+timedelta(days=1)))
+        'used_ai': True, 'planner_note': None,
+        'disclosure_codes': list(dict.fromkeys((*r.input_disclosure_codes, *disclosures)))}
+    record_publication(db, trip.id, actor.id, key, plan, payload)
     db.flush()
     if cancel_event is not None and cancel_event.is_set():
         raise PublicationError('CANCELLED')
+    return payload
+
+
+def record_publication(db, trip_id, actor_id, key, plan, payload):
+    now = datetime.now(timezone.utc)
+    db.add(MutationIdempotency(trip_id=trip_id, actor_membership_id=actor_id, idempotency_key=key,
+        operation_code='plan.initial.generate', resource_kind='plan', resource_id=plan.id,
+        fingerprint_version=1, request_hmac=_request_fingerprint(trip_id), hmac_key_version='generate-v1-sha256',
+        outcome_contract_version=1, response_status=200, outcome_json=payload, aggregate_scope='plan',
+        resulting_plan_revision=plan.revision, completed_at=now, expires_at=now+timedelta(days=1)))
+
+
+def generate_legacy(db, trip_id, actor_id, key, render):
+    """Legacy runs inside the shared publication transaction until its writes finish.
+
+    The next runtime releases these locks during execution and rechecks at commit.
+    Legacy has no detached candidate, so releasing them here would reopen the race.
+    The caller owns commit or rollback.
+    """
+    if key is not None and not re.fullmatch(r'[A-Za-z0-9_-]{8,128}', key):
+        raise PublicationError('IDEMPOTENCY_KEY_REQUIRED', 428)
+    trip = db.scalar(select(Trip).where(Trip.id == trip_id).with_for_update()
+                     .execution_options(populate_existing=True))
+    if not trip:
+        raise PublicationError('TRIP_NOT_FOUND', 404)
+    actor = db.scalar(select(TripMembership).where(TripMembership.id == actor_id)
+                      .with_for_update().execution_options(populate_existing=True))
+    if not actor or actor.trip_id != trip_id or actor.role != 'organizer' or not is_current_participant(actor):
+        raise PublicationError('ORGANIZER_REQUIRED', 403)
+    replay = _replay(db, trip_id, actor_id, key) if key else None
+    if replay is not None:
+        return replay
+    _lock_facts(db, trip_id, actor_id)
+    result = generator.generate_plan(db, trip_id, actor)
+    payload = render(result)
+    if key and result.status == 'active':
+        record_publication(db, trip_id, actor_id, key, result.plan, payload)
+    db.flush()
     return payload

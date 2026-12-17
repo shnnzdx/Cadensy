@@ -122,6 +122,8 @@ def approve_final_plan(
     assert plan is not None
     if plan.id != plan_id or plan.itinerary_revision != itinerary_revision:
         raise FinalPlanStale("final_plan_stale")
+    if plan.planning_publication and validate_current_plan(db, trip, plan)['validation_status'] != 'passed':
+        raise FinalPlanNotReady(['final_validation_blocked'], REASON_TEXT['final_validation_blocked'])
     now = datetime.now(timezone.utc)
     statement = pg_insert(FinalPlanApproval).values(
         id=new_id(),

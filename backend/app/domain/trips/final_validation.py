@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from ...db.models import Plan, PlanItem, TimeCard, Trip, Preference, TripMembership
 from ..membership_policy import current_participant_membership_clause
-from ..plans.published_evidence import published_costs, current_route
+from ..plans.published_evidence import published_cost_bounds, current_route, current_opening_status
+from ...agents.planner_agent.contracts import OpeningHoursStatus
 from ..constraints.engine import SAFE_TEXT, violates
 from ..constraints.types import (
     ConstraintKind,
@@ -43,6 +44,8 @@ ISSUE_TEXT = {
     "walking_distance_unknown": "Required walking-distance evidence is not available for this trip.",
     "required_budget_exceeded": "The current itinerary exceeds a required budget.",
     "route_evidence_unavailable": "Current travel time between activities cannot be verified.",
+    "place_closed": "An activity falls outside its verified opening hours.",
+    "opening_hours_unverified": "Required opening hours cannot be verified for this activity.",
     "trip_total_unknown": "The total cost cannot be verified from the current activity price evidence.",
     "avoid_tag_evidence_missing": "Activity tags are missing, so a required avoid rule cannot be checked.",
     "dietary_evidence_missing": "Meal dietary evidence is missing for a required dietary rule.",
@@ -186,16 +189,28 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
             TripMembership.trip_id == trip.id, current_participant_membership_clause())))
         if len(members) != plan.planning_publication.get("participant_count"):
             add_issue("planning_facts_outdated", "blocking")
-        total, _ = published_costs(activities, projection, plan.currency)
+        lower, upper, _ = published_cost_bounds(activities, projection, plan.currency)
+        total = upper
         prefs = list(db.scalars(select(Preference).join(TripMembership,
             TripMembership.id == Preference.trip_membership_id).where(
             TripMembership.trip_id == trip.id, current_participant_membership_clause(),
             Preference.submitted_at.is_not(None), Preference.maximum_budget.is_not(None))))
         required_budget = required_budget or bool(prefs)
-        if any(p.currency != plan.currency for p in prefs):
-            total = None
-        if total is not None and any(total > p.maximum_budget for p in prefs):
-            add_issue("required_budget_exceeded", "blocking")
+        ceilings = [(p.maximum_budget, p.currency) for p in prefs] + [
+            (c.params.get("max_total_per_person"), plan.currency) for c in constraints
+            if c.kind is ConstraintKind.BUDGET_CEILING]
+        unknown_budget = False
+        for ceiling, currency in ceilings:
+            if currency != plan.currency or ceiling is None:
+                unknown_budget = True
+            elif lower is not None and lower > ceiling:
+                add_issue("required_budget_exceeded", "blocking")
+            elif upper is None or upper > ceiling:
+                unknown_budget = True
+        # The generic constraint engine accepts a scalar. A range crossing a
+        # ceiling cannot be evaluated as an exact amount by that engine.
+        if unknown_budget:
+            add_issue("trip_total_unknown", "blocking", card_ids=[i.id for i in activities])
         times = {r.activity_card_id: r.time_value for r in projection.activities}
         for day in {i.day_date for i in activities}:
             ordered = [i for i in activities if i.day_date == day]
@@ -216,7 +231,7 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
                 elif walking is not None:
                     walking += distance / 1000
             walk_by_day[day] = walking
-    if required_budget and total is None:
+    if required_budget and total is None and not plan.planning_publication:
         add_issue(
             "trip_total_unknown",
             "blocking",
@@ -231,6 +246,12 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
             continue
         time_card = time_by_id.get(entry.time_card_id or "")
         start_hour = float(time_card.time_value) if time_card is not None else None
+        if plan.planning_publication:
+            opening = current_opening_status(item, start_hour)
+            if opening is OpeningHoursStatus.CLOSED:
+                add_issue("place_closed", "blocking", day_date=day_text(item.day_date), card_ids=[item.id])
+            elif opening is OpeningHoursStatus.UNKNOWN:
+                add_issue("opening_hours_unverified", "blocking", day_date=day_text(item.day_date), card_ids=[item.id])
         if (
             start_hour is not None
             and item.duration_min is not None
@@ -257,7 +278,7 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
             before=item_view,
             after=item_view,
             day_walk_km_after=walk_by_day.get(item.day_date),
-            trip_total_after=total,
+            trip_total_after=None if plan.planning_publication else total,
             requested_by_membership_id="",
         )
         for constraint in constraints:

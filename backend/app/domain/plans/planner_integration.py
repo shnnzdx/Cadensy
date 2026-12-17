@@ -9,7 +9,8 @@ import time
 
 from ...agents import base
 from ...agents.planner_agent.capabilities import SqlAlchemyTripFactsReader, CadensyPlaceCacheReader
-from ...agents.planner_agent.contracts import PlannerRequest, PlannerBudget, LifecycleConfig, PlannerOutcomeStatus
+from ...agents.planner_agent.contracts import (PlannerRequest, PlannerBudget, LifecycleConfig,
+    PlannerOutcomeStatus, ConstraintEvaluationStatus)
 from ...agents.planner_agent.runtime import build_deepseek_chat_model, run_planner_agent_async
 from ...agents.planner_agent.providers import DeepSeekSearchAdapter, DeepSeekFetchAdapter, GeoapifyPlacesAdapter
 from ...agents.planner_agent.routing import GeoapifyRoutingAdapter
@@ -62,7 +63,29 @@ class RunTimings:
         return TimedProvider()
 
 
-async def _execute(request, composition, candidates, timings, cancel_event):
+def product_diagnostics(report, checks, brief):
+    """Project internal diagnostics for the organizer without private values."""
+    codes = []
+    if brief and (any(f in ('member_preferences', 'member_preferences_incomplete') for f in brief.unknown_facts)
+                  or any(not p.submitted for p in brief.member_preferences)):
+        codes.append('PREFERENCES_INCOMPLETE')
+    budgets = [c for c in brief.hard_constraints if c.kind == 'budget_ceiling'] if brief else []
+    visible = bool(budgets) and all(c.visibility in ('everyone', 'organizer') or
+        (c.constraint_id == 'hc-budget-ceiling' and brief.member_preferences and all(
+            p.budget_visibility in ('everyone', 'organizer') for p in brief.member_preferences if p.submitted))
+        for c in budgets)
+    if visible:
+        states = {e.status for e in report.constraint_evaluations if e.kind == 'budget_ceiling'}
+        if ConstraintEvaluationStatus.VIOLATED in states:
+            codes.append('REQUIRED_BUDGET_EXCEEDED')
+        elif ConstraintEvaluationStatus.INSUFFICIENT_DATA in states:
+            codes.append('REQUIRED_BUDGET_UNVERIFIED')
+    if any(c.status is not ConstraintEvaluationStatus.SATISFIED for c in checks):
+        codes.append('REQUIRED_GOAL_INCOMPLETE')
+    return tuple(codes)
+
+
+async def _execute(request, composition, candidates, timings, cancel_event, diagnostics):
     composition = dict(composition)
     for key in ('geo_provider', 'routing_provider'):
         if key in composition:
@@ -80,7 +103,9 @@ async def _execute(request, composition, candidates, timings, cancel_event):
         signal.set()
     try:
         return await run_planner_agent_async(request, **composition, observer=timings,
-            cancel_event=signal, internal_candidate_sink=candidates.append)
+            cancel_event=signal, internal_candidate_sink=candidates.append,
+            internal_diagnostics_sink=lambda report, checks, brief:
+                diagnostics.extend(product_diagnostics(report, checks, brief)))
     finally:
         if watcher:
             watcher.cancel()
@@ -127,13 +152,13 @@ def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None):
         raise
     except Exception:
         raise PublicationError('RUNTIME_CONFIGURATION_ERROR', 503) from None
-    candidates = []
+    candidates, diagnostics = [], []
     request = PlannerRequest(trip_id=trip_id, actor_membership_id=actor_id,
         goal='Plan the confirmed trip dates using the authorized trip preferences.',
         budget=replace(PlannerBudget(), lifecycle=LifecycleConfig(overall_deadline_seconds=120)))
     timings = RunTimings()
     try:
-        result = asyncio.run(_execute(request, composition, candidates, timings, cancel_event))
+        result = asyncio.run(_execute(request, composition, candidates, timings, cancel_event, diagnostics))
     except Exception:
         raise PublicationError('PLANNER_EXECUTION_FAILED', 503) from None
     executed = time.monotonic()
@@ -146,17 +171,19 @@ def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None):
         code = result.status.value.upper()
         if result.metrics and result.metrics.termination_reason.value != 'normal_completion':
             code = 'EXECUTION_INTERRUPTED'
-        budget_unknown = any(e.kind == 'budget_ceiling' and e.status.value == 'insufficient_data'
-                             for e in result.validation.constraint_evaluations)
-        reason = ('A required budget could not be verified from available cost evidence.' if budget_unknown else
+        reason = ('A required budget could not be verified from available cost evidence.'
+                  if 'REQUIRED_BUDGET_UNVERIFIED' in diagnostics else
+                  'A required budget could not be met.' if 'REQUIRED_BUDGET_EXCEEDED' in diagnostics else
+                  'A required planning task could not be verified.' if 'REQUIRED_GOAL_INCOMPLETE' in diagnostics else
                   'Planning could not finish. Review the trip requirements and try again.')
         return {'plan_id': None, 'status': 'blocked', 'days': [], 'blocked_code': code,
             'blocked_reason': reason,
-            'generated_by': 'next_generation_planner', 'used_ai': True, 'planner_note': None}
+            'generated_by': 'next_generation_planner', 'used_ai': True, 'planner_note': None,
+            'disclosure_codes': diagnostics}
     try:
         with session_factory() as db:
             with db.begin():
-                payload = publish(db, snapshot, candidates[0], key, cancel_event)
+                payload = publish(db, snapshot, candidates[0], key, cancel_event, diagnostics)
                 if cancel_event is not None and cancel_event.is_set():
                     raise PublicationError('CANCELLED')
     except PublicationError:

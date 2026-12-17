@@ -308,7 +308,7 @@ def test_manual_price_edit_invalidates_persisted_evidence(product):
         item.price_per_person = 0
     with factory() as db:
         item = db.scalar(select(PlanItem).where(PlanItem.plan_id == trip['plan_id']))
-        assert item.planning_evidence is None
+        assert item.planning_evidence == {'opening_hours': {'required': True}}
 
 
 def test_private_budget_and_final_validation_after_edit(product):

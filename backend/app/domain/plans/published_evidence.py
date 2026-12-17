@@ -5,6 +5,9 @@ from urllib.parse import urlsplit, urlunsplit
 
 from ...agents.planner_agent.contracts import route_evidence_applies
 from ...agents.planner_agent.effective_facts import resolve_effective_activity_facts
+from ...agents.planner_agent.contracts import OpeningHoursStatus
+from ...agents.planner_agent.opening_hours import evaluate_opening_hours
+from ...agents.planner_agent.validator import effective_route_buffer
 
 
 def _digest(value):
@@ -32,11 +35,15 @@ def cost_identity(item, hour):
           (hour, item.lat, item.lng, item.price_per_person))))
 
 
-def activity_evidence(item, activity, place, effective):
+def activity_evidence(item, activity, place, effective, *, hours_required=False):
     cost = effective.cost
     data = {'place_id': place.place_id, 'place_namespace': place.provenance.source_ref.split(':', 1)[0] if ':' in place.provenance.source_ref else place.provenance.source.value,
             'local_name': place.local_name,
             'source_ref': _reference(place.provenance.source_ref), 'fact_refs': list(effective.active_evidence_ids),
+            'opening_hours': {'required': bool(hours_required or effective.opening_hours_verified),
+                'date': item.day_date.isoformat(), 'schedule': effective.opening_hours_schedule,
+                'opens': effective.opens_hour, 'closes': effective.closes_hour,
+                'verified': effective.opening_hours_verified},
             'cost': {'kind': cost.kind.value, 'lower': cost.min_amount, 'upper': cost.max_amount,
                      'currency': cost.currency, 'unit': 'per_person', 'scope': cost.scope.value,
                      'lower_reliable': cost.reliable_lower_bound, 'upper_reliable': cost.reliable_upper_bound,
@@ -46,7 +53,7 @@ def activity_evidence(item, activity, place, effective):
     item.planning_evidence = dict(data)
 
 
-def route_record(origin, destination, origin_hour, destination_hour, leg, route, revision):
+def route_record(origin, destination, origin_hour, destination_hour, leg, route, revision, buffers=None):
     if (not route or not route_evidence_applies(route, day_date=origin.day_date,
             departure_hour=origin_hour + (origin.duration_min or 0) / 60)
             or route.origin_place_id != leg.origin_place_id or route.destination_place_id != leg.destination_place_id
@@ -59,14 +66,16 @@ def route_record(origin, destination, origin_hour, destination_hour, leg, route,
             return None
     cost = leg.estimated_cost
     if cost is None and leg.mode.value in {'walk', 'bicycle'}:
-        cost_data = {'kind': 'exact', 'lower': 0, 'upper': 0, 'currency': None, 'upper_reliable': True}
+        cost_data = {'kind': 'exact', 'lower': 0, 'upper': 0, 'currency': None, 'non_monetary': True,
+                     'lower_reliable': True, 'upper_reliable': True}
     elif cost is None:
         cost_data = {'kind': 'unknown', 'upper_reliable': False}
     else:
         cost_data = {'kind': cost.kind.value, 'lower': cost.min_amount, 'upper': cost.max_amount,
-                     'currency': cost.currency, 'upper_reliable': cost.reliable_upper_bound}
+                     'currency': cost.currency, 'lower_reliable': cost.reliable_lower_bound,
+                     'upper_reliable': cost.reliable_upper_bound}
     return {'origin_id': origin.id, 'destination_id': destination.id, 'mode': leg.mode.value,
-            'duration_sec': route.estimated_duration_sec, 'buffer_min': leg.buffer_min or 0,
+            'duration_sec': route.estimated_duration_sec, 'buffer_min': effective_route_buffer(leg, buffers),
             'distance_m': route.route_distance_m,
             'walking_m': route.walking_distance_m, 'departure': route.departure_time_iso,
             'source_ref': route.route_evidence_id, 'provider': route.provider, 'revision': revision,
@@ -107,29 +116,58 @@ def verified_cost(item, currency, hour):
     return upper
 
 
-def published_costs(items, projection, currency):
-    """Return a reliable upper bound and an exact total, or None when incomplete."""
+def current_opening_status(item, hour):
+    data = item.planning_evidence or {}
+    hours = data.get('opening_hours') or {}
+    if data.get('place_id') and 'opening_hours' not in data:
+        return OpeningHoursStatus.UNKNOWN
+    if not hours.get('required'):
+        return None
+    if (not hours.get('verified') or hours.get('date') != item.day_date.isoformat()
+            or hour is None or item.duration_min is None or item.duration_min <= 0):
+        return OpeningHoursStatus.UNKNOWN
+    return evaluate_opening_hours(schedule_expr=hours.get('schedule'), day_date=item.day_date,
+        start_hour=hour, end_hour=hour + item.duration_min / 60,
+        opens_hour_fallback=hours.get('opens'), closes_hour_fallback=hours.get('closes')).status
+
+
+def published_cost_bounds(items, projection, currency):
+    """Sum independently reliable bounds, including every adjacent ground leg."""
     times = {r.activity_card_id: r.time_value for r in projection.activities}
     ordered = sorted(items, key=lambda i: (i.day_date, times.get(i.id) if times.get(i.id) is not None else 99, i.id))
-    total, exact = 0.0, True
+    costs = []
     for i in ordered:
-        value = verified_cost(i, currency, times.get(i.id))
-        if value is None:
-            return None, None
-        total += value
-        exact &= (i.planning_evidence or {}).get('cost', {}).get('kind') == 'exact'
+        data = i.planning_evidence or {}
+        if times.get(i.id) is None or data.get('cost_binding') != cost_identity(i, times.get(i.id)):
+            costs.append({})
+        else:
+            costs.append(data.get('cost') or {})
     for a, b in zip(ordered, ordered[1:]):
         if a.day_date != b.day_date:
             continue
         route = current_route(a, b, times.get(a.id), times.get(b.id))
-        if not route:
-            return None, None
-        cost = route.get('cost') or {}
-        value = cost.get('upper')
-        if (cost.get('kind') not in ('exact', 'range') or not cost.get('upper_reliable')
-                or cost.get('currency') not in (None, currency)
+        costs.append((route.get('cost') or {}) if route else {})
+
+    def bound(cost, name):
+        value = cost.get(name)
+        if (cost.get('kind') not in ('exact', 'range') or not cost.get(name + '_reliable')
+                or cost.get('currency') != currency and not (
+                    cost.get('non_monetary') is True and cost.get('currency') is None and value == 0)
                 or not isinstance(value, (int, float)) or not isfinite(value) or value < 0):
-            return None, None
-        total += value
-        exact &= cost.get('kind') == 'exact'
-    return round(total, 2), round(total, 2) if exact else None
+            return None
+        return value
+
+    def total(name):
+        values = [bound(c, name) for c in costs]
+        return round(sum(values), 2) if values and all(v is not None for v in values) else None
+
+    lower, upper = total('lower'), total('upper')
+    exact = (upper if upper is not None and lower == upper and
+             all(c.get('kind') == 'exact' for c in costs) else None)
+    return lower, upper, exact
+
+
+def published_costs(items, projection, currency):
+    """Return a reliable upper bound and an exact total, or None when incomplete."""
+    _, upper, exact = published_cost_bounds(items, projection, currency)
+    return upper, exact

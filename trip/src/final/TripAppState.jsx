@@ -7,6 +7,7 @@ import { classifyTechnicalSessionInvalidation } from './technicalSessionInvalida
 import { guestJoinPayload, validateInviteJoinResult } from './invite-join-flow.js'
 import { createDurableConversationClient } from './durableConversationClient.js'
 import { friendlyError, messageFromResponseBody } from './tripContextClientError.js'
+import { generationDisclosureText } from './tripContextClientError.js'
 import { createInviteAttemptGate, INVITE_UNAVAILABLE_MESSAGE } from './inviteCreation.js'
 import { requestInviteWithTokenFallback } from './inviteTokenTransport.js'
 import { clearAllInviteLinks } from './inviteLinkCache.js'
@@ -2481,11 +2482,13 @@ export function TripAppProvider({ children }) {
       })
       generationKeysRef.current.delete(tripId)
       await Promise.all([refreshPlan(), refreshTrip(), refreshUpdates()])
+      const disclosure = generationDisclosureText(result.disclosure_codes)
+      if (disclosure) notify(disclosure)
       return result
     } finally {
       setLoading(current => ({ ...current, action: false }))
     }
-  }, [refreshPlan, refreshTrip, refreshUpdates, requestJson, resolveActiveTripId])
+  }, [notify, refreshPlan, refreshTrip, refreshUpdates, requestJson, resolveActiveTripId])
 
   const remindMember = useCallback(async targetMembershipId => {
     const tripId = resolveActiveTripId()
