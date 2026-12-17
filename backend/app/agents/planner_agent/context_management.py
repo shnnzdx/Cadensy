@@ -721,6 +721,7 @@ class ProgressiveContextMiddleware(AgentMiddleware):
             and progress_state.get("in_finalization_reserve")
             and not progress_state.get("draft_exists")
             and not progress_state.get("known_required_research_gaps")
+            and not progress_state.get("outstanding_required_tasks")
             and any(
                 self._workspace.candidate_decisions.get(pid) != "discarded"
                 for pid in self._workspace.evidence_by_place_id

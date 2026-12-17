@@ -50,3 +50,29 @@ PA-04C merged through [#134](https://github.com/shnnzdx/Cadensy/pull/134) at `c4
 ## PA-04D Architect final approval
 
 Architect approved [#135](https://github.com/shnnzdx/Cadensy/pull/135) at `d05ae7e94062a52785a3d998854191529973b987`. [Final CI](https://github.com/shnnzdx/Cadensy/actions/runs/50110417213) passed six jobs. The PR is ready for Owner merge. After merge, record the actual merge commit and Main CI in the existing phase records. PA-04 then closes as COMPLETE — Controlled Product Engineering & Acceptance. PA-05 awaits Owner and Architect research and architecture discussion. No paid evaluation, live provider experiment, production activation, deployment or Legacy deletion is authorized.
+
+## PA-05A local evaluation preparation
+
+PA-04D merged at `6977435f769df1781776a34e0996b492ed672060`; [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50122387504) passed six jobs. PA-04 is COMPLETE — Controlled Product Engineering & Acceptance. The previous approval checkpoint is retained above.
+
+The [PA-05A record](phases/PA-05A_REAL_WORLD_EVALUATION.md) documents the zero-paid Pilot 04 plan and live evaluation limits. Await Owner authorization before any paid call. Live execution remains disabled pending independent fact review. No production activation or deployment was performed.
+
+## PA-05A Pilot 04 closeout
+
+The Owner authorized one $1.00 controlled pilot. The [report](../../backend/evals/reports/pa05a_pilot04_controlled_v1/) binds code `b0320b9c695de51eefcbb0952f0993eb1c25a6d5`. S03, P02 and R02 all reached the main-call cap with 0/3 full plans. The [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md) records the evidence, cost estimates and hypotheses for Architect review. No rerun, optimization, Live evaluation, deployment or merge was performed.
+
+## PA-05B/C local closeout
+
+The local branch `codex/pa05bc-targeted-execution` builds on the unmerged #136 head. The [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md) documents the typed tool protocol, explicit model-note reconciliation, versioned scenarios and Pilot 05 dry run. The original 16-case offline run remains 10/16. No paid Pilot 05, Live run or push is authorized. Wait for Owner authorization and review #136's merge status before future delivery.
+
+Pilot 05 Control and Treatment completed once under Owner's .00 authorization. Both scored 0/3 full plans. See [Pilot 05 comparison](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05bc--pilot-05-comparative-evaluation) and the two report directories. No further paid run or Runtime optimization is authorized.
+
+Draft reliability and guarded completion are prepared for Architect Review. Pilot 06 is dry-run only. See the [phase evidence](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05bc--draft-reliability-and-completion-efficiency). No paid run is authorized.
+
+Pilot 06 stopped at S03 report assembly after a null activity-count error. P02 and R02 were not launched. See the [incident record](../../backend/evals/reports/pa05bc_pilot06_controlled_v1/). No paid retry was made.
+
+The [evaluation reliability hotfix](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--evaluation-reliability-hotfix) adds null-safe measurement and per-case checkpoints before grading. Scripted fault injection and offline replay passed. S03 evidence remains unavailable. P02/R02 have a zero-paid dry run only and require fresh Owner authorization for any execution.
+
+The authorized [Pilot 06 continuation](../../backend/evals/reports/pa05bc_pilot06_remaining_v1/) completed P02 and R02 once. P02 passed and R02 exhausted its budget with unfilled planning needs. See the [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md#pilot-06-continuation) for the scoped comparison. S03 remains unknown. Await Architect Review before further experiments.
+
+Architect accepted reviewed HEAD `011df515d934f6d1bab9c486fcc5512a255381f8`. The [push CI](https://github.com/shnnzdx/Cadensy/actions/runs/50169759867) passed, and the [PR CI](https://github.com/shnnzdx/Cadensy/actions/runs/50169770079) backend check was still running at review. Await Owner merge of [#136](https://github.com/shnnzdx/Cadensy/pull/136) before starting Holdout and Live readiness from latest Main.

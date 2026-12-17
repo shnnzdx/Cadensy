@@ -1,0 +1,35 @@
+{
+  "report_status": "infrastructure_error_before_report_write",
+  "approved_head": "11ee8201cf415a6efce7d60e26b044d8338f8adb",
+  "runtime_code_sha": "eaf338b539faa7112583a735d8b210ec86644c6e",
+  "runtime_source_sha256": "b449c0ee3fbd7917c8f2d8e114e878025a29497f15a672590cde4a68efc1730c",
+  "configuration_fingerprint": "7cb14af81a5fcb5ade39a0232da0451014eed7b0cd078d8e67ad05d67cf9931f",
+  "scenario_content_sha256": "dac0dc948378094c28ff40d08b9fc35d25c92d81c68df4f5166acee801f60b70",
+  "grader_version": "pa05bc_independent_sources_v1",
+  "requested_model": "deepseek-v4-flash",
+  "observed_model": null,
+  "system_fingerprint": null,
+  "authorized_budget_usd": 1.0,
+  "single_trial": true,
+  "configured_limits": {
+    "cases": 3,
+    "main_attempts": 36,
+    "summary_attempts": 9,
+    "frozen_requests": 72,
+    "live_calls": 0,
+    "judge_calls": 0,
+    "sdk_retries": 0,
+    "deadline_seconds_per_case": 120
+  },
+  "failure": {
+    "stage": "evaluation_report_assembly",
+    "location": "evals/planner/measurement.py:36",
+    "type": "TypeError",
+    "reason": "draft_updated activity_count was None; comparison with integer failed"
+  },
+  "execution_scope": "S03 reached report assembly; P02 and R02 were not launched by the runner loop",
+  "trace_available": false,
+  "usage_available": false,
+  "actual_cost_usd": null,
+  "note": "Incident record reconstructed from the process exit and runner control flow. The runner did not write its normal report. No paid retry was performed."
+}

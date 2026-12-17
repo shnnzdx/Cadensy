@@ -1,0 +1,100 @@
+{
+  "configuration_fingerprint": "072e396eb247d0c27f6cee60343ae7a43e5722065b9a1be308c7d842c0dcbd16",
+  "product_equivalent": true,
+  "model_base_url": "https://api.deepseek.com",
+  "git_sha": "49fba2eb28ca19e579dd116888133c81ed243581",
+  "dirty_worktree": false,
+  "production_lock_sha256": "7cdfed3680e687422e9f3f5d0392c1515ef2b2ddb6ba482d81579b4019a53f0f",
+  "eval_lock_sha256": "4ae16406b8457d6cf14139c59432eb641acffd9b192c0fe649e23307446752a3",
+  "python_version": "3.13.13",
+  "agentevals_version": "0.0.9",
+  "runtime_version": "planner_agent_pa02d_completion_v2",
+  "runtime_source_sha256": "b449c0ee3fbd7917c8f2d8e114e878025a29497f15a672590cde4a68efc1730c",
+  "optimization_version": "pa02d_p08_p13_v1",
+  "frozen_environment_version": "frozen_env_v1.0",
+  "dataset_version": "planner_agent_v1.0",
+  "dataset_sha256": "c4140bae6d3ae8c23a6b92e46c334fdc8fa6e4d1c47daae670f4fb11ca216914",
+  "grader_version": "pa05bc_independent_sources_v1",
+  "scenario_content_sha256": "f1eb1703daf947cabbbdb11758075015a5ad3c2d36fddd2c8e7f045ecc1a457c",
+  "rubric_version": "cadensy_trajectory_rubric_v1",
+  "evaluation_mode": "controlled",
+  "effective_planner_model_types": [
+    "openai-chat"
+  ],
+  "effective_summary_model_types": [],
+  "effective_provider_modes": [
+    "frozen_synthetic"
+  ],
+  "planner_model": "deepseek-v4-flash",
+  "summary_model": "deepseek-v4-flash",
+  "judge_model": "none",
+  "thinking_mode": "disabled",
+  "max_output_tokens": 2048,
+  "temperature": 0.2,
+  "max_retries": 0,
+  "observed_model_metadata": {
+    "model_names": [
+      "deepseek-flash"
+    ],
+    "system_fingerprints": [
+      "73542ed2c8053d571c85d712aa4ac397"
+    ]
+  },
+  "price_reference": "DeepSeek API 2026-12-17 https://api-docs.deepseek.com/quick_start/pricing/ (Flash aliases): Off-peak $0.003/1M cache-hit input, $0.15/1M cache-miss input, $0.60/1M output; Peak $0.006/1M cache-hit input, $0.30/1M cache-miss input, $1.20/1M output — estimate only, NOT a provider-guaranteed spend cap.",
+  "trial_count": 1,
+  "experiment_configs": [
+    {
+      "config_id": "A_progressive_current",
+      "description": "Current progressive compression (45% pruning / 80% summarization)",
+      "enable_pruning": true,
+      "enable_summarization": true,
+      "pruning_trigger_ratio": 0.45,
+      "summarization_trigger_ratio": 0.8,
+      "model_context_window_override": null,
+      "oracle_assisted": false,
+      "inject_oracle_prices": false,
+      "inject_oracle_routes": false
+    }
+  ],
+  "global_budget": {
+    "max_total_cases_executed": 2,
+    "max_total_planner_model_attempts": 24,
+    "max_total_summary_model_attempts": 6,
+    "max_total_research_requests": 48,
+    "max_total_judge_calls": 0,
+    "per_run_deadline_seconds": 120
+  },
+  "actual_global_usage": {
+    "cases_executed": 2,
+    "usage_complete": true,
+    "unmetered_cases": 0,
+    "planner_model_attempts": 20,
+    "summary_model_attempts": 0,
+    "frozen_research_requests": 15,
+    "live_paid_provider_requests": 0,
+    "research_requests": 15,
+    "judge_calls": 0
+  },
+  "default_context_profile": {
+    "model_context_window": 32000,
+    "pruning_trigger_ratio": 0.45,
+    "summarization_trigger_ratio": 0.8
+  },
+  "execution_timestamp_utc": "2026-12-17T22:06:07.779704+00:00",
+  "evaluation_status": "COMPLETE",
+  "infrastructure_failure": null,
+  "owner_authorized_budget_usd": 0.5,
+  "continuation_of": "pa05bc_pilot06_controlled_v1",
+  "s03_result": "UNKNOWN",
+  "reported_usage_cost_estimate": {
+    "cache_hit_tokens": 117248,
+    "cache_miss_tokens": 56779,
+    "output_tokens": 2897,
+    "input_tokens": 174027,
+    "off_peak_usd": 0.010606794,
+    "peak_usd": 0.021213588,
+    "successful_plans": 1,
+    "billing_verified": false,
+    "price_reference": "https://api-docs.deepseek.com/quick_start/pricing/"
+  }
+}

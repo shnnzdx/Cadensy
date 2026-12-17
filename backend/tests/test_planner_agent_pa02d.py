@@ -458,7 +458,7 @@ def test_pa02d_ablation_configs_and_pass_at_k_power_k() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_fix01_real_execution_mode_binding_and_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_fix01_real_execution_mode_binding_and_fail_closed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """LIVE raises NotImplementedError; CONTROLLED fails closed without key; OFFLINE rejects external models."""
 
     class _SpyControlledModel(BaseChatModel):
@@ -489,6 +489,7 @@ def test_fix01_real_execution_mode_binding_and_fail_closed(monkeypatch: pytest.M
             mode=EvaluationMode.CONTROLLED,
             case_ids=("S01_kyoto_quiet_temples",),
             allow_paid=True,
+            output_dir=tmp_path / "no-key",
         )
 
     # 3. OFFLINE rejects injecting a non-scripted external model factory
@@ -506,6 +507,7 @@ def test_fix01_real_execution_mode_binding_and_fail_closed(monkeypatch: pytest.M
         case_ids=("P03_kyoto_tight_budget_or_gap",),
         planner_model_factory=lambda _c: spy,
         allow_paid=True,
+        output_dir=tmp_path / "controlled-spy",
     )
     assert spy.calls >= 1
     assert rep["manifest"]["effective_planner_model_types"] == ["spy_controlled_model"]

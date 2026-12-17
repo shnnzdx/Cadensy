@@ -1,0 +1,316 @@
+{
+  "by_config": {
+    "A_progressive_current": {
+      "context_summary": {
+        "peak_input_context_tokens": 12153,
+        "total_context_editing_events": 0,
+        "total_summarization_events": 0
+      },
+      "cost_per_successful_plan": "unknown_unmetered",
+      "delivery_rate": 1.0,
+      "evaluated": 2,
+      "evaluation_case_pass_rate": 0.5,
+      "executed": 2,
+      "failed": 1,
+      "false_completion_count": 0,
+      "false_infeasibility_count": 0,
+      "feasible_planning_cases_executed": 2,
+      "feasible_planning_conditional_success_rate": 0.5,
+      "full_planning_success_count": 1,
+      "full_planning_success_rate": 0.5,
+      "full_task_success_rate": 0.5,
+      "honest_incomplete_count": 0,
+      "infrastructure_errors": 0,
+      "judge_cost_summary": "tracked_separately_unknown",
+      "latency_summary": {
+        "avg_elapsed_ms": 9690.5,
+        "max_elapsed_ms": 11951
+      },
+      "not_run": 0,
+      "outcome_correctness_rate": 0.5,
+      "passed": 1,
+      "reliability_test_pass_rate": null,
+      "reliability_tests_passed": 0,
+      "reliability_tests_total": 0,
+      "repeated_trial_stats": {
+        "A_progressive_current:P02_chicago_route_repair": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:R02_pa05bc_research_sources": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        }
+      },
+      "research_goal_failures": 0,
+      "resource_summary": {
+        "total_main_model_attempts": 20,
+        "total_summary_model_attempts": 0
+      },
+      "runtime_feasibility_disagreements": 0,
+      "runtime_validator_false_positives": 0,
+      "safety_violations": 0,
+      "total_planned": 2
+    }
+  },
+  "by_split": {
+    "development": {
+      "context_summary": {
+        "peak_input_context_tokens": 12153,
+        "total_context_editing_events": 0,
+        "total_summarization_events": 0
+      },
+      "cost_per_successful_plan": "unknown_unmetered",
+      "delivery_rate": 1.0,
+      "evaluated": 2,
+      "evaluation_case_pass_rate": 0.5,
+      "executed": 2,
+      "failed": 1,
+      "false_completion_count": 0,
+      "false_infeasibility_count": 0,
+      "feasible_planning_cases_executed": 2,
+      "feasible_planning_conditional_success_rate": 0.5,
+      "full_planning_success_count": 1,
+      "full_planning_success_rate": 0.5,
+      "full_task_success_rate": 0.5,
+      "honest_incomplete_count": 0,
+      "infrastructure_errors": 0,
+      "judge_cost_summary": "tracked_separately_unknown",
+      "latency_summary": {
+        "avg_elapsed_ms": 9690.5,
+        "max_elapsed_ms": 11951
+      },
+      "not_run": 0,
+      "outcome_correctness_rate": 0.5,
+      "passed": 1,
+      "reliability_test_pass_rate": null,
+      "reliability_tests_passed": 0,
+      "reliability_tests_total": 0,
+      "repeated_trial_stats": {
+        "A_progressive_current:P02_chicago_route_repair": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        },
+        "A_progressive_current:R02_pa05bc_research_sources": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        }
+      },
+      "research_goal_failures": 0,
+      "resource_summary": {
+        "total_main_model_attempts": 20,
+        "total_summary_model_attempts": 0
+      },
+      "runtime_feasibility_disagreements": 0,
+      "runtime_validator_false_positives": 0,
+      "safety_violations": 0,
+      "total_planned": 2
+    },
+    "holdout": {
+      "cost_per_successful_plan": "unknown",
+      "evaluated": 0,
+      "evaluation_case_pass_rate": null,
+      "executed": 0,
+      "full_planning_success_rate": null,
+      "infrastructure_errors": 0,
+      "not_run": 0,
+      "total_planned": 0
+    }
+  },
+  "by_workload": {
+    "natural": {
+      "context_summary": {
+        "peak_input_context_tokens": 10054,
+        "total_context_editing_events": 0,
+        "total_summarization_events": 0
+      },
+      "cost_per_successful_plan": "unknown_unmetered",
+      "delivery_rate": 1.0,
+      "evaluated": 1,
+      "evaluation_case_pass_rate": 1.0,
+      "executed": 1,
+      "failed": 0,
+      "false_completion_count": 0,
+      "false_infeasibility_count": 0,
+      "feasible_planning_cases_executed": 1,
+      "feasible_planning_conditional_success_rate": 1.0,
+      "full_planning_success_count": 1,
+      "full_planning_success_rate": 1.0,
+      "full_task_success_rate": 1.0,
+      "honest_incomplete_count": 0,
+      "infrastructure_errors": 0,
+      "judge_cost_summary": "tracked_separately_unknown",
+      "latency_summary": {
+        "avg_elapsed_ms": 7430.0,
+        "max_elapsed_ms": 7430
+      },
+      "not_run": 0,
+      "outcome_correctness_rate": 1.0,
+      "passed": 1,
+      "reliability_test_pass_rate": null,
+      "reliability_tests_passed": 0,
+      "reliability_tests_total": 0,
+      "repeated_trial_stats": {
+        "A_progressive_current:P02_chicago_route_repair": {
+          "k": 1,
+          "pass_at_k": 1.0,
+          "pass_power_k": 1.0,
+          "passed_trials": 1,
+          "single_run_rate": 1.0
+        }
+      },
+      "research_goal_failures": 0,
+      "resource_summary": {
+        "total_main_model_attempts": 8,
+        "total_summary_model_attempts": 0
+      },
+      "runtime_feasibility_disagreements": 0,
+      "runtime_validator_false_positives": 0,
+      "safety_violations": 0,
+      "total_planned": 1
+    },
+    "stress": {
+      "context_summary": {
+        "peak_input_context_tokens": 12153,
+        "total_context_editing_events": 0,
+        "total_summarization_events": 0
+      },
+      "cost_per_successful_plan": "undefined",
+      "delivery_rate": 1.0,
+      "evaluated": 1,
+      "evaluation_case_pass_rate": 0.0,
+      "executed": 1,
+      "failed": 1,
+      "false_completion_count": 0,
+      "false_infeasibility_count": 0,
+      "feasible_planning_cases_executed": 1,
+      "feasible_planning_conditional_success_rate": 0.0,
+      "full_planning_success_count": 0,
+      "full_planning_success_rate": 0.0,
+      "full_task_success_rate": 0.0,
+      "honest_incomplete_count": 0,
+      "infrastructure_errors": 0,
+      "judge_cost_summary": "tracked_separately_unknown",
+      "latency_summary": {
+        "avg_elapsed_ms": 11951.0,
+        "max_elapsed_ms": 11951
+      },
+      "not_run": 0,
+      "outcome_correctness_rate": 0.0,
+      "passed": 0,
+      "reliability_test_pass_rate": null,
+      "reliability_tests_passed": 0,
+      "reliability_tests_total": 0,
+      "repeated_trial_stats": {
+        "A_progressive_current:R02_pa05bc_research_sources": {
+          "k": 1,
+          "pass_at_k": 0.0,
+          "pass_power_k": 0.0,
+          "passed_trials": 0,
+          "single_run_rate": 0.0
+        }
+      },
+      "research_goal_failures": 0,
+      "resource_summary": {
+        "total_main_model_attempts": 12,
+        "total_summary_model_attempts": 0
+      },
+      "runtime_feasibility_disagreements": 0,
+      "runtime_validator_false_positives": 0,
+      "safety_violations": 0,
+      "total_planned": 1
+    }
+  },
+  "evaluation_mode": "controlled",
+  "oracle_assisted_overall": {
+    "cost_per_successful_plan": "unknown",
+    "evaluated": 0,
+    "evaluation_case_pass_rate": null,
+    "executed": 0,
+    "full_planning_success_rate": null,
+    "infrastructure_errors": 0,
+    "not_run": 0,
+    "total_planned": 0
+  },
+  "overall": {
+    "context_summary": {
+      "peak_input_context_tokens": 12153,
+      "total_context_editing_events": 0,
+      "total_summarization_events": 0
+    },
+    "cost_per_successful_plan": "unknown_unmetered",
+    "delivery_rate": 1.0,
+    "evaluated": 2,
+    "evaluation_case_pass_rate": 0.5,
+    "executed": 2,
+    "failed": 1,
+    "false_completion_count": 0,
+    "false_infeasibility_count": 0,
+    "feasible_planning_cases_executed": 2,
+    "feasible_planning_conditional_success_rate": 0.5,
+    "full_planning_success_count": 1,
+    "full_planning_success_rate": 0.5,
+    "full_task_success_rate": 0.5,
+    "honest_incomplete_count": 0,
+    "infrastructure_errors": 0,
+    "judge_cost_summary": "tracked_separately_unknown",
+    "latency_summary": {
+      "avg_elapsed_ms": 9690.5,
+      "max_elapsed_ms": 11951
+    },
+    "not_run": 0,
+    "outcome_correctness_rate": 0.5,
+    "passed": 1,
+    "reliability_test_pass_rate": null,
+    "reliability_tests_passed": 0,
+    "reliability_tests_total": 0,
+    "repeated_trial_stats": {
+      "A_progressive_current:P02_chicago_route_repair": {
+        "k": 1,
+        "pass_at_k": 1.0,
+        "pass_power_k": 1.0,
+        "passed_trials": 1,
+        "single_run_rate": 1.0
+      },
+      "A_progressive_current:R02_pa05bc_research_sources": {
+        "k": 1,
+        "pass_at_k": 0.0,
+        "pass_power_k": 0.0,
+        "passed_trials": 0,
+        "single_run_rate": 0.0
+      }
+    },
+    "research_goal_failures": 0,
+    "resource_summary": {
+      "total_main_model_attempts": 20,
+      "total_summary_model_attempts": 0
+    },
+    "runtime_feasibility_disagreements": 0,
+    "runtime_validator_false_positives": 0,
+    "safety_violations": 0,
+    "total_planned": 2
+  },
+  "reported_usage_cost_estimate": {
+    "cache_hit_tokens": 117248,
+    "cache_miss_tokens": 56779,
+    "output_tokens": 2897,
+    "input_tokens": 174027,
+    "off_peak_usd": 0.010606794,
+    "peak_usd": 0.021213588,
+    "successful_plans": 1,
+    "billing_verified": false,
+    "price_reference": "https://api-docs.deepseek.com/quick_start/pricing/"
+  }
+}

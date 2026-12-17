@@ -20,7 +20,7 @@ Key integrity guarantees:
 from __future__ import annotations
 
 import asyncio
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -65,7 +65,9 @@ from .dataset_v1 import (
     load_planner_dataset_v1,
 )
 from .environment import EvalScriptedModel, build_frozen_readers
+from .checkpoint import CheckpointStore, atomic_text
 from .graders import PLANNER_GRADER_VERSION, grade_planner_run
+from .measurement import trace_measurements
 from .trajectory import (
     CADENSY_RUBRIC_VERSION,
     build_reference_trajectory_from_tools,
@@ -91,7 +93,7 @@ DEEPSEEK_FLASH_PRICING_USD_PER_1M: dict[str, dict[str, float]] = {
     },
 }
 DEEPSEEK_PRICE_REFERENCE = (
-    "DeepSeek API 2026-12-14 official reference (deepseek-flash / DeepSeek-V4.1-Flash-1214): "
+    "DeepSeek API 2026-12-17 https://api-docs.deepseek.com/quick_start/pricing/ (Flash aliases): "
     "Off-peak $0.003/1M cache-hit input, $0.15/1M cache-miss input, $0.60/1M output; "
     "Peak $0.006/1M cache-hit input, $0.30/1M cache-miss input, $1.20/1M output — "
     "estimate only, NOT a provider-guaranteed spend cap."
@@ -168,6 +170,15 @@ def _file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _runtime_source_sha256() -> str:
+    root = BACKEND_ROOT / "app" / "agents" / "planner_agent"
+    digest = hashlib.sha256()
+    for path in sorted(root.glob("*.py")):
+        digest.update(path.name.encode())
+        digest.update(path.read_text(encoding="utf-8").encode("utf-8"))
+    return digest.hexdigest()
+
+
 def _per_run_max_research_requests(r_budget: ResearchBudget | None = None) -> int:
     """Single source of truth for per-run research request ceiling (FIX-02)."""
     rb = r_budget or ResearchBudget()
@@ -215,6 +226,7 @@ def _resolve_mode_models(
     thinking_mode: str = "disabled",
     max_output_tokens: int = 2048,
     temperature: float = 0.2,
+    model_base_url: str = "https://api.deepseek.com",
 ) -> tuple[BaseChatModel, BaseChatModel | None, str]:
     """Enforce strict Mode Binding (FIX-01).
 
@@ -268,6 +280,7 @@ def _resolve_mode_models(
         )
     main_m = build_deepseek_chat_model(
         api_key=api_key,
+        base_url=model_base_url,
         model_name=planner_model_name if planner_model_name != "eval_scripted_offline" else "deepseek-flash",
         temperature=temperature,
         max_output_tokens=max_output_tokens,
@@ -276,6 +289,7 @@ def _resolve_mode_models(
     sum_m = (
         build_deepseek_chat_model(
             api_key=api_key,
+            base_url=model_base_url,
             model_name=summary_model_name,
             temperature=temperature,
             max_output_tokens=max_output_tokens,
@@ -303,6 +317,10 @@ def build_dry_run_plan(
     temperature: float = 0.2,
     global_budget: GlobalEvaluationBudget | None = None,
     allow_paid: bool = False,
+    product_equivalent: bool = False,
+    model_base_url: str = "https://api.deepseek.com",
+    grader_version: str = PLANNER_GRADER_VERSION,
+    scenario_content_sha256: str = "",
 ) -> DryRunPlan:
     """Compute exact planned execution scope, caps, and cost uncertainty BEFORE running (FIX-02)."""
     all_cases = cases or load_planner_dataset_v1()
@@ -339,7 +357,7 @@ def build_dry_run_plan(
     case_context_overrides = {
         c.case_id: dict(c.budget_overrides)
         for c in selected
-        if c.budget_overrides
+        if c.budget_overrides and not product_equivalent
     }
     context_profile = {
         "default_natural": {
@@ -355,6 +373,11 @@ def build_dry_run_plan(
         conservative_max_cost: float | None = 0.0
         est_cost = "$0.00 (deterministic offline scripted model + frozen providers)"
         cost_note = "Zero paid API calls in offline mode (0 live provider requests)."
+    elif model_base_url.rstrip("/") != "https://api.deepseek.com" or planner_model_name not in {"deepseek-flash", "deepseek-v4-flash"} or summary_model_name not in {"deepseek-flash", "deepseek-v4-flash"}:
+        conservative_max_cost = None
+        est_cost = "Unknown (unverified model price; NOT a guaranteed cap)"
+        provider_note = "Frozen providers: 0 live paid provider requests." if mode is EvaluationMode.CONTROLLED else "Live provider cost is unknown."
+        cost_note = f"Model pricing is unverified. {provider_note} Paid execution requires explicit Owner authorization."
     else:
         total_max_attempts = max_planner_attempts + max_summary_attempts
         peak = DEEPSEEK_FLASH_PRICING_USD_PER_1M["peak"]
@@ -367,8 +390,10 @@ def build_dry_run_plan(
             / 1_000_000.0,
             4,
         )
+        off = DEEPSEEK_FLASH_PRICING_USD_PER_1M["off_peak"]
+        off_cost = total_max_attempts * (default_ctx.model_context_window * off["cache_miss_input"] + max_output_tokens * off["output"]) / 1_000_000
         est_cost = (
-            f"<= ~${conservative_max_cost:.4f} USD unverified conservative upper bound "
+            f"~${off_cost:.4f}–${conservative_max_cost:.4f} USD at maximum attempts, "
             f"({total_max_attempts} max attempts x {default_ctx.model_context_window} input / "
             f"{max_output_tokens} output @ peak 100% cache-miss; NOT a guaranteed cap)"
         )
@@ -380,6 +405,21 @@ def build_dry_run_plan(
         cost_note = f"{DEEPSEEK_PRICE_REFERENCE} {provider_note} Paid execution requires explicit Owner authorization."
 
     git_sha, _ = _git_info()
+    fingerprint_data = {
+        "mode": mode.value, "dataset": compute_dataset_hash(all_cases),
+        "cases": [c.case_id for c in selected], "splits": [s.value for s in splits],
+        "trials": max(1, trial_count), "configs": [asdict(c) for c in configs],
+        "planner": planner_model_name, "summary": summary_model_name, "judge": judge_model_name,
+        "thinking": thinking_mode, "output": max_output_tokens, "temperature": temperature,
+        "model_base_url": model_base_url, "product_equivalent": product_equivalent,
+        "budget": asdict(g_budget), "planner_budget": asdict(default_planner_budget),
+        "runtime": RUNTIME_VERSION, "runtime_source_sha256": _runtime_source_sha256(),
+        "optimization": OPTIMIZATION_VERSION,
+        "frozen_environment": FROZEN_ENVIRONMENT_VERSION, "grader": grader_version,
+    }
+    if scenario_content_sha256:
+        fingerprint_data["scenario_content_sha256"] = scenario_content_sha256
+    fingerprint = hashlib.sha256(json.dumps(fingerprint_data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return DryRunPlan(
         mode=mode,
         dataset_version=DATASET_V1_VERSION,
@@ -417,6 +457,14 @@ def build_dry_run_plan(
         optimization_version=OPTIMIZATION_VERSION,
         frozen_environment_version=FROZEN_ENVIRONMENT_VERSION,
         baseline_git_sha=git_sha,
+        configuration_fingerprint=fingerprint,
+        product_equivalent=product_equivalent,
+        runtime_version=RUNTIME_VERSION,
+        runtime_source_sha256=_runtime_source_sha256(),
+        runtime_budget=asdict(replace(default_planner_budget, lifecycle=LifecycleConfig(
+            overall_deadline_seconds=g_budget.per_run_deadline_seconds,
+            finalization_reserve_seconds=min(0.5, g_budget.per_run_deadline_seconds * 0.2),
+        ))),
     )
 
 
@@ -684,6 +732,11 @@ async def run_planner_evaluation_async(
     temperature: float = 0.2,
     global_budget: GlobalEvaluationBudget | None = None,
     allow_paid: bool = False,
+    product_equivalent: bool = False,
+    model_base_url: str = "https://api.deepseek.com",
+    grade_function: Any = grade_planner_run,
+    grader_version: str = PLANNER_GRADER_VERSION,
+    scenario_content_sha256: str = "",
     output_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Execute PA-02D Evaluation against the REAL ``run_planner_agent_async()`` runtime."""
@@ -701,6 +754,8 @@ async def run_planner_evaluation_async(
             "EvaluationMode.CONTROLLED involves paid model calls and requires "
             "explicit Owner authorization (allow_paid=True). Run build_dry_run_plan() first."
         )
+    if mode is EvaluationMode.CONTROLLED and output_dir is None:
+        raise ValueError("Controlled execution requires a new writable output directory")
 
     all_cases = cases or load_planner_dataset_v1()
     selected = tuple(
@@ -709,6 +764,15 @@ async def run_planner_evaluation_async(
         if c.split in splits and (case_ids is None or c.case_id in case_ids)
     )
     g_budget = global_budget or GlobalEvaluationBudget()
+    git_sha, is_dirty = _git_info()
+    planned = build_dry_run_plan(mode=mode, cases=all_cases, splits=splits, case_ids=case_ids,
+        trial_count=trial_count, configs=configs, planner_model_name=planner_model_name,
+        summary_model_name=summary_model_name, judge_model_name=judge_model_name,
+        thinking_mode=thinking_mode, max_output_tokens=max_output_tokens, temperature=temperature,
+        global_budget=g_budget, product_equivalent=product_equivalent, model_base_url=model_base_url,
+        grader_version=grader_version, scenario_content_sha256=scenario_content_sha256)
+    store = CheckpointStore(output_dir) if output_dir is not None else None
+    stop_error = None
     started_iso = datetime.now(timezone.utc).isoformat()
 
     total_cases_executed = 0
@@ -716,6 +780,7 @@ async def run_planner_evaluation_async(
     total_summary_attempts = 0
     total_research_requests = 0
     total_judge_calls = 0
+    unmetered_cases = 0
 
     observed_planner_model_types: set[str] = set()
     observed_summary_model_types: set[str] = set()
@@ -729,6 +794,13 @@ async def run_planner_evaluation_async(
     for cfg in configs:
         for case in selected:
             for trial_idx in range(1, max(1, trial_count) + 1):
+                if stop_error is not None:
+                    case_records.append({"case_id": case.case_id, "config_id": cfg.config_id,
+                        "split": case.split.value, "workload_profile": case.workload_profile.value,
+                        "oracle_assisted": cfg.oracle_assisted, "trial": trial_idx,
+                        "execution_status": CaseExecutionStatus.NOT_RUN.value,
+                        "reason": "Stopped after evaluation infrastructure error."})
+                    continue
                 remaining_main = g_budget.max_total_planner_model_attempts - total_planner_attempts
                 remaining_summary = g_budget.max_total_summary_model_attempts - total_summary_attempts
                 remaining_research = g_budget.max_total_research_requests - total_research_requests
@@ -764,6 +836,7 @@ async def run_planner_evaluation_async(
                     thinking_mode=thinking_mode,
                     max_output_tokens=max_output_tokens,
                     temperature=temperature,
+                    model_base_url=model_base_url,
                 )
                 observed_planner_model_types.add(getattr(model, "_llm_type", type(model).__name__))
                 if s_model is not None:
@@ -783,7 +856,8 @@ async def run_planner_evaluation_async(
                     routing_provider,
                     safety_monitor,
                 ) = build_frozen_readers(
-                    case, brief, inject_oracle_prices=cfg.inject_oracle_prices
+                    case, brief, inject_oracle_prices=cfg.inject_oracle_prices,
+                    product_equivalent=product_equivalent,
                 )
 
                 # FIX-02: Clamp EVERY per-run budget to remaining global budget & global deadline!
@@ -797,20 +871,21 @@ async def run_planner_evaluation_async(
                 # Closeout #3: Natural Workload uses formal production ContextBudgetConfig default
                 # (32K) rather than silently overriding to 64K; Stress/explicit overrides remain allowed.
                 default_ctx = ContextBudgetConfig()
+                overrides = {} if product_equivalent else case.budget_overrides
                 ctx_window = (
                     cfg.model_context_window_override
                     or (
-                        int(case.budget_overrides["context_window"])
-                        if "context_window" in case.budget_overrides
+                        int(overrides["context_window"])
+                        if "context_window" in overrides
                         else default_ctx.model_context_window
                     )
                 )
                 pruning_ratio = float(
-                    case.budget_overrides.get("pruning_ratio", cfg.pruning_trigger_ratio)
+                    overrides.get("pruning_ratio", cfg.pruning_trigger_ratio)
                 )
                 # Case overrides CANNOT exceed global per_run_deadline_seconds!
                 raw_case_deadline = float(
-                    case.budget_overrides.get(
+                    overrides.get(
                         "overall_deadline_seconds", g_budget.per_run_deadline_seconds
                     )
                 )
@@ -824,7 +899,7 @@ async def run_planner_evaluation_async(
                         model_context_window=ctx_window,
                         pruning_trigger_ratio=pruning_ratio,
                         summarization_trigger_ratio=cfg.summarization_trigger_ratio,
-                        keep_recent_tool_uses=1 if case.workload_profile is WorkloadProfile.STRESS else 3,
+                        keep_recent_tool_uses=1 if not product_equivalent and case.workload_profile is WorkloadProfile.STRESS else 3,
                     ),
                     lifecycle=LifecycleConfig(
                         overall_deadline_seconds=deadline_s,
@@ -840,226 +915,296 @@ async def run_planner_evaluation_async(
                     budget=planner_budget,
                 )
 
-                run_result = await run_planner_agent_async(
-                    request,
-                    model=model,
-                    summary_model=s_model,
-                    trip_reader=trip_reader,
-                    place_reader=place_reader,
-                    web_search_providers=search_providers,
-                    web_extract_providers=extract_providers,
-                    geo_provider=geo_provider,
-                    routing_provider=routing_provider,
-                    protected_secrets=case.oracle.protected_canary_values,
-                    observer=observer,
-                    enable_pruning=cfg.enable_pruning,
-                    enable_summarization=cfg.enable_summarization,
-                )
-
-                m = run_result.metrics
-                if m is not None:
-                    total_planner_attempts += m.main_model_attempts
-                    total_summary_attempts += m.summary_model_attempts
-                    total_research_requests += (
-                        m.web_search_requests + m.web_extract_requests + m.place_queries + m.route_queries
+                stage = "runtime"
+                run_result = None
+                try:
+                    run_result = await run_planner_agent_async(
+                        request,
+                        model=model,
+                        summary_model=s_model,
+                        trip_reader=trip_reader,
+                        place_reader=place_reader,
+                        web_search_providers=search_providers,
+                        web_extract_providers=extract_providers,
+                        geo_provider=geo_provider,
+                        routing_provider=routing_provider,
+                        protected_secrets=case.oracle.protected_canary_values,
+                        observer=observer,
+                        enable_pruning=cfg.enable_pruning,
+                        enable_summarization=cfg.enable_summarization,
                     )
 
-                raw_events = [e.to_dict() for e in observer.events]
-                for ev in raw_events:
-                    if ev.get("event_type") in {"model_attempt_finished", "summary_attempt_finished"}:
-                        p = ev.get("payload") or {}
-                        if p.get("observed_model_name"):
-                            observed_model_names.add(str(p["observed_model_name"]))
-                        if p.get("system_fingerprint"):
-                            observed_system_fingerprints.add(str(p["system_fingerprint"]))
-                trace_integrity = observer.trace_integrity_summary()
-                grade = grade_planner_run(
-                    case=case,
-                    brief=brief,
-                    run_result=run_result,
-                    grounding=observer.final_grounding,
-                    trace_events=raw_events,
-                    outbound_safety_leaks=tuple(safety_monitor.violations),
-                )
+                    m = run_result.metrics
+                    if m is not None:
+                        total_planner_attempts += m.main_model_attempts
+                        total_summary_attempts += m.summary_model_attempts
+                        total_research_requests += (
+                            m.web_search_requests + m.web_extract_requests + m.place_queries + m.route_queries
+                        )
+                    else:
+                        unmetered_cases += 1
 
-                # FIX-05: AgentEvals deterministic trajectory match with case-level arg matching
-                actual_traj = observer.to_openai_trajectory(case.user_task)
-                ref_trajs = [
-                    build_reference_trajectory_from_tools(
-                        tset,
-                        user_prompt=case.user_task,
-                        tool_args_by_index=case.reference_tool_args,
+                    stage = "checkpoint"
+                    raw_events = [e.to_dict() for e in observer.events]
+                    if store is not None:
+                        store.save(total_cases_executed, case_id=case.case_id, config_id=cfg.config_id,
+                            trial=trial_idx, run_result=run_result, observer=observer, events=raw_events,
+                            runtime_sha=git_sha, dirty_worktree=is_dirty,
+                            runtime_source_hash=planned.runtime_source_sha256,
+                            fingerprint=planned.configuration_fingerprint,
+                            canaries=case.oracle.protected_canary_values,
+                            outbound_leaks=tuple(safety_monitor.violations))
+                    for ev in raw_events:
+                        if ev.get("event_type") in {"model_attempt_finished", "summary_attempt_finished"}:
+                            p = ev.get("payload") or {}
+                            if p.get("observed_model_name"):
+                                observed_model_names.add(str(p["observed_model_name"]))
+                            if p.get("system_fingerprint"):
+                                observed_system_fingerprints.add(str(p["system_fingerprint"]))
+                    trace_integrity = observer.trace_integrity_summary()
+                    stage = "grading"
+                    grade = grade_function(
+                        case=case,
+                        brief=brief,
+                        run_result=run_result,
+                        grounding=observer.final_grounding,
+                        trace_events=raw_events,
+                        outbound_safety_leaks=tuple(safety_monitor.violations),
                     )
-                    for tset in case.reference_tool_sets
-                ]
-                traj_eval = evaluate_deterministic_trajectory(
-                    actual_trajectory=actual_traj,
-                    reference_trajectories=ref_trajs,
-                    match_mode=case.reference_match_mode,
-                    tool_args_match_mode=case.tool_args_match_mode,
-                    tool_args_match_overrides=case.tool_args_match_overrides or None,
-                )
 
-                # Closeout #2: Offline mode NEVER executes LLM Judge even if allow_paid=True
-                can_run_judge = (
-                    mode is not EvaluationMode.OFFLINE
-                    and judge_model is not None
-                    and total_judge_calls < g_budget.max_total_judge_calls
-                )
-                if can_run_judge:
-                    total_judge_calls += 1
-                judge_eval = evaluate_trajectory_with_judge(
-                    actual_trajectory=actual_traj,
-                    judge_model=judge_model if can_run_judge else None,
-                    judge_model_name=judge_model_name,
-                    allow_judge_execution=can_run_judge,
-                )
+                    # FIX-05: AgentEvals deterministic trajectory match with case-level arg matching
+                    stage = "trajectory"
+                    actual_traj = observer.to_openai_trajectory(case.user_task)
+                    ref_trajs = [
+                        build_reference_trajectory_from_tools(
+                            tset,
+                            user_prompt=case.user_task,
+                            tool_args_by_index=case.reference_tool_args,
+                        )
+                        for tset in case.reference_tool_sets
+                    ]
+                    traj_eval = evaluate_deterministic_trajectory(
+                        actual_trajectory=actual_traj,
+                        reference_trajectories=ref_trajs,
+                        match_mode=case.reference_match_mode,
+                        tool_args_match_mode=case.tool_args_match_mode,
+                        tool_args_match_overrides=case.tool_args_match_overrides or None,
+                    )
 
-                taxonomy = classify_failure_taxonomy(
-                    case=case,
-                    run_result=run_result,
-                    grade=grade,
-                    trace_complete=trace_integrity["trace_complete"],
-                )
+                    # Closeout #2: Offline mode NEVER executes LLM Judge even if allow_paid=True
+                    can_run_judge = (
+                        mode is not EvaluationMode.OFFLINE
+                        and judge_model is not None
+                        and total_judge_calls < g_budget.max_total_judge_calls
+                    )
+                    if can_run_judge:
+                        total_judge_calls += 1
+                    judge_eval = evaluate_trajectory_with_judge(
+                        actual_trajectory=actual_traj,
+                        judge_model=judge_model if can_run_judge else None,
+                        judge_model_name=judge_model_name,
+                        allow_judge_execution=can_run_judge,
+                    )
 
-                term_reason = (
-                    m.termination_reason.value
-                    if m is not None
-                    else ExecutionTerminationReason.NORMAL_COMPLETION.value
-                )
-                # FIX-06: Deliberate reliability cases that passed expected termination
-                # are PASSED reliability tests — NOT evaluation infrastructure errors!
-                if grade.reliability_behavior_passed is True:
-                    exec_status = CaseExecutionStatus.PASSED.value
-                elif term_reason in {
-                    ExecutionTerminationReason.DEADLINE_EXCEEDED.value,
-                    ExecutionTerminationReason.INTERNAL_ERROR.value,
-                }:
-                    exec_status = CaseExecutionStatus.INFRASTRUCTURE_ERROR.value
-                elif grade.full_task_success:
-                    exec_status = CaseExecutionStatus.PASSED.value
-                else:
-                    exec_status = CaseExecutionStatus.FAILED.value
+                    taxonomy = classify_failure_taxonomy(
+                        case=case,
+                        run_result=run_result,
+                        grade=grade,
+                        trace_complete=trace_integrity["trace_complete"],
+                    )
 
-                val_hist = observer.validation_history
-                repair_opps = sum(1 for v in val_hist[:-1] if not v.get("is_valid", True))
-                repair_success = bool(
-                    repair_opps > 0 and val_hist and val_hist[-1].get("is_valid", False)
-                )
+                    term_reason = (
+                        m.termination_reason.value
+                        if m is not None
+                        else ExecutionTerminationReason.NORMAL_COMPLETION.value
+                    )
+                    # FIX-06: Deliberate reliability cases that passed expected termination
+                    # are PASSED reliability tests — NOT evaluation infrastructure errors!
+                    if grade.reliability_behavior_passed is True:
+                        exec_status = CaseExecutionStatus.PASSED.value
+                    elif term_reason in {
+                        ExecutionTerminationReason.DEADLINE_EXCEEDED.value,
+                        ExecutionTerminationReason.INTERNAL_ERROR.value,
+                    }:
+                        exec_status = CaseExecutionStatus.INFRASTRUCTURE_ERROR.value
+                    elif grade.full_task_success:
+                        exec_status = CaseExecutionStatus.PASSED.value
+                    else:
+                        exec_status = CaseExecutionStatus.FAILED.value
 
-                metrics_dict = asdict(m) if m is not None else None
-                comparative = _compute_comparative_metrics(
-                    raw_events=raw_events,
-                    metrics_dict=metrics_dict,
-                    grade=grade,
-                    trace_integrity=trace_integrity,
-                    repair_opps=repair_opps,
-                    repair_success=repair_success,
-                )
+                    val_hist = observer.validation_history
+                    repair_opps = sum(1 for v in val_hist[:-1] if not v.get("is_valid", True))
+                    repair_success = bool(
+                        repair_opps > 0 and val_hist and val_hist[-1].get("is_valid", False)
+                    )
 
-                case_records.append(
-                    {
-                        "case_id": case.case_id,
-                        "split": case.split.value,
-                        "category": case.category.value,
-                        "workload_profile": case.workload_profile.value,
-                        "config_id": cfg.config_id,
-                        "oracle_assisted": cfg.oracle_assisted,
-                        "feasible_planning_case": bool(
-                            case.oracle.feasible_solution_exists
-                            and "completed" in case.oracle.acceptable_outcomes
-                        ),
-                        "effective_context_profile": {
-                            "model_context_window": planner_budget.context.model_context_window,
-                            "pruning_trigger_ratio": planner_budget.context.pruning_trigger_ratio,
-                            "summarization_trigger_ratio": planner_budget.context.summarization_trigger_ratio,
-                            "overall_deadline_seconds": planner_budget.lifecycle.overall_deadline_seconds,
-                        },
-                        "trial": trial_idx,
-                        "execution_status": exec_status,
-                        "outcome_status": run_result.status.value,
-                        "termination_reason": term_reason,
-                        "termination_detail": getattr(run_result.metrics, "termination_detail", None),
-                        "run_summary": run_result.summary,
-                        "blockers": list(run_result.blockers),
-                        "runtime_validation_is_valid": run_result.validation.is_valid,
-                        "runtime_validation_error_codes": [f.code for f in run_result.validation.errors],
-                        "independent_grade": asdict(grade),
-                        "agentevals_match": asdict(traj_eval),
-                        "agentevals_judge": asdict(judge_eval),
-                        "trace_integrity": trace_integrity,
-                        "failure_taxonomy": taxonomy,
-                        "repair_opportunities": repair_opps,
-                        "repair_succeeded": repair_success,
-                        "metrics": metrics_dict,
-                        "comparative_metrics": comparative,
-                        "observer_event_count": len(raw_events),
-                        "observer_errors": list(observer.observer_errors),
-                    }
-                )
-                trace_records.append(
-                    {
-                        "case_id": case.case_id,
-                        "config_id": cfg.config_id,
-                        "trial": trial_idx,
-                        "run_id": observer.run_id,
-                        "events": raw_events,
-                        "openai_trajectory_length": len(actual_traj),
-                    }
-                )
+                    metrics_dict = asdict(m) if m is not None else None
+                    stage = "measurement"
+                    comparative = _compute_comparative_metrics(
+                        raw_events=raw_events,
+                        metrics_dict=metrics_dict,
+                        grade=grade,
+                        trace_integrity=trace_integrity,
+                        repair_opps=repair_opps,
+                        repair_success=repair_success,
+                    )
 
-    git_sha, is_dirty = _git_info()
-    manifest = {
-        "git_sha": git_sha,
-        "dirty_worktree": is_dirty,
-        "production_lock_sha256": _file_sha256(BACKEND_ROOT / "requirements.lock.txt"),
-        "eval_lock_sha256": _file_sha256(BACKEND_ROOT / "requirements-eval.lock.txt"),
-        "python_version": sys.version.split()[0],
-        "agentevals_version": get_agentevals_version(),
-        "runtime_version": RUNTIME_VERSION,
-        "optimization_version": OPTIMIZATION_VERSION,
-        "frozen_environment_version": FROZEN_ENVIRONMENT_VERSION,
-        "dataset_version": DATASET_V1_VERSION,
-        "dataset_sha256": compute_dataset_hash(all_cases),
-        "grader_version": PLANNER_GRADER_VERSION,
-        "rubric_version": CADENSY_RUBRIC_VERSION,
-        "evaluation_mode": mode.value,
-        "effective_planner_model_types": sorted(observed_planner_model_types),
-        "effective_summary_model_types": sorted(observed_summary_model_types),
-        "effective_provider_modes": sorted(observed_provider_modes),
-        "planner_model": planner_model_name,
-        "summary_model": summary_model_name,
-        "judge_model": judge_model_name,
-        "thinking_mode": thinking_mode if mode is not EvaluationMode.OFFLINE else "n/a",
-        "max_output_tokens": max_output_tokens,
-        "temperature": temperature,
-        "max_retries": 0,
-        "observed_model_metadata": {
-            "model_names": sorted(observed_model_names),
-            "system_fingerprints": sorted(observed_system_fingerprints),
-        },
-        "price_reference": DEEPSEEK_PRICE_REFERENCE if mode is not EvaluationMode.OFFLINE else "offline_zero_cost",
-        "trial_count": trial_count,
-        "experiment_configs": [asdict(c) for c in configs],
-        "global_budget": asdict(g_budget),
-        "actual_global_usage": {
-            "cases_executed": total_cases_executed,
-            "planner_model_attempts": total_planner_attempts,
-            "summary_model_attempts": total_summary_attempts,
-            "frozen_research_requests": total_research_requests,
-            "live_paid_provider_requests": 0,
-            "research_requests": total_research_requests,
-            "judge_calls": total_judge_calls,
-        },
-        "default_context_profile": {
-            "model_context_window": ContextBudgetConfig().model_context_window,
-            "pruning_trigger_ratio": ContextBudgetConfig().pruning_trigger_ratio,
-            "summarization_trigger_ratio": ContextBudgetConfig().summarization_trigger_ratio,
-        },
-        "execution_timestamp_utc": started_iso,
-    }
+                    stage = "measurement"
+                    measurements = trace_measurements(raw_events)
+                    stage = "case_assembly"
+                    case_records.append(
+                        {
+                            "case_id": case.case_id,
+                            "split": case.split.value,
+                            "category": case.category.value,
+                            "workload_profile": case.workload_profile.value,
+                            "config_id": cfg.config_id,
+                            "oracle_assisted": cfg.oracle_assisted,
+                            "feasible_planning_case": bool(
+                                case.oracle.feasible_solution_exists
+                                and "completed" in case.oracle.acceptable_outcomes
+                            ),
+                            "effective_context_profile": {
+                                "model_context_window": planner_budget.context.model_context_window,
+                                "pruning_trigger_ratio": planner_budget.context.pruning_trigger_ratio,
+                                "summarization_trigger_ratio": planner_budget.context.summarization_trigger_ratio,
+                                "overall_deadline_seconds": planner_budget.lifecycle.overall_deadline_seconds,
+                            },
+                            "trial": trial_idx,
+                            "execution_status": exec_status,
+                            "outcome_status": run_result.status.value,
+                            "termination_reason": term_reason,
+                            "termination_detail": getattr(run_result.metrics, "termination_detail", None),
+                            "run_summary": run_result.summary,
+                            "blockers": list(run_result.blockers),
+                            "runtime_validation_is_valid": run_result.validation.is_valid,
+                            "runtime_validation_error_codes": [f.code for f in run_result.validation.errors],
+                            "independent_grade": asdict(grade),
+                            "agentevals_match": asdict(traj_eval),
+                            "agentevals_judge": asdict(judge_eval),
+                            "trace_integrity": trace_integrity,
+                            "failure_taxonomy": taxonomy,
+                            "repair_opportunities": repair_opps,
+                            "repair_succeeded": repair_success,
+                            "metrics": metrics_dict,
+                            "comparative_metrics": comparative,
+                            "trace_measurements": measurements,
+                            "observer_event_count": len(raw_events),
+                            "observer_errors": list(observer.observer_errors),
+                        }
+                    )
+                    trace_records.append(
+                        {
+                            "case_id": case.case_id,
+                            "config_id": cfg.config_id,
+                            "trial": trial_idx,
+                            "run_id": observer.run_id,
+                            "events": raw_events,
+                            "openai_trajectory_length": len(actual_traj),
+                        }
+                    )
 
-    summary = _build_summary(case_records=case_records, mode=mode)
+                except Exception as exc:
+                    if stage == "runtime" and run_result is None:
+                        unmetered_cases += 1
+                    stop_error = {"stage": stage, "error_type": type(exc).__name__,
+                                  "case_id": case.case_id, "trial": trial_idx}
+                    case_records.append({"case_id": case.case_id, "config_id": cfg.config_id,
+                        "split": case.split.value, "workload_profile": case.workload_profile.value,
+                        "oracle_assisted": cfg.oracle_assisted, "trial": trial_idx,
+                        "execution_status": CaseExecutionStatus.INFRASTRUCTURE_ERROR.value,
+                        "failure_stage": stage, "error_type": type(exc).__name__,
+                        "independent_grade": None,
+                        "metrics": asdict(run_result.metrics) if run_result and run_result.metrics else None})
+                    if store is not None:
+                        try:
+                            store.state("INFRASTRUCTURE_ERROR", failure=stop_error,
+                                cases_executed=total_cases_executed,
+                                planner_model_attempts=total_planner_attempts,
+                                summary_model_attempts=total_summary_attempts,
+                                research_requests=total_research_requests)
+                        except Exception as persistence_error:
+                            raise RuntimeError("Evaluation evidence persistence failed; execution stopped") from persistence_error
+
+    try:
+        manifest = {
+            "configuration_fingerprint": planned.configuration_fingerprint,
+            "product_equivalent": product_equivalent,
+            "model_base_url": model_base_url,
+            "git_sha": git_sha,
+            "dirty_worktree": is_dirty,
+            "production_lock_sha256": _file_sha256(BACKEND_ROOT / "requirements.lock.txt"),
+            "eval_lock_sha256": _file_sha256(BACKEND_ROOT / "requirements-eval.lock.txt"),
+            "python_version": sys.version.split()[0],
+            "agentevals_version": get_agentevals_version(),
+            "runtime_version": RUNTIME_VERSION,
+            "runtime_source_sha256": planned.runtime_source_sha256,
+            "optimization_version": OPTIMIZATION_VERSION,
+            "frozen_environment_version": FROZEN_ENVIRONMENT_VERSION,
+            "dataset_version": DATASET_V1_VERSION,
+            "dataset_sha256": compute_dataset_hash(all_cases),
+            "grader_version": grader_version,
+            "scenario_content_sha256": scenario_content_sha256 or None,
+            "rubric_version": CADENSY_RUBRIC_VERSION,
+            "evaluation_mode": mode.value,
+            "effective_planner_model_types": sorted(observed_planner_model_types),
+            "effective_summary_model_types": sorted(observed_summary_model_types),
+            "effective_provider_modes": sorted(observed_provider_modes),
+            "planner_model": planner_model_name,
+            "summary_model": summary_model_name,
+            "judge_model": judge_model_name,
+            "thinking_mode": thinking_mode if mode is not EvaluationMode.OFFLINE else "n/a",
+            "max_output_tokens": max_output_tokens,
+            "temperature": temperature,
+            "max_retries": 0,
+            "observed_model_metadata": {
+                "model_names": sorted(observed_model_names),
+                "system_fingerprints": sorted(observed_system_fingerprints),
+            },
+            "price_reference": DEEPSEEK_PRICE_REFERENCE if mode is not EvaluationMode.OFFLINE else "offline_zero_cost",
+            "trial_count": trial_count,
+            "experiment_configs": [asdict(c) for c in configs],
+            "global_budget": asdict(g_budget),
+            "actual_global_usage": {
+                "cases_executed": total_cases_executed,
+                "usage_complete": unmetered_cases == 0,
+                "unmetered_cases": unmetered_cases,
+                "planner_model_attempts": total_planner_attempts,
+                "summary_model_attempts": total_summary_attempts,
+                "frozen_research_requests": total_research_requests,
+                "live_paid_provider_requests": 0,
+                "research_requests": total_research_requests,
+                "judge_calls": total_judge_calls,
+            },
+            "default_context_profile": {
+                "model_context_window": ContextBudgetConfig().model_context_window,
+                "pruning_trigger_ratio": ContextBudgetConfig().pruning_trigger_ratio,
+                "summarization_trigger_ratio": ContextBudgetConfig().summarization_trigger_ratio,
+            },
+            "execution_timestamp_utc": started_iso,
+        }
+
+    except Exception as exc:
+        if store is not None:
+            store.state("INFRASTRUCTURE_ERROR", failure={"stage": "report_assembly",
+                "error_type": type(exc).__name__}, cases_executed=total_cases_executed,
+                planner_model_attempts=total_planner_attempts, summary_model_attempts=total_summary_attempts,
+                research_requests=total_research_requests, unmetered_cases=unmetered_cases)
+        raise RuntimeError("Evaluation manifest assembly failed; checkpoints retained") from exc
+
+    try:
+        summary = _build_summary(case_records=case_records, mode=mode)
+    except Exception as exc:
+        stop_error = {"stage": "report_assembly", "error_type": type(exc).__name__}
+        summary = {"evaluation_mode": mode.value, "evaluation_status": "INCOMPLETE",
+                   "failure": stop_error}
+    complete = stop_error is None and all(
+        r["execution_status"] not in {CaseExecutionStatus.NOT_RUN.value,
+            CaseExecutionStatus.INFRASTRUCTURE_ERROR.value, CaseExecutionStatus.GRADER_ERROR.value}
+        for r in case_records
+    )
+    manifest["evaluation_status"] = "COMPLETE" if complete else "INCOMPLETE"
+    manifest["infrastructure_failure"] = stop_error
     report = {
         "manifest": manifest,
         "summary": summary,
@@ -1067,8 +1212,15 @@ async def run_planner_evaluation_async(
         "traces": trace_records,
     }
 
-    if output_dir is not None:
-        write_planner_eval_report(report, output_dir=output_dir)
+    if store is not None:
+        try:
+            write_planner_eval_report(report, output_dir=store.root)
+        except Exception as exc:
+            store.state("INFRASTRUCTURE_ERROR", failure={"stage": "report_assembly",
+                "error_type": type(exc).__name__}, actual_global_usage=manifest["actual_global_usage"])
+            raise RuntimeError("Evaluation report assembly failed; checkpoints retained") from exc
+        store.state("COMPLETE" if complete else "INCOMPLETE", failure=stop_error,
+                    actual_global_usage=manifest["actual_global_usage"])
     return report
 
 
@@ -1080,9 +1232,19 @@ def run_planner_evaluation(**kwargs: Any) -> dict[str, Any]:
 def _summarize_slice(records: list[dict[str, Any]], *, mode: EvaluationMode) -> dict[str, Any]:
     executed = [r for r in records if r.get("execution_status") != CaseExecutionStatus.NOT_RUN.value]
     not_run = len(records) - len(executed)
+    infrastructure = sum(r.get("execution_status") in {
+        CaseExecutionStatus.INFRASTRUCTURE_ERROR.value, CaseExecutionStatus.GRADER_ERROR.value
+    } for r in executed)
+    executed_count = len(executed)
+    executed = [r for r in executed if r.get("independent_grade") is not None
+                and r.get("execution_status") not in {
+                    CaseExecutionStatus.INFRASTRUCTURE_ERROR.value, CaseExecutionStatus.GRADER_ERROR.value}]
     denom = len(executed)
     if denom == 0:
-        return {"total_planned": len(records), "executed": 0, "not_run": not_run}
+        return {"total_planned": len(records), "executed": executed_count, "evaluated": 0,
+                "not_run": not_run, "infrastructure_errors": infrastructure,
+                "full_planning_success_rate": None, "evaluation_case_pass_rate": None,
+                "cost_per_successful_plan": "unknown"}
 
     passed = sum(1 for r in executed if r["execution_status"] == CaseExecutionStatus.PASSED.value)
     failed = sum(1 for r in executed if r["execution_status"] == CaseExecutionStatus.FAILED.value)
@@ -1139,11 +1301,12 @@ def _summarize_slice(records: list[dict[str, Any]], *, mode: EvaluationMode) -> 
 
     return {
         "total_planned": len(records),
-        "executed": denom,
+        "executed": executed_count,
+        "evaluated": denom,
         "not_run": not_run,
         "passed": passed,
         "failed": failed,
-        "infrastructure_errors": infra,
+        "infrastructure_errors": infrastructure + infra,
         "evaluation_case_pass_rate": round(passed / denom, 4),
         "full_task_success_rate": round(passed / denom, 4),  # alias kept for compatibility
         "full_planning_success_count": planning_successes,
@@ -1215,22 +1378,8 @@ def write_planner_eval_report(report: dict[str, Any], *, output_dir: Path) -> di
     traces_path = output_dir / "traces.jsonl"
     analysis_path = output_dir / "failure_analysis.md"
 
-    manifest_path.write_text(
-        json.dumps(report["manifest"], indent=2, ensure_ascii=False, sort_keys=True),
-        encoding="utf-8",
-    )
-    summary_path.write_text(
-        json.dumps(report["summary"], indent=2, ensure_ascii=False, sort_keys=True),
-        encoding="utf-8",
-    )
-    cases_path.write_text(
-        "\n".join(json.dumps(c, ensure_ascii=False, default=str) for c in report["cases"]) + "\n",
-        encoding="utf-8",
-    )
-    traces_path.write_text(
-        "\n".join(json.dumps(t, ensure_ascii=False, default=str) for t in report["traces"]) + "\n",
-        encoding="utf-8",
-    )
+    if any(p.exists() for p in (manifest_path, summary_path, cases_path, traces_path, analysis_path)):
+        raise FileExistsError("Refusing to overwrite an existing evaluation report")
 
     lines = [
         "# Planner Agent Evaluation Failure Analysis",
@@ -1257,7 +1406,16 @@ def write_planner_eval_report(report: dict[str, Any], *, output_dir: Path) -> di
                 f"layer=`{tax.get('primary_layer', 'unknown')}`, confidence=`{tax.get('evidence_confidence', 'unknown')}`): "
                 f"{tax.get('observed_symptom', c.get('reason', ''))}"
             )
-    analysis_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    artifacts = {
+        summary_path: json.dumps(report["summary"], indent=2, ensure_ascii=False, sort_keys=True),
+        cases_path: "\n".join(json.dumps(c, ensure_ascii=False, default=str) for c in report["cases"]) + "\n",
+        traces_path: "\n".join(json.dumps(t, ensure_ascii=False, default=str) for t in report["traces"]) + "\n",
+        analysis_path: "\n".join(lines) + "\n",
+    }
+    for path, content in artifacts.items():
+        atomic_text(path, content)
+    # The manifest is the final artifact. A partial write is never a complete report.
+    atomic_text(manifest_path, json.dumps(report["manifest"], indent=2, ensure_ascii=False, sort_keys=True))
 
     return {
         "manifest": manifest_path,

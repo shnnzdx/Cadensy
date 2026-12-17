@@ -54,7 +54,7 @@ PA-05 requires separate authorization for real model and provider evaluation. Re
 
 ## Merge record
 
-The approved PR awaits Owner merge. Record the actual merge commit and subsequent Main CI here after merge. PA-04 will then be COMPLETE — Controlled Product Engineering & Acceptance.
+[PR #135](https://github.com/shnnzdx/Cadensy/pull/135) merged at `6977435f769df1781776a34e0996b492ed672060`. [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50122387504) passed six jobs. PA-04 is COMPLETE — Controlled Product Engineering & Acceptance. Production readiness and live agent quality remain unverified.
 
 ## Remaining limitations
 
