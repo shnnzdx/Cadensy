@@ -35,3 +35,7 @@ The [frozen offline report](../../backend/evals/reports/pa04b_architect_offline_
 ## PA-04B integrity closeout
 
 The [frozen closeout report](../../backend/evals/reports/pa04b_integrity_closeout_v1/) binds clean code 5470a85c38abede1336c03acdf730d9540679bc1. It records 10/16 passes, 7 full planning successes, zero false completions and false infeasibilities, one validator false positive and zero paid calls. Earlier reports remain unchanged.
+
+## PA-04C local evaluation
+
+The [frozen report](../../backend/evals/reports/pa04c_offline_v1/) binds clean code 3f0b99d718fa82623223547516a4b196abd523ed. It retains 10/16 passes, 7 full planning successes, zero false completions and false infeasibilities, one historical validator false positive and zero paid calls. The [controlled benchmark](../../backend/evals/reports/pa04c_generation_benchmark_v1.json) uses five samples per mode and a synthetic delay. Acknowledgement improved, end-to-end latency did not. Prior reports remain unchanged.
