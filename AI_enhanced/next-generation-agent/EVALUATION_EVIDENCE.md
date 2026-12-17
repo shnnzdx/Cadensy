@@ -64,3 +64,5 @@ The [authorized run](../../backend/evals/reports/pa05a_pilot04_controlled_v1/) a
 ## PA-05B/C local preparation
 
 The [historical offline run](../../backend/evals/reports/pa05bc_historical_offline_v1/) at `f309dc681df22b4e759a2868182a5f5f0e19739a` retained 10/16 passes and seven full plans. The [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md) separates the versioned scenario corrections from runtime changes. Pilot 05 has a dry-run plan only.
+
+Pilot 05 comparative evidence preserves [Control](../../backend/evals/reports/pa05bc_pilot05_control_v1/) and [Treatment](../../backend/evals/reports/pa05bc_pilot05_treatment_v1/). Both scored 0/3 full plans. See the [case analysis](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05bc--pilot-05-comparative-evaluation) for limitations and cost estimates.

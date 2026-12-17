@@ -64,3 +64,5 @@ The Owner authorized one $1.00 controlled pilot. The [report](../../backend/eval
 ## PA-05B/C local closeout
 
 The local branch `codex/pa05bc-targeted-execution` builds on the unmerged #136 head. The [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md) documents the typed tool protocol, explicit model-note reconciliation, versioned scenarios and Pilot 05 dry run. The original 16-case offline run remains 10/16. No paid Pilot 05, Live run or push is authorized. Wait for Owner authorization and review #136's merge status before future delivery.
+
+Pilot 05 Control and Treatment completed once under Owner's .00 authorization. Both scored 0/3 full plans. See [Pilot 05 comparison](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05bc--pilot-05-comparative-evaluation) and the two report directories. No further paid run or Runtime optimization is authorized.

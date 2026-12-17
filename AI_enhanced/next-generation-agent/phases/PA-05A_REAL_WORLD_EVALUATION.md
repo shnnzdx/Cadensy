@@ -148,3 +148,47 @@ Configuration fingerprint `1401adb1a40d9bcb4bc1439a35f85798fc0e9cbd24c0c6b95e286
 Estimated model cost per arm is $0.2713–$0.5426 at maximum attempts and cache-miss input, subject to the published pricing assumptions. A comparison of both runtimes needs a separately authorized budget for two arms, up to 72 main, 18 summary and 144 frozen requests in total. Use identical versioned scenarios, grader and limits for both arms. Record the runtime SHA for each and keep Pilot 04 as historical evidence. The baseline runtime needs the evaluation-only scenario and grader adapter applied to its checkout before a comparable run.
 
 Report full success, false completion/infeasibility, schema and Skeleton rejections, first/valid draft timing and attempts, required-task gaps, note-review findings, latency and cost per successful plan. Note-review findings are observed proxies for stale notes; their cause requires trace review. No paid Pilot 05, Live evaluation, push, merge or deployment was performed.
+
+## PA-05B/C — Pilot 05 comparative evaluation
+
+Owner authorized a $2.00 budget for one trial per case per arm. Both arms ran once with the shared versioned scenarios and grader. No failed case was rerun. Control used Runtime `b0320b9c695de51eefcbb0952f0993eb1c25a6d5` with only the four evaluation adapter files applied in a detached worktree. Treatment used clean code `194373d3125902bddbab87e13071107373f2c47a`.
+
+The [Control report](../../../backend/evals/reports/pa05bc_pilot05_control_v1/) and [Treatment report](../../../backend/evals/reports/pa05bc_pilot05_treatment_v1/) record the full traces and configuration fingerprints. Control fingerprint `9fd45460e2aadae39fbfaacf8fdc92f01dddbf426698600ac41a6d2405f6d48b`. Treatment fingerprint `1401adb1a40d9bcb4bc1439a35f85798fc0e9cbd24c0c6b95e2868bdd3a7ed0c`. Both dry runs matched on non-Runtime settings and scenario SHA `dac0dc948378094c28ff40d08b9fc35d25c92d81c68df4f5166acee801f60b70`. Adapter file hashes are recorded in both manifests.
+
+The request used `deepseek-v4-flash` at the official endpoint. Both arms reported `deepseek-flash` and system fingerprint `73542ed2c8053d571c85d712aa4ac397`. [DeepSeek pricing](https://api-docs.deepseek.com/quick_start/pricing/) identifies the legacy alias as served by V4.1 Flash. The actual served revision cannot be independently verified from the response name alone.
+
+### Comparative summary
+
+| Metric | Control | Treatment | Difference |
+| --- | ---: | ---: | ---: |
+| Full planning success | 0/3 | 0/3 | 0 |
+| Task fulfillment | 1/3 | 1/3 | 0 |
+| Applicable hard constraints satisfied | 0/1 | 0/1 | 0 |
+| False completion / infeasibility | 0 / 0 | 0 / 0 | 0 |
+| Schema rejections | 11 | 0 | -11 |
+| Malformed tool calls | 0 | 4 | +4 |
+| Turns with a schema rejection or malformed call | 11 | 4 | -7 |
+| Semantic Skeleton rejections | 0 | 0 | 0 |
+| Successful note reconciliations | 0 | 1 | +1 |
+| Successful submissions | 0 | 0 | 0 |
+| Main / summary attempts | 36 / 0 | 34 / 0 | -2 / 0 |
+| Frozen research requests | 17 | 24 | +7 |
+| Total case elapsed time | 40.557 s | 37.836 s | -2.721 s |
+| Reported input / output tokens | 315,988 / 7,065 | 317,835 / 6,414 | +1,847 / -651 |
+| Cache hit / miss input tokens | 205,312 / 110,676 | 196,224 / 121,611 | -9,088 / +10,935 |
+| Estimated model cost, off-peak to peak | $0.02146–$0.04291 | $0.02268–$0.04536 | +$0.00122–$0.00245 |
+| Cost per successful plan | Undefined | Undefined | Undefined |
+
+Cost uses reported tokens and published cache-specific rates. Combined estimate is $0.04414–$0.08827. Actual billed charges are unknown. No live provider or judge calls were recorded. Two cases have no applicable hard constraints. S03 had insufficient budget evidence without a draft.
+
+Invalid place-ID attempts and individual outstanding caller requirements cannot be reliably counted from the redacted nested tool arguments. First valid draft turn was not recorded by a successful validation event in either arm. The final Treatment R02 runtime validation was valid after reconciliation.
+
+### Case observations
+
+- **S03** Both arms verified the independent source cross-check and reached fact recall 1.0. Control used 12 attempts and hit four Skeleton schema errors. Treatment used 12 attempts, had no schema rejection and stopped after two malformed draft calls. Neither formed a draft. Research requests rose from 3 to 8.
+- **P02** Control used 12 attempts, including six schema errors, and formed no draft. Treatment used 10 attempts and stopped after two malformed draft calls despite route requests. Neither completed the route repair. Research requests rose from 7 to 8.
+- **R02** Control first drafted on turn 9 and failed validation on `UNFILLED_PLANNING_NEEDS`. Treatment first drafted on turn 10, reconciled model notes once, and ended with a valid runtime draft. It exhausted the budget without a successful submission. Both fulfilled the independently measured minimum activity requirement, and both used 12 attempts.
+
+The clearest observed change is fewer schema rejections. Malformed draft arguments and the transition from a valid draft to submission remain important failures. A follow-up hypothesis is to inspect draft argument generation and submission timing using traces. No Runtime changes were made in this evaluation.
+
+Pilot 04 used different S03/R02 environments and may have served a different model revision. Its results remain historical. The Control/Treatment comparison is a single diagnostic trial per case. It cannot establish statistical significance or isolate the separate effects of Tool Protocol and Reconciliation.
