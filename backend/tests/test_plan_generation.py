@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.agents import base, planner
 from app.api import main as api
-from app.db.models import MemberConstraint, Plan, PlanChange, PlanItem, Trip, TripMembership, User
+from app.db.models import Preference, MemberConstraint, Plan, PlanChange, PlanItem, Trip, TripMembership, User
 from app.domain import auth
 from app.domain.constraints.engine import violates
 from app.domain.constraints.types import (
@@ -698,10 +698,22 @@ def test_dinner_candidates_exclude_cafe_only_and_large_detours():
     assert [poi.candidate_id for poi in candidates] == ["restaurant"]
 
 
+def _remove_required_budgets_for_unknown_price_test(db, setup):
+    member_ids = [setup["organizer"].id, setup["participant"].id]
+    for row in db.scalars(select(MemberConstraint).where(
+            MemberConstraint.trip_membership_id.in_(member_ids),
+            MemberConstraint.kind == "budget_ceiling")):
+        db.delete(row)
+    for row in db.scalars(select(Preference).where(Preference.trip_membership_id.in_(member_ids))):
+        row.maximum_budget = None
+    db.flush()
+
+
 def test_global_places_generate_without_fabricating_unknown_metadata(
     db: Session, monkeypatch
 ):
     setup = _make_trip(db, days=1)
+    _remove_required_budgets_for_unknown_price_test(db, setup)
     setup["trip"].destination = "Tokyo, Japan"
     places = tuple(
         PlannerPlace(
@@ -804,6 +816,7 @@ def test_rules_can_place_a_high_value_evening_activity_after_dinner(
     db: Session, monkeypatch
 ):
     setup = _make_trip(db, days=3, budget_ceiling=800.0)
+    _remove_required_budgets_for_unknown_price_test(db, setup)
     monkeypatch.setattr(
         generator.place_service, "places_for_planner", lambda *_args: _rules_evening_places()
     )

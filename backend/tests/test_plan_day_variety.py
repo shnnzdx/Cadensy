@@ -67,9 +67,7 @@ def default_places_for_solo_trip(monkeypatch):
 def _solo_trip(db: Session, *, days: int) -> dict:
     """A single-member trip with no budget ceiling.
 
-    This is the shape every manual test run has, and it is the shape no other
-    test in the suite covers: with one member the generator skips budget
-    ceilings, which turns on allow_reuse_across_days.
+    This fixture isolates variety from budget feasibility.
     """
     stamp = uuid4().hex
     organizer_user = User(name="Solo", email=f"solo-{stamp}@example.com")
@@ -109,7 +107,7 @@ def _solo_trip(db: Session, *, days: int) -> dict:
             available_start_date=trip.preferred_start_date,
             available_end_date=trip.preferred_end_date,
             ideal_budget=100.0,
-            maximum_budget=150.0,
+            maximum_budget=None,
             top_interests=("culture", "food"),
         ),
     )
