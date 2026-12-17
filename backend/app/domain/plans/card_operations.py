@@ -480,9 +480,11 @@ def workspace_snapshot(db: Session, *, plan_id: str, actor: TripMembership) -> d
                 "legacy_item": legacy_item,
             }
         )
+    from .initial_publication import initial_planning_available
     return {
         "plan_id": plan.id,
         "workspace_revision": plan.revision,
+        "initial_planning_available": initial_planning_available(db, trip),
         "status": plan.status,
         "blocked_reason": plan.blocked_reason,
         "needs_refresh": plan.needs_refresh,

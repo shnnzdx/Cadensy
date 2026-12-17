@@ -431,6 +431,77 @@
         "Product-wide visual unification preserves Plan Workspace, Option C Invite, privacy, and session/navigation boundaries."
       ],
       "recovery": "Inspect captured screenshots under frontend/test-results/canvas-browser-acceptance/<run-id>/ and re-run plan.canvas-browser-acceptance if shared styles changed."
+    },
+    {
+      "id": "planner.product-acceptance",
+      "purpose": "Exercise the real Next Planner product journey with controlled external intelligence and an owned disposable database.",
+      "entrypoints": [
+        {
+          "path": "backend/scripts/pa04d_controlled_runtime.py",
+          "needle": "def composition",
+          "role": "guarded scripted model and frozen providers"
+        },
+        {
+          "path": "frontend/tests/pa04d-product-acceptance.mjs",
+          "needle": "verifyPublication",
+          "role": "Chromium journey and independent persistence assertions"
+        },
+        {
+          "path": "trip/src/final/plan-feature/PlanFeature.jsx",
+          "needle": "isEmptyInitialWorkspace",
+          "role": "initial planning and formal workspace boundary"
+        }
+      ],
+      "tests": [
+        {
+          "path": "trip/tests/pa04d-initial-workspace.test.mjs",
+          "needle": "membership revisions do not hide initial planning",
+          "purpose": "date-only placeholders preserve initial planning access"
+        }
+      ],
+      "checks": [
+        {
+          "id": "initial-workspace",
+          "kind": "targeted-test",
+          "command": [
+            "node",
+            "--test",
+            "trip/tests/pa04d-initial-workspace.test.mjs"
+          ],
+          "requires": [
+            "Node 18+"
+          ],
+          "evidence": "initial workspace state contract"
+        }
+      ],
+      "runtime": {
+        "kind": "owned-disposable-runtime",
+        "command": [
+          "powershell",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "backend/scripts/run_pr06b4_local_e2e.ps1",
+          "-PlannerAcceptance"
+        ],
+        "requires": [
+          "local PostgreSQL and disposable database privileges",
+          "backend virtual environment and frontend and trip npm dependencies",
+          "installed Playwright Chromium"
+        ],
+        "safety": {
+          "local_only": true,
+          "database_pattern": "cadensy_pr06b4_e2e_*_test",
+          "refuses_existing_database": true,
+          "cleans_only_owned_resources": true
+        },
+        "evidence": "Real Chromium, FastAPI, PostgreSQL, runner and Next Planner with scripted intelligence. Scenario coverage is recorded in the PA-04D phase report."
+      },
+      "invariants": [
+        "Controlled composition requires test mode and an owned loopback database.",
+        "Only the actual published Workspace may be approved and exported."
+      ],
+      "recovery": "Review the redacted scenario results and disposable runtime prerequisites before rerunning."
     }
   ]
 }

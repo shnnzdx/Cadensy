@@ -47,6 +47,26 @@ def preferences_incomplete(brief):
             or any(not p.submitted for p in brief.member_preferences))
 
 
+def initial_workspace_exists(db, trip, plans):
+    # Shared history check for admission and the advisory workspace projection.
+    if trip.final_plan_approved_at or db.scalar(select(FinalPlanApproval.id).where(
+            FinalPlanApproval.trip_id == trip.id).limit(1)):
+        return True
+    for plan in plans:
+        if (plan.workspace_cards_initialized or plan.needs_refresh or plan.planning_publication
+                or plan.status not in ('active', 'blocked')):
+            return True
+        for model in (PlanItem, TimeCard, PlanChange):
+            if db.scalar(select(model.id).where(model.plan_id == plan.id).limit(1)):
+                return True
+    return False
+
+
+def initial_planning_available(db, trip):
+    plans = db.scalars(select(Plan).where(Plan.trip_id == trip.id)).all()
+    return trip.status in ('planning', 'upcoming') and not initial_workspace_exists(db, trip, plans)
+
+
 def _lock_facts(db, trip_id, actor_id):
     trip = db.scalar(select(Trip).where(Trip.id == trip_id).with_for_update()
                      .execution_options(populate_existing=True))
@@ -73,15 +93,7 @@ def _lock_facts(db, trip_id, actor_id):
             .execution_options(populate_existing=True)))
     plans = list(db.scalars(select(Plan).where(Plan.trip_id == trip_id).order_by(Plan.id)
         .with_for_update().execution_options(populate_existing=True)))
-    for plan in plans:
-        has_item = db.scalar(select(PlanItem.id).where(PlanItem.plan_id == plan.id).limit(1))
-        has_time = db.scalar(select(TimeCard.id).where(TimeCard.plan_id == plan.id).limit(1))
-        has_change = db.scalar(select(PlanChange.id).where(PlanChange.plan_id == plan.id).limit(1))
-        if (has_item or has_time or has_change or plan.workspace_cards_initialized or plan.needs_refresh
-                or plan.status not in ('active', 'blocked') or plan.planning_publication):
-            raise PublicationError('WORKSPACE_EXISTS')
-    if trip.final_plan_approved_at or db.scalar(select(FinalPlanApproval.id).where(
-            FinalPlanApproval.trip_id == trip_id).limit(1)):
+    if initial_workspace_exists(db, trip, plans):
         raise PublicationError('WORKSPACE_EXISTS')
     if trip.status not in ('planning', 'upcoming'):
         raise PublicationError('TRIP_NOT_ELIGIBLE')

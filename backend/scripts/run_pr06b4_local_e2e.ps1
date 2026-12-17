@@ -6,7 +6,9 @@ param(
   [string]$DatabaseUser = 'postgres',
   [string]$DatabasePassword = 'postgres',
   [switch]$CanvasAcceptance,
-  [switch]$ProductWideAcceptance
+  [switch]$ProductWideAcceptance,
+  [switch]$PlannerAcceptance,
+  [string]$PythonPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -54,7 +56,7 @@ if ($DatabasePort -lt 1 -or $DatabasePort -gt 65535) {
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $backend = Join-Path $repo 'backend'
 $frontend = Join-Path $repo 'frontend'
-$python = Join-Path $backend '.venv\Scripts\python.exe'
+$python = if ($PythonPath) { (Resolve-Path -LiteralPath $PythonPath).Path } else { Join-Path $backend '.venv\Scripts\python.exe' }
 $temporaryRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
 $runRoot = Join-Path $temporaryRoot "cadensy-pr06b4-$runId"
 New-Item -ItemType Directory -Path $runRoot -ErrorAction Stop | Out-Null
@@ -64,7 +66,11 @@ if (-not $runRoot.StartsWith($temporaryRoot, [System.StringComparison]::OrdinalI
 }
 $fixture = Join-Path $runRoot 'fixture.json'
 $control = Join-Path $runRoot 'runtime-control'
-$artifactRoot = Join-Path $repo 'frontend\test-results\canvas-browser-acceptance'
+$artifactRoot = if ($PlannerAcceptance) {
+  Join-Path $repo 'frontend\test-results\planner-product-acceptance'
+} else {
+  Join-Path $repo 'frontend\test-results\canvas-browser-acceptance'
+}
 $artifactDirectory = Join-Path $artifactRoot $runId
 
 $databaseCreated = $false
@@ -79,7 +85,7 @@ $managedEnvironmentNames = @(
   'APP_ENV', 'DISABLE_SCHEDULER', 'DEV_ALLOW_MEMBERSHIP_HEADER', 'MOCK_AI',
   'CADENSY_E2E_FAKE_RUNTIME', 'CADENSY_DURABLE_CONVERSATION_RUNTIME_ENABLED',
   'CADENSY_E2E_RUNTIME_CONTROL_DIR', 'CADENSY_E2E_ARTIFACT_DIR', 'CADENSY_E2E_FRONTEND_URL', 'CORS_ORIGINS',
-  'CADENSY_INVITE_HMAC_KEY', 'CADENSY_B2C_HMAC_KEY', 'CADENSY_B2C_PROTECTED_BOOKING_WRITES'
+  'CADENSY_PA04D_CONTROLLED', 'CADENSY_PA04D_PYTHON', 'CADENSY_INVITE_HMAC_KEY', 'CADENSY_B2C_HMAC_KEY', 'CADENSY_B2C_PROTECTED_BOOKING_WRITES'
 )
 $previousEnvironment = @{}
 foreach ($name in $managedEnvironmentNames) {
@@ -163,6 +169,13 @@ with psycopg.connect(
 '@
 
 try {
+  if ($PlannerAcceptance) {
+    foreach ($port in @(8000, 4499)) {
+      $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $port)
+      try { $listener.Start() } catch { throw "Refusing PA-04D: local port $port is already in use." }
+      finally { $listener.Stop() }
+    }
+  }
   if (-not (Test-NetConnection $DatabaseHost -Port $DatabasePort -InformationLevel Quiet -WarningAction SilentlyContinue)) {
     throw "Local PostgreSQL is not reachable at $DatabaseHost`:$DatabasePort; no database was changed."
   }
@@ -175,11 +188,16 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Disposable database creation failed.' }
   $databaseCreated = $true
 
+  if ($PlannerAcceptance) { $env:CADENSY_PA04D_CONTROLLED = '1' }
   Push-Location $backend
   try {
     & $python -m alembic upgrade head
     if ($LASTEXITCODE -ne 0) { throw 'Alembic upgrade failed.' }
-    & $python scripts/pr06b4_e2e_fixture.py seed $fixture
+    if ($PlannerAcceptance) {
+      & $python scripts/pa04d_fixture.py seed $fixture
+    } else {
+      & $python scripts/pr06b4_e2e_fixture.py seed $fixture
+    }
     if ($LASTEXITCODE -ne 0) { throw 'E2E fixture seed failed.' }
   } finally {
     Pop-Location
@@ -193,12 +211,17 @@ try {
     Pop-Location
   }
 
-  $backendProcess = Start-Process -FilePath $python -ArgumentList '-m','uvicorn','app.api.main:app','--host','127.0.0.1','--port','8000' -WorkingDirectory $backend -WindowStyle Hidden -PassThru
+  $backendProcess = if ($PlannerAcceptance) {
+    Start-Process -FilePath $python -ArgumentList 'scripts/pa04d_controlled_runtime.py' -WorkingDirectory $backend -WindowStyle Hidden -PassThru
+  } else { Start-Process -FilePath $python -ArgumentList '-m','uvicorn','app.api.main:app','--host','127.0.0.1','--port','8000' -WorkingDirectory $backend -WindowStyle Hidden -PassThru }
   try {
     $frontendProcess = Start-Process -FilePath 'npm.cmd' -ArgumentList 'run','dev','--','--host=localhost','--port=4499','--strictPort' -WorkingDirectory $frontend -WindowStyle Hidden -PassThru
     Push-Location $frontend
     try {
-      if ($ProductWideAcceptance) {
+      if ($PlannerAcceptance) {
+        $env:CADENSY_PA04D_PYTHON = $python
+        & node tests/pa04d-product-acceptance.mjs $fixture
+      } elseif ($ProductWideAcceptance) {
         & node tests/pr06b4-local-browser-e2e.mjs $fixture --product-wide
       } elseif ($CanvasAcceptance) {
         & node tests/pr06b4-local-browser-e2e.mjs $fixture --canvas-only
@@ -216,7 +239,7 @@ try {
     $backendProcess = $null
   }
 
-  if ($CanvasAcceptance -or $ProductWideAcceptance) { return }
+  if ($CanvasAcceptance -or $ProductWideAcceptance -or $PlannerAcceptance) { return }
 
   # Runtime-off is a distinct process so Chromium observes the actual backend
   # capability declaration rather than a client-side stub.
@@ -244,6 +267,10 @@ try {
   Stop-ChildProcessTree $runtimeOffBackend
 
   $cleanupFailures = @()
+  if ($PlannerAcceptance -and (Test-Path -LiteralPath (Join-Path $control 'pa04d-trace.jsonl'))) {
+    New-Item -ItemType Directory -Path $artifactDirectory -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $control 'pa04d-trace.jsonl') -Destination (Join-Path $artifactDirectory 'runtime-trace.jsonl')
+  }
   if ($databaseCreated) {
     try {
       $dropDatabase | & $python -
