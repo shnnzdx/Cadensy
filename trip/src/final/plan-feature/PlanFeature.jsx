@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTripApp } from '../TripAppState.jsx'
+import { generationIsActive, generationPhaseText } from '../useGenerationRun.js'
 import TripMap from '../TripMap.jsx'
 import { resolveTripCover, tripCoverImageUrlForVariant } from '../trip-cover.js'
 import { serializeWorkspaceRoute } from '../../../../shared/trip-navigation-route/index.js'
@@ -410,7 +411,16 @@ function NewTripPlan({ currentTrip }) {
   const submitted = Math.min(total, progress?.submitted || 0)
   const missing = Math.max(0, total - submitted)
   const meSubmitted = Boolean(progress?.meSubmitted) || (isOrganizer && organizerPreferenceStatus === 'complete')
-  const canGenerate = isOrganizer && meSubmitted && !app.loading.action
+  const generation = app.generationRun
+  const running = generationIsActive(generation)
+  const canGenerate = isOrganizer && meSubmitted && !app.loading.action && !generation
+  const generationAction = async action => {
+    try {
+      await action()
+    } catch (err) {
+      setGenerateError(generateItineraryErrorText(err))
+    }
+  }
   const progressText = `${submitted} of ${total} people have shared what they need.`
   const visibleBlockedReason = blockedReason || app.planBlockedReason || ''
   const visibleBlockedCode = blockedCode || (
@@ -467,6 +477,7 @@ function NewTripPlan({ currentTrip }) {
     setBlockedCode('')
     try {
       const result = await app.generatePlan()
+      if (result.run_id) return
       if (result.status === 'blocked') {
         setBlockedReason(result.blocked_reason || 'The required budget limit is too low for the available places.')
         setBlockedCode(result.blocked_code || '')
@@ -507,6 +518,14 @@ function NewTripPlan({ currentTrip }) {
         {isOrganizer && meSubmitted && <Link className="btn btnSecondary" to={tripHref(currentTrip.id, 'members')}>Check members</Link>}
       </div>
 
+      {generation && <div className="planNotice" role="status">
+        <strong>{running ? generationPhaseText[generation.phase] || 'Preparing the planning run'
+          : 'Generation ' + generation.state.replaceAll('_', ' ')}</strong>
+        {generation.cancellation_requested && running && <p>Cancellation requested</p>}
+        {generation.safe_reason_code && <p>{generation.safe_reason_code.replaceAll('_', ' ').toLowerCase()}</p>}
+        {generation.cancellation_available && <Button secondary onClick={() => generationAction(app.cancelGeneration)}>Cancel generation</Button>}
+        {generation.retry_available && <Button secondary onClick={() => generationAction(app.retryGeneration)}>Retry generation</Button>}
+      </div>}
       {isOrganizer && !meSubmitted && <p className="compactHint">Only the organizer can generate the first itinerary, but your preferences must be in first.</p>}
       {(visibleBlockedReason || generateError) && <div className="setupError compactError">
         {visibleBlockedReason && <><strong>{visibleBlockedReason}</strong><p>{blockedHelp}</p></>}

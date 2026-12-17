@@ -30,6 +30,7 @@ def product(test_engine, monkeypatch):
     monkeypatch.setattr(api, 'SessionLocal', factory)
     monkeypatch.setattr(integration, 'SessionLocal', factory, raising=False)
     monkeypatch.setenv('CADENSY_PLANNER_RUNTIME', 'next')
+    monkeypatch.setenv('CADENSY_DISABLE_GENERATION_RUNNER', '1')
     def session_dependency():
         with factory() as db:
             yield db
@@ -62,6 +63,7 @@ def product(test_engine, monkeypatch):
         response = client.put(f"/api/trips/{trip['id']}/preferences/me", headers=headers,
             json={'maximum_budget': 100, 'currency': 'USD', 'top_interests': ['culture']})
         assert response.status_code == 200, response.text
+        client._planner_factory = factory
         yield factory, client, headers, trip, composition
     finally:
         api.app.dependency_overrides.clear()
@@ -69,15 +71,33 @@ def product(test_engine, monkeypatch):
             purge_roots_created_since(db, before)
 
 
-def test_canonical_runtime_publication_and_replay(product):
+def post_blocking_generation(client, url, *, headers):
+    """Exercise the retained synchronous Planner/publication boundary directly.
+
+    The asynchronous public API is covered by the PA-04C lifecycle tests.
+    """
+    import httpx
+    trip_id = url.split('/')[3]
+    factory = client._planner_factory
+    try:
+        with factory() as db:
+            actor_id = db.scalar(select(TripMembership.id).where(
+                TripMembership.trip_id == trip_id, TripMembership.role == 'organizer'))
+        payload = integration.generate_next(factory, trip_id, actor_id, headers.get('Idempotency-Key'))
+        return httpx.Response(200, json=payload)
+    except publication.PublicationError as exc:
+        return httpx.Response(exc.status, json={'detail': {'code': exc.code}})
+
+
+def test_blocking_runtime_publication_and_replay(product):
     factory, client, headers, trip, _ = product
     url = f"/api/trips/{trip['id']}/plans/generate"
     headers = {**headers, 'Idempotency-Key': 'generate-test-001'}
-    first = client.post(url, headers=headers)
+    first = post_blocking_generation(client, url, headers=headers)
     assert first.status_code == 200, first.text
     assert first.json()['status'] == 'active', first.text
-    assert client.post(url, headers=headers).json() == first.json()
-    assert client.post(url, headers={**headers, 'Idempotency-Key': 'generate-test-002'}).status_code == 409
+    assert post_blocking_generation(client, url, headers=headers).json() == first.json()
+    assert post_blocking_generation(client, url, headers={**headers, 'Idempotency-Key': 'generate-test-002'}).status_code == 409
     workspace = client.get(f"/api/plans/{trip['plan_id']}/workspace", headers=headers)
     assert workspace.status_code == 200, workspace.text
     with factory() as db:
@@ -211,7 +231,7 @@ def test_no_product_lock_during_runtime_and_stale_rejected(product, monkeypatch)
     monkeypatch.setattr(integration, 'run_planner_agent_async', paused)
     url = f"/api/trips/{trip['id']}/plans/generate"
     with ThreadPoolExecutor(max_workers=1) as pool:
-        future = pool.submit(client.post, url, headers={**headers, 'Idempotency-Key': 'pause-test-001'})
+        future = pool.submit(post_blocking_generation, client, url, headers={**headers, 'Idempotency-Key': 'pause-test-001'})
         try:
             assert finished.wait(20)
             with factory.begin() as db:
@@ -234,7 +254,7 @@ def test_unknown_required_budget_never_publishes(product, monkeypatch):
         reader._by_dest['test city'] = tuple(replace(p, price_per_person=None) for p in reader._by_dest['test city'])
         return args
     monkeypatch.setattr(integration, 'compose_next', unknown)
-    response = client.post(f"/api/trips/{trip['id']}/plans/generate",
+    response = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
         headers={**headers, 'Idempotency-Key': 'unknown-test-001'})
     assert response.status_code == 200, response.text
     assert response.json()['status'] == 'blocked'
@@ -250,7 +270,7 @@ def test_composition_failure_never_calls_legacy(product, monkeypatch):
         pytest.fail('legacy fallback must not run')
     monkeypatch.setattr(integration, 'compose_next', fail)
     monkeypatch.setattr(api.plan_generator, 'generate_plan', forbidden)
-    response = client.post(f"/api/trips/{trip['id']}/plans/generate",
+    response = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
         headers={**headers, 'Idempotency-Key': 'failure-test-001'})
     assert response.status_code == 503
     assert 'private provider details' not in response.text
@@ -299,7 +319,7 @@ def test_cost_and_route_evidence_are_bound_to_activity_instances():
 
 def test_manual_price_edit_invalidates_persisted_evidence(product):
     factory, client, headers, trip, _ = product
-    result = client.post(f"/api/trips/{trip['id']}/plans/generate",
+    result = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
         headers={**headers, 'Idempotency-Key': 'edit-test-001'})
     assert result.json()['status'] == 'active', result.text
     with factory.begin() as db:
@@ -322,7 +342,7 @@ def test_private_budget_and_final_validation_after_edit(product):
         db.add(c)
         db.flush()
         db.add(MemberConstraintPrivate(constraint_id=c.id, original_text='PRIVATE_REASON', visibility='only_me'))
-    response = client.post(f"/api/trips/{trip['id']}/plans/generate",
+    response = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
         headers={**headers, 'Idempotency-Key': 'privacy-test-001'})
     assert response.json()['status'] == 'active', response.text
     assert '87.63' not in response.text and 'PRIVATE_REASON' not in response.text

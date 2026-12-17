@@ -5,6 +5,7 @@ import { restoreTripAppBootstrapState } from './technicalSessionBootstrap.js'
 import { createSessionRuntime, SESSION_RUNTIME_CODES, sessionRequestIdentityIsCurrent } from '../../../shared/session-runtime/index.js'
 import { classifyTechnicalSessionInvalidation } from './technicalSessionInvalidation.js'
 import { guestJoinPayload, validateInviteJoinResult } from './invite-join-flow.js'
+import { useGenerationRun } from './useGenerationRun.js'
 import { createDurableConversationClient } from './durableConversationClient.js'
 import { friendlyError, messageFromResponseBody } from './tripContextClientError.js'
 import { generationDisclosureText } from './tripContextClientError.js'
@@ -390,6 +391,7 @@ export function TripAppProvider({ children }) {
   const pollFailuresRef = useRef(0)
   const pollDelayRef = useRef(5000)
   const realtimeRefreshRef = useRef(null)
+  const generationRefreshRef = useRef(null)
   const inviteCreationRef = useRef(null)
   if (inviteCreationRef.current === null) inviteCreationRef.current = createInviteAttemptGate()
   const technicalSessionFactsRef = useRef(null)
@@ -1050,6 +1052,7 @@ export function TripAppProvider({ children }) {
     const broad = scopes.includes('trip')
     if (!broad) {
       const work = []
+      if (scopes.includes('generation')) work.push(generationRefreshRef.current?.())
       if (scopes.includes('workspace') || scopes.includes('approvals')) work.push(refreshPlan())
       if (scopes.includes('presence')) {
         work.push(queryClient.invalidateQueries({
@@ -1070,6 +1073,7 @@ export function TripAppProvider({ children }) {
       if (scopes.includes('change_requests')) setChangeRequestEpoch(current => current + 1)
       return
     }
+    generationRefreshRef.current?.()
     const currentPlanId = planIdRef.current
     if (currentPlanId) {
       await queryClient.invalidateQueries({
@@ -2469,6 +2473,14 @@ export function TripAppProvider({ children }) {
     }
   }, [refreshPlan])
 
+  const generationRun = useGenerationRun(activeTripId, membershipId, requestJson, run => {
+    const disclosure = generationDisclosureText(run.disclosures)
+    if (disclosure) notify(disclosure)
+    refreshPlan()
+    refreshTrip()
+    refreshUpdates()
+  })
+  generationRefreshRef.current = generationRun.refresh
   const generationKeysRef = useRef(new Map())
   const generatePlan = useCallback(async () => {
     const tripId = resolveActiveTripId()
@@ -2481,6 +2493,10 @@ export function TripAppProvider({ children }) {
         method: 'POST', headers: { 'Idempotency-Key': key },
       })
       generationKeysRef.current.delete(tripId)
+      if (result.run_id) {
+        generationRun.receive(result)
+        return result
+      }
       await Promise.all([refreshPlan(), refreshTrip(), refreshUpdates()])
       const disclosure = generationDisclosureText(result.disclosure_codes)
       if (disclosure) notify(disclosure)
@@ -2488,7 +2504,7 @@ export function TripAppProvider({ children }) {
     } finally {
       setLoading(current => ({ ...current, action: false }))
     }
-  }, [notify, refreshPlan, refreshTrip, refreshUpdates, requestJson, resolveActiveTripId])
+  }, [notify, refreshPlan, refreshTrip, refreshUpdates, requestJson, resolveActiveTripId, generationRun.receive])
 
   const remindMember = useCallback(async targetMembershipId => {
     const tripId = resolveActiveTripId()
@@ -2599,6 +2615,9 @@ export function TripAppProvider({ children }) {
     refreshPlanRecovery,
     searchReplacementPlaces,
     generatePlan,
+    generationRun: generationRun.run,
+    cancelGeneration: generationRun.cancel,
+    retryGeneration: generationRun.retry,
     remindMember,
     refreshAll,
     adoptTechnicalTripContext,
@@ -2647,7 +2666,7 @@ export function TripAppProvider({ children }) {
     preferencesSubmittedFor,
     submitPreferencesFor: tripId => setPreferencesSubmittedFor(current => current.includes(tripId) ? current : [...current, tripId]),
     notify,
-  }), [createTrip, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, changeRequestEpoch, collaborationSeq, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, workspaceSnapshot, renderedWorkspaceSnapshot, presenceQuery.data, startWorkspacePresence, endWorkspacePresence, pendingCardOperations, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, lastA1WriteResult, loading, logout, membershipId, notices, pendingA1Write, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, refreshPlan, refreshPlanRecovery, retryPendingA1Write, retryCardOperation, dismissCardOperation, submitCardOperations, setItemBooked, setItemApproval, createChangeRequest, listChangeRequests, markChangeRequestHandled, getOfflineChangeSummary, acknowledgeOfflineChangeSummary, generatePlan, remindMember, loadMyPreferences, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus])
+  }), [createTrip, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, changeRequestEpoch, collaborationSeq, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, workspaceSnapshot, renderedWorkspaceSnapshot, presenceQuery.data, startWorkspacePresence, endWorkspacePresence, pendingCardOperations, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, lastA1WriteResult, loading, logout, membershipId, notices, pendingA1Write, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, refreshPlan, refreshPlanRecovery, retryPendingA1Write, retryCardOperation, dismissCardOperation, submitCardOperations, setItemBooked, setItemApproval, createChangeRequest, listChangeRequests, markChangeRequestHandled, getOfflineChangeSummary, acknowledgeOfflineChangeSummary, generatePlan, generationRun.run, generationRun.cancel, generationRun.retry, remindMember, loadMyPreferences, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus])
 
   if (!currentUser) {
     const isJoinRoute = window.location.hash.startsWith('#/join/')

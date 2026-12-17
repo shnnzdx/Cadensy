@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 REALTIME_SCOPES = (
+    "generation",
     "workspace",
     "members",
     "approvals",
