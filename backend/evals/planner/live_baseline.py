@@ -1,7 +1,4 @@
-"""Synthetic live scenarios and isolated, explicitly gated provider composition.
-
-No live grader or execution is enabled here. Facts require independent review.
-"""
+"""Isolated live evaluation. Provider execution requires separate Owner authorization."""
 
 from dataclasses import dataclass, replace
 from datetime import date, datetime
@@ -13,6 +10,7 @@ from app.agents.planner_agent import (
     PlannerRequest, SoftPreferenceSummary, TripPlanningBrief, build_deepseek_chat_model,
 )
 from app.agents.planner_agent.capabilities import InMemoryPlaceEvidenceReader, InMemoryTripFactsReader
+from app.agents.planner_agent.contracts import GoalRequirement
 from app.agents.planner_agent.providers import DeepSeekFetchAdapter, DeepSeekSearchAdapter, GeoapifyPlacesAdapter
 from app.agents.planner_agent.routing import GeoapifyRoutingAdapter
 
@@ -55,8 +53,8 @@ class LiveCase:
 
 
 LIVE_CASES = (
-    LiveCase("L01", "Chicago", date(2027, 4, 12), date(2027, 4, 13), "USD", 180,
-             (("architecture", "museums"),), ("Two days within budget",),
+    LiveCase("L01", "Chicago", date(2026, 12, 22), date(2026, 12, 23), "USD", 180,
+             (("architecture", "museums"),), ("Art Institute of Chicago", "Chicago Architecture Center"),
              ("Verify opening hours, admission and routes for the applicable dates",),
              ("Distinct usable activities on both days", "Applicable cost and route evidence or explicit gaps")),
     LiveCase("L02", "New York", date(2027, 5, 11), date(2027, 5, 12), "USD", 200,
@@ -121,11 +119,13 @@ def compose_live(case_id: str, *, owner_authorized: bool = False) -> dict:
     config = provider_catalog()["deepseek"]
     import os
     geo_key = os.environ.get("GEOAPIFY_API_KEY", "").strip()
-    if not config.api_key or not geo_key or config.model not in APPROVED_DEEPSEEK_MODELS:
+    if (not config.api_key or not geo_key or config.model not in APPROVED_DEEPSEEK_MODELS
+            or (config.base_url or "").rstrip("/") != "https://api.deepseek.com"):
         raise RuntimeError("Approved DeepSeek and Geoapify configuration required")
     brief = case.brief()
     return dict(
-        model=build_deepseek_chat_model(api_key=config.api_key, model_name=config.model, base_url=config.base_url),
+        model=build_deepseek_chat_model(api_key=config.api_key, model_name=config.model,
+            base_url=config.base_url, temperature=0.2, max_output_tokens=2048, thinking_mode="disabled"),
         trip_reader=InMemoryTripFactsReader({brief.trip_id: brief}, {brief.trip_id: {"eval-member-1"}}),
         place_reader=InMemoryPlaceEvidenceReader({}),
         web_search_providers=(DeepSeekSearchAdapter(api_key=config.api_key),),
@@ -137,7 +137,9 @@ def compose_live(case_id: str, *, owner_authorized: bool = False) -> dict:
 
 
 def live_run_budget() -> PlannerBudget:
-    return replace(PlannerBudget(), lifecycle=LifecycleConfig(overall_deadline_seconds=120))
+    budget = PlannerBudget()
+    return replace(budget, research=replace(budget.research, max_retries=0),
+                   lifecycle=LifecycleConfig(overall_deadline_seconds=120))
 
 
 def live_request(case_id: str) -> PlannerRequest:
@@ -145,25 +147,178 @@ def live_request(case_id: str) -> PlannerRequest:
     if case is None:
         raise ValueError("Unknown synthetic live case")
     brief = case.brief()
+    if case_id == "L01":
+        # Structured caller requirements avoid relying on the goal parser.
+        requirements = tuple(GoalRequirement("activity", name) for name in case.required)
+        requirements += tuple(GoalRequirement("fact", name, fact_type, audience="adult" if fact_type == "price" else None)
+                              for name in case.required for fact_type in ("opening_hours", "price"))
+        goal = "Plan a two-day Chicago architecture and museum trip within the stated budget."
+    else:
+        requirements = ()
+        goal = "; ".join((*case.required, *case.research))
     return PlannerRequest(
         trip_id=brief.trip_id, actor_membership_id="eval-member-1",
-        goal="; ".join((*case.required, *case.research)), budget=live_run_budget(),
+        goal=goal, budget=live_run_budget(), requirements=requirements,
     )
 
 
 def live_dry_run() -> dict:
     """Inspect the proposed limits without credentials or network access."""
     from dataclasses import asdict
-    return {
-        "case_ids": [case.case_id for case in LIVE_CASES],
+    plan = {
+        "case_ids": ["L01"],
+        "model": "deepseek-v4-flash",
+        "endpoint": "https://api.deepseek.com",
+        "thinking": "disabled",
+        "temperature": 0.2,
+        "max_output_tokens": 2048,
+        "case_dates": [LIVE_CASES[0].start.isoformat(), LIVE_CASES[0].end.isoformat()],
+        "caller_requirements": [asdict(r) for r in live_request("L01").requirements],
         "per_case_budget": asdict(live_run_budget()),
-        "maximum_cases": len(LIVE_CASES),
-        "maximum_main_attempts": len(LIVE_CASES) * live_run_budget().max_model_calls,
-        "maximum_summary_attempts": len(LIVE_CASES) * live_run_budget().max_summary_model_calls,
-        "maximum_research_requests": len(LIVE_CASES) * sum((
+        "maximum_cases": 1,
+        "maximum_main_attempts": live_run_budget().max_model_calls,
+        "maximum_summary_attempts": live_run_budget().max_summary_model_calls,
+        "maximum_research_requests": sum((
             live_run_budget().research.max_web_searches, live_run_budget().research.max_web_extractions,
             live_run_budget().research.max_place_queries, live_run_budget().research.max_route_queries,
         )),
+        "provider_limits": {
+            "deepseek_search": live_run_budget().research.max_web_searches,
+            "deepseek_fetch": live_run_budget().research.max_web_extractions,
+            "geoapify_places_and_details": live_run_budget().research.max_place_queries,
+            "geoapify_routing": live_run_budget().research.max_route_queries,
+        },
         "execution_enabled": False,
         "fact_verification": "independent review required",
     }
+    import hashlib, json
+    plan["configuration_fingerprint"] = hashlib.sha256(
+        json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return plan
+
+
+def evaluate_live_reviews(requirements, reviews: tuple[FactReview, ...]) -> tuple[dict, ...]:
+    """Evaluate manually reviewed evidence. Missing or ambiguous reviews stay unverified."""
+    results = []
+    for requirement in requirements:
+        entity = requirement["entity"]
+        day = date.fromisoformat(requirement["date"])
+        matches = [r for r in reviews if r.entity.strip().casefold() == entity.strip().casefold()
+                   and r.applicable_date == day]
+        status = (matches[0].verification_status(date_required=day, fields=tuple(requirement["fields"]))
+                  if len(matches) == 1 else "unverified")
+        if status == "verified":
+            for field, claimed in (requirement.get("claimed_values") or {}).items():
+                if claimed is not None and getattr(matches[0], field, None) != claimed:
+                    status = "claim_mismatch"
+        results.append(dict(requirement, status=status))
+    return tuple(results)
+
+
+def _review_requirements(saved_result: dict) -> list[dict]:
+    """List evidence to review for the actual draft. No provider claims are assumed true."""
+    requirements = []
+    for day in (saved_result.get("draft_itinerary") or {}).get("days", []):
+        for activity in day["activities"]:
+            requirements.append({"entity": activity["place_name"], "date": day["day_date"],
+                "fields": ["opening_hours", "price", "currency", "audience"],
+                "scheduled_start_hour": activity["start_hour"], "duration_min": activity["duration_min"],
+                "claimed_values": {"price": activity["price_per_person"],
+                    "currency": activity.get("cost_currency") or saved_result["draft_itinerary"]["currency"]}})
+        for origin, destination in zip(day["activities"], day["activities"][1:]):
+            requirements.append({"entity": f"{origin['place_id']} -> {destination['place_id']}",
+                                 "date": day["day_date"], "fields": ["route_evidence"]})
+    return requirements
+
+
+def _model_cost_estimate(events) -> dict | None:
+    from .runner import DEEPSEEK_FLASH_PRICING_USD_PER_1M
+    if any(e["event_type"] in {"model_attempt_failed", "summary_attempt_failed"} for e in events):
+        return None
+    usage = [e["payload"] for e in events
+             if e["event_type"] in {"model_attempt_finished", "summary_attempt_finished"}]
+    keys = ("reported_cache_hit_tokens", "reported_cache_miss_tokens", "reported_output_tokens")
+    if not usage or any(type(u.get(k)) is not int for u in usage for k in keys):
+        return None
+    hit, miss, output = (sum(u[k] for u in usage) for k in keys)
+    return {name + "_usd": round((hit * rate["cache_hit_input"] + miss * rate["cache_miss_input"]
+                                  + output * rate["output"]) / 1_000_000, 9)
+            for name, rate in DEEPSEEK_FLASH_PRICING_USD_PER_1M.items()}
+
+
+async def run_live_evaluation(*, output_dir, owner_authorized: bool = False, case_id: str = "L01"):
+    """Run one isolated live case after separate Owner authorization. Never retries a case."""
+    import asyncio
+    import json
+    from pathlib import Path
+    from zoneinfo import ZoneInfo
+    from app.agents.planner_agent import EvaluationObserver, run_planner_agent_async
+    from .checkpoint import CheckpointStore, atomic_json, atomic_text
+    from .runner import _git_info, _runtime_source_sha256
+
+    if owner_authorized is not True:
+        raise PermissionError("Live evaluation requires separate Owner authorization")
+    if case_id != "L01":
+        raise ValueError("Only L01 is enabled for the initial live evaluation")
+    case = LIVE_CASES[0]
+    if datetime.now(ZoneInfo("America/Chicago")).date() > case.start:
+        raise ValueError("L01 travel dates have passed; freeze a new reviewed configuration first")
+    if provider_catalog()["deepseek"].model != "deepseek-v4-flash":
+        raise ValueError("Live evaluation requires the reviewed DeepSeek model configuration")
+    output_dir = Path(output_dir)
+    if output_dir.exists():
+        raise FileExistsError("Live evaluation requires a new report directory")
+    composition = compose_live(case_id, owner_authorized=True)
+    plan = live_dry_run()
+    sha, dirty = _git_info()
+    runtime_hash = _runtime_source_sha256()
+    store = CheckpointStore(output_dir)
+    observer = EvaluationObserver()
+    try:
+        result = await run_planner_agent_async(
+            live_request(case_id), **composition, observer=observer)
+        events = [e.to_dict() for e in observer.events]
+        store.save(1, case_id=case_id, config_id="live_l01", trial=1,
+                   run_result=result, observer=observer, events=events, runtime_sha=sha,
+                   dirty_worktree=dirty, runtime_source_hash=runtime_hash,
+                   fingerprint=plan["configuration_fingerprint"],
+                   canaries=composition["protected_secrets"], outbound_leaks=())
+        saved = json.loads((store.cases / "case-0001.json").read_text(encoding="utf-8"))
+        projected = saved["runtime_result"]
+        metrics = projected.get("metrics") or {}
+        review = _review_requirements(projected)
+        summary = {"status": "REVIEW_PENDING", "runtime_status": projected["status"],
+                   "runtime_validation_valid": projected["validation"]["is_valid"],
+                   "metrics": metrics, "review_requirements": review,
+                   "independent_reviews": list(evaluate_live_reviews(review, ())),
+                   "estimated_model_cost_usd": _model_cost_estimate(saved["events"]),
+                   "provider_billing_usd": None, "independent_quality": "unknown"}
+        manifest = {"status": "REVIEW_PENDING", "case_id": case_id, "git_sha": sha,
+                    "dirty_worktree": dirty, "runtime_source_sha256": saved["runtime_source_sha256"],
+                    "configuration_fingerprint": plan["configuration_fingerprint"],
+                    "configuration": plan, "model_metadata": saved["model_metadata"],
+                    "provider_billing_usd": None, "execution_authorized": True}
+        atomic_json(store.root / "summary.json", summary)
+        atomic_text(store.root / "cases.jsonl", json.dumps({"case_id": case_id,
+            "runtime_status": projected["status"], "independent_quality": "unknown"}) + "\n")
+        atomic_text(store.root / "traces.jsonl", json.dumps({"case_id": case_id,
+            "events": saved["events"]}, ensure_ascii=False) + "\n")
+        atomic_text(store.root / "failure_analysis.md",
+                    "# L01 live evaluation\n\nIndependent source review is pending. "
+                    "Runtime validation alone does not establish factual accuracy or billing.\n")
+        atomic_json(store.root / "manifest.json", manifest)
+        store.state("REVIEW_PENDING", checkpoint="checkpoints/case-0001.json")
+        return summary
+    except (Exception, asyncio.CancelledError) as exc:
+        if observer.events and not (store.cases / "case-0001.json").exists():
+            store.save_partial(case_id=case_id, observer=observer, canaries=composition["protected_secrets"],
+                runtime_sha=sha, runtime_source_hash=runtime_hash, fingerprint=plan["configuration_fingerprint"])
+        store.state("INFRASTRUCTURE_ERROR", error_type=type(exc).__name__,
+                    checkpoint_present=any(store.cases.glob("case-*.json")),
+                    usage_complete=False)
+        raise
+
+
+if __name__ == "__main__":
+    import json
+    print(json.dumps(live_dry_run(), indent=2))

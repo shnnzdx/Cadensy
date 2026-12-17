@@ -266,3 +266,27 @@ Architect accepted the Pilot 04–06 engineering work at reviewed HEAD `011df515
 Pilot 06 continuation recorded 1/2 full planning success and 2/2 successful drafts. For the same P02/R02 cases, malformed tool calls changed from 2 to 0, main attempts from 22 to 20, and summed Runtime latency from 23.538 s to 19.381 s. False completion was zero. S03 remains unknown. These single trials do not establish statistical significance or the causal contribution of any one mechanism.
 
 Start Holdout and Live readiness work from the latest Main after the Owner merges #136. The three historical holdouts are a limited generalization check. No paid Holdout or Live run has been authorized for that next stage.
+
+## PA-05 — Holdout and Live readiness
+
+PR [#136](https://github.com/shnnzdx/Cadensy/pull/136) merged as `1e5cedebc6fa6ad47a371ddb651d8ac13f8b3e22`. Its final head `66c09f409995f164078dc337bc40b5c288727ade` passed [PR CI](https://github.com/shnnzdx/Cadensy/actions/runs/50173318306). [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50173393792) passed on the merge commit. Architect acceptance covers the Pilot 04–06 engineering work. Pilot 06 continuation was 1/2 full plans and 2/2 drafts, with S03 unknown.
+
+### Pilot 07 dry run
+
+From `backend/`, run `python -m evals.planner.pa05_holdout` for the paid-call-disabled plan. It selects H01, H02 and H03 once each with DeepSeek Flash, disabled thinking, temperature 0.2, 32K context, 2048 output tokens and a 120-second deadline. The caps are 36 main attempts, 9 summary attempts and 72 frozen requests, with zero live or judge calls. Configuration fingerprint `c08b6c230f453ad2977471e2ee06f0c6eae851a2fd089eadedcf0ee240353bf8`. Runtime source hash `b449c0ee3fbd7917c8f2d8e114e878025a29497f15a672590cde4a68efc1730c`.
+
+Estimated maximum-attempt model cost is $0.2713–$0.5426 using [published DeepSeek Flash rates](https://api-docs.deepseek.com/quick_start/pricing/) and 100% cache-miss input. This is not a guaranteed billing cap. The requested legacy alias is served as V4.1 Flash according to the provider.
+
+`python -m evals.planner.pa05_holdout --check-reachability` runs scripted models with product-equivalent frozen providers and no external calls. H01 produced a draft but runtime validation returned `REQUIRED_CONSTRAINT_REVIEW` and full planning success was false. The independent hard-constraint checks reported budget and dietary satisfaction. H02 and H03 passed. This checks the frozen setup and does not establish real-model generalization. The historical dates and oracle remain unchanged, including H01 and H02 dates in the past. H04 is outside this pilot.
+
+### L01 live dry run
+
+`python -m evals.planner.live_baseline` prints the zero-paid plan. L01 uses a synthetic Chicago trip for December 22–23, 2026, with a USD 180 per-person ceiling. The two named activity requirements and their price and opening-hour requirements are passed as caller-owned structured goals. The dates are near-term and expire after the start date. Holiday schedules, prices and route applicability still require independent verification for the actual dates.
+
+The isolated `run_live_evaluation` entry point requires separate Owner authorization and a new output directory. It uses in-memory trip facts, the existing Planner, DeepSeek Search/Fetch and Geoapify Places/Routing. It has no database or Legacy fallback. Limits are 12 main attempts, 3 summary attempts, 6 combined place requests, 8 routes, 6 searches and 4 fetches, with zero SDK and research retries. The dry-run fingerprint is `459eeceadb7998cac27d7f3f514cc7f535a56cbb00f28731ca75119f521ffb71`.
+
+The runner checkpoints the safe result and trace before assembling the report. An interrupted run preserves available partial events when possible. The report remains `REVIEW_PENDING` until a person independently checks dated sources. `FactReview` and `evaluate_live_reviews` retain unverified status for missing or ambiguous evidence. Review each scheduled activity, applicable route and required goal. Runtime validation alone cannot establish live factual accuracy. Model cost estimates require complete reported token usage. Provider billing remains unknown until verified.
+
+### Verification and limits
+
+The focused PA-05 suite passed 49 tests, including the live wrapper through the real Runtime with frozen dependencies and injected failure with a redacted partial checkpoint. `pip check` passed. External network calls were blocked in the new tests. No paid Holdout or Live evaluation was run. The existing historical evaluations and incident reports remain unchanged. Await separate Owner authorization for real execution.
