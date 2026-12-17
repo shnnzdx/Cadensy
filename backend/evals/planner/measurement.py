@@ -23,6 +23,8 @@ def trace_measurements(events: list[dict[str, Any]]) -> dict[str, Any]:
     attempts = 0
     before_draft = None
     draft_seen = False
+    first_draft = None
+    schema_rejections = skeleton_rejections = outstanding_tasks = stale_notes = 0
     counts = {"optimize_itinerary": 0, "repair_itinerary": 0}
     research_tools = {"search_places", "get_place_details", "search_web", "read_web_page", "get_route"}
     for event in events:
@@ -33,6 +35,16 @@ def trace_measurements(events: list[dict[str, Any]]) -> dict[str, Any]:
             attempts += 1
         if kind == "draft_updated" and payload.get("activity_count", 0) > 0:
             draft_seen = True
+            if first_draft is None:
+                first_draft = attempts
+        if kind == "tool_call_schema_error":
+            schema_rejections += int(payload.get("error_category") == "schema_validation_error")
+        if kind == "tool_call_finished" and payload.get("tool_name") == "update_planning_skeleton":
+            skeleton_rejections += int((payload.get("result") or {}).get("status") == "rejected")
+        if kind == "tool_call_finished" and payload.get("tool_name") == "validate_draft_itinerary":
+            result = payload.get("result") or {}
+            outstanding_tasks = len(result.get("outstanding_required_tasks") or [])
+            stale_notes += int(bool(result.get("planning_state_review")))
         if kind == "validation_completed" and payload.get("is_valid") and draft_seen and before_draft is None:
             before_draft = (elapsed, attempts)
         if kind in {"model_attempt_finished", "summary_attempt_finished", "model_attempt_failed", "summary_attempt_failed"}:
@@ -55,6 +67,11 @@ def trace_measurements(events: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "time_to_first_valid_draft_ms": before_draft[0] if before_draft else None,
         "model_attempts_before_valid_draft": before_draft[1] if before_draft else None,
+        "model_attempts_before_first_draft": first_draft,
+        "tool_schema_rejections": schema_rejections,
+        "rejected_skeleton_mutations": skeleton_rejections,
+        "outstanding_required_tasks_last_observed": outstanding_tasks,
+        "planning_note_review_findings": stale_notes,
         "model_wall_ms_observed": interval_union_ms(model),
         "research_tool_wall_ms_observed": interval_union_ms(research),
         "optimization_tool_wall_ms_observed": interval_union_ms(optimization),

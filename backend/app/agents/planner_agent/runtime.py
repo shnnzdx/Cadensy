@@ -362,7 +362,9 @@ def _build_progress_state(
     elif val_status == "invalid" and draft_exists:
         from .repair import diagnose
         diagnosis = diagnose(workspace.last_validation)
-        next_action = ("repair_itinerary" if any(d.automatic for d in diagnosis)
+        codes = {f.code for f in workspace.last_validation.errors}
+        next_action = ("review_and_reconcile_model_notes" if "UNFILLED_PLANNING_NEEDS" in codes
+                       and not outstanding else "repair_itinerary" if any(d.automatic for d in diagnosis)
                        else "research_or_clarify")
     elif draft_exists:
         next_action = "validate_draft"

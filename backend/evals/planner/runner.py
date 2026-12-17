@@ -318,6 +318,8 @@ def build_dry_run_plan(
     allow_paid: bool = False,
     product_equivalent: bool = False,
     model_base_url: str = "https://api.deepseek.com",
+    grader_version: str = PLANNER_GRADER_VERSION,
+    scenario_content_sha256: str = "",
 ) -> DryRunPlan:
     """Compute exact planned execution scope, caps, and cost uncertainty BEFORE running (FIX-02)."""
     all_cases = cases or load_planner_dataset_v1()
@@ -412,8 +414,10 @@ def build_dry_run_plan(
         "budget": asdict(g_budget), "planner_budget": asdict(default_planner_budget),
         "runtime": RUNTIME_VERSION, "runtime_source_sha256": _runtime_source_sha256(),
         "optimization": OPTIMIZATION_VERSION,
-        "frozen_environment": FROZEN_ENVIRONMENT_VERSION, "grader": PLANNER_GRADER_VERSION,
+        "frozen_environment": FROZEN_ENVIRONMENT_VERSION, "grader": grader_version,
     }
+    if scenario_content_sha256:
+        fingerprint_data["scenario_content_sha256"] = scenario_content_sha256
     fingerprint = hashlib.sha256(json.dumps(fingerprint_data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return DryRunPlan(
         mode=mode,
@@ -729,6 +733,9 @@ async def run_planner_evaluation_async(
     allow_paid: bool = False,
     product_equivalent: bool = False,
     model_base_url: str = "https://api.deepseek.com",
+    grade_function: Any = grade_planner_run,
+    grader_version: str = PLANNER_GRADER_VERSION,
+    scenario_content_sha256: str = "",
     output_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Execute PA-02D Evaluation against the REAL ``run_planner_agent_async()`` runtime."""
@@ -921,7 +928,7 @@ async def run_planner_evaluation_async(
                         if p.get("system_fingerprint"):
                             observed_system_fingerprints.add(str(p["system_fingerprint"]))
                 trace_integrity = observer.trace_integrity_summary()
-                grade = grade_planner_run(
+                grade = grade_function(
                     case=case,
                     brief=brief,
                     run_result=run_result,
@@ -1062,7 +1069,8 @@ async def run_planner_evaluation_async(
         trial_count=trial_count, configs=configs, planner_model_name=planner_model_name,
         summary_model_name=summary_model_name, judge_model_name=judge_model_name,
         thinking_mode=thinking_mode, max_output_tokens=max_output_tokens, temperature=temperature,
-        global_budget=g_budget, product_equivalent=product_equivalent, model_base_url=model_base_url)
+        global_budget=g_budget, product_equivalent=product_equivalent, model_base_url=model_base_url,
+        grader_version=grader_version, scenario_content_sha256=scenario_content_sha256)
     manifest = {
         "configuration_fingerprint": planned.configuration_fingerprint,
         "product_equivalent": product_equivalent,
@@ -1079,7 +1087,8 @@ async def run_planner_evaluation_async(
         "frozen_environment_version": FROZEN_ENVIRONMENT_VERSION,
         "dataset_version": DATASET_V1_VERSION,
         "dataset_sha256": compute_dataset_hash(all_cases),
-        "grader_version": PLANNER_GRADER_VERSION,
+        "grader_version": grader_version,
+        "scenario_content_sha256": scenario_content_sha256 or None,
         "rubric_version": CADENSY_RUBRIC_VERSION,
         "evaluation_mode": mode.value,
         "effective_planner_model_types": sorted(observed_planner_model_types),

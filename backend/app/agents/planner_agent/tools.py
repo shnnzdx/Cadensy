@@ -31,7 +31,7 @@ Security & isolation invariants:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 import copy
 import asyncio
@@ -41,7 +41,7 @@ from typing import Any, Callable, Literal, TypeVar
 T = TypeVar("T")
 
 from langchain_core.tools import BaseTool, StructuredTool, tool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from .capabilities import PlaceEvidenceReader, TripFactsReader
 from .contracts import (
@@ -407,23 +407,27 @@ class OptimizeItineraryArgs(BaseModel):
 
 
 class PlanningDayInput(BaseModel):
-    day_date: str
+    model_config = ConfigDict(extra="forbid")
+    day_date: str = Field(description="ISO date within the trip, e.g. 2026-09-22.")
     theme: str = ""
     unfilled_slots: list[str] = Field(default_factory=list)
-    candidate_place_ids: list[str] = Field(default_factory=list)
+    candidate_place_ids: list[str] = Field(default_factory=list, description="Only IDs returned by place discovery.")
 
 
 class CandidateDecisionInput(BaseModel):
-    place_id: str
+    model_config = ConfigDict(extra="forbid")
+    place_id: str = Field(description="Exact discovered place ID. Omit this decision until discovery succeeds.")
     status: Literal["relevant", "shortlisted", "selected", "discarded"]
 
 
 class UpdatePlanningSkeletonArgs(BaseModel):
-    objectives: list[str]
-    days: list[dict[str, Any]] = Field(default_factory=list)
+    model_config = ConfigDict(extra="forbid")
+    objectives: list[str] = Field(min_length=1, description="Planning objectives. For an initial skeleton, send only objectives.")
+    days: list[PlanningDayInput] = Field(default_factory=list, description="Optional dated intentions. Do not send day_index, place_id or status here.")
     required_experiences: list[str] = Field(default_factory=list)
     outstanding_blockers: list[str] = Field(default_factory=list)
-    candidate_decisions: list[dict[str, str]] = Field(default_factory=list)
+    candidate_decisions: list[CandidateDecisionInput] = Field(default_factory=list, description="Optional decisions for discovered IDs only.")
+    reconcile_model_notes: bool = Field(default=False, description="After a draft exists, request review of stale model notes against current validation and required goals. Revalidate afterward.")
 
 
 class SubmitOutcomeArgs(BaseModel):
@@ -506,14 +510,64 @@ def build_planner_tools(
     @tool("update_planning_skeleton", args_schema=UpdatePlanningSkeletonArgs)
     def update_planning_skeleton(
         objectives: list[str],
-        days: list[dict[str, Any]] | list[PlanningDayInput] | None = None,
+        days: list[PlanningDayInput] | None = None,
         required_experiences: list[str] | None = None,
         outstanding_blockers: list[str] | None = None,
-        candidate_decisions: list[dict[str, str]] | list[CandidateDecisionInput] | None = None,
+        candidate_decisions: list[CandidateDecisionInput] | None = None,
+        reconcile_model_notes: bool = False,
     ) -> dict[str, Any]:
-        """Record revisable planning intent and candidate choices, without writing the Plan."""
+        """Record revisable intent. Start with {"objectives":["Plan the trip"]}.
+        Add dates with day_date and discovered candidate_place_ids only after search.
+        Candidate decisions use {"place_id":"<discovered ID>","status":"selected"}.
+        Request reconcile_model_notes only after reviewing a draft and its required goals.
+        """
         workspace.tool_call_names.append("update_planning_skeleton")
         brief = _ensure_brief()
+        if reconcile_model_notes:
+            from .completion import evaluate_requirements
+            from .contracts import ConstraintEvaluationStatus
+            from .validator import validate_draft_itinerary
+            try:
+                latest = lifecycle.run_sync_db_blocking(lambda: trip_reader.read_trip_brief(
+                    trip_id=workspace.trip_id, actor_membership_id=workspace.actor_membership_id
+                )) if lifecycle else trip_reader.read_trip_brief(
+                    trip_id=workspace.trip_id, actor_membership_id=workspace.actor_membership_id)
+            except Exception:
+                latest = None
+            def reconcile():
+                s = workspace.planning_skeleton
+                if not s or not workspace.draft_itinerary:
+                    return {"status": "rejected", "code": "DRAFT_REQUIRED", "next_action": "build_draft"}
+                outstanding = [c.code for c in evaluate_requirements(workspace.completion_requirements or (), workspace)
+                               if c.status is not ConstraintEvaluationStatus.SATISFIED]
+                if outstanding:
+                    return {"status": "rejected", "code": "REQUIRED_TASKS_OUTSTANDING",
+                            "outstanding_required_tasks": outstanding[:6], "next_action": "resolve_required_tasks"}
+                problem = _optimization_problem_unlocked()
+                cleared = replace(s, outstanding_blockers=(),
+                    days=tuple(replace(d, unfilled_slots=()) for d in s.days))
+                report = validate_draft_itinerary(
+                    brief=copy.deepcopy(brief), draft=copy.deepcopy(workspace.draft_itinerary),
+                    verified_places=copy.deepcopy(workspace.evidence_by_place_id),
+                    evidence_store=copy.deepcopy(workspace.evidence_store),
+                    route_evidence_by_id=copy.deepcopy(workspace.route_evidence_by_id),
+                    planning_skeleton=cleared, candidate_decisions=dict(workspace.candidate_decisions),
+                    current_optimization_fingerprint=problem.fingerprint, current_brief=latest,
+                    require_current_brief=True)
+                if not report.is_valid:
+                    return {"status": "rejected", "code": "DRAFT_NOT_VERIFIED",
+                            "error_codes": [f.code for f in report.errors][:6],
+                            "next_action": "resolve_validation_errors"}
+                workspace.planning_skeleton = replace(cleared, revision=s.revision + 1)
+                workspace.last_validation = None
+                workspace.group_analysis = None
+                workspace.optimization_fingerprint = None
+                workspace.planning_events.append("model_notes_reconciled")
+                return {"status": "skeleton_updated", "revision": s.revision + 1,
+                        "next_action": "revalidate_draft_or_reoptimize",
+                        "note": "Only model notes were cleared after required goals and draft checks passed."}
+            committed, result = workspace.commit_if_active(lifecycle, reconcile)
+            return result if committed else {"status": "rejected", "error": "Run is closed or cancelled."}
         if len(objectives) > 10 or len(days or ()) > 30 or len(required_experiences or ()) > 15 or len(outstanding_blockers or ()) > 15 or len(candidate_decisions or ()) > 30:
             return {"status": "rejected", "error": "Planning update exceeds size limits."}
         allowed_dates = set(brief.planned_dates)
@@ -529,7 +583,8 @@ def build_planner_tools(
             if allowed_dates and day_date not in allowed_dates:
                 return {"status": "rejected", "error": "Planning date is outside the trip."}
             if any(pid not in workspace.evidence_by_place_id for pid in day.candidate_place_ids):
-                return {"status": "rejected", "error": "Day intent references an undiscovered place."}
+                return {"status": "rejected", "code": "UNDISCOVERED_PLACE",
+                        "error": "Day intent references an undiscovered place.", "next_action": "search_places"}
             parsed_days.append(PlanningDayIntent(
                 day_date=day_date, theme=safe_text(day.theme.strip()),
                 unfilled_slots=tuple(safe_text(s.strip()) for s in day.unfilled_slots if s.strip()),
@@ -539,7 +594,9 @@ def build_planner_tools(
             return {"status": "rejected", "error": "Planning dates must be unique."}
         decisions = [x if isinstance(x, CandidateDecisionInput) else CandidateDecisionInput.model_validate(x) for x in candidate_decisions or ()]
         if any(x.place_id not in workspace.evidence_by_place_id for x in decisions):
-            return {"status": "rejected", "error": "Candidate decision references an undiscovered place."}
+            return {"status": "rejected", "code": "UNDISCOVERED_PLACE",
+                    "error": "Candidate decision references an undiscovered place.",
+                    "next_action": "search_places_or_omit_candidate_decisions"}
         new_decisions = dict(workspace.candidate_decisions)
         for decision in decisions:
             new_decisions[decision.place_id] = decision.status
@@ -1942,6 +1999,14 @@ def build_planner_tools(
         response["outstanding_required_tasks"] = [c.code for c in evaluate_requirements(
             workspace.completion_requirements or (), workspace)
             if c.status is not ConstraintEvaluationStatus.SATISFIED][:6]
+        if any(f.code == "UNFILLED_PLANNING_NEEDS" for f in report.errors):
+            response["planning_state_review"] = {
+                "model_note_count": (len(workspace.planning_skeleton.outstanding_blockers)
+                    + sum(len(d.unfilled_slots) for d in workspace.planning_skeleton.days)),
+                "next_action": ("resolve_required_tasks" if response["outstanding_required_tasks"]
+                                else "update_planning_skeleton_with_reconcile_model_notes"),
+                "instruction": "Review model notes against the draft. Reconciliation checks required goals and all draft constraints, then requires revalidation.",
+            }
         return cap_tool_output(response, budget.max_tool_output_chars)
 
     @tool("submit_planner_outcome", args_schema=SubmitOutcomeArgs)
