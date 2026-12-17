@@ -270,6 +270,9 @@ def test_cost_and_route_evidence_are_bound_to_activity_instances():
     assert published_costs([a, b], projection, 'USD') == (20, 20)
     assert published_costs([a, b], projection, 'EUR') == (None, None)
     assert current_route(a, b, 9, 12) is None
+    shifted = NS(activities=(NS(activity_card_id='first', time_value=9),
+                            NS(activity_card_id='second', time_value=12)))
+    assert published_costs([a, b], shifted, 'USD') == (None, None)
     b.day_date = date(2027, 3, 2)
     assert current_route(a, b, 9, 11) is None
     b.day_date = day

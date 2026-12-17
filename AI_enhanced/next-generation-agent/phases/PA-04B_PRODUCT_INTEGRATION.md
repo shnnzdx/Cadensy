@@ -38,11 +38,10 @@ The run boundary accepts cancellation and propagates it to the Planner lifecycle
 
 ## Evidence
 
-The [frozen offline report](../../../backend/evals/reports/pa04b_offline_v1/) binds to clean code SHA `945dacae77ef6ebcc41b03b390d7dc3a9995a557`. It records 10/16 passes, 7 full planning successes, zero false completions, zero false infeasibilities and zero paid requests. The frozen validator false-positive metric remains 1. S02, S03, K01, K03, H01 and R02 remain failures. Historical reports, dataset and graders are unchanged.
+The [frozen offline report](../../../backend/evals/reports/pa04b_verified_offline_v1/) binds to clean code SHA `f5a311f022fcc2a2ec69318d1570990fc5780a72`. It records 10/16 passes, 7 full planning successes, zero false completions, zero false infeasibilities and zero paid requests. The frozen validator false-positive metric remains 1. S02, S03, K01, K03, H01 and R02 remain failures. Historical reports, dataset and graders are unchanged.
 
 The PostgreSQL integration tests exercise a real scripted Planner, authenticated API creation and preference submission, publication and workspace reads, replay, competing keys, stale inputs, cancellation, rollback, private constraints and evidence invalidation. Scripted execution times do not predict live model latency.
 
 ## Remaining limits and handoff
 
 No live provider quality or production latency was measured. A run can execute twice before one publication wins. Cancellation is cooperative and is checked again before commit. Browser reload recovery, durable generation jobs and progress UI remain for PA-04C. Full browser and collaborative approval journeys remain for PA-04D. Production activation, merge and deployment require separate authorization.
-

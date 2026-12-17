@@ -182,6 +182,10 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
     total = plan.estimated_total_per_person
     walk_by_day = {}
     if plan.planning_publication:
+        members = list(db.scalars(select(TripMembership.id).where(
+            TripMembership.trip_id == trip.id, current_participant_membership_clause())))
+        if len(members) != plan.planning_publication.get("participant_count"):
+            add_issue("planning_facts_outdated", "blocking")
         total, _ = published_costs(activities, projection, plan.currency)
         prefs = list(db.scalars(select(Preference).join(TripMembership,
             TripMembership.id == Preference.trip_membership_id).where(

@@ -26,9 +26,10 @@ def item_identity(item, hour):
             number(item.lat), number(item.lng), data.get('place_id'))
 
 
-def cost_identity(item):
-    return _digest((item.id, item.title, item.place,
-        *(float(x) if x is not None else None for x in (item.lat, item.lng, item.price_per_person))))
+def cost_identity(item, hour):
+    return _digest((item.id, item.day_date.isoformat(), item.duration_min, item.title, item.place,
+        *(float(x) if x is not None else None for x in
+          (hour, item.lat, item.lng, item.price_per_person))))
 
 
 def activity_evidence(item, activity, place, effective):
@@ -41,7 +42,7 @@ def activity_evidence(item, activity, place, effective):
                      'lower_reliable': cost.reliable_lower_bound, 'upper_reliable': cost.reliable_upper_bound,
                      'source_unit': cost.unit.value, 'evidence_ref': cost.evidence_id}}
     item.planning_evidence = data
-    data['cost_binding'] = cost_identity(item)
+    data['cost_binding'] = cost_identity(item, item.start_hour)
     item.planning_evidence = dict(data)
 
 
@@ -93,9 +94,9 @@ def current_route(origin, destination, origin_hour, destination_hour):
     return route
 
 
-def verified_cost(item, currency):
+def verified_cost(item, currency, hour):
     data = item.planning_evidence or {}
-    if data.get('cost_binding') != cost_identity(item):
+    if hour is None or data.get('cost_binding') != cost_identity(item, hour):
         return None
     cost = data.get('cost') or {}
     upper = cost.get('upper')
@@ -112,7 +113,7 @@ def published_costs(items, projection, currency):
     ordered = sorted(items, key=lambda i: (i.day_date, times.get(i.id) if times.get(i.id) is not None else 99, i.id))
     total, exact = 0.0, True
     for i in ordered:
-        value = verified_cost(i, currency)
+        value = verified_cost(i, currency, times.get(i.id))
         if value is None:
             return None, None
         total += value

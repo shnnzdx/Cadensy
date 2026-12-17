@@ -158,7 +158,8 @@ def publish(db, snapshot, candidate, key, cancel_event=None):
         db.flush()
     plan.currency = current.currency
     plan.status, plan.blocked_reason, plan.needs_refresh = 'active', None, False
-    plan.planning_publication = {'version': 1, 'candidate_fingerprint': r.validated_candidate_fingerprint}
+    plan.planning_publication = {'version': 1, 'candidate_fingerprint': r.validated_candidate_fingerprint,
+                                 'participant_count': current.participant_count}
     items = []
     for day in r.draft_itinerary.days:
         day_items = []
