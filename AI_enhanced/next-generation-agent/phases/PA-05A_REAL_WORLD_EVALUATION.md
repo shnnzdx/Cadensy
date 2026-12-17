@@ -325,3 +325,13 @@ The [review checklist](../../../backend/evals/planner/pa05_preflight.py) covers 
 ### Verification
 
 All seven PA-05 test files passed, 51 tests. `pip check` passed. The tests include the real scripted Runtime H01 diagnosis and the live wrapper with frozen dependencies. No paid model, Search/Fetch or Geoapify calls were made. Historical reports and fixtures remain unchanged. Await Architect review and separate Owner authorization for either experiment.
+
+## PA-05 — Pilot 07 controlled Holdout results
+
+Owner authorized one H02 and one H03 trial with a USD 0.50 budget. The [Pilot 07 report](../../../backend/evals/reports/pa05_pilot07_holdout_v1/) binds clean evaluation SHA `29af560e0250e6172014fdc60ca89acf1ae6c0ec`, configuration fingerprint `b1aa3f87fa2f543ee981e6750a81488349f9ee3b12eea7528fdbe68ac3b89692` and Runtime hash `b449c0ee3fbd7917c8f2d8e114e878025a29497f15a672590cde4a68efc1730c`.
+
+H02 and H03 each passed full planning and final validation. Successful and valid drafts were 2/2. False completion and false infeasibility were zero. H01 remained BLOCKED and was not run. The executable denominator is two. L01 was not run.
+
+The run used 17 main attempts, no summaries and 12 frozen requests. Summed Runtime latency was 17.922 s. Reported tokens imply USD 0.009185–0.018371 at published off-peak and peak rates. Actual billing is unknown. The API returned `deepseek-flash` and system fingerprint `73542ed2c8053d571c85d712aa4ac397`. No live provider or judge calls occurred.
+
+The [case analysis](../../../backend/evals/reports/pa05_pilot07_holdout_v1/failure_analysis.md) records task fulfillment, tool integrity, the H03 initial validation and reconciliation, and limitations. These single frozen-provider trials do not establish live quality or statistical significance. No Runtime, Dataset, Oracle or Grader changes were made. Await Architect review.

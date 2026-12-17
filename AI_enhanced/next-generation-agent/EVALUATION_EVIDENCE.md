@@ -82,3 +82,7 @@ Architect accepted the pilot engineering work at `011df515d934f6d1bab9c486fcc551
 ## PA-05 — Final preflight evidence
 
 See the [final preflight](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--holdout-and-live-final-preflight) for the H01 observed cost chain, independent Grader distinction, H02/H03 and L01 dry runs, official sources and budget limitations. H01 is excluded as blocked. No paid evaluation was executed.
+
+## PA-05 — Pilot 07 evidence
+
+The [controlled Holdout report](../../../backend/evals/reports/pa05_pilot07_holdout_v1/) binds the clean evaluation SHA and retains per-case checkpoints and redacted traces. H02/H03 passed 2/2. [Case analysis](../../../backend/evals/reports/pa05_pilot07_holdout_v1/failure_analysis.md) separates the blocked H01 from executed cases and records token-based cost estimates. L01 remains unexecuted.
