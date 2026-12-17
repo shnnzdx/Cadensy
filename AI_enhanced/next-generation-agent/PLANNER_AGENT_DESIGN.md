@@ -188,3 +188,7 @@ The run-local repair tool diagnoses independent findings, bounds mutations and v
 ## PA-04A product contract
 
 Caller-owned requirements and a bounded interpretation of explicit goal commands are evaluated independently of Draft feasibility at the common finalization boundary. Unknown or unsupported requirements prevent completion. Fixed disclosure messages protect private constraints. A read-only product preview checks current authorization, input and place fingerprints, both Plan revisions and independent validation. It has no persistence authority. See the [phase record](phases/PA-04A_PRODUCT_CONTRACT.md) for mapping gaps and future publication gates.
+
+## PA-04B publication boundary
+
+The product selects the runtime through trusted server configuration. Initial planning reads authorized facts in a short transaction, executes the read-only Planner outside product locks, then rechecks authorization, facts and revisions before atomic publication. A private candidate handoff supports independent validation. Cost intervals and activity-bound routes are persisted with minimal provenance. See the [phase record](phases/PA-04B_PRODUCT_INTEGRATION.md).

@@ -403,7 +403,9 @@ def execute_direct_edits(db: Session, command: DirectEditCommand) -> DirectEditR
             )
 
     if state_changed:
-        if _command_changes_price_knowledge(planned):
+        if plan.planning_publication:
+            plan.estimated_total_per_person = None
+        elif _command_changes_price_knowledge(planned):
             # An incomplete price set stays unknown rather than posing as a
             # smaller (or zero) total that was never actually established.
             plan.estimated_total_per_person = known_total if total_is_complete else None

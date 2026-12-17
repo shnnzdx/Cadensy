@@ -193,13 +193,35 @@ def generate_plan(db: Session, trip_id: str, organizer: TripMembership) -> Gener
     constraints = _load_required_constraints(
         db,
         trip_id,
-        enforce_budget_ceilings=_trip_membership_count(db, trip_id) > 1,
+        enforce_budget_ceilings=True,
     )
+    submitted = list(db.scalars(select(Preference).join(TripMembership,
+        TripMembership.id == Preference.trip_membership_id).where(
+        TripMembership.trip_id == trip_id, current_participant_membership_clause(),
+        Preference.submitted_at.is_not(None), Preference.maximum_budget.is_not(None))))
+    if any(p.currency != trip.currency for p in submitted):
+        plan.status = "blocked"
+        plan.blocked_reason = "A required budget cannot be verified in the trip currency."
+        plan.estimated_total_per_person = None
+        db.flush()
+        return GenerationResult(plan=plan, status="blocked", days=_days_out(_trip_dates(trip), ()),
+            blocked_reason=plan.blocked_reason, blocked_code="BUDGET_UNVERIFIED", generated_by="rules")
+    if submitted:
+        constraints += (Constraint(id="preference-budget", membership_id=organizer.id,
+            kind=ConstraintKind.BUDGET_CEILING, importance=Importance.REQUIRED,
+            params={"max_total_per_person": min(p.maximum_budget for p in submitted)}),)
     interests = _load_interests(db, trip_id)
-    meal_budget_cap = _load_meal_budget_cap(db, trip_id)
+    meal_budget_cap = None  # No independent meal budget is supplied by the product.
     dates = _trip_dates(trip)
     availability_by_date = _load_availability_by_date(db, trip_id, dates)
     day_slots = _day_slots_for_generation(dates, availability_by_date)
+    if any(available < submitted for available, submitted in availability_by_date.values()):
+        plan.status = "blocked"
+        plan.blocked_reason = AVAILABILITY_BLOCKED_REASON
+        plan.estimated_total_per_person = None
+        db.flush()
+        return GenerationResult(plan=plan, status="blocked", days=_days_out(dates, ()),
+            blocked_reason=AVAILABILITY_BLOCKED_REASON, blocked_code="AVAILABILITY_BLOCKED", generated_by="rules")
     preferred_counts = tuple(
         _preferred_activity_count(day_index, availability_by_date.get(day_date))
         for day_index, day_date in day_slots
@@ -484,15 +506,7 @@ def _day_slots_for_generation(
     dates: tuple[date, ...],
     availability_by_date: dict[date, tuple[int, int]],
 ) -> tuple[tuple[int, date], ...]:
-    slots: list[tuple[int, date]] = []
-    for day_index, day_date in enumerate(dates, start=1):
-        availability = availability_by_date.get(day_date)
-        if availability is not None:
-            available, submitted = availability
-            if submitted and available < submitted:
-                continue
-        slots.append((day_index, day_date))
-    return tuple(slots)
+    return tuple(enumerate(dates, start=1))
 
 
 def _preferred_activity_count(
@@ -1653,6 +1667,8 @@ def _validate_items(
     allow_reuse_across_days: bool = False,
 ) -> bool:
     total = _draft_total(draft)
+    if total is None and any(c.kind is ConstraintKind.BUDGET_CEILING for c in constraints):
+        return False
     walk_by_date: dict[date, float | None] = {}
     seen_by_day: dict[int, set[float]] = {}
     used_titles_by_day: dict[int, set[str]] = {}

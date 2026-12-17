@@ -1,0 +1,338 @@
+"""Product integration with a real Planner runtime, scripted model and disposable PostgreSQL."""
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from threading import Barrier, Event
+
+import pytest
+from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessage
+from sqlalchemy import select, func
+from sqlalchemy.orm import sessionmaker
+
+from app.api import main as api
+from app.domain import auth
+from app.domain.plans import planner_integration as integration, initial_publication as publication
+from app.agents.planner_agent.capabilities import SqlAlchemyTripFactsReader, InMemoryPlaceEvidenceReader
+from app.agents.planner_agent.contracts import PlannerRequest, PlannerOutcomeStatus
+from app.agents.planner_agent.runtime import run_planner_agent_async
+from app.db.models import Plan, PlanItem, TimeCard, PlanChange, MutationIdempotency, Trip, Preference, TripMembership
+from tests._db_test_harness import snapshot_root_ids, purge_roots_created_since
+from tests.test_planner_pa03d_repair import setup_case
+from tests.test_planner_agent_pa01 import ScriptedChatModel
+
+
+@pytest.fixture
+def product(test_engine, monkeypatch):
+    factory = sessionmaker(bind=test_engine, expire_on_commit=False)
+    with factory.begin() as db:
+        before = snapshot_root_ids(db)
+    monkeypatch.setattr(api, 'SessionLocal', factory)
+    monkeypatch.setattr(integration, 'SessionLocal', factory, raising=False)
+    monkeypatch.setenv('CADENSY_PLANNER_RUNTIME', 'next')
+    def session_dependency():
+        with factory() as db:
+            yield db
+    api.app.dependency_overrides[api.get_session] = session_dependency
+    with factory.begin() as db:
+        import uuid
+        login = auth.register(db, name='Planner tester', email=f'{uuid.uuid4().hex}@example.test', password='test-password-123')
+        token = login.token
+    _, p, draft, _, _, _, _ = setup_case('valid')
+    day, activity = draft.days[0], draft.days[0].activities[0]
+    def composition(_factory):
+        calls = [('search_places', {}), ('update_draft_itinerary', {'days': [{
+            'day_index': 1, 'day_date': day.day_date.isoformat(), 'theme': '',
+            'activities': [{'place_id': activity.place_id, 'start_hour': activity.start_hour,
+                            'duration_min': activity.duration_min}]}]}),
+            ('validate_draft_itinerary', {}), ('submit_planner_outcome', {'status': 'completed', 'summary': 'Ready'})]
+        model = ScriptedChatModel(responses=[AIMessage(content='', tool_calls=[
+            {'id': str(i), 'name': n, 'args': args}]) for i, (n, args) in enumerate(calls)] + [AIMessage(content='Done')])
+        return dict(model=model, trip_reader=SqlAlchemyTripFactsReader(factory),
+            place_reader=InMemoryPlaceEvidenceReader({'Test City': tuple(p.places.values())}))
+    monkeypatch.setattr(integration, 'compose_next', composition)
+    headers = {'Authorization': f'Bearer {token}'}
+    try:
+      with TestClient(api.app) as client:
+        response = client.post('/api/trips', headers=headers, json={'name': 'Test', 'destination': 'Test City',
+            'preferred_start_date': day.day_date.isoformat(), 'preferred_end_date': day.day_date.isoformat()})
+        assert response.status_code == 200, response.text
+        trip = response.json()
+        headers['X-Trip-Id'] = trip['id']
+        response = client.put(f"/api/trips/{trip['id']}/preferences/me", headers=headers,
+            json={'maximum_budget': 100, 'currency': 'USD', 'top_interests': ['culture']})
+        assert response.status_code == 200, response.text
+        yield factory, client, headers, trip, composition
+    finally:
+        api.app.dependency_overrides.clear()
+        with factory.begin() as db:
+            purge_roots_created_since(db, before)
+
+
+def test_canonical_runtime_publication_and_replay(product):
+    factory, client, headers, trip, _ = product
+    url = f"/api/trips/{trip['id']}/plans/generate"
+    headers = {**headers, 'Idempotency-Key': 'generate-test-001'}
+    first = client.post(url, headers=headers)
+    assert first.status_code == 200, first.text
+    assert first.json()['status'] == 'active', first.text
+    assert client.post(url, headers=headers).json() == first.json()
+    assert client.post(url, headers={**headers, 'Idempotency-Key': 'generate-test-002'}).status_code == 409
+    workspace = client.get(f"/api/plans/{trip['plan_id']}/workspace", headers=headers)
+    assert workspace.status_code == 200, workspace.text
+    with factory() as db:
+        assert db.scalar(select(func.count()).select_from(PlanItem).where(PlanItem.plan_id == trip['plan_id'])) == 1
+        assert db.scalar(select(func.count()).select_from(TimeCard).where(TimeCard.plan_id == trip['plan_id'])) == 1
+        assert db.scalar(select(Plan,).where(Plan.id == trip['plan_id'])).planning_publication
+        assert db.scalar(select(func.count()).select_from(MutationIdempotency).where(
+            MutationIdempotency.trip_id == trip['id'])) == 1
+
+
+def candidate_for(product):
+    factory, _, _, trip, composition = product
+    with factory.begin() as db:
+        snapshot = publication.read_snapshot(db, trip['id'], trip['membership_id'], 'generate-test-001')
+    captured = []
+    result = asyncio.run(run_planner_agent_async(PlannerRequest(trip['id'], trip['membership_id'],
+        'Plan the confirmed trip dates using the authorized trip preferences.'),
+        **composition(factory), internal_candidate_sink=captured.append))
+    assert result.status is PlannerOutcomeStatus.COMPLETED, result
+    assert len(captured) == 1
+    return snapshot, captured[0]
+
+
+@pytest.mark.parametrize('same_key', [True, False])
+def test_concurrent_publication(product, same_key):
+    factory, _, _, _, _ = product
+    snapshot, candidate = candidate_for(product)
+    barrier = Barrier(2)
+    def worker(key):
+        barrier.wait(timeout=10)
+        try:
+            with factory.begin() as db:
+                return publication.publish(db, snapshot, candidate, key)['plan_id']
+        except publication.PublicationError as exc:
+            return exc.code
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a = pool.submit(worker, 'generate-test-001')
+        b = pool.submit(worker, 'generate-test-001' if same_key else 'generate-test-002')
+        results = [a.result(timeout=20), b.result(timeout=20)]
+    if same_key:
+        assert results == [snapshot.plan_id, snapshot.plan_id]
+    else:
+        assert results.count(snapshot.plan_id) == 1 and 'WORKSPACE_EXISTS' in results
+    with factory() as db:
+        assert db.scalar(select(func.count()).select_from(PlanItem).where(PlanItem.plan_id == snapshot.plan_id)) == 1
+
+
+@pytest.mark.parametrize('change', ['budget', 'role', 'dates', 'revision', 'removed', 'time', 'join', 'leave'])
+def test_fences_changed_inputs(product, change):
+    factory, _, _, trip, _ = product
+    other_id = None
+    if change == 'leave':
+        with factory.begin() as db:
+            other = TripMembership(trip_id=trip['id'], guest_display_name='Guest',
+                                   role='participant', status='joined')
+            db.add(other)
+            db.flush()
+            other_id = other.id
+    snapshot, candidate = candidate_for(product)
+    with factory.begin() as db:
+        if change == 'join':
+            db.add(TripMembership(trip_id=trip['id'], guest_display_name='Guest',
+                                  role='participant', status='joined'))
+        elif change == 'leave':
+            db.get(TripMembership, other_id).status = 'removed'
+        elif change == 'budget':
+            db.scalar(select(Preference).where(Preference.trip_membership_id == snapshot.actor_id)).maximum_budget = 5
+        elif change == 'role':
+            db.get(TripMembership, snapshot.actor_id).role = 'participant'
+        elif change == 'dates':
+            from datetime import timedelta
+            db.get(Trip, snapshot.trip_id).preferred_end_date += timedelta(days=1)
+        elif change == 'revision':
+            db.get(Plan, snapshot.plan_id).revision += 1
+        elif change == 'removed':
+            db.add(PlanItem(plan_id=snapshot.plan_id, day_index=1, day_date=snapshot.brief.start_date,
+                start_hour=9, title='History', place='Here', settledness='removed'))
+        else:
+            db.add(TimeCard(plan_id=snapshot.plan_id, day_index=1, day_date=snapshot.brief.start_date,
+                time_value=9, position_key='U'))
+    with pytest.raises(publication.PublicationError):
+        with factory.begin() as db:
+            publication.publish(db, snapshot, candidate, 'generate-test-001')
+
+
+def test_mutation_cancellation_and_rollback(product, monkeypatch):
+    factory, _, _, _, _ = product
+    snapshot, candidate = candidate_for(product)
+    altered = replace(candidate, places={**candidate.places,
+        'a': replace(candidate.places['a'], price_per_person=999)})
+    with pytest.raises(publication.PublicationError, match='CANDIDATE_REJECTED'):
+        with factory.begin() as db:
+            publication.publish(db, snapshot, altered, 'generate-test-001')
+    cancel = Event()
+    cancel.set()
+    with pytest.raises(publication.PublicationError, match='CANCELLED'):
+        with factory.begin() as db:
+            publication.publish(db, snapshot, candidate, 'generate-test-001', cancel)
+    def fail(*args, **kwargs):
+        raise RuntimeError('injected workspace failure')
+    monkeypatch.setattr(publication, 'initialize_workspace_cards', fail)
+    with pytest.raises(RuntimeError):
+        with factory.begin() as db:
+            publication.publish(db, snapshot, candidate, 'generate-test-001')
+    with factory() as db:
+        for model, column in ((PlanItem, PlanItem.plan_id), (TimeCard, TimeCard.plan_id), (PlanChange, PlanChange.plan_id)):
+            assert db.scalar(select(func.count()).select_from(model).where(column == snapshot.plan_id)) == 0
+        assert db.scalar(select(func.count()).select_from(MutationIdempotency).where(
+            MutationIdempotency.trip_id == snapshot.trip_id)) == 0
+
+
+def test_runtime_selection_fails_closed(product, monkeypatch):
+    _, client, headers, trip, _ = product
+    monkeypatch.setenv('CADENSY_PLANNER_RUNTIME', 'invalid')
+    response = client.post(f"/api/trips/{trip['id']}/plans/generate", headers=headers)
+    assert response.status_code == 503
+    monkeypatch.delenv('CADENSY_PLANNER_RUNTIME')
+    assert integration.selected_runtime() == 'legacy'
+
+
+
+def test_no_product_lock_during_runtime_and_stale_rejected(product, monkeypatch):
+    factory, client, headers, trip, _ = product
+    finished, resume = Event(), Event()
+    original = integration.run_planner_agent_async
+    async def paused(*args, **kwargs):
+        result = await original(*args, **kwargs)
+        finished.set()
+        assert await asyncio.to_thread(resume.wait, 15)
+        return result
+    monkeypatch.setattr(integration, 'run_planner_agent_async', paused)
+    url = f"/api/trips/{trip['id']}/plans/generate"
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(client.post, url, headers={**headers, 'Idempotency-Key': 'pause-test-001'})
+        try:
+            assert finished.wait(20)
+            with factory.begin() as db:
+                # NOWAIT proves the product row is unlocked during execution.
+                db.scalar(select(Trip).where(Trip.id == trip['id']).with_for_update(nowait=True))
+                db.scalar(select(Preference).where(Preference.trip_membership_id == trip['membership_id'])).maximum_budget = 1
+        finally:
+            resume.set()
+        response = future.result(timeout=20)
+    assert response.status_code == 409, response.text
+    with factory() as db:
+        assert db.scalar(select(func.count()).select_from(PlanItem).where(PlanItem.plan_id == trip['plan_id'])) == 0
+
+
+def test_unknown_required_budget_never_publishes(product, monkeypatch):
+    factory, client, headers, trip, composition = product
+    def unknown(f):
+        args = composition(f)
+        reader = args['place_reader']
+        reader._by_dest['test city'] = tuple(replace(p, price_per_person=None) for p in reader._by_dest['test city'])
+        return args
+    monkeypatch.setattr(integration, 'compose_next', unknown)
+    response = client.post(f"/api/trips/{trip['id']}/plans/generate",
+        headers={**headers, 'Idempotency-Key': 'unknown-test-001'})
+    assert response.status_code == 200, response.text
+    assert response.json()['status'] == 'blocked'
+    with factory() as db:
+        assert db.scalar(select(func.count()).select_from(PlanItem).where(PlanItem.plan_id == trip['plan_id'])) == 0
+
+
+def test_composition_failure_never_calls_legacy(product, monkeypatch):
+    _, client, headers, trip, _ = product
+    def fail(_):
+        raise RuntimeError('private provider details')
+    def forbidden(*args):
+        pytest.fail('legacy fallback must not run')
+    monkeypatch.setattr(integration, 'compose_next', fail)
+    monkeypatch.setattr(api.plan_generator, 'generate_plan', forbidden)
+    response = client.post(f"/api/trips/{trip['id']}/plans/generate",
+        headers={**headers, 'Idempotency-Key': 'failure-test-001'})
+    assert response.status_code == 503
+    assert 'private provider details' not in response.text
+
+
+def test_cost_and_route_evidence_are_bound_to_activity_instances():
+    from datetime import date
+    from types import SimpleNamespace as NS
+    from app.agents.planner_agent.contracts import (CostEstimate, CostKind, CostScope, PricingUnit,
+        RouteEvidence, TransportMode, PlannedLeg)
+    from app.domain.plans.published_evidence import activity_evidence, current_route, published_costs, route_record
+    from app.agents.planner_agent.effective_facts import resolve_effective_activity_facts
+    _, problem, _, _, _, _, _ = setup_case('valid')
+    place = problem.places['a']
+    day = date(2027, 3, 1)
+    def item(id, hour):
+        return PlanItem(id=id, day_date=day, start_hour=hour, duration_min=60, title=place.name,
+            place=place.address, lat=place.latitude, lng=place.longitude, price_per_person=None)
+    a, b = item('first', 9), item('second', 11)
+    facts = resolve_effective_activity_facts(place=place, day_date=day, trip_currency='USD')
+    for row in (a, b):
+        activity_evidence(row, None, place, facts)
+    route = RouteEvidence('route-1', 'a', 'a', 40, -80, 40, -80, 'a-a', TransportMode.WALK,
+        100, 300, 'fixture', '2027-03-01T10:00:00', walking_distance_m=100)
+    leg = PlannedLeg('a', 'a', TransportMode.WALK, 'route-1')
+    b.incoming_route = route_record(a, b, 9, 11, leg, route, 1)
+    projection = NS(activities=(NS(activity_card_id='first', time_value=9),
+                                NS(activity_card_id='second', time_value=11)))
+    assert current_route(a, b, 9, 11)
+    assert published_costs([a, b], projection, 'USD') == (20, 20)
+    assert published_costs([a, b], projection, 'EUR') == (None, None)
+    assert current_route(a, b, 9, 12) is None
+    shifted = NS(activities=(NS(activity_card_id='first', time_value=9),
+                            NS(activity_card_id='second', time_value=12)))
+    assert published_costs([a, b], shifted, 'USD') == (None, None)
+    b.day_date = date(2027, 3, 2)
+    assert current_route(a, b, 9, 11) is None
+    b.day_date = day
+    for kind in (CostKind.RANGE, CostKind.ESTIMATED, CostKind.UNKNOWN):
+        cost = CostEstimate(kind, CostScope.ACTIVITY, 'USD', PricingUnit.PER_GROUP,
+            4, 12, True, kind is CostKind.RANGE, 'price-1')
+        activity_evidence(b, None, place, replace(facts, cost=cost))
+        b.incoming_route = route_record(a, b, 9, 11, leg, route, 1)
+        assert published_costs([a, b], projection, 'USD') == ((22, None) if kind is CostKind.RANGE else (None, None))
+
+
+def test_manual_price_edit_invalidates_persisted_evidence(product):
+    factory, client, headers, trip, _ = product
+    result = client.post(f"/api/trips/{trip['id']}/plans/generate",
+        headers={**headers, 'Idempotency-Key': 'edit-test-001'})
+    assert result.json()['status'] == 'active', result.text
+    with factory.begin() as db:
+        item = db.scalar(select(PlanItem).where(PlanItem.plan_id == trip['plan_id']))
+        assert item.planning_evidence
+        item.price_per_person = 0
+    with factory() as db:
+        item = db.scalar(select(PlanItem).where(PlanItem.plan_id == trip['plan_id']))
+        assert item.planning_evidence == {'opening_hours': {'required': True}}
+
+
+def test_private_budget_and_final_validation_after_edit(product):
+    import json
+    from app.db.models import MemberConstraint, MemberConstraintPrivate
+    from app.domain.trips.final_validation import validate_current_plan
+    factory, client, headers, trip, _ = product
+    with factory.begin() as db:
+        c = MemberConstraint(trip_membership_id=trip['membership_id'], kind='budget_ceiling',
+            importance='required', params={'max_total_per_person': 87.63})
+        db.add(c)
+        db.flush()
+        db.add(MemberConstraintPrivate(constraint_id=c.id, original_text='PRIVATE_REASON', visibility='only_me'))
+    response = client.post(f"/api/trips/{trip['id']}/plans/generate",
+        headers={**headers, 'Idempotency-Key': 'privacy-test-001'})
+    assert response.json()['status'] == 'active', response.text
+    assert '87.63' not in response.text and 'PRIVATE_REASON' not in response.text
+    with factory.begin() as db:
+        plan = db.get(Plan, trip['plan_id'])
+        trip_row = db.get(Trip, trip['id'])
+        assert validate_current_plan(db, trip_row, plan)['validation_status'] == 'passed'
+        row = db.scalar(select(PlanItem).where(PlanItem.plan_id == plan.id))
+        row.price_per_person = 0
+        db.flush()
+        report = validate_current_plan(db, trip_row, plan)
+        assert 'trip_total_unknown' in {i['code'] for i in report['blocking_issues']}
+        assert '87.63' not in json.dumps(report) and 'PRIVATE_REASON' not in json.dumps(report)

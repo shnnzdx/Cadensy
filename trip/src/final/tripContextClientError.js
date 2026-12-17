@@ -56,6 +56,13 @@ export const addStopWarningText = error => {
 }
 
 export const generateItineraryErrorText = err => {
+  const code = err?.body?.detail?.code
+  if (code === 'STALE_CANDIDATE') return 'Trip requirements changed. Generate the itinerary again.'
+  if (code === 'WORKSPACE_EXISTS') return 'This trip already has workspace history.'
+  if (code === 'PREFERENCES_REQUIRED') return 'Fill your preferences before generating the first itinerary.'
+  if (code === 'CANCELLED') return 'Generation was cancelled.'
+  if (code === 'ROUTE_EVIDENCE_REQUIRED') return 'Travel times could not be verified. Try generating again.'
+  if (code === 'CANDIDATE_REJECTED') return 'The itinerary could not be verified. Try generating again.'
   const tripContext = tripContextClientText(err)
   if (tripContext) return tripContext
   if (err?.code === 'organizer_preference_missing' || err?.status === 422) {
@@ -63,4 +70,17 @@ export const generateItineraryErrorText = err => {
   }
   if (err?.status === 409) return 'An itinerary already exists.'
   return 'Could not generate the itinerary. Try again in a moment.'
+}
+
+// Only fixed product messages are displayed. Unknown codes are ignored.
+export const generationDisclosureText = codes => {
+  const messages = {
+    PREFERENCES_INCOMPLETE: 'Some members have not submitted preferences. Their requirements may not be included.',
+    REQUIRED_BUDGET_UNVERIFIED: 'A required budget could not be verified from available costs.',
+    REQUIRED_BUDGET_EXCEEDED: 'A required budget could not be met.',
+    REQUIRED_GOAL_INCOMPLETE: 'A required planning task could not be verified.',
+  }
+  return [...new Set(Array.isArray(codes) ? codes : [])]
+    .filter(code => typeof code === 'string' && Object.hasOwn(messages, code))
+    .map(code => messages[code]).join(' ')
 }

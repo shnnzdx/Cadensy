@@ -1,0 +1,198 @@
+"""Server-owned composition for the canonical initial generation endpoint."""
+import asyncio
+from dataclasses import replace
+import logging
+import inspect
+import threading
+import os
+import time
+
+from ...agents import base
+from ...agents.planner_agent.capabilities import SqlAlchemyTripFactsReader, CadensyPlaceCacheReader
+from ...agents.planner_agent.contracts import (PlannerRequest, PlannerBudget, LifecycleConfig,
+    PlannerOutcomeStatus, ConstraintEvaluationStatus)
+from ...agents.planner_agent.runtime import build_deepseek_chat_model, run_planner_agent_async
+from ...agents.planner_agent.providers import DeepSeekSearchAdapter, DeepSeekFetchAdapter, GeoapifyPlacesAdapter
+from ...agents.planner_agent.routing import GeoapifyRoutingAdapter
+from .initial_publication import PublicationError, read_snapshot, publish
+
+log = logging.getLogger(__name__)
+
+
+
+class RunTimings:
+    """Collect durations and fixed categories only. Never retain tool arguments or results."""
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.provider_ms = 0.0
+        self.optimization_repair_ms = 0.0
+
+    def bind_run(self, **kwargs):
+        pass
+
+    def capture_final_grounding(self, workspace):
+        pass
+
+    def record_validation_snapshot(self, report):
+        pass
+
+    def record(self, event, payload=None, **kwargs):
+        payload = payload or {}
+        if event in ('tool_call_finished', 'tool_call_error') and payload.get('tool_name') in (
+                'optimize_itinerary', 'repair_itinerary'):
+            with self._lock:
+                self.optimization_repair_ms += payload.get('latency_ms', 0)
+
+    def timed_provider(self, provider):
+        if provider is None:
+            return None
+        timings = self
+        class TimedProvider:
+            def __getattr__(self, name):
+                method = getattr(provider, name)
+                if not inspect.iscoroutinefunction(method):
+                    return method
+                async def measured(*args, **kwargs):
+                    start = time.perf_counter()
+                    try:
+                        return await method(*args, **kwargs)
+                    finally:
+                        with timings._lock:
+                            timings.provider_ms += (time.perf_counter() - start) * 1000
+                return measured
+        return TimedProvider()
+
+
+def product_diagnostics(report, checks, brief):
+    """Project internal diagnostics for the organizer without private values."""
+    codes = []
+    if brief and (any(f in ('member_preferences', 'member_preferences_incomplete') for f in brief.unknown_facts)
+                  or any(not p.submitted for p in brief.member_preferences)):
+        codes.append('PREFERENCES_INCOMPLETE')
+    budgets = [c for c in brief.hard_constraints if c.kind == 'budget_ceiling'] if brief else []
+    visible = bool(budgets) and all(c.visibility in ('everyone', 'organizer') or
+        (c.constraint_id == 'hc-budget-ceiling' and brief.member_preferences and all(
+            p.budget_visibility in ('everyone', 'organizer') for p in brief.member_preferences if p.submitted))
+        for c in budgets)
+    if visible:
+        states = {e.status for e in report.constraint_evaluations if e.kind == 'budget_ceiling'}
+        if ConstraintEvaluationStatus.VIOLATED in states:
+            codes.append('REQUIRED_BUDGET_EXCEEDED')
+        elif ConstraintEvaluationStatus.INSUFFICIENT_DATA in states:
+            codes.append('REQUIRED_BUDGET_UNVERIFIED')
+    if any(c.status is not ConstraintEvaluationStatus.SATISFIED for c in checks):
+        codes.append('REQUIRED_GOAL_INCOMPLETE')
+    return tuple(codes)
+
+
+async def _execute(request, composition, candidates, timings, cancel_event, diagnostics):
+    composition = dict(composition)
+    for key in ('geo_provider', 'routing_provider'):
+        if key in composition:
+            composition[key] = timings.timed_provider(composition[key])
+    for key in ('web_search_providers', 'web_extract_providers'):
+        if key in composition:
+            composition[key] = tuple(timings.timed_provider(p) for p in composition[key])
+    signal = asyncio.Event() if cancel_event is not None else None
+    async def watch():
+        while not cancel_event.is_set():
+            await asyncio.sleep(0.05)
+        signal.set()
+    watcher = asyncio.create_task(watch()) if signal else None
+    if signal and cancel_event.is_set():
+        signal.set()
+    try:
+        return await run_planner_agent_async(request, **composition, observer=timings,
+            cancel_event=signal, internal_candidate_sink=candidates.append,
+            internal_diagnostics_sink=lambda report, checks, brief:
+                diagnostics.extend(product_diagnostics(report, checks, brief)))
+    finally:
+        if watcher:
+            watcher.cancel()
+            try:
+                await watcher
+            except asyncio.CancelledError:
+                pass
+
+def selected_runtime():
+    value = os.getenv('CADENSY_PLANNER_RUNTIME', 'legacy').strip().lower()
+    if value not in ('legacy', 'next'):
+        raise PublicationError('RUNTIME_CONFIGURATION_ERROR', 503)
+    return value
+
+
+def compose_next(session_factory):
+    config = base.provider_catalog().get('deepseek')
+    if base.is_mocked() or not base.deepseek_runtime_configuration_ready() or not config:
+        raise PublicationError('RUNTIME_CONFIGURATION_ERROR', 503)
+    geo = base._clean_env('GEOAPIFY_API_KEY')
+    return dict(model=build_deepseek_chat_model(api_key=config.api_key, model_name=config.model,
+            base_url=config.base_url), trip_reader=SqlAlchemyTripFactsReader(session_factory),
+        place_reader=CadensyPlaceCacheReader(session_factory),
+        web_search_providers=(DeepSeekSearchAdapter(api_key=config.api_key),),
+        web_extract_providers=(DeepSeekFetchAdapter(api_key=config.api_key),),
+        geo_provider=GeoapifyPlacesAdapter(api_key=geo) if geo else None,
+        routing_provider=GeoapifyRoutingAdapter(api_key=geo) if geo else None,
+        protected_secrets=tuple(x for x in (config.api_key, geo) if x))
+
+
+def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None):
+    start = time.monotonic()
+    with session_factory() as db:
+        with db.begin():
+            snapshot = read_snapshot(db, trip_id, actor_id, key)
+    read_done = time.monotonic()
+    if isinstance(snapshot, dict):
+        return snapshot
+    if cancel_event is not None and cancel_event.is_set():
+        raise PublicationError('CANCELLED')
+    try:
+        composition = compose_next(session_factory)
+    except PublicationError:
+        raise
+    except Exception:
+        raise PublicationError('RUNTIME_CONFIGURATION_ERROR', 503) from None
+    candidates, diagnostics = [], []
+    request = PlannerRequest(trip_id=trip_id, actor_membership_id=actor_id,
+        goal='Plan the confirmed trip dates using the authorized trip preferences.',
+        budget=replace(PlannerBudget(), lifecycle=LifecycleConfig(overall_deadline_seconds=120)))
+    timings = RunTimings()
+    try:
+        result = asyncio.run(_execute(request, composition, candidates, timings, cancel_event, diagnostics))
+    except Exception:
+        raise PublicationError('PLANNER_EXECUTION_FAILED', 503) from None
+    executed = time.monotonic()
+    log.info('initial_planning model_ms=%d provider_ms=%.1f optimization_repair_ms=%.1f',
+        result.metrics.model_latency_ms if result.metrics else 0, timings.provider_ms,
+        timings.optimization_repair_ms)
+    if cancel_event is not None and cancel_event.is_set():
+        raise PublicationError('CANCELLED')
+    if result.status is not PlannerOutcomeStatus.COMPLETED or len(candidates) != 1:
+        code = result.status.value.upper()
+        if result.metrics and result.metrics.termination_reason.value != 'normal_completion':
+            code = 'EXECUTION_INTERRUPTED'
+        reason = ('A required budget could not be verified from available cost evidence.'
+                  if 'REQUIRED_BUDGET_UNVERIFIED' in diagnostics else
+                  'A required budget could not be met.' if 'REQUIRED_BUDGET_EXCEEDED' in diagnostics else
+                  'A required planning task could not be verified.' if 'REQUIRED_GOAL_INCOMPLETE' in diagnostics else
+                  'Planning could not finish. Review the trip requirements and try again.')
+        return {'plan_id': None, 'status': 'blocked', 'days': [], 'blocked_code': code,
+            'blocked_reason': reason,
+            'generated_by': 'next_generation_planner', 'used_ai': True, 'planner_note': None,
+            'disclosure_codes': diagnostics}
+    try:
+        with session_factory() as db:
+            with db.begin():
+                payload = publish(db, snapshot, candidates[0], key, cancel_event, diagnostics)
+                if cancel_event is not None and cancel_event.is_set():
+                    raise PublicationError('CANCELLED')
+    except PublicationError:
+        raise
+    except Exception:
+        raise PublicationError('PUBLICATION_FAILED', 503) from None
+    finally:
+        done = time.monotonic()
+        # No trip facts, provider payloads, identities or private constraints in logs.
+        log.info('initial_planning read_ms=%.1f execute_ms=%.1f publish_ms=%.1f total_ms=%.1f',
+            (read_done-start)*1000, (executed-read_done)*1000, (done-executed)*1000, (done-start)*1000)
+    return payload

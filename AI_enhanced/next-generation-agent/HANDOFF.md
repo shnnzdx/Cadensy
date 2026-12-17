@@ -29,3 +29,7 @@ PA-03D subsequently merged at `de1887d780202765b701dcf0263bdc6b48439d60` through
 FIX-01–03 now bind completion to current effective facts and validated candidate content, and expose safe requirement feedback. The [phase record](phases/PA-04A_PRODUCT_CONTRACT.md) documents the offline result, registry authentication blocker and outstanding product decisions. Await Architect Final Review. PA-04B remains unimplemented and requires separate authorization.
 
 The [final verification](phases/PA-04A_PRODUCT_CONTRACT.md#final-verification) records 1,383 local backend passes and the recurring registry authentication blocker in CI at `9314c5a3dfb3663433e5a6454c4de5adf5caed36`.
+
+## PA-04B architect closeout
+
+PR #131 merged into Main at `a7f528c094eb9ddf6f8c822a7d21bedb4f7c0809`. Draft [PR #132](https://github.com/shnnzdx/Cadensy/pull/132) carries the bounded integrity closeout. The [phase record](phases/PA-04B_PRODUCT_INTEGRATION.md) documents the shared publication fence, persisted evidence, safe disclosures and multi-activity tests. Await Architect Final Review. PA-04C may reuse the read, execution and commit boundaries after separate authorization.

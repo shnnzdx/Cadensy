@@ -488,6 +488,7 @@ class Plan(Base, TimestampMixin):
     # presented as a free itinerary.
     estimated_total_per_person: Mapped[float | None] = mapped_column(Float, nullable=True)
     currency: Mapped[str] = mapped_column(String(8), default="USD")
+    planning_publication: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Planning inputs can change after an itinerary exists. Keep the current
     # plan intact, but make that mismatch explicit to clients.
     needs_refresh: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -883,6 +884,8 @@ class PlanItem(Base, TimestampMixin):
     local_title: Mapped[str | None] = mapped_column(String(300))
     place: Mapped[str] = mapped_column(String(500))
     price_per_person: Mapped[float | None] = mapped_column(Float, nullable=True)
+    planning_evidence: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    incoming_route: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     tags: Mapped[list] = mapped_column(JSON, default=list)
     dietary_tags: Mapped[list] = mapped_column(JSON, default=list)
     is_meal: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -1126,3 +1129,17 @@ class UpdateNotice(Base, TimestampMixin):
 from .itinerary_revision_trigger import register_itinerary_revision_ddl
 
 register_itinerary_revision_ddl(PlanItem.__table__, TimeCard.__table__, PlanChange.__table__)
+
+
+# Manual edits invalidate the evidence bound to the previous place or price.
+from sqlalchemy import event as _sa_event, inspect as _sa_inspect
+
+
+@_sa_event.listens_for(PlanItem, "before_update")
+def _clear_changed_planning_evidence(mapper, connection, item):
+    state = _sa_inspect(item)
+    if any(state.attrs[name].history.has_changes() for name in
+           ("title", "place", "lat", "lng", "price_per_person")):
+        hours_required = ((item.planning_evidence or {}).get("opening_hours") or {}).get("required")
+        item.planning_evidence = ({"opening_hours": {"required": True}} if hours_required else None)
+        item.incoming_route = None

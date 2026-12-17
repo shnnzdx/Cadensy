@@ -4,7 +4,7 @@
 
 [AI engineering index](../README.md) · [Architecture](PLANNER_AGENT_DESIGN.md) · [Previous AI archive](../archive/README.md) · [Repository rules](../../AGENTS.md)
 
-**Checkpoint — 2026-12-16:** PA-01 through PA-03D merged. PA-03D merged in [#130](https://github.com/shnnzdx/Cadensy/pull/130) at `de1887d780202765b701dcf0263bdc6b48439d60`. PA-04A is local and awaits Architect Review. No deployment or paid run is authorized.
+**Checkpoint — 2026-12-16:** PA-01 through PA-03D merged. PA-03D merged in [#130](https://github.com/shnnzdx/Cadensy/pull/130) at `de1887d780202765b701dcf0263bdc6b48439d60`. PA-04A is on unmerged PR #131. Owner directed PA-04B to proceed on its reviewed branch. No deployment or paid run is authorized.
 
 ## Phase records
 
@@ -21,7 +21,8 @@
 | PA-03B — Global itinerary optimization | [Record](phases/PA-03B_GLOBAL_OPTIMIZATION.md) | [#122](https://github.com/shnnzdx/Cadensy/pull/122) |
 | PA-03C — Group Intelligence | [Record](phases/PA-03C_GROUP_INTELLIGENCE.md) | [#127](https://github.com/shnnzdx/Cadensy/pull/127) |
 | PA-03D — Adaptive Repair | [Record](phases/PA-03D_ADAPTIVE_REPAIR.md) | [#130](https://github.com/shnnzdx/Cadensy/pull/130) |
-| PA-04A — Product Contract | [Record](phases/PA-04A_PRODUCT_CONTRACT.md) | Local implementation, review pending |
+| PA-04A — Product Contract | [Record](phases/PA-04A_PRODUCT_CONTRACT.md) | [#131](https://github.com/shnnzdx/Cadensy/pull/131), unmerged |
+| PA-04B — Product Integration | [Record](phases/PA-04B_PRODUCT_INTEGRATION.md) | Local implementation, Architect Review pending |
 
 [Evaluation evidence index](EVALUATION_EVIDENCE.md) · [Architect continuation](HANDOFF.md)
 

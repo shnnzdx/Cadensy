@@ -104,163 +104,165 @@ class SqlAlchemyTripFactsReader:
     def read_trip_brief(
         self, *, trip_id: str, actor_membership_id: str
     ) -> TripPlanningBrief:
-        session = self._session_factory()
-        try:
+        with self._session_factory() as session:
             with session.begin():
-                trip = session.get(Trip, trip_id)
-                if trip is None:
-                    raise PlannerTripNotFoundError(f"Trip not found: {trip_id}")
+                return self.read_in_session(session, trip_id=trip_id, actor_membership_id=actor_membership_id)
 
-                actor = session.get(TripMembership, actor_membership_id)
-                if (
-                    actor is None
-                    or actor.trip_id != trip_id
-                    or not is_current_participant(actor)
-                ):
-                    raise PlannerAuthorizationError(
-                        "Actor is not an active participant of this trip."
-                    )
+    def read_in_session(self, session, *, trip_id, actor_membership_id):
+        trip = session.get(Trip, trip_id)
+        if trip is None:
+            raise PlannerTripNotFoundError(f"Trip not found: {trip_id}")
 
-                active_members = list(
-                    session.scalars(
-                        select(TripMembership).where(
-                            TripMembership.trip_id == trip_id,
-                            current_participant_membership_clause(),
-                        ).order_by(TripMembership.id)
-                    )
+        actor = session.get(TripMembership, actor_membership_id)
+        if (
+            actor is None
+            or actor.trip_id != trip_id
+            or not is_current_participant(actor)
+        ):
+            raise PlannerAuthorizationError(
+                "Actor is not an active participant of this trip."
+            )
+
+        active_members = list(
+            session.scalars(
+                select(TripMembership).where(
+                    TripMembership.trip_id == trip_id,
+                    current_participant_membership_clause(),
+                ).order_by(TripMembership.id)
+            )
+        )
+        active_member_ids = [m.id for m in active_members]
+        participant_count = len(active_member_ids)
+
+        prefs = (
+            list(
+                session.scalars(
+                    select(Preference).where(
+                        Preference.trip_membership_id.in_(active_member_ids)
+                    ).order_by(Preference.trip_membership_id)
                 )
-                active_member_ids = [m.id for m in active_members]
-                participant_count = len(active_member_ids)
+            )
+            if active_member_ids
+            else []
+        )
 
-                prefs = (
-                    list(
-                        session.scalars(
-                            select(Preference).where(
-                                Preference.trip_membership_id.in_(active_member_ids)
-                            ).order_by(Preference.trip_membership_id)
-                        )
-                    )
-                    if active_member_ids
-                    else []
+        raw_constraints = (
+            list(
+                session.scalars(
+                    select(MemberConstraint).where(
+                        MemberConstraint.trip_membership_id.in_(active_member_ids),
+                    ).order_by(MemberConstraint.kind, MemberConstraint.id)
                 )
+            )
+            if active_member_ids
+            else []
+        )
 
-                raw_constraints = (
-                    list(
-                        session.scalars(
-                            select(MemberConstraint).where(
-                                MemberConstraint.trip_membership_id.in_(active_member_ids),
-                            ).order_by(MemberConstraint.kind, MemberConstraint.id)
-                        )
-                    )
-                    if active_member_ids
-                    else []
+        plan = current_plan_for_trip(session, trip_id)
+        plan_summary = AuthoritativePlanSummary()
+        protected_commitments: tuple[ProtectedCommitment, ...] = ()
+        if plan is not None:
+            plan_items = list(
+                session.scalars(
+                    select(PlanItem).where(PlanItem.plan_id == plan.id)
                 )
-
-                plan = current_plan_for_trip(session, trip_id)
-                plan_summary = AuthoritativePlanSummary()
-                protected_commitments: tuple[ProtectedCommitment, ...] = ()
-                if plan is not None:
-                    plan_items = list(
-                        session.scalars(
-                            select(PlanItem).where(PlanItem.plan_id == plan.id)
-                        )
-                    )
-                    locked_count = sum(
-                        1
-                        for item in plan_items
-                        if item.settledness in {"settled", "booked"} or item.consensus_protected_at is not None
-                    )
-                    time_cards = list(session.scalars(select(TimeCard).where(TimeCard.plan_id == plan.id)))
-                    projection = project_workspace(time_cards, plan_items, plan_id=plan.id)
-                    times = {row.activity_card_id: row.time_value for row in projection.activities}
-                    time_ids = {row.activity_card_id: row.time_card_id for row in projection.activities}
-                    protected_commitments = tuple(
-                        ProtectedCommitment(
-                            item_id=item.id,
-                            day_date=item.day_date,
-                            start_hour=times.get(item.id) if plan.workspace_cards_initialized else item.start_hour,
-                            duration_min=item.duration_min,
-                            title=item.title,
-                            place=item.place,
-                            protection=("booked" if item.settledness == "booked" else "consensus" if item.consensus_protected_at is not None else "settled"),
-                            price_per_person=item.price_per_person,
-                            price_source=item.source,
-                            latitude=item.lat,
-                            longitude=item.lng,
-                            time_card_id=time_ids.get(item.id) if plan.workspace_cards_initialized else None,
-                            tags=tuple(item.tags or ()),
-                            dietary_tags=tuple(item.dietary_tags or ()),
-                            is_meal=bool(item.is_meal),
-                            currency=plan.currency,
-                        )
-                        for item in sorted(plan_items, key=lambda i: (i.day_date, i.position_key, i.id))
-                        if item.settledness != "removed" and (item.settledness in {"settled", "booked"} or item.consensus_protected_at is not None)
-                    )
-                    plan_summary = AuthoritativePlanSummary(
-                        plan_id=plan.id,
-                        status=plan.status,
-                        revision=int(plan.revision or 0),
-                        itinerary_revision=int(plan.itinerary_revision or 0),
-                        item_count=sum(1 for item in plan_items if item.settledness != "removed"),
-                        locked_or_booked_count=locked_count,
-                    )
-
-                submitted_ids = {m.id for m in active_members if m.status == "preferences_submitted"}
-                submitted_prefs = [p for p in prefs if p.trip_membership_id in submitted_ids]
-                hard_constraints = _aggregate_hard_constraints(
-                    raw_constraints=[row for row in raw_constraints if row.importance == "required"],
-                    prefs=submitted_prefs, trip_currency=trip.currency or "USD",
+            )
+            locked_count = sum(
+                1
+                for item in plan_items
+                if item.settledness in {"settled", "booked"} or item.consensus_protected_at is not None
+            )
+            time_cards = list(session.scalars(select(TimeCard).where(TimeCard.plan_id == plan.id)))
+            projection = project_workspace(time_cards, plan_items, plan_id=plan.id)
+            times = {row.activity_card_id: row.time_value for row in projection.activities}
+            time_ids = {row.activity_card_id: row.time_card_id for row in projection.activities}
+            protected_commitments = tuple(
+                ProtectedCommitment(
+                    item_id=item.id,
+                    day_date=item.day_date,
+                    start_hour=times.get(item.id) if plan.workspace_cards_initialized else item.start_hour,
+                    duration_min=item.duration_min,
+                    title=item.title,
+                    place=item.place,
+                    protection=("booked" if item.settledness == "booked" else "consensus" if item.consensus_protected_at is not None else "settled"),
+                    price_per_person=item.price_per_person,
+                    price_source=item.source,
+                    latitude=item.lat,
+                    longitude=item.lng,
+                    time_card_id=time_ids.get(item.id) if plan.workspace_cards_initialized else None,
+                    tags=tuple(item.tags or ()),
+                    dietary_tags=tuple(item.dietary_tags or ()),
+                    is_meal=bool(item.is_meal),
+                    currency=plan.currency,
                 )
-                if any(p.maximum_budget is not None and p.maximum_budget >= 0
-                       and p.currency != trip.currency for p in submitted_prefs):
-                    hard_constraints += (HardConstraintSpec(
-                        "hc-budget-currency", "budget_ceiling",
-                        {"currency_unverified": True}, "Required budget currency needs conversion.",
-                    ),)
-                flexible_constraints = _aggregate_flexible_constraints(
-                    [row for row in raw_constraints if row.importance == "flexible"]
-                )
-                soft_prefs = _aggregate_soft_preferences(submitted_prefs)
-                # Read visibility metadata only. Private wording never enters this reader.
-                visibility = dict(session.execute(
-                    select(MemberConstraintPrivate.constraint_id, MemberConstraintPrivate.visibility)
-                    .where(MemberConstraintPrivate.constraint_id.in_([r.id for r in raw_constraints]))
-                ).all())
-                member_prefs = _member_profiles(active_members, prefs, raw_constraints, visibility)
+                for item in sorted(plan_items, key=lambda i: (i.day_date, i.position_key, i.id))
+                if item.settledness != "removed" and (item.settledness in {"settled", "booked"} or item.consensus_protected_at is not None)
+            )
+            plan_summary = AuthoritativePlanSummary(
+                plan_id=plan.id,
+                status=plan.status,
+                revision=int(plan.revision or 0),
+                itinerary_revision=int(plan.itinerary_revision or 0),
+                item_count=sum(1 for item in plan_items if item.settledness != "removed"),
+                locked_or_booked_count=locked_count,
+            )
 
-                unknown_facts: list[str] = []
-                if trip.preferred_start_date is None or trip.preferred_end_date is None:
-                    unknown_facts.append("trip_dates")
-                if not prefs:
-                    unknown_facts.append("member_preferences")
-                elif len(prefs) < participant_count:
-                    unknown_facts.append("member_preferences_incomplete")
+        submitted_ids = {m.id for m in active_members if m.status == "preferences_submitted"}
+        # Historical submissions can lack a timestamp. The membership status
+        # remains authoritative for reading those preferences.
+        submitted_prefs = [p for p in prefs if p.trip_membership_id in submitted_ids]
+        hard_constraints = _aggregate_hard_constraints(
+            raw_constraints=[row for row in raw_constraints if row.importance == "required"],
+            prefs=submitted_prefs, trip_currency=trip.currency or "USD",
+        )
+        if any(p.maximum_budget is not None and p.maximum_budget >= 0
+               and p.currency != trip.currency for p in submitted_prefs):
+            hard_constraints += (HardConstraintSpec(
+                "hc-budget-currency", "budget_ceiling",
+                {"currency_unverified": True}, "Required budget currency needs conversion.",
+            ),)
+        flexible_constraints = _aggregate_flexible_constraints(
+            [row for row in raw_constraints if row.importance == "flexible"]
+        )
+        soft_prefs = _aggregate_soft_preferences(submitted_prefs)
+        # Read visibility metadata only. Private wording never enters this reader.
+        visibility = dict(session.execute(
+            select(MemberConstraintPrivate.constraint_id, MemberConstraintPrivate.visibility)
+            .where(MemberConstraintPrivate.constraint_id.in_([r.id for r in raw_constraints]))
+        ).all())
+        member_prefs = _member_profiles(active_members, submitted_prefs, raw_constraints, visibility)
 
-                now_iso = datetime.now(timezone.utc).isoformat()
-                return TripPlanningBrief(
-                    trip_id=trip.id,
-                    trip_name=trip.name,
-                    destination=place_service.normalize_destination(trip.destination),
-                    start_date=trip.preferred_start_date,
-                    end_date=trip.preferred_end_date,
-                    currency=trip.currency or "USD",
-                    participant_count=participant_count,
-                    hard_constraints=hard_constraints,
-                    flexible_constraints=flexible_constraints,
-                    protected_commitments=protected_commitments,
-                    soft_preferences=soft_prefs,
-                    member_preferences=member_prefs,
-                    authoritative_plan=plan_summary,
-                    unknown_facts=tuple(unknown_facts),
-                    provenance=FactProvenance(
-                        source=FactSourceKind.CADENSY_TRIP_STORE,
-                        source_ref=f"trip:{trip.id}:rev:{plan_summary.revision}",
-                        retrieved_at_iso=now_iso,
-                        verified=True,
-                    ),
-                )
-        finally:
-            session.close()
+        unknown_facts: list[str] = []
+        if trip.preferred_start_date is None or trip.preferred_end_date is None:
+            unknown_facts.append("trip_dates")
+        if not prefs:
+            unknown_facts.append("member_preferences")
+        elif len(prefs) < participant_count:
+            unknown_facts.append("member_preferences_incomplete")
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        return TripPlanningBrief(
+            trip_id=trip.id,
+            trip_name=trip.name,
+            destination=place_service.normalize_destination(trip.destination),
+            start_date=trip.preferred_start_date,
+            end_date=trip.preferred_end_date,
+            currency=trip.currency or "USD",
+            participant_count=participant_count,
+            hard_constraints=hard_constraints,
+            flexible_constraints=flexible_constraints,
+            protected_commitments=protected_commitments,
+            soft_preferences=soft_prefs,
+            member_preferences=member_prefs,
+            authoritative_plan=plan_summary,
+            unknown_facts=tuple(unknown_facts),
+            provenance=FactProvenance(
+                source=FactSourceKind.CADENSY_TRIP_STORE,
+                source_ref=f"trip:{trip.id}:rev:{plan_summary.revision}",
+                retrieved_at_iso=now_iso,
+                verified=True,
+            ),
+        )
 
 
 class CadensyPlaceCacheReader:

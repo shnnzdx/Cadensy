@@ -27,3 +27,11 @@ PA-04A at code `037af70e47f63614066a4697f8381a7186ca49b6` records 10/16 frozen p
 ## PA-04A integrity closeout
 
 The [closeout report](../../backend/evals/reports/pa04a_closeout_offline_v1/) binds clean code `0ea51d751bf96ff8879c03c181ce1b73bd697c65`. It retains 10/16 passes, 7 full planning successes and zero false completions. S03 remains incomplete. The frozen validator metric still counts one disagreement between feasibility and full task validity. S02 and R02 remain incomplete. R02's three-source threshold is an implementation assumption. See the [phase record](phases/PA-04A_PRODUCT_CONTRACT.md) for CI authentication failures and remaining decisions.
+
+## PA-04B local integration
+
+The [frozen offline report](../../backend/evals/reports/pa04b_architect_offline_v1/) binds clean code `c762b91e98732f041e3575d8ef6068e5a9155a6d`. It records 10/16 passes, 7 full planning successes, zero false completions, zero false infeasibilities and no paid calls. The frozen validator false-positive count remains 1. The [phase record](phases/PA-04B_PRODUCT_INTEGRATION.md) separates product integration evidence from scripted model quality.
+
+## PA-04B integrity closeout
+
+The [frozen closeout report](../../backend/evals/reports/pa04b_integrity_closeout_v1/) binds clean code 5470a85c38abede1336c03acdf730d9540679bc1. It records 10/16 passes, 7 full planning successes, zero false completions and false infeasibilities, one validator false positive and zero paid calls. Earlier reports remain unchanged.

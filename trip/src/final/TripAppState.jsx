@@ -7,6 +7,7 @@ import { classifyTechnicalSessionInvalidation } from './technicalSessionInvalida
 import { guestJoinPayload, validateInviteJoinResult } from './invite-join-flow.js'
 import { createDurableConversationClient } from './durableConversationClient.js'
 import { friendlyError, messageFromResponseBody } from './tripContextClientError.js'
+import { generationDisclosureText } from './tripContextClientError.js'
 import { createInviteAttemptGate, INVITE_UNAVAILABLE_MESSAGE } from './inviteCreation.js'
 import { requestInviteWithTokenFallback } from './inviteTokenTransport.js'
 import { clearAllInviteLinks } from './inviteLinkCache.js'
@@ -2468,18 +2469,26 @@ export function TripAppProvider({ children }) {
     }
   }, [refreshPlan])
 
+  const generationKeysRef = useRef(new Map())
   const generatePlan = useCallback(async () => {
     const tripId = resolveActiveTripId()
     setLoading(current => ({ ...current, action: true }))
     setError('')
     try {
-      const result = await requestJson(`/api/trips/${tripId}/plans/generate`, { method: 'POST' })
+      const key = generationKeysRef.current.get(tripId) || createIdempotencyKey()
+      generationKeysRef.current.set(tripId, key)
+      const result = await requestJson(`/api/trips/${tripId}/plans/generate`, {
+        method: 'POST', headers: { 'Idempotency-Key': key },
+      })
+      generationKeysRef.current.delete(tripId)
       await Promise.all([refreshPlan(), refreshTrip(), refreshUpdates()])
+      const disclosure = generationDisclosureText(result.disclosure_codes)
+      if (disclosure) notify(disclosure)
       return result
     } finally {
       setLoading(current => ({ ...current, action: false }))
     }
-  }, [refreshPlan, refreshTrip, refreshUpdates, requestJson, resolveActiveTripId])
+  }, [notify, refreshPlan, refreshTrip, refreshUpdates, requestJson, resolveActiveTripId])
 
   const remindMember = useCallback(async targetMembershipId => {
     const tripId = resolveActiveTripId()
