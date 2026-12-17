@@ -174,10 +174,13 @@ async function editTime(session, index, value) {
 
 }
 async function approve(session) {
+  // Each participant may still hold a pre-edit revision in their own tab.
+  await session.page.reload({ waitUntil: 'domcontentloaded' });
+  await session.page.getByRole('button', { name: 'Approve', exact: true }).waitFor();
   const saved = session.page.waitForResponse(r => r.request().method() === 'POST'
     && new URL(r.url()).pathname.endsWith('/final-plan/approve'));
   await session.page.getByRole('button', { name: 'Approve', exact: true }).click();
-  assert.equal((await saved).status(), 200);
+  assert.equal((await saved).status(), 200, 'Approval must bind the current revision');
 }
 async function exportPlan(session, city) {
   const promise = session.page.waitForEvent('download', { timeout: 30000 });
@@ -185,6 +188,17 @@ async function exportPlan(session, city) {
   const download = await promise;
   const html = readFileSync(await download.path(), 'utf8');
   assert.ok(html.includes('PA04D ' + city) && html.includes(city + ' Museum') && html.includes(city + ' Garden'));
+  assert.ok(html.indexOf(city + ' Museum') < html.indexOf(city + ' Garden'));
+  assert.ok(!html.includes('73.42') && !html.includes('81.73'));
+  const workspace = await api(session, '/api/plans/' + session.trip.plan_id + '/workspace');
+  for (const card of workspace.body.time_cards) {
+    const hour = Math.floor(card.time_value);
+    const minute = Math.round((card.time_value % 1) * 60);
+    const label = String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0');
+    assert.ok(html.includes('<time>' + label + '</time>'));
+  }
+  const final = await api(session, '/api/trips/' + session.trip.id + '/final-plan');
+  assert.ok(html.includes('revision ' + final.body.itinerary_revision + '</p>'));
   record('export', { city, extension: path.extname(download.suggestedFilename()) });
 }
 async function invite(session) {
