@@ -16,7 +16,7 @@ No product features, schema/Alembic migrations, lockfile updates, CI changes, or
 - **Latest Main Integration Baseline:** `1e5cedebc6fa6ad47a371ddb651d8ac13f8b3e22` (`origin/main`, includes merged Planner PR #136)
 - **Branch:** `fix/as01-authorization-transaction-integrity`
 - **Code & Test Commit SHA:** `fd6982a0ddb09aefa24af9d1238a2f73d26951c7` (`fix(preferences): revalidate membership and serialize first submission (AS-01)`)
-- **Draft PR:** [#138](https://github.com/shnnzdx/Cadensy/pull/138) (targeting `main`; **not merged, not deployed**)
+- **PR:** [#138](https://github.com/shnnzdx/Cadensy/pull/138) (**merged** into `main` at `9b32a2df3841e4afede1493e4132741ffe3d65a2`; **not deployed**)
 - **Isolated Worktree:** `C:/Users/zdxzh/Desktop/capstone/worktrees/as01-authorization-transaction-integrity`
 - **Local Disposable Test DB:** Local PostgreSQL 18.4 (`localhost:5432`, database `tripsync_as01_test`, isolated from `tripsync` and `tripsync_test`)
 - **Engineering Harness:** `node harness/cli.mjs validate` passed (7 features valid)
@@ -76,6 +76,70 @@ No product features, schema/Alembic migrations, lockfile updates, CI changes, or
 
 ## Remaining Limitations
 
-- Draft PR [#138](https://github.com/shnnzdx/Cadensy/pull/138) is **not merged** and **not deployed**; passing CI proves repository integration and regression gates only, not production deployment or runtime telemetry.
+- PR [#138](https://github.com/shnnzdx/Cadensy/pull/138) is merged at `9b32a2df3841e4afede1493e4132741ffe3d65a2` and **not deployed**; passing CI and merge prove repository integration and regression gates only, not production deployment or runtime telemetry.
 - The 350ms `after_cursor_execute` barrier timeout in `test_bug04_concurrent_first_preference_submission_is_race_safe` passed cleanly in both local and Linux CI runs; it exists solely to prevent serialized post-fix runs from blocking on a barrier that the second thread cannot enter concurrently.
 - `test_agent_execution_lifecycle.py::test_cooperative_async_worker_receives_local_cancellation_after_request_timeout` exhibited a pre-existing timing flake in push run `50174469183` and passed in PR integration run `50175174717`; it is outside AS-01 scope and was not modified.
+
+---
+
+# Application Stability — AS-02: State & Lifecycle Consistency
+
+## Scope
+
+Maintenance task **AS-02** investigates, reproduces on real disposable PostgreSQL, and minimally fixes two state and lifecycle consistency bugs:
+
+- **BUG-03** — Current Plan Selection Inconsistency (`workspace_presence._require_current_plan()` and `preferences.service.scan_conflicts()`)
+- **BUG-05** — Invite Idempotency Replay Lifecycle (`invite_lifecycle._replay()`)
+
+No product features, canonical selector changes (`current_plan.py`), schema/Alembic migrations, lockfile updates, CI changes, or Agent/Planner modifications are included. AS-01's in-transaction membership revalidation remains intact.
+
+## Baseline & Isolation
+
+- **Actual Base SHA:** `9b32a2df3841e4afede1493e4132741ffe3d65a2` (`origin/main`, includes merged AS-01 PR #138)
+- **Branch:** `fix/as02-state-lifecycle-consistency`
+- **Isolated Worktree:** `C:/Users/zdxzh/Desktop/capstone/worktrees/as02-state-lifecycle-consistency`
+- **Local Disposable Test DB:** Local PostgreSQL 18.4 (`localhost:5432`, database `tripsync_as02_test`, isolated from `tripsync` and `tripsync_test`)
+- **Engineering Harness:** `node harness/cli.mjs validate` passed (7 features valid)
+
+## Evidence Status & Root Cause
+
+| Bug | Evidence Status | Root Cause | Minimal Fix |
+| --- | --- | --- | --- |
+| **BUG-03A** (`workspace_presence`) | **VERIFIED** (reproduced before fix, passed after fix) | `_require_current_plan()` ordered `Plan` by `Plan.created_at.desc(), Plan.id.desc()`, opposite to the canonical selector `current_plan_for_trip()` (`created_at ASC NULLS LAST, id ASC`). With multiple historical Plans, presence rejected the canonical earliest Plan and accepted a later non-current Plan. | Switched `_require_current_plan()` in `backend/app/domain/workspace_presence.py` to call `current_plan_for_trip(db, trip_id)`, keeping all error, card, and authorization semantics unchanged. |
+| **BUG-03B** (`preferences.service`) | **VERIFIED** (reproduced before fix, passed after fix) | `scan_conflicts()` executed an unordered `select(Plan).where(Plan.trip_id == membership.trip_id)`, returning whichever Plan appeared first in PostgreSQL heap order instead of the canonical Current Plan. | Switched `scan_conflicts()` in `backend/app/domain/preferences/service.py` to call `current_plan_for_trip(db, membership.trip_id)`, matching `_mark_existing_plan_for_refresh()` and leaving AS-01's `_lock_and_revalidate_membership()` untouched. |
+| **BUG-05** (`invite_lifecycle`) | **VERIFIED** (reproduced before fix, passed after fix) | `_replay()` had a special branch (`if live is not None and live.id == prior.id:`) that hardcoded `"active_hmac"` and invoked `_token_for_active("active_hmac", prior)` before classifying true lifecycle state. When an unrevoked invite was `early_expired` (`final_plan_approved_at` set) or `window_expired` (past 180d window) and its HMAC key was missing, replay raised `InviteHmacUnavailable` (HTTP `503`) instead of returning the terminal lifecycle status without a token. | Removed the redundant special branch in `backend/app/domain/trips/invite_lifecycle.py` so `_replay()` always classifies `(trip, live, _now())` via `_classify()` first and calls `_token_for_active(status, live)` only for genuine `active_hmac` invites. Active invites with missing keys still fail closed (`503`); superseded-key replay retains current-snapshot behavior. |
+
+## Before / After Regression Evidence
+
+### Local Before-Fix Reproduction (`9b32a2df3841e4afede1493e4132741ffe3d65a2`)
+- Command: `pytest tests/test_as02_state_lifecycle_consistency.py -v --tb=short` on `tripsync_as02_test`
+- Result: **5 failed, 3 passed** (`3.79s`)
+  - BUG-03A: `test_bug03_workspace_presence_uses_canonical_earliest_plan_and_rejects_later_plan` and `test_bug03_same_created_at_follows_plan_id_tie_breaker` raised `WorkspacePresenceError: Presence not found` on the canonical Current Plan.
+  - BUG-03B: `test_bug03_scan_conflicts_selects_canonical_plan_despite_heap_order_and_excludes_removed` scanned the later non-canonical Plan (`Later Plan Conflicting Item`).
+  - BUG-05: `test_bug05_early_expired_replay_with_missing_key_returns_lifecycle_without_token` and `test_bug05_window_expired_replay_with_missing_key_returns_lifecycle_without_token` returned HTTP `503 {"detail":"invite_hmac_unavailable"}` instead of HTTP `200` with terminal lifecycle status and no token.
+
+### Local After-Fix & Regression Results (`tripsync_as02_test`)
+- **AS-02 + AS-01 + collaboration / preferences / Option C / workspace-cards regressions:**
+  - Command: `pytest tests/test_as02_state_lifecycle_consistency.py tests/test_as01_authorization_transaction_integrity.py tests/test_realtime_collaboration.py tests/test_preferences.py tests/test_option_c_invite_recovery_postgres.py tests/test_option_c_final_plan_postgres.py tests/test_workspace_cards.py -q --tb=short`
+  - Result: **82 passed, 0 failed** (`39.05s`) — **EXECUTED-PASS**.
+- **Full local backend regression (including offline Chat & Planner Agent compatibility):**
+  - Command: `pytest -q --tb=short` on `tripsync_as02_test`
+  - Result: **1511 passed, 1 failed, 10 warnings** (`259.26s`). Zero fixture pollution, zero code/test failures; the sole local failure is `test_cd01_delivery_safety.py::test_release_evidence_accepts_activation_upgrade_and_rejects_the_old_head` because `jq` is not installed on Windows `PATH` (verified by Linux CI).
+
+## Planner Isolation & Scope Guard
+
+- **Current open parallel PR:** [PR #139](https://github.com/shnnzdx/Cadensy/pull/139) (`codex/pa05-holdout-live`, 11 files in `AI_enhanced/next-generation-agent/`, `backend/evals/planner/`, and `backend/tests/test_pa05_*`).
+- **AS-02 Changed Files (strictly within allowlist):**
+  - `backend/app/domain/workspace_presence.py`
+  - `backend/app/domain/preferences/service.py`
+  - `backend/app/domain/trips/invite_lifecycle.py`
+  - `backend/tests/test_as02_state_lifecycle_consistency.py`
+  - `application_docs/tasks/application-stability/README.md`
+- **Frozen paths modified:** No (`current_plan.py`, `backend/app/agents/`, `backend/evals/`, `AI_enhanced/`, Models, Alembic migrations, lockfiles, CI, AWS untouched).
+- **Parallel PR #139 file overlap:** No (0 overlapping files).
+- **Offline Agent compatibility:** All offline Chat & Planner Agent tests passed in local full regression (`1511/1511` non-`jq` tests). Zero paid provider calls made.
+
+## Remaining Limitations
+
+- Local Windows environment lacks `jq` on `PATH`, so `test_cd01_delivery_safety.py::test_release_evidence_accepts_activation_upgrade_and_rejects_the_old_head` is verified on Linux CI.
+- AS-02 remains on a Draft PR targeting `main` (**not merged, not deployed**); passing CI verifies repository integration and regression gates only.

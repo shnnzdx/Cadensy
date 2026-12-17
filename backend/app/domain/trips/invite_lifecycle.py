@@ -217,13 +217,11 @@ def retrieve_invite(db: Session, trip_id: str, organizer: TripMembership) -> Inv
 
 
 def _replay(db: Session, trip: Trip, prior: InviteLink) -> InviteSnapshot:
-    """Same Idempotency-Key returns the original invite and does not mint."""
+    """Same Idempotency-Key returns the current lifecycle snapshot without minting."""
 
+    del prior
     unrevoked = _lock_unrevoked(db, trip.id)
     live = unrevoked[0] if unrevoked else None
-    if live is not None and live.id == prior.id:
-        token = _token_for_active("active_hmac", prior)
-        return _snapshot(trip, prior, token, idempotent_replay=True)
     status, can_replace, can_create = _classify(trip, live, _now())
     return _snapshot(
         trip,
