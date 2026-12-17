@@ -55,4 +55,8 @@ The [acceptance report](phases/PA-04D_PRODUCT_ACCEPTANCE.md) records real Chromi
 
 ## PA-05A evaluation preparation
 
-The [baseline record](phases/PA-05A_REAL_WORLD_EVALUATION.md) records Pilot 04's zero-paid dry run, proposed limits, independent live cases and historical failure hypotheses. No new paid results are available.
+The [baseline record](phases/PA-05A_REAL_WORLD_EVALUATION.md) records Pilot 04's zero-paid dry run, proposed limits, independent live cases and historical failure hypotheses. The subsequent authorized execution is recorded below.
+
+## PA-05A Pilot 04 controlled results
+
+The [authorized run](../../backend/evals/reports/pa05a_pilot04_controlled_v1/) at code `b0320b9c695de51eefcbb0952f0993eb1c25a6d5` produced 0/3 full plans, 36 main attempts, 21 frozen requests and no live or judge calls. Reported-token cost is estimated at $0.021032 off-peak or $0.042064 peak. Cost per successful plan is undefined. See the [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md) for case findings and comparison limits.

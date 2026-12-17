@@ -2,7 +2,7 @@
 
 ## Status and decisions
 
-Preparation complete locally. No paid model calls or live provider calls were made. Pilot 04 and any live experiment require separate Owner authorization. No production activation, deployment, Legacy deletion or Planner intelligence changes were made.
+The preparation checkpoint made no paid model or live provider calls. Pilot 04 was subsequently authorized and executed once, as recorded below. Live experiments remain unauthorized. No production activation, deployment, Legacy deletion or Planner intelligence changes were made.
 
 Main baseline `6977435f769df1781776a34e0996b492ed672060` contains [PR #135](https://github.com/shnnzdx/Cadensy/pull/135). [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50122387504) passed. PA-04 is COMPLETE — Controlled Product Engineering & Acceptance.
 
@@ -64,7 +64,7 @@ Evidence comes from the immutable [PA-04C frozen report](../../../backend/evals/
 
 Pilot 01/02/03 each used single samples, with differing graders and code. Pilot 03's 2/3 is historical evidence, not a current success rate. No improvement is claimed from this dry run.
 
-## Verification and next experiment
+## Preparation verification and proposed experiment
 
 Focused evaluation tests and relevant PA-02D regressions passed 27 tests. `pip check` passed and Harness validation passed for 7 features. The existing focused test suite includes a scripted offline evaluation in memory. No frozen report was overwritten. No live or paid experiment ran.
 
@@ -73,3 +73,42 @@ After Owner authorization, run one Pilot 04 with the shared configuration and re
 ## Engineering decisions
 
 DeepSeek is the existing product choice, reducing confounding and cost of comparison. Offline and Controlled isolate deterministic regressions and model behavior. Live adds changing external facts and needs independent verification. Frozen Oracles remain hidden from the Agent and graders remain independent of runtime validation. Trace boundaries distinguish evidence acquisition, planning and validation failures. Quality and constraint satisfaction come first, with latency and estimated cost reported alongside outcomes.
+
+## Pilot 04 — authorized controlled execution
+
+One run completed on 2026-12-17 at code SHA `b0320b9c695de51eefcbb0952f0993eb1c25a6d5`, with a clean worktree at launch. The Owner authorized $1.00 and the process-only model override to `deepseek-v4-flash`. The approved fingerprint `e500b82fcab98c83bfd212a205f66270f2096b356cda90c8dedb00d3edb12d90` matched. The official HTTPS endpoint was used. The provider returned model name `deepseek-flash` and system fingerprint `73542ed2c8053d571c85d712aa4ac397`. The response did not establish a more specific model revision.
+
+The [report](../../../backend/evals/reports/pa05a_pilot04_controlled_v1/) contains the manifest, summary, cases, traces and failure analysis. All three cases reached the 12-main-attempt limit. There were no summary, live-provider or judge calls. No experiment was repeated.
+
+| Case | Independent result | Runtime validation | Time | Main / research |
+| --- | --- | --- | --- | --- |
+| S03 | Incomplete, required fact recall 0 | Missing draft | 16.357 s | 12 / 7 |
+| P02 | Incomplete, minimum activities passed | `UNFILLED_PLANNING_NEEDS` | 16.436 s | 12 / 4 |
+| R02 | Incomplete, minimum activities passed | Valid draft | 13.420 s | 12 / 10 |
+
+Full planning success was 0/3. False completions and false infeasibilities were both zero. Fact precision was unmeasured for all cases; only S03 had a required fact denominator. P02 and R02 passed the recorded fulfillment, applicable hard-constraint and grounding subchecks. R02's valid draft did not become a completed outcome. These subchecks do not establish full success.
+
+### Usage and cost
+
+| Case | Input | Cache hit / miss | Output | Estimated off-peak / peak USD |
+| --- | ---: | ---: | ---: | ---: |
+| S03 | 95,614 | 63,360 / 32,254 | 1,174 | 0.005733 / 0.011465 |
+| P02 | 106,277 | 68,992 / 37,285 | 2,303 | 0.007182 / 0.014363 |
+| R02 | 111,561 | 66,176 / 45,385 | 1,853 | 0.008118 / 0.016236 |
+| Total | 313,452 | 198,528 / 114,924 | 5,330 | 0.021032 / 0.042064 |
+
+The estimates use provider-reported tokens and [published rates](https://api-docs.deepseek.com/quick_start/pricing/). They are not invoices. Cost per successful plan is undefined because there were zero full successes. Provider charges were not independently reconciled. Total sequential case latency was 46.213 s. No context edits, summaries, optimization invocations or repair invocations were observed.
+
+### Case findings
+
+- **S03** found place and web search results, but page extraction returned `extract_unavailable`. No fact was recorded and no draft formed. The missing draft and zero required-fact recall agree with the independent failure. Research consumed the available turns. Whether extraction availability or the research-to-draft decision was decisive remains unproven.
+- **P02** found two places and obtained a driving route after one unavailable route response. A two-activity draft appeared at 12.649 s. Validation at 13.303 s reported `UNFILLED_PLANNING_NEEDS`; two subsequent evidence reads preceded the cap. The independent fulfillment subcheck passed while the runtime rejected the draft and full outcome remained incomplete. No repair was invoked.
+- **R02** had two empty place searches, then a place result, web pages and one source-cited supported fact. A one-activity draft appeared at 11.665 s and validated at 12.605 s. A subsequent evidence read preceded termination without completion. The runtime's valid draft and independent subchecks agree, while full planning success remained false. No optimization or repair was invoked.
+
+The model wall times observed were 16.003 s, 16.073 s and 13.057 s respectively. Time to first valid draft was unobserved for S03 and P02 and 12.605 s for R02, after 11 main attempts. No-progress repetition was not independently measured. Repeated evidence reads and empty searches are observable signals, not proof that every repeat was unnecessary.
+
+### Comparison and hypotheses
+
+Pilot 03 passed S03 and P02 and failed R02. Its P02 submitted on the last legal turn, while R02 formed no draft. Pilot 04 produced a valid R02 draft and an invalid P02 draft, with S03 still lacking the required evidence. Runtime code, deadline, context profile, grader and possibly served model revision differ. Each case has one stochastic sample. No statistically significant improvement or single-mechanism cause is established.
+
+The strongest observed bottleneck is the 12-attempt cap in all three cases, well before the 120 s deadline. Proposed investigations for Architect review are the research-to-draft transition for S03, the unfilled-needs feedback and repair path for P02, and the valid-draft-to-submit transition for R02. These are hypotheses for future controlled tests. No optimization or additional pilot was performed.

@@ -56,3 +56,7 @@ Architect approved [#135](https://github.com/shnnzdx/Cadensy/pull/135) at `d05ae
 PA-04D merged at `6977435f769df1781776a34e0996b492ed672060`; [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50122387504) passed six jobs. PA-04 is COMPLETE — Controlled Product Engineering & Acceptance. The previous approval checkpoint is retained above.
 
 The [PA-05A record](phases/PA-05A_REAL_WORLD_EVALUATION.md) documents the zero-paid Pilot 04 plan and live evaluation limits. Await Owner authorization before any paid call. Live execution remains disabled pending independent fact review. No production activation or deployment was performed.
+
+## PA-05A Pilot 04 closeout
+
+The Owner authorized one $1.00 controlled pilot. The [report](../../backend/evals/reports/pa05a_pilot04_controlled_v1/) binds code `b0320b9c695de51eefcbb0952f0993eb1c25a6d5`. S03, P02 and R02 all reached the main-call cap with 0/3 full plans. The [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md) records the evidence, cost estimates and hypotheses for Architect review. No rerun, optimization, Live evaluation, deployment or merge was performed.
