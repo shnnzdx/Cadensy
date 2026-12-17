@@ -1,0 +1,353 @@
+{
+  "source_sha": "5e294f3b4c6c5e17e13336e5459d2bcf62af6704",
+  "source_clean_excluding_generated_preview": true,
+  "selection": "ALL",
+  "runtime": "real-next-planner-and-generation-runner",
+  "model": "pa04d-scripted-v1",
+  "providers": "pa04d-frozen-v1",
+  "browser": "chromium",
+  "results": [
+    {
+      "step": "login"
+    },
+    {
+      "step": "create-form"
+    },
+    {
+      "step": "create",
+      "city": "Chicago",
+      "status": 200
+    },
+    {
+      "step": "preferences-saved"
+    },
+    {
+      "step": "generate-admitted",
+      "status": 202,
+      "state": "queued"
+    },
+    {
+      "step": "workspace-visible"
+    },
+    {
+      "step": "publication-evidence",
+      "activities": 2,
+      "times": 2,
+      "published": true,
+      "revision": 1,
+      "place_identities": 2,
+      "bound_routes": 1,
+      "route_buffers": [
+        10
+      ],
+      "range_costs": 1,
+      "unknown_costs": 0,
+      "routes": 1,
+      "hours": 2,
+      "members": 1
+    },
+    {
+      "step": "time-edited",
+      "index": 1
+    },
+    {
+      "step": "time-edited",
+      "index": 1
+    },
+    {
+      "step": "export",
+      "city": "Chicago",
+      "extension": ".html"
+    },
+    {
+      "step": "A",
+      "result": "PASS",
+      "level": "L3"
+    },
+    {
+      "step": "login"
+    },
+    {
+      "step": "create-form"
+    },
+    {
+      "step": "create",
+      "city": "New York City",
+      "status": 200
+    },
+    {
+      "step": "login"
+    },
+    {
+      "step": "member-joined"
+    },
+    {
+      "step": "login"
+    },
+    {
+      "step": "member-joined"
+    },
+    {
+      "step": "preferences-saved"
+    },
+    {
+      "step": "preferences-saved"
+    },
+    {
+      "step": "preferences-saved"
+    },
+    {
+      "step": "generate-admitted",
+      "status": 202,
+      "state": "queued"
+    },
+    {
+      "step": "workspace-visible"
+    },
+    {
+      "step": "publication-evidence",
+      "activities": 2,
+      "times": 2,
+      "published": true,
+      "revision": 3,
+      "place_identities": 2,
+      "bound_routes": 1,
+      "route_buffers": [
+        10
+      ],
+      "range_costs": 1,
+      "unknown_costs": 0,
+      "routes": 1,
+      "hours": 2,
+      "members": 3
+    },
+    {
+      "step": "B-workspace",
+      "result": "PASS",
+      "level": "L3"
+    },
+    {
+      "step": "time-edited",
+      "index": 1
+    },
+    {
+      "step": "time-edited",
+      "index": 1
+    },
+    {
+      "step": "time-edited",
+      "index": 0
+    },
+    {
+      "step": "time-edited",
+      "index": 0
+    },
+    {
+      "step": "export",
+      "city": "New York City",
+      "extension": ".html"
+    },
+    {
+      "step": "F",
+      "result": "PASS",
+      "level": "L3"
+    },
+    {
+      "step": "B",
+      "result": "PASS",
+      "level": "L3"
+    },
+    {
+      "step": "login"
+    },
+    {
+      "step": "create-form"
+    },
+    {
+      "step": "create",
+      "city": "Tokyo",
+      "status": 200
+    },
+    {
+      "step": "login"
+    },
+    {
+      "step": "member-joined"
+    },
+    {
+      "step": "preferences-saved"
+    },
+    {
+      "step": "generate-admitted",
+      "status": 202,
+      "state": "queued"
+    },
+    {
+      "step": "workspace-visible"
+    },
+    {
+      "step": "publication-evidence",
+      "activities": 2,
+      "times": 2,
+      "published": true,
+      "revision": 2,
+      "place_identities": 2,
+      "bound_routes": 1,
+      "route_buffers": [
+        10
+      ],
+      "range_costs": 1,
+      "unknown_costs": 0,
+      "routes": 1,
+      "hours": 2,
+      "members": 2
+    },
+    {
+      "step": "preferences-saved"
+    },
+    {
+      "step": "C",
+      "result": "PASS",
+      "level": "L3"
+    },
+    {
+      "step": "login"
+    },
+    {
+      "step": "create-form"
+    },
+    {
+      "step": "create",
+      "city": "Unverified",
+      "status": 200
+    },
+    {
+      "step": "preferences-saved"
+    },
+    {
+      "step": "generate-admitted",
+      "status": 202,
+      "state": "queued"
+    },
+    {
+      "step": "D-case",
+      "case": "Unverified",
+      "state": "blocked",
+      "reason": "REQUIRED_BUDGET_UNVERIFIED"
+    },
+    {
+      "step": "login"
+    },
+    {
+      "step": "create-form"
+    },
+    {
+      "step": "create",
+      "city": "Violated",
+      "status": 200
+    },
+    {
+      "step": "preferences-saved"
+    },
+    {
+      "step": "generate-admitted",
+      "status": 202,
+      "state": "queued"
+    },
+    {
+      "step": "D-case",
+      "case": "Violated",
+      "state": "blocked",
+      "reason": "REQUIRED_BUDGET_EXCEEDED"
+    },
+    {
+      "step": "login"
+    },
+    {
+      "step": "create-form"
+    },
+    {
+      "step": "create",
+      "city": "Optional",
+      "status": 200
+    },
+    {
+      "step": "preferences-saved"
+    },
+    {
+      "step": "generate-admitted",
+      "status": 202,
+      "state": "queued"
+    },
+    {
+      "step": "D-case",
+      "case": "Optional",
+      "state": "succeeded",
+      "reason": null
+    },
+    {
+      "step": "D",
+      "result": "PASS",
+      "level": "L3 + L2 + L1",
+      "scope": "budget and optional cost in browser; goal, proof and stale input in integration and contract tests"
+    },
+    {
+      "step": "login"
+    },
+    {
+      "step": "create-form"
+    },
+    {
+      "step": "create",
+      "city": "Chicago",
+      "status": 200
+    },
+    {
+      "step": "create-form"
+    },
+    {
+      "step": "create",
+      "city": "Lifecycle",
+      "status": 200
+    },
+    {
+      "step": "login"
+    },
+    {
+      "step": "member-joined"
+    },
+    {
+      "step": "preferences-saved"
+    },
+    {
+      "step": "generate-admitted",
+      "status": 202,
+      "state": "queued"
+    },
+    {
+      "step": "publication-evidence",
+      "activities": 2,
+      "times": 2,
+      "published": true,
+      "revision": 2,
+      "place_identities": 2,
+      "bound_routes": 1,
+      "route_buffers": [
+        10
+      ],
+      "range_costs": 1,
+      "unknown_costs": 0,
+      "routes": 1,
+      "hours": 2,
+      "members": 2
+    },
+    {
+      "step": "E",
+      "result": "PASS",
+      "level": "L3",
+      "connections": 2,
+      "statusReads": 12
+    }
+  ],
+  "exit_code": 0
+}

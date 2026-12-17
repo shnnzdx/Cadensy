@@ -1,3 +1,4 @@
+import { isEmptyInitialWorkspace } from './initialPlanningView.js'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTripApp } from '../TripAppState.jsx'
@@ -897,7 +898,9 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
   const generationDisclosure = isOrganizer && app.generationRun?.state === 'succeeded'
     ? generationDisclosureText(app.generationRun.disclosures) : ''
 
-  if (!app.loading.initial && view.days.length === 0) return <NewTripPlan currentTrip={currentTrip}/>
+  // Date placeholders can exist before the first publication. Use the
+  // confirmed workspace to distinguish those days from an initialized plan.
+  if (!app.loading.initial && (view.days.length === 0 || isEmptyInitialWorkspace(app.workspaceSnapshot))) return <NewTripPlan currentTrip={currentTrip}/>
 
   const totalStops = view.days.reduce((total, day) => total + day.items.length, 0)
   const memberCount = currentTrip.people || 1

@@ -2,7 +2,7 @@
 
 *Design the travel intelligence first. Choose tools and frameworks to serve it.*
 
-**Status:** PA-01–PA-03C merged; PA-03D locally implemented, review pending. [Phase records](README.md) · [Architect continuation](HANDOFF.md). The original architecture plan below is dated; phase records supersede candidate mechanisms and pending statuses. PA-01 selected native LangChain middleware with LangGraph rather than installing Deep Agents. No production integration is implied.
+**Status:** PA-04D controlled product engineering and acceptance is Architect approved in [#135](https://github.com/shnnzdx/Cadensy/pull/135); Owner merge is pending. [Phase records](README.md) · [Architect continuation](HANDOFF.md). Historical architecture checkpoints below retain their original context. No production activation is implied.
 
 *Original architecture source: [lines 49–177](https://github.com/shnnzdx/Cadensy/blob/40e83f95ad8fa8a86495b6c3ac25cfb6cc3f7b85/AI_enhanced/next-generation-agent/PLANNER_AGENT_DESIGN.md#L49-L177).*
 
@@ -196,3 +196,9 @@ The product selects the runtime through trusted server configuration. Initial pl
 ## PA-04C generation lifecycle
 
 The Next path accepts a durable PostgreSQL run, executes through the existing Planner and publishes under the shared product and run fences. The existing SSE stream invalidates authorized status. Legacy remains synchronous and default. See the [phase record](phases/PA-04C_GENERATION_LIFECYCLE.md) for limits and measured results.
+
+## PA-04D product acceptance
+
+The [integrated acceptance record](phases/PA-04D_PRODUCT_ACCEPTANCE.md) exercises the real product journey with controlled external intelligence. Initial workspace eligibility shares the publication history check. Collaborative approval can retain a temporary overlap while fresh export validation blocks it. The Next runtime remains opt-in.
+
+Architect approved PA-04D at `d05ae7e94062a52785a3d998854191529973b987`. [Final CI](https://github.com/shnnzdx/Cadensy/actions/runs/50110417213) passed all six jobs. PA-04 reaches COMPLETE — Controlled Product Engineering & Acceptance after Owner merge. PA-05 and production activation require separate authorization.

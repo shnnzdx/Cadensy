@@ -42,3 +42,11 @@ Draft [PR #134](https://github.com/shnnzdx/Cadensy/pull/134) contains FIX-01–0
 ## PA-04C final disclosure closeout
 
 FIX-05 separates lifecycle versions from current authorization projections. Successful publication rechecks the organizer's current preference-submission disclosure. The workspace notice follows the latest projection. [Draft PR #134](https://github.com/shnnzdx/Cadensy/pull/134) remains open for Architect Final Review. See the [phase record](phases/PA-04C_GENERATION_LIFECYCLE.md) for verification and [PR checks](https://github.com/shnnzdx/Cadensy/pull/134/checks) for final CI. PA-04D remains separately authorized.
+
+## PA-04D local review
+
+PA-04C merged through [#134](https://github.com/shnnzdx/Cadensy/pull/134) at `c46b9f31411aa509da4f984dd8ed6b1642399562`. [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50086162489) passed six jobs. The [PA-04D record](phases/PA-04D_PRODUCT_ACCEPTANCE.md) describes controlled product acceptance, targeted repairs and limits. Await Architect Review. PA-05 requires separate authorization. No production activation, live evaluation or Legacy retirement occurred.
+
+## PA-04D Architect final approval
+
+Architect approved [#135](https://github.com/shnnzdx/Cadensy/pull/135) at `d05ae7e94062a52785a3d998854191529973b987`. [Final CI](https://github.com/shnnzdx/Cadensy/actions/runs/50110417213) passed six jobs. The PR is ready for Owner merge. After merge, record the actual merge commit and Main CI in the existing phase records. PA-04 then closes as COMPLETE — Controlled Product Engineering & Acceptance. PA-05 awaits Owner and Architect research and architecture discussion. No paid evaluation, live provider experiment, production activation, deployment or Legacy deletion is authorized.

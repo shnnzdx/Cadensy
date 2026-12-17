@@ -12,7 +12,7 @@ It is not an AI framework, the product's PydanticAI runtime, a replacement for C
 
 | Feature slices | Local browser flows | Source of truth |
 | :--- | :--- | :--- |
-| 5 | 3 | [`feature-map.json`](feature-map.json) |
+| 7 | 4 | [`feature-map.json`](feature-map.json) |
 
 *Repository baseline reviewed December 11, 2026. Counts describe mapped capabilities, not test results.*
 
@@ -86,12 +86,13 @@ Every entry links a real implementation boundary to executable evidence.
 | `assistant.durable-conversation` | Local runtime safety guards | Available |
 | `plan.canvas-browser-acceptance` | Canvas gesture contract | Available |
 | `frontend.product-browser-acceptance` | Embedded workspace integration | Available |
+| `planner.product-acceptance` | Next Planner product journey | Available |
 
 The map additionally declares relevant source/test anchors, expected invariants and recovery guidance. A mapped test anchor is not necessarily a test invoked by `verify --run`; use the declared command list to determine execution scope. Direct editing has no dedicated runtime entry, although the separate Canvas browser flow exercises relevant direct-edit behavior.
 
 ## Local browser acceptance
 
-The three runtime entries share the same [guarded PowerShell driver](../backend/scripts/run_pr06b4_local_e2e.ps1). They use the actual local frontend, backend, PostgreSQL and Chromium with synthetic fixtures and a deterministic fake assistant runtime.
+The browser runtime entries share the same [guarded PowerShell driver](../backend/scripts/run_pr06b4_local_e2e.ps1). They use the actual local frontend, backend, PostgreSQL and Chromium with synthetic fixtures and a deterministic fake assistant runtime.
 
 ```powershell
 # Inspect requirements; no runtime execution.
@@ -101,6 +102,7 @@ node harness/cli.mjs runtime assistant.durable-conversation
 node harness/cli.mjs runtime assistant.durable-conversation --run
 node harness/cli.mjs runtime plan.canvas-browser-acceptance --run
 node harness/cli.mjs runtime frontend.product-browser-acceptance --run
+node harness/cli.mjs runtime planner.product-acceptance --run
 ```
 
 ```mermaid
@@ -213,3 +215,5 @@ The current Harness is intentionally small. Preserve existing source ownership, 
 ---
 
 *Cadensy — One plan. Every voice.*
+
+The Planner acceptance driver uses a separate guarded Next composition with scripted model and frozen providers. Its redacted results and actual evidence levels are recorded in the [PA-04D phase record](../AI_enhanced/next-generation-agent/phases/PA-04D_PRODUCT_ACCEPTANCE.md).

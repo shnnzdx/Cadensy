@@ -44,3 +44,11 @@ The [frozen report](../../backend/evals/reports/pa04c_offline_v1/) binds clean c
 ## PA-04C Architect closeout
 
 The [frozen offline report](../../backend/evals/reports/pa04c_architect_closeout_offline_v1/) binds clean code `1d4d82fb814bb07e3d62fca845b5d90127d4edf9`. It retains 10/16 passes, seven full plans, zero false completions and infeasibilities, zero safety violations and one historical validator false positive. No paid calls were made. The [actual dispatcher report](../../backend/evals/reports/pa04c_actual_dispatcher_v1.json) measures a single controlled, deliberately held execution through the running dispatcher. The earlier blocking comparison remains preserved.
+
+## PA-04D controlled product acceptance
+
+The [acceptance report](phases/PA-04D_PRODUCT_ACCEPTANCE.md) records real Chromium, API, PostgreSQL and Runner evidence with scripted intelligence. The historical frozen 10/16 evaluation was not rerun. Planner intelligence, Validator, dataset and grader were unchanged. No live or paid evaluation was performed.
+
+## PA-04D Architect approval
+
+[PR #135](https://github.com/shnnzdx/Cadensy/pull/135) was approved at `d05ae7e94062a52785a3d998854191529973b987`. [Final CI](https://github.com/shnnzdx/Cadensy/actions/runs/50110417213) passed six jobs. The [phase record](phases/PA-04D_PRODUCT_ACCEPTANCE.md) preserves the controlled A–F evidence and limitations. No new frozen evaluation was run. The actual merge commit and Main CI remain to be recorded after Owner merge.
