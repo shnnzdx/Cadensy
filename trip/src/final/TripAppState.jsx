@@ -2486,6 +2486,11 @@ export function TripAppProvider({ children }) {
     const tripId = resolveActiveTripId()
     setLoading(current => ({ ...current, action: true }))
     setError('')
+    const scope = generationRun.begin('action')
+    if (!scope) {
+      setLoading(current => ({ ...current, action: false }))
+      return
+    }
     try {
       const key = generationKeysRef.current.get(tripId) || createIdempotencyKey()
       generationKeysRef.current.set(tripId, key)
@@ -2494,17 +2499,20 @@ export function TripAppProvider({ children }) {
       })
       generationKeysRef.current.delete(tripId)
       if (result.run_id) {
-        generationRun.receive(result)
-        return result
+        return generationRun.receive(scope, result) ? result : null
       }
+      if (!generationRun.receive(scope, undefined)) return null
       await Promise.all([refreshPlan(), refreshTrip(), refreshUpdates()])
       const disclosure = generationDisclosureText(result.disclosure_codes)
       if (disclosure) notify(disclosure)
       return result
+    } catch (error) {
+      if (generationRun.receive(scope, undefined, error)) throw error
+      return null
     } finally {
       setLoading(current => ({ ...current, action: false }))
     }
-  }, [notify, refreshPlan, refreshTrip, refreshUpdates, requestJson, resolveActiveTripId, generationRun.receive])
+  }, [notify, refreshPlan, refreshTrip, refreshUpdates, requestJson, resolveActiveTripId, generationRun.begin, generationRun.receive])
 
   const remindMember = useCallback(async targetMembershipId => {
     const tripId = resolveActiveTripId()

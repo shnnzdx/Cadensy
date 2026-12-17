@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTripApp } from '../TripAppState.jsx'
+import { generationOutcomeText, generationRequestErrorText } from '../tripContextClientError.js'
 import { generationIsActive, generationPhaseText } from '../useGenerationRun.js'
 import TripMap from '../TripMap.jsx'
 import { resolveTripCover, tripCoverImageUrlForVariant } from '../trip-cover.js'
@@ -416,9 +417,10 @@ function NewTripPlan({ currentTrip }) {
   const canGenerate = isOrganizer && meSubmitted && !app.loading.action && !generation
   const generationAction = async action => {
     try {
+      setGenerateError('')
       await action()
     } catch (err) {
-      setGenerateError(generateItineraryErrorText(err))
+      setGenerateError(generationRequestErrorText(err))
     }
   }
   const progressText = `${submitted} of ${total} people have shared what they need.`
@@ -522,7 +524,8 @@ function NewTripPlan({ currentTrip }) {
         <strong>{running ? generationPhaseText[generation.phase] || 'Preparing the planning run'
           : 'Generation ' + generation.state.replaceAll('_', ' ')}</strong>
         {generation.cancellation_requested && running && <p>Cancellation requested</p>}
-        {generation.safe_reason_code && <p>{generation.safe_reason_code.replaceAll('_', ' ').toLowerCase()}</p>}
+        {!running && generation.state !== 'succeeded' && <p>{generationOutcomeText(generation)}</p>}
+        {!running && generation.state !== 'succeeded' && !generation.retry_available && generation.attempt_limit_reached && <p>This planning run has reached its limit of three attempts.</p>}
         {generation.cancellation_available && <Button secondary onClick={() => generationAction(app.cancelGeneration)}>Cancel generation</Button>}
         {generation.retry_available && <Button secondary onClick={() => generationAction(app.retryGeneration)}>Retry generation</Button>}
       </div>}

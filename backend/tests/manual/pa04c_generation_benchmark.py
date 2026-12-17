@@ -15,8 +15,6 @@ from app.domain.plans import generation_runs as runs, planner_integration as int
 from app.jobs.planning_generation import execute_claim
 from tests.test_planner_pa04b_integration import product
 
-pytestmark = pytest.mark.skipif(os.getenv('CADENSY_RUN_LIFECYCLE_BENCHMARK') != '1',
-                                reason='Explicit local controlled benchmark only')
 
 
 def process_peak_working_set_bytes():
@@ -44,6 +42,7 @@ def process_peak_working_set_bytes():
 
 
 def test_controlled_generation_benchmark(product, monkeypatch, tmp_path):
+    assert os.getenv('CADENSY_RUN_LIFECYCLE_BENCHMARK') == '1', 'Explicit local controlled benchmark only'
     factory, client, headers, trip, _ = product
     engine = factory.kw['bind']
     lock = Lock()

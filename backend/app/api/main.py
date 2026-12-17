@@ -121,8 +121,10 @@ async def lifespan(app: FastAPI):
     await realtime_listener.start()
     generation_runner = None
     generation_task = None
+    app.state.generation_runner = None
     if os.getenv("CADENSY_DISABLE_GENERATION_RUNNER") != "1" and os.getenv("CADENSY_PLANNER_RUNTIME", "legacy").strip().lower() == "next":
         generation_runner = GenerationRunner(SessionLocal)
+        app.state.generation_runner = generation_runner
         generation_task = asyncio.create_task(generation_runner.serve())
     task = None
     if os.getenv("DISABLE_SCHEDULER") != "1":
@@ -2487,6 +2489,9 @@ def generate_trip_plan(
                 db.close()
                 with SessionLocal.begin() as session:
                     result = generation_runs.start(session, trip_id, actor_id, idempotency_key)
+                runner = getattr(app.state, 'generation_runner', None)
+                if runner:
+                    runner.notify()
                 return JSONResponse(result, status_code=202 if result['state'] in generation_runs.ACTIVE else 200)
             payload = initial_publication.generate_legacy(db, trip_id, me.id, idempotency_key,
                                                          _generator_result_out)
@@ -2563,6 +2568,9 @@ def retry_generation_run(trip_id: str, run_id: str, db: Session = Depends(get_se
     except initial_publication.PublicationError as exc:
         raise HTTPException(exc.status, {"code": exc.code}) from exc
     result = _generation_response(db, lambda: generation_runs.start(db, trip_id, me.id, idempotency_key, run_id))
+    runner = getattr(app.state, 'generation_runner', None)
+    if runner:
+        runner.notify()
     return JSONResponse(result, status_code=202 if result['state'] in generation_runs.ACTIVE else 200)
 
 

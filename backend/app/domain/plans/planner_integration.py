@@ -175,6 +175,20 @@ def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None, ru
         raise
     except Exception:
         raise PublicationError('RUNTIME_CONFIGURATION_ERROR', 503) from None
+    # Recheck immediately before entering the external runtime. The transaction
+    # ends before any model or provider call is made.
+    if run_context:
+        from . import generation_runs as runs
+        if run_context.get('shutdown') and run_context['shutdown'].is_set():
+            raise PublicationError('SHUTDOWN')
+        with session_factory.begin() as db:
+            fresh = read_snapshot(db, trip_id, actor_id, key)
+            if (isinstance(fresh, dict) or fresh.fingerprint != run_context['fingerprint']
+                    or fresh.facts_revision != run_context['facts_revision'] or fresh.plan_id != run_context['plan_id']):
+                raise PublicationError('STALE_INPUT')
+            runs.guard(db, trip_id, run_context['id'], run_context['owner'], run_context['fence'])
+        if (cancel_event and cancel_event.is_set()) or (run_context.get('shutdown') and run_context['shutdown'].is_set()):
+            raise PublicationError('CANCELLED')
     candidates, diagnostics = [], []
     request = PlannerRequest(trip_id=trip_id, actor_membership_id=actor_id,
         goal='Plan the confirmed trip dates using the authorized trip preferences.',
@@ -207,9 +221,10 @@ def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None, ru
     if cancel_event is not None and cancel_event.is_set():
         raise PublicationError('CANCELLED')
     if result.status is not PlannerOutcomeStatus.COMPLETED or len(candidates) != 1:
-        code = result.status.value.upper()
+        code = 'PLANNING_BLOCKED'
         if result.metrics and result.metrics.termination_reason.value != 'normal_completion':
-            code = 'EXECUTION_INTERRUPTED'
+            termination = result.metrics.termination_reason.value
+            code = 'EXECUTION_TIMEOUT' if 'deadline' in termination or 'timeout' in termination else 'EXECUTION_INTERRUPTED'
         reason = ('A required budget could not be verified from available cost evidence.'
                   if 'REQUIRED_BUDGET_UNVERIFIED' in diagnostics else
                   'A required budget could not be met.' if 'REQUIRED_BUDGET_EXCEEDED' in diagnostics else

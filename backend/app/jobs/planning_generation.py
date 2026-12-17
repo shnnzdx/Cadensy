@@ -63,24 +63,33 @@ def execute_claim(session_factory, claim, owner, shutdown):
             wake.wait(1)
             wake.clear()
 
-    watcher = threading.Thread(target=pulse, name='planning-lease', daemon=True)
-    watcher.start()
+    watcher = None
     try:
+        if shutdown.is_set():
+            raise PublicationError('SHUTDOWN')
+        with session_factory.begin() as db:
+            runs.guard(db, trip_id, run_id, owner, fence)
+        if shutdown.is_set():
+            raise PublicationError('SHUTDOWN')
+        watcher = threading.Thread(target=pulse, name='planning-lease', daemon=True)
+        watcher.start()
         with session_factory() as db:
             row = db.get(Run, run_id)
             if not row:
                 return
             context = dict(id=run_id, owner=owner, fence=fence, fingerprint=row.fingerprint,
-                           facts_revision=row.facts_revision, plan_id=row.plan_id, progress=progress)
+                           facts_revision=row.facts_revision, plan_id=row.plan_id, progress=progress, shutdown=shutdown)
         result = planner_integration.generate_next(session_factory, trip_id, actor_id, run_id,
                                                   cancel_event=cancel, run_context=context)
         if result.get('status') != 'active':
             with session_factory.begin() as db:
-                runs.terminate(db, trip_id, run_id, owner, fence, 'blocked', 'PLANNING_BLOCKED',
+                reason = result.get('blocked_code', 'PLANNING_BLOCKED')
+                state = 'timed_out' if reason == 'EXECUTION_TIMEOUT' else 'blocked'
+                runs.terminate(db, trip_id, run_id, owner, fence, state, reason,
                                result.get('disclosure_codes', ()))
     except BaseException as exc:
         reason = exc.code if isinstance(exc, PublicationError) else 'EXECUTION_FAILED'
-        if reason not in ('STALE_INPUT', 'STALE_CANDIDATE', 'ORGANIZER_REQUIRED', 'WORKSPACE_EXISTS'):
+        if reason not in ('STALE_INPUT', 'STALE_CANDIDATE', 'ORGANIZER_REQUIRED', 'WORKSPACE_EXISTS', 'SHUTDOWN', 'RUN_FENCE_REJECTED'):
             reason = 'EXECUTION_FAILED'
         try:
             with session_factory.begin() as db:
@@ -93,7 +102,8 @@ def execute_claim(session_factory, claim, owner, shutdown):
     finally:
         done.set()
         wake.set()
-        watcher.join(timeout=2)
+        if watcher:
+            watcher.join(timeout=2)
 
 
 class GenerationRunner:
@@ -104,18 +114,38 @@ class GenerationRunner:
         self.shutdown = threading.Event()
         self.pool = ThreadPoolExecutor(max_workers=LOCAL_LIMIT, thread_name_prefix='planning-run')
         self.tasks = set()
+        self.wake = asyncio.Event()
+        self.loop = None
 
     def _claim(self):
         with self.factory.begin() as db:
-            return runs.claim(db, self.owner)
+            if self.shutdown.is_set():
+                return None
+            job = runs.claim(db, self.owner)
+            if job and self.shutdown.is_set():
+                runs.terminate(db, job[1], job[0], self.owner, job[3], 'interrupted', 'SHUTDOWN')
+                return None
+            return job
+
+    def notify(self):
+        if self.loop and not self.loop.is_closed():
+            self.loop.call_soon_threadsafe(self.wake.set)
 
     async def serve(self):
         loop = asyncio.get_running_loop()
+        self.loop = loop
         idle = 0
         last_prune = time.monotonic()
+        last_recovery = 0
         while not self.shutdown.is_set():
             self.tasks = {task for task in self.tasks if not task.done()}
             try:
+                if time.monotonic() - last_recovery >= 1:
+                    def recover():
+                        with self.factory.begin() as db:
+                            runs.recover(db)
+                    await asyncio.to_thread(recover)
+                    last_recovery = time.monotonic()
                 if time.monotonic() - last_prune >= 60:
                     def prune():
                         with self.factory.begin() as db:
@@ -125,12 +155,22 @@ class GenerationRunner:
                 if len(self.tasks) < LOCAL_LIMIT:
                     claim = await asyncio.to_thread(self._claim)
                     if claim:
+                        if self.shutdown.is_set():
+                            def release():
+                                with self.factory.begin() as db:
+                                    runs.terminate(db, claim[1], claim[0], self.owner, claim[3], 'interrupted', 'SHUTDOWN')
+                            await asyncio.to_thread(release)
+                            break
                         self.tasks.add(loop.run_in_executor(self.pool, execute_claim, self.factory,
                                                             claim, self.owner, self.shutdown))
                         idle = 0
                         continue
                 idle = min(idle + 1, 4)
-                await asyncio.sleep(min(2.0, 0.2 * (2 ** idle)))
+                try:
+                    await asyncio.wait_for(self.wake.wait(), timeout=min(2.0, 0.2 * (2 ** idle)))
+                except asyncio.TimeoutError:
+                    pass
+                self.wake.clear()
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -139,6 +179,7 @@ class GenerationRunner:
 
     async def stop(self):
         self.shutdown.set()
+        self.wake.set()
         if self.tasks:
             await asyncio.wait(self.tasks, timeout=5)
         self.pool.shutdown(wait=False, cancel_futures=True)

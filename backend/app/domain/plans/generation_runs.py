@@ -45,14 +45,35 @@ def _run(db, trip_id, run_id=None, lock=False):
     return row
 
 
-def descriptor(row, organizer=False):
+def descriptor(row, organizer=False, disclosures=()):
     return dict(contract_version=1, run_id=row.id, state=row.state, phase=row.phase,
         state_version=row.version, created_at=row.created_at.isoformat(), updated_at=row.updated_at.isoformat(),
         cancellation_available=organizer and row.state in ACTIVE and not row.cancel_requested,
         cancellation_requested=row.cancel_requested,
+        attempt_limit_reached=organizer and row.attempt_number >= MAX_ATTEMPTS,
         retry_available=organizer and row.attempt_number < MAX_ATTEMPTS and row.state in ('blocked', 'cancelled', 'failed', 'interrupted', 'timed_out'),
-        safe_reason_code=row.reason, published_plan_id=row.published_plan_id,
-        disclosures=list(row.disclosures or []) if organizer else [])
+        safe_reason_code=(disclosures[0] if disclosures and row.state == 'blocked' else row.reason),
+        published_plan_id=row.published_plan_id,
+        disclosures=list(disclosures) if organizer else [])
+
+
+def project(db, row, actor):
+    # Historical diagnostics are visible only to their still-authorized organizer
+    # when the current planning facts match the original input.
+    codes = ()
+    if actor.role == 'organizer' and actor.id == row.actor_id and row.disclosures:
+        from ...agents.planner_agent.capabilities import SqlAlchemyTripFactsReader
+        from ...agents.planner_agent.completion import brief_fingerprint
+        trip = db.get(Trip, row.trip_id)
+        if trip and trip.planning_facts_revision == row.facts_revision:
+            try:
+                brief = SqlAlchemyTripFactsReader(None).read_in_session(
+                    db, trip_id=row.trip_id, actor_membership_id=actor.id)
+                if brief_fingerprint(brief) == row.fingerprint:
+                    codes = [c for c in row.disclosures if c in SAFE_DISCLOSURES]
+            except Exception:
+                pass
+    return descriptor(row, actor.role == 'organizer', codes)
 
 
 def _touch(row, timestamp, **changes):
@@ -69,14 +90,14 @@ def _finish(row, timestamp, state, reason=None):
 def start(db, trip_id, actor_id, key, retry_of=None):
     if not key or not re.fullmatch(r'[A-Za-z0-9_-]{8,128}', key):
         raise PublicationError('IDEMPOTENCY_KEY_REQUIRED', 428)
-    _lock_trip_actor(db, trip_id, actor_id, True)
+    actor = _lock_trip_actor(db, trip_id, actor_id, True)
     operation = 'retry:' + retry_of if retry_of else 'start'
     alias = db.scalar(select(Key).where(Key.trip_id == trip_id, Key.actor_id == actor_id, Key.key == key))
     if alias:
         row = _run(db, trip_id, alias.run_id)
         if alias.operation != operation:
             raise PublicationError('IDEMPOTENCY_CONFLICT')
-        return descriptor(row, True)
+        return project(db, row, actor)
     if retry_of:
         previous = _run(db, trip_id, retry_of)
         if previous.attempt_number >= MAX_ATTEMPTS:
@@ -88,7 +109,7 @@ def start(db, trip_id, actor_id, key, retry_of=None):
         timestamp = now(db)
         if not _expire(active, timestamp):
             db.add(Key(trip_id=trip_id, actor_id=actor_id, key=key, operation=operation, run_id=active.id))
-            return descriptor(active, True)
+            return project(db, active, actor)
     latest = db.scalar(select(Run).where(Run.trip_id == trip_id).order_by(Run.created_at.desc(), Run.id.desc()).limit(1))
     if latest and latest.state in TERMINAL and not retry_of and latest.state != 'succeeded':
         raise PublicationError('RETRY_REQUIRED')
@@ -109,16 +130,18 @@ def start(db, trip_id, actor_id, key, retry_of=None):
     db.add(row)
     db.flush()
     db.add(Key(trip_id=trip_id, actor_id=actor_id, key=key, operation=operation, run_id=row.id))
-    return descriptor(row, True)
+    return project(db, row, actor)
 
 
 def status(db, trip_id, actor_id, run_id=None):
     actor = _lock_trip_actor(db, trip_id, actor_id)
-    return descriptor(_run(db, trip_id, run_id), actor.role == 'organizer')
+    row = _run(db, trip_id, run_id, True)
+    _expire(row, now(db))
+    return project(db, row, actor)
 
 
 def cancel(db, trip_id, actor_id, run_id):
-    _lock_trip_actor(db, trip_id, actor_id, True)
+    actor = _lock_trip_actor(db, trip_id, actor_id, True)
     row = _run(db, trip_id, run_id, True)
     timestamp = now(db)
     if row.state == 'queued':
@@ -126,13 +149,15 @@ def cancel(db, trip_id, actor_id, run_id):
         row.cancel_requested = True
     elif row.state in ('running', 'publishing') and not row.cancel_requested:
         _touch(row, timestamp, cancel_requested=True)
-    return descriptor(row, True)
+    return project(db, row, actor)
 
 
 def _expire(row, timestamp):
     if row.state == 'queued' and row.queue_deadline <= timestamp:
         _finish(row, timestamp, 'timed_out', 'QUEUE_EXPIRED')
-    elif row.state in ('running', 'publishing') and row.lease_until and row.lease_until <= timestamp:
+    elif row.state in ('running', 'publishing') and (
+            (row.execution_deadline and row.execution_deadline <= timestamp) or
+            (row.lease_until and row.lease_until <= timestamp)):
         if row.cancel_requested:
             _finish(row, timestamp, 'cancelled', 'CANCELLED')
         elif row.execution_deadline and row.execution_deadline <= timestamp:
@@ -144,16 +169,23 @@ def _expire(row, timestamp):
     return True
 
 
+def recover(db, timestamp=None):
+    timestamp = timestamp or now(db)
+    expired = list(db.scalars(select(Run).where(
+        ((Run.state == 'queued') & (Run.queue_deadline <= timestamp)) |
+        (Run.state.in_(('running', 'publishing')) & (
+            (Run.lease_until <= timestamp) | (Run.execution_deadline <= timestamp))))
+        .order_by(Run.id).with_for_update(skip_locked=True)))
+    for row in expired:
+        _expire(row, timestamp)
+    return len(expired)
+
+
 def claim(db, owner):
     # The advisory lock serializes global capacity and expiry across instances.
     db.execute(text('SELECT pg_advisory_xact_lock(73104001)'))
     timestamp = now(db)
-    expired = list(db.scalars(select(Run).where(
-        ((Run.state == 'queued') & (Run.queue_deadline <= timestamp)) |
-        (Run.state.in_(('running', 'publishing')) & (Run.lease_until <= timestamp)))
-        .order_by(Run.id).with_for_update(skip_locked=True)))
-    for row in expired:
-        _expire(row, timestamp)
+    recover(db, timestamp)
     count = db.scalar(select(func.count()).select_from(Run).where(
         Run.state.in_(('running', 'publishing')), Run.lease_until > timestamp))
     if count >= GLOBAL_LIMIT:
