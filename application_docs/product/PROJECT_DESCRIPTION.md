@@ -38,10 +38,10 @@ See [CW V2](../tasks/collaborative-workspace-v2/README.md) and [AI engineering](
 
 ## Future direction — not yet delivered
 
-- Lower-friction onboarding and destination-aware preference discovery, including high-priority Must-do experiences.
+- [Preference Experience V2](../tasks/preference-experience-v2/README.md): experience-first single page, shared local experience catalog with compact icons/chips, source-backed local budget guidance and sliders, mandatory hard-constraint confirmation, equal member privacy and two visibility choices. Must-do experiences are deferred.
 - Individual preference modeling, whole-trip fairness and bounded incremental replanning when members or requirements change.
 - Individual, subgroup and shared experiences in one coordinated trip, including member-level conflict and meeting-point feasibility.
-- Personal Travel Profile and Guest account binding for easier subsequent planning.
+- Priority future Personal Travel Profile (explicit preferences, reuse and AI-suggested learning researched in parallel, user-confirmed updates; no automatic trip/profile overwrite) and separate Guest account binding.
 - Authorized read-only viewers after final approval and a simpler user-facing confirmation concept; preserve current invitation and booking protection until changes are designed.
 - Interactive demo and later exploration of trip-based monetization.
 

@@ -4,7 +4,8 @@
 
 **Decision baseline:** 2026-12-16 (America/Chicago), Owner discussion Units 01–10.  
 **Repository reference:** [9b48fb4](https://github.com/shnnzdx/Cadensy/commit/9b48fb44a9ab2275c803f8829a47144cf00a7cd5).  
-**Status:** Owner-confirmed directions; phase grouping and acceptance criteria are planning guidance, not implementation claims or authorization to begin work.
+**Status:** Owner-confirmed directions; phase grouping and acceptance criteria are planning guidance, not implementation claims or authorization to begin work.  
+**2026-12-17 amendment:** [Preference Experience V2](../tasks/preference-experience-v2/README.md) records the six confirmed design discussions and supersedes conflicting earlier preference decisions.
 
 [Current product contract](PRODUCT.md) · [Project description](PROJECT_DESCRIPTION.md) · [Application index](../README.md) · [Workspace V2](../tasks/collaborative-workspace-v2/README.md) · [Planner engineering](../../AI_enhanced/next-generation-agent/README.md)
 
@@ -30,7 +31,7 @@ Focus on travelers who already have a destination/trip frame and need planning o
 
 Account/Guest is an identity distinction; Organizer/Participant is a trip role. Preserve low-friction Guest access to core collaboration. Permanent account-level trip history requires an account. Future Guest-to-account binding must preserve membership, preferences, privacy and collaboration history, without duplicate membership or privilege escalation.
 
-Before final approval, a new participating member submits hard constraints and soft preferences. Completion triggers future incremental Planner work scoped to that change. Member withdrawal likewise triggers Planner impact assessment and bounded replanning. Preserve valid existing plans and decisions; if nothing needs changing, return no change. Validate all affected members, not just the new/departing one. Do not silently apply changes or cancel commitments.
+Before final approval, a new participating member confirms hard constraints and may submit optional soft preferences. Completion triggers future incremental Planner work scoped to that change. Member withdrawal likewise triggers Planner impact assessment and bounded replanning. Preserve valid existing plans and decisions; if nothing needs changing, return no change. Validate all affected members, not just the new/departing one. Do not silently apply changes or cancel commitments.
 
 **After Final Plan Approval:** Owner's current proposed rule is that new arrivals are viewers only. No preferences, votes, writes or effect on group planning. Existing participants retain collaboration and revision re-approval rights. Today Option C participant invitation closes terminally; viewer access requires a future authorized sharing design, not reopening or bypassing the link. Viewer scope, revocation and privacy remain to be designed. Viewers do not count in participant approval thresholds. Partial attendance versus leaving the trip must also be distinguished.
 
@@ -41,16 +42,18 @@ Preserve the existing structured required/flexible constraint foundation. Improv
 | Input | Meaning |
 | --- | --- |
 | Hard constraint | Non-negotiable requirement; validate against known evidence, never silently relax |
-| Must-do experience | High-priority personal trip goal; fixed commitment only when explicitly established |
+| Must-do experience | Future high-priority personal trip goal; deferred from Preference V2 |
 | Soft preference | Desirable, negotiable |
-| No preference | User explicitly has no preference |
-| Unknown | Not yet provided; never assume agreement or absence of constraints |
+| No specific soft preference | Blank or explicitly neutral ordinary interests, pace or budget target; no preference weight |
+| Unknown requirements | Member has not submitted/confirmed hard constraints; never assume absence |
 
-Destination-aware preference collection is a priority. Once the destination is known, suggest characteristic local experience categories (e.g., Broadway and neighborhood food in New York, tea ceremonies and historic streets in Kyoto). Examples are not verified venue inventory. Retain general interests, custom input and no preference. Progressive disclosure minimizes burden while ensuring users explicitly confirm required constraints or indicate none / will add later. Do not turn free text into enforceable rules without confirmation and supported semantics.
+Destination-aware preference discovery comes first on the existing single page: lightweight icon/text Compact Experience Cards for local experience types, Experience Chips for general interests, plus custom input. No photos or multi-step wizard. Share the public destination catalog across members and trips, preserve specific Planner-facing semantics, and fall back to general interests on a miss. Core destination knowledge first; seasonal context later. Provide an online-source-backed approximate Budget Guide (local food, activities and transport; excludes accommodation/flights and unplanned shopping) and optional budget sliders; estimates never become constraints automatically. Avoid duplicate date/budget entry.
+
+Every submitting member must explicitly confirm additional hard constraints (none or complete supported requirements); no defer/skip option. Ordinary soft preferences may be blank without imposing a default preference. A nonsubmitting member's hard constraints remain unknown. Must-do Experience is deferred. See [Preference Experience V2](../tasks/preference-experience-v2/README.md) for the detailed contract.
 
 Keep member-level associations instead of relying solely on a deduplicated interest union. Explore average utility, least-misery safeguards, whole-trip sequential fairness and later split/rejoin. Coverage proxies are not measured satisfaction. PA-03C research already addresses some of this; consult its phase record and evaluations rather than duplicating work or assuming live integration.
 
-Privacy: preserve visibility choices, separate public preferences, planning-only constraints and private conversation. Disclosure by several members can identify the remaining private member by elimination. Hide raw values, ownership, notes and unnecessary affected counts or threshold clues; provide safe alternatives and private explanations only to authorized recipients. Study indirect inference through repeated edits, outputs and group composition. No absolute anonymity promise. Private chat is not implicit consent to persist/share a requirement.
+Privacy target: two choices, Only Cadensy (default) and Whole group (explicit); Organizer and participants have equal privacy rights. Never expand existing Organizer-only grants during migration. Separate public preferences, planning-only constraints and private conversation. Inference Protection is a priority research direction. Disclosure by several members can identify the remaining private member by elimination. Hide raw values, ownership, notes and unnecessary affected counts or threshold clues; provide safe alternatives and private explanations only to authorized recipients. Study indirect inference through repeated edits, outputs and group composition. No absolute anonymity promise. Private chat is not implicit consent to persist/share a requirement.
 
 ## 5. Planner product goals — Unit 05
 
@@ -85,6 +88,8 @@ All in-trip features are deferred. Current scope is travel planning before depar
 
 Registered users can retain trips; Guests need account binding for account-level history. Focus on return at the next real trip, not daily activity. No photo diary, social network or notification campaign now.
 
+The 2026-12-17 design amendment establishes parallel L1 Explicit Profile, L2 Preference Reuse and L3 Intelligent Learning research. AI proposes profile updates from authorized history; the user confirms. Personal Travel Profile and Trip Preferences are related but never automatically overwrite each other or trigger replan of existing trips. These remain priority future capabilities; see [Preference V2 Design 05](../tasks/preference-experience-v2/README.md#6-design-05--personal-travel-profile-priority-future-workstream).
+
 ## 9. Business model, validation and economics — Unit 09
 
 Pre-launch and free. Validate value with small real groups before charging or advertising. Future hypothesis: Freemium + Pay per Trip; one trip entitlement shared by participants, not mandatory separate member subscriptions. Charge for added capacity, not basic safety, privacy or constraint protection. No price is approved. No flight/hotel transactions, commissions, external orders or payment system in current scope.
@@ -101,12 +106,12 @@ Target journey: Website/demo → account registration → minimal Trip Creation 
 
 Six reinforcing product capabilities: User Understanding, Travel Intelligence, Group Intelligence, Planning Intelligence, Collaborative Workspace, Trust & Privacy. They are not six separate systems.
 
-Phases are capability groupings, not strict dependencies or release dates. Keep pre-trip scope through Phase 4. Preference Experience V2 and Adaptive Group Planning can be researched in parallel; avoid competing writers and duplicate PA work. Personal Travel Profile may be researched early; demo and binding can move earlier if beta needs justify them.
+Phases are capability groupings, not strict dependencies or release dates. Keep pre-trip scope through Phase 4. Preference Experience V2 and Adaptive Group Planning can be researched in parallel; avoid competing writers and duplicate PA work. Personal Travel Profile L1 (explicit), L2 (reuse), and L3 (AI-suggested learning with user confirmation) are parallel priority research directions; demo and binding can move earlier if beta needs justify them.
 
 | Phase | Scope | Exit evidence |
 | --- | --- | --- |
 | 1 — Product Foundation (current) | Fix core bugs, maintain CW V2, complete authorized Planner roadmap and product integration | Reliable create/join/preferences/generate/edit/approve/export journey; privacy and safety regressions; separate release evidence |
-| 2 — Personalized Planning | Minimal inputs, destination-aware preferences, Must-do, individual/group understanding, incremental planning and privacy inference | Lower input burden and validated local adjustment |
+| 2 — Personalized Planning | Minimal inputs, destination-aware preferences, sourced budget guidance/sliders, mandatory hard-constraint confirmation, individual/group understanding, incremental planning and privacy inference | Lower input burden and validated local adjustment |
 | 3 — Advanced Group Intelligence | Shared/subgroup/personal activities, scoped approvals, member-level feasibility and split/rejoin | One coordinated itinerary with different experiences and validated meeting points |
 | 4 — Personal Travel Ecosystem | Personal Travel Profile, cross-trip reuse, Guest binding, demo and organic retention | Easier subsequent trip planning demonstrated |
 | 5 — Adaptive Travel Companion (long term) | Travel Mode, reactive in-trip changes, execution progress, optional proactive assistance | Evidence of in-trip value; separate authorization |
@@ -118,7 +123,7 @@ Phases are capability groupings, not strict dependencies or release dates. Keep 
 | BP-03 | Interactive demo | 2–4 |
 | BP-04 | Guest account binding | 2–4 |
 | BP-05 | Destination-aware preference elicitation | 2 |
-| BP-06 | Must-do experience | 2 |
+| BP-06 | Must-do experience | Deferred; not Preference V2 |
 | BP-07 | Progressive preference collection | 2 |
 | BP-08 | Member-level preference modeling | 1–2 |
 | BP-09 | Group fairness | 1–3 |
@@ -129,7 +134,7 @@ Phases are capability groupings, not strict dependencies or release dates. Keep 
 | BP-14 | Personal/subgroup activities | 3 |
 | BP-15 | Member-level conflict detection | 3 |
 | BP-16 | Shared synchronization points | 3 |
-| BP-17 | Personal Travel Profile (priority future) | research from 2; mature in 4 |
+| BP-17 | Personal Travel Profile (priority future; L1/L2/L3 parallel research) | research from 2; mature in 4 |
 | BP-18 | Cross-trip preference reuse | 4 |
 | BP-19 | Travel Mode | 5 |
 | BP-20 | Proactive travel intelligence | 5, after reactive |
@@ -141,8 +146,8 @@ IDs are the Unit 10 product backlog, not GitHub issues, engineering task IDs or 
 
 Product/Business Advisor owns user journeys, business rules, prioritization and business acceptance; Owner decides. AI Researcher/Architect own technical research and evaluation. Frontend/Backend implement agreed contracts; Grok DD coordinates delivery; Harness/Cloud supply targeted verification and operational support.
 
-Next product research: Preference Experience V2 (BP-01/05/06/07/10 and BP-17 compatibility), in parallel with Adaptive Group Planning (BP-11); then model Individual & Shared Experience (BP-14/15/16). No implementation, spend, merge or deployment is authorized by this archive.
+Preference Experience V2 product design is confirmed and recorded in its [task home](../tasks/preference-experience-v2/README.md) (BP-05/07/08/10, BP-17 compatibility; BP-06 deferred). Next technical design and authorization belong to the relevant owners; Adaptive Group Planning (BP-11) remains separate, then model Individual & Shared Experience (BP-14/15/16). No implementation, spend, merge or deployment is authorized by this archive.
 
 Open decisions: exact onboarding fields, viewer access scope, binding/recovery, privacy-safe explanations, confirmation/booking migration, incremental trigger/apply policy, participation scope and profile consent. Resolve at relevant task boundaries.
 
-This archive records Owner discussion, not new user research or a fresh competitor audit. CW V2 is merged per its archive; production readiness remains separate. PA-01–PA-03C merged per the Planner record; PA-03D pending separate authorization; next-generation production generation integration not established. Real-user benefit, general fairness gains and commercial hypotheses remain unproven.
+This archive records Owner discussion, not new user research or a fresh competitor audit. CW V2 is merged per its archive; production readiness remains separate. For evolving Planner status use the [Planner engineering record](../../AI_enhanced/next-generation-agent/README.md), not the historical Unit 10 snapshot. Real-user benefit, general fairness gains and commercial hypotheses remain unproven.
