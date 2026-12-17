@@ -1,5 +1,6 @@
 const DEFAULT_RETRY_MS = 3000
 export const REALTIME_SCOPES = Object.freeze([
+  'generation',
   'workspace',
   'members',
   'approvals',

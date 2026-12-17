@@ -192,3 +192,7 @@ Caller-owned requirements and a bounded interpretation of explicit goal commands
 ## PA-04B publication boundary
 
 The product selects the runtime through trusted server configuration. Initial planning reads authorized facts in a short transaction, executes the read-only Planner outside product locks, then rechecks authorization, facts and revisions before atomic publication. A private candidate handoff supports independent validation. Cost intervals and activity-bound routes are persisted with minimal provenance. See the [phase record](phases/PA-04B_PRODUCT_INTEGRATION.md).
+
+## PA-04C generation lifecycle
+
+The Next path accepts a durable PostgreSQL run, executes through the existing Planner and publishes under the shared product and run fences. The existing SSE stream invalidates authorized status. Legacy remains synchronous and default. See the [phase record](phases/PA-04C_GENERATION_LIFECYCLE.md) for limits and measured results.

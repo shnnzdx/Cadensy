@@ -41,6 +41,12 @@ class PlanningSnapshot:
     fingerprint: str
 
 
+def preferences_incomplete(brief):
+    # Submission completeness is a current group status visible to the organizer.
+    return (any(f in ('member_preferences', 'member_preferences_incomplete') for f in brief.unknown_facts)
+            or any(not p.submitted for p in brief.member_preferences))
+
+
 def _lock_facts(db, trip_id, actor_id):
     trip = db.scalar(select(Trip).where(Trip.id == trip_id).with_for_update()
                      .execution_options(populate_existing=True))
@@ -121,7 +127,7 @@ def read_snapshot(db, trip_id, actor_id, key):
                             plan.id if plan else None, brief_fingerprint(brief))
 
 
-def publish(db, snapshot, candidate, key, cancel_event=None, disclosures=()):
+def publish(db, snapshot, candidate, key, cancel_event=None, disclosures=(), run_guard=None):
     if cancel_event is not None and cancel_event.is_set():
         raise PublicationError('CANCELLED')
     # Replay before eligibility checks. All publication writers serialize on Trip.
@@ -137,6 +143,8 @@ def publish(db, snapshot, candidate, key, cancel_event=None, disclosures=()):
     if replay is not None:
         return replay
     trip, plan = _lock_facts(db, trip.id, actor.id)
+    if run_guard is not None:
+        run_guard(db)
     current = SqlAlchemyTripFactsReader(None).read_in_session(db, trip_id=trip.id, actor_membership_id=actor.id)
     r = candidate.result
     if (trip.planning_facts_revision != snapshot.facts_revision or (plan.id if plan else None) != snapshot.plan_id
@@ -251,6 +259,8 @@ def generate_legacy(db, trip_id, actor_id, key, render):
     if replay is not None:
         return replay
     _lock_facts(db, trip_id, actor_id)
+    from .generation_runs import prevent_legacy
+    prevent_legacy(db, trip_id)
     result = generator.generate_plan(db, trip_id, actor)
     payload = render(result)
     if key and result.status == 'active':

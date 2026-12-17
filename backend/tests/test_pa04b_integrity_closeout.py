@@ -17,7 +17,7 @@ from app.domain.plans.published_evidence import (activity_evidence, current_open
 from app.agents.planner_agent.contracts import OpeningHoursStatus, PlannedLeg, RouteEvidence, TransportMode
 from app.agents.planner_agent.effective_facts import resolve_effective_activity_facts
 from app.agents.planner_agent.validator import effective_route_buffer
-from tests.test_planner_pa04b_integration import product
+from tests.test_planner_pa04b_integration import product, post_blocking_generation
 from tests.test_plan_generation import _default_planner_places
 from tests.test_planner_pa03d_repair import setup_case
 from app.domain.trips.final_validation import validate_current_plan
@@ -175,7 +175,7 @@ def test_runtime_multi_activity_route_and_workspace_edit(product, monkeypatch):
         return dict(model=model, trip_reader=SqlAlchemyTripFactsReader(factory),
             place_reader=InMemoryPlaceEvidenceReader({'Test City': (a, b)}), routing_provider=FrozenRoute())
     monkeypatch.setattr(integration, 'compose_next', compose)
-    response = client.post(f"/api/trips/{trip['id']}/plans/generate",
+    response = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
                            headers={**headers, 'Idempotency-Key': 'multi-route-001'})
     assert response.status_code == 200 and response.json()['status'] == 'active', response.text
     workspace = client.get(f"/api/plans/{trip['plan_id']}/workspace", headers=headers)
@@ -222,7 +222,7 @@ def test_single_activity_closed_after_workspace_edit_blocks_approval(product, mo
             closes_hour=start + 1) for p in reader._by_dest['test city'])
         return args
     monkeypatch.setattr(integration, 'compose_next', narrow)
-    result = client.post(f"/api/trips/{trip['id']}/plans/generate",
+    result = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
                          headers={**headers, 'Idempotency-Key': 'narrow-hours-001'})
     assert result.json()['status'] == 'active', result.text
     with factory() as db:
@@ -252,7 +252,7 @@ def test_single_activity_closed_after_workspace_edit_blocks_approval(product, mo
 ])
 def test_persisted_range_budget_decisions(product, lower, upper, currency, expected):
     factory, client, headers, trip, _ = product
-    result = client.post(f"/api/trips/{trip['id']}/plans/generate",
+    result = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
                          headers={**headers, 'Idempotency-Key': 'range-budget-001'})
     assert result.json()['status'] == 'active', result.text
     with factory.begin() as db:
@@ -284,7 +284,7 @@ def test_unknown_budget_disclosure_uses_authorized_internal_diagnostics(product,
         reader._by_dest['test city'] = tuple(replace(p, price_per_person=None) for p in reader._by_dest['test city'])
         return args
     monkeypatch.setattr(integration, 'compose_next', unknown)
-    response = client.post(f"/api/trips/{trip['id']}/plans/generate",
+    response = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
                            headers={**headers, 'Idempotency-Key': 'disclosure-test-001'})
     assert response.json()['status'] == 'blocked'
     codes = response.json()['disclosure_codes']
@@ -297,7 +297,7 @@ def test_unsubmitted_preferences_are_disclosed_on_success(product):
     factory, client, headers, trip, _ = product
     with factory.begin() as db:
         db.add(TripMembership(trip_id=trip['id'], guest_display_name='Guest', role='participant', status='joined'))
-    response = client.post(f"/api/trips/{trip['id']}/plans/generate",
+    response = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
                            headers={**headers, 'Idempotency-Key': 'missing-preferences-001'})
     assert response.json()['status'] == 'active', response.text
     assert 'PREFERENCES_INCOMPLETE' in response.json()['disclosure_codes']

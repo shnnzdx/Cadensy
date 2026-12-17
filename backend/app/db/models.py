@@ -1143,3 +1143,50 @@ def _clear_changed_planning_evidence(mapper, connection, item):
         hours_required = ((item.planning_evidence or {}).get("opening_hours") or {}).get("required")
         item.planning_evidence = ({"opening_hours": {"required": True}} if hours_required else None)
         item.incoming_route = None
+
+
+class PlanningGenerationRun(Base):
+    """Durable product generation state. No prompts or private planning facts."""
+    __tablename__ = "planning_generation_run"
+    __table_args__ = (
+        CheckConstraint("state IN ('queued','running','publishing','succeeded','blocked','cancelled','failed','interrupted','timed_out')", name="ck_generation_state"),
+        Index("uq_generation_active_trip", "trip_id", unique=True,
+              postgresql_where=text("state IN ('queued','running','publishing')")),
+        Index("ix_generation_claim", "state", "created_at"),
+    )
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    trip_id: Mapped[str] = mapped_column(ForeignKey("trip.id", ondelete="CASCADE"))
+    actor_id: Mapped[str] = mapped_column(ForeignKey("trip_membership.id"))
+    retry_of_id: Mapped[str | None] = mapped_column(String(32))
+    attempt_number: Mapped[int] = mapped_column(Integer, default=1)
+    runtime: Mapped[str] = mapped_column(String(16), default="next")
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    plan_id: Mapped[str | None] = mapped_column(String(32))
+    facts_revision: Mapped[int] = mapped_column(BigInteger)
+    state: Mapped[str] = mapped_column(String(16), default="queued")
+    phase: Mapped[str] = mapped_column(String(24), default="preparing")
+    version: Mapped[int] = mapped_column(BigInteger, default=1)
+    fence: Mapped[int] = mapped_column(BigInteger, default=0)
+    owner: Mapped[str | None] = mapped_column(String(32))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    queue_deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    execution_deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str | None] = mapped_column(String(40))
+    published_plan_id: Mapped[str | None] = mapped_column(ForeignKey("plan.id"))
+    disclosures: Mapped[list | None] = mapped_column(JSON)
+    metrics: Mapped[dict | None] = mapped_column(JSON)
+
+
+class PlanningGenerationKey(Base):
+    __tablename__ = "planning_generation_key"
+    __table_args__ = (UniqueConstraint("trip_id", "actor_id", "key", name="uq_generation_request_key"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    trip_id: Mapped[str] = mapped_column(ForeignKey("trip.id", ondelete="CASCADE"))
+    actor_id: Mapped[str] = mapped_column(ForeignKey("trip_membership.id"))
+    key: Mapped[str] = mapped_column(String(128))
+    operation: Mapped[str] = mapped_column(String(40))
+    run_id: Mapped[str] = mapped_column(ForeignKey("planning_generation_run.id", ondelete="CASCADE"))

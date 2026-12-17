@@ -14,7 +14,7 @@ from ...agents.planner_agent.contracts import (PlannerRequest, PlannerBudget, Li
 from ...agents.planner_agent.runtime import build_deepseek_chat_model, run_planner_agent_async
 from ...agents.planner_agent.providers import DeepSeekSearchAdapter, DeepSeekFetchAdapter, GeoapifyPlacesAdapter
 from ...agents.planner_agent.routing import GeoapifyRoutingAdapter
-from .initial_publication import PublicationError, read_snapshot, publish
+from .initial_publication import PublicationError, read_snapshot, publish, preferences_incomplete
 
 log = logging.getLogger(__name__)
 
@@ -22,9 +22,15 @@ log = logging.getLogger(__name__)
 
 class RunTimings:
     """Collect durations and fixed categories only. Never retain tool arguments or results."""
-    def __init__(self):
+    def __init__(self, progress=None):
+        self.progress = progress
         self._lock = threading.Lock()
         self.provider_ms = 0.0
+        self.provider_wall_ms = 0.0
+        self.provider_calls = 0
+        self._provider_active = 0
+        self._provider_start = 0.0
+        self.validation_ms = 0.0
         self.optimization_repair_ms = 0.0
 
     def bind_run(self, **kwargs):
@@ -38,6 +44,11 @@ class RunTimings:
 
     def record(self, event, payload=None, **kwargs):
         payload = payload or {}
+        if self.progress and event == 'tool_call_requested':
+            self.progress(payload.get('tool_name'))
+        if event in ('tool_call_finished', 'tool_call_error') and payload.get('tool_name') == 'validate_draft_itinerary':
+            with self._lock:
+                self.validation_ms += payload.get('latency_ms', 0)
         if event in ('tool_call_finished', 'tool_call_error') and payload.get('tool_name') in (
                 'optimize_itinerary', 'repair_itinerary'):
             with self._lock:
@@ -54,11 +65,20 @@ class RunTimings:
                     return method
                 async def measured(*args, **kwargs):
                     start = time.perf_counter()
+                    with timings._lock:
+                        timings.provider_calls += 1
+                        if timings._provider_active == 0:
+                            timings._provider_start = start
+                        timings._provider_active += 1
                     try:
                         return await method(*args, **kwargs)
                     finally:
                         with timings._lock:
-                            timings.provider_ms += (time.perf_counter() - start) * 1000
+                            end = time.perf_counter()
+                            timings.provider_ms += (end - start) * 1000
+                            timings._provider_active -= 1
+                            if timings._provider_active == 0:
+                                timings.provider_wall_ms += (end - timings._provider_start) * 1000
                 return measured
         return TimedProvider()
 
@@ -66,8 +86,7 @@ class RunTimings:
 def product_diagnostics(report, checks, brief):
     """Project internal diagnostics for the organizer without private values."""
     codes = []
-    if brief and (any(f in ('member_preferences', 'member_preferences_incomplete') for f in brief.unknown_facts)
-                  or any(not p.submitted for p in brief.member_preferences)):
+    if brief and preferences_incomplete(brief):
         codes.append('PREFERENCES_INCOMPLETE')
     budgets = [c for c in brief.hard_constraints if c.kind == 'budget_ceiling'] if brief else []
     visible = bool(budgets) and all(c.visibility in ('everyone', 'organizer') or
@@ -136,11 +155,14 @@ def compose_next(session_factory):
         protected_secrets=tuple(x for x in (config.api_key, geo) if x))
 
 
-def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None):
+def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None, run_context=None):
     start = time.monotonic()
     with session_factory() as db:
         with db.begin():
             snapshot = read_snapshot(db, trip_id, actor_id, key)
+            if run_context and (isinstance(snapshot, dict) or snapshot.fingerprint != run_context['fingerprint']
+                    or snapshot.facts_revision != run_context['facts_revision'] or snapshot.plan_id != run_context['plan_id']):
+                raise PublicationError('STALE_INPUT')
     read_done = time.monotonic()
     if isinstance(snapshot, dict):
         return snapshot
@@ -152,25 +174,56 @@ def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None):
         raise
     except Exception:
         raise PublicationError('RUNTIME_CONFIGURATION_ERROR', 503) from None
+    # Recheck immediately before entering the external runtime. The transaction
+    # ends before any model or provider call is made.
+    if run_context:
+        from . import generation_runs as runs
+        if run_context.get('shutdown') and run_context['shutdown'].is_set():
+            raise PublicationError('SHUTDOWN')
+        with session_factory.begin() as db:
+            fresh = read_snapshot(db, trip_id, actor_id, key)
+            if (isinstance(fresh, dict) or fresh.fingerprint != run_context['fingerprint']
+                    or fresh.facts_revision != run_context['facts_revision'] or fresh.plan_id != run_context['plan_id']):
+                raise PublicationError('STALE_INPUT')
+            runs.guard(db, trip_id, run_context['id'], run_context['owner'], run_context['fence'])
+        if (cancel_event and cancel_event.is_set()) or (run_context.get('shutdown') and run_context['shutdown'].is_set()):
+            raise PublicationError('CANCELLED')
     candidates, diagnostics = [], []
     request = PlannerRequest(trip_id=trip_id, actor_membership_id=actor_id,
         goal='Plan the confirmed trip dates using the authorized trip preferences.',
         budget=replace(PlannerBudget(), lifecycle=LifecycleConfig(overall_deadline_seconds=120)))
-    timings = RunTimings()
+    timings = RunTimings(run_context.get('progress') if run_context else None)
     try:
         result = asyncio.run(_execute(request, composition, candidates, timings, cancel_event, diagnostics))
     except Exception:
         raise PublicationError('PLANNER_EXECUTION_FAILED', 503) from None
     executed = time.monotonic()
+    if run_context:
+        m = result.metrics
+        run_context['metrics'] = {
+            'execution_ms': round((executed - read_done) * 1000, 2),
+            'provider_call_ms': round(timings.provider_ms, 2),
+            'provider_wall_ms': round(timings.provider_wall_ms, 2),
+            'provider_calls': timings.provider_calls,
+            'optimization_repair_call_ms': round(timings.optimization_repair_ms, 2),
+            'validation_call_ms': round(timings.validation_ms, 2),
+            'model_ms': m.model_latency_ms if m else 0,
+            'main_attempts': m.main_model_attempts if m else 0,
+            'summary_attempts': m.summary_model_attempts if m else 0,
+            'cache_hits': m.cache_hits if m else 0,
+            'input_tokens_reported': m.input_tokens_reported if m else None,
+            'output_tokens_reported': m.output_tokens_reported if m else None,
+        }
     log.info('initial_planning model_ms=%d provider_ms=%.1f optimization_repair_ms=%.1f',
         result.metrics.model_latency_ms if result.metrics else 0, timings.provider_ms,
         timings.optimization_repair_ms)
     if cancel_event is not None and cancel_event.is_set():
         raise PublicationError('CANCELLED')
     if result.status is not PlannerOutcomeStatus.COMPLETED or len(candidates) != 1:
-        code = result.status.value.upper()
+        code = 'PLANNING_BLOCKED'
         if result.metrics and result.metrics.termination_reason.value != 'normal_completion':
-            code = 'EXECUTION_INTERRUPTED'
+            termination = result.metrics.termination_reason.value
+            code = 'EXECUTION_TIMEOUT' if 'deadline' in termination or 'timeout' in termination else 'EXECUTION_INTERRUPTED'
         reason = ('A required budget could not be verified from available cost evidence.'
                   if 'REQUIRED_BUDGET_UNVERIFIED' in diagnostics else
                   'A required budget could not be met.' if 'REQUIRED_BUDGET_EXCEEDED' in diagnostics else
@@ -181,9 +234,22 @@ def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None):
             'generated_by': 'next_generation_planner', 'used_ai': True, 'planner_note': None,
             'disclosure_codes': diagnostics}
     try:
+        if run_context:
+            from . import generation_runs as runs
+            with session_factory.begin() as db:
+                runs.begin_publication(db, trip_id, run_context['id'], run_context['owner'], run_context['fence'])
         with session_factory() as db:
             with db.begin():
-                payload = publish(db, snapshot, candidates[0], key, cancel_event, diagnostics)
+                if run_context:
+                    from . import generation_runs as runs
+                    def fence(session):
+                        runs.guard(session, trip_id, run_context['id'], run_context['owner'], run_context['fence'])
+                    payload = publish(db, snapshot, candidates[0], key, cancel_event, diagnostics, run_guard=fence)
+                    metrics = {**run_context.get('metrics', {}),
+                        'publication_precommit_ms': round((time.monotonic() - executed) * 1000, 2)}
+                    runs.complete(db, trip_id, run_context['id'], run_context['owner'], run_context['fence'], payload, metrics)
+                else:
+                    payload = publish(db, snapshot, candidates[0], key, cancel_event, diagnostics)
                 if cancel_event is not None and cancel_event.is_set():
                     raise PublicationError('CANCELLED')
     except PublicationError:

@@ -20,7 +20,7 @@ from tests._db_test_harness import quote_ident, require_safe_test_database_name
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PARENT_REVISION = "b7d3a1e9c642"
 ACTIVATION_REVISION = "c8e1d4a90b27"
-CURRENT_ALEMBIC_HEAD = "e04b20261217"
+CURRENT_ALEMBIC_HEAD = "c04c20261218"
 
 
 def _migration_database_url() -> URL:
@@ -153,6 +153,39 @@ def test_activation_migration_upgrade_downgrade_and_privacy_constraint():
             version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
         assert version == CURRENT_ALEMBIC_HEAD
         assert ACTIVATION_REVISION in _run_alembic(url, "history")
+
+        # The actual migration installs commit-scoped, privacy-safe generation invalidations.
+        from datetime import datetime, timedelta, timezone
+        from sqlalchemy.orm import Session
+        from app.db.models import TripMembership, PlanningGenerationRun
+        dsn = url.set(drivername="postgresql").render_as_string(hide_password=False)
+        with psycopg.connect(dsn, autocommit=True) as listener:
+            listener.execute("LISTEN cadensy_trip_change")
+            with Session(engine) as db:
+                member = TripMembership(trip_id=trip_id, user_id=user_id, role="organizer")
+                db.add(member)
+                db.flush()
+                actor_id = member.id
+                db.commit()
+            # Drain the membership notification before observing generation changes.
+            list(listener.notifies(timeout=0.1))
+            def make_run(db):
+                row = PlanningGenerationRun(trip_id=trip_id, actor_id=actor_id,
+                    fingerprint="0" * 64, facts_revision=0,
+                    queue_deadline=datetime.now(timezone.utc) + timedelta(seconds=60))
+                db.add(row)
+                db.flush()
+                return row
+            with Session(engine) as db:
+                make_run(db)
+                db.rollback()
+            assert list(listener.notifies(timeout=0.1)) == []
+            with Session(engine) as db:
+                make_run(db)
+                db.commit()
+            notices = list(listener.notifies(timeout=2, stop_after=1))
+            assert len(notices) == 1
+            assert json.loads(notices[0].payload) == {"trip_id": trip_id, "scopes": ["generation"]}
 
         plan_id = "m1gplan0000000000000000000000001"
         time_card_id = "m1gtime0000000000000000000000001"

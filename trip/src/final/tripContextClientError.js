@@ -84,3 +84,40 @@ export const generationDisclosureText = codes => {
     .filter(code => typeof code === 'string' && Object.hasOwn(messages, code))
     .map(code => messages[code]).join(' ')
 }
+
+// Run reasons are fixed server codes. Unknown values receive a safe explanation.
+export const generationOutcomeText = run => {
+  if (!run) return ''
+  const disclosure = generationDisclosureText(run.disclosures)
+  if (disclosure) return disclosure
+  const messages = {
+    PLANNING_BLOCKED: 'Planning could not produce a verified itinerary. Review the trip requirements before retrying.',
+    STALE_INPUT: 'Trip requirements changed during planning. Retry with the latest information.',
+    STALE_CANDIDATE: 'Trip requirements changed during planning. Retry with the latest information.',
+    EXECUTION_TIMEOUT: 'Planning reached its time limit. You can retry if attempts remain.',
+    QUEUE_EXPIRED: 'Planning waited too long in the queue. You can retry if attempts remain.',
+    LEASE_EXPIRED: 'The planning worker stopped responding. Retry to start a new run.',
+    SHUTDOWN: 'Planning was interrupted when the service stopped. Retry to start a new run.',
+    CANCELLED: 'Generation was cancelled.',
+    EXECUTION_FAILED: 'Planning failed before a verified itinerary was published.',
+    RUN_FENCE_REJECTED: 'The planning run lost authorization to publish.',
+    ORGANIZER_REQUIRED: 'Planning authorization changed. Ask the current organizer to review the trip.',
+    WORKSPACE_EXISTS: 'This trip already has workspace history.',
+    EXECUTION_INTERRUPTED: 'Planning stopped before a verified itinerary was published.',
+  }
+  if (Object.hasOwn(messages, run.safe_reason_code)) return messages[run.safe_reason_code]
+  return ({ blocked: messages.PLANNING_BLOCKED, cancelled: messages.CANCELLED,
+    interrupted: messages.LEASE_EXPIRED, timed_out: messages.EXECUTION_TIMEOUT,
+    failed: messages.EXECUTION_FAILED })[run.state] || ''
+}
+
+export const generationRequestErrorText = err => {
+  const code = err?.body?.detail?.code || err?.code
+  const messages = {
+    RETRY_LIMIT_REACHED: 'This planning run has reached its limit of three attempts.',
+    QUEUE_FULL: 'The planning queue is full. Try again later.',
+    RETRY_NOT_AVAILABLE: 'This run can no longer be retried. Refresh the planning status.',
+    RETRY_REQUIRED: 'Use Retry generation to start another attempt.',
+  }
+  return Object.hasOwn(messages, code) ? messages[code] : generateItineraryErrorText(err)
+}

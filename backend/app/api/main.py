@@ -50,7 +50,7 @@ from ..domain.chat import service as chat_service
 from ..domain.conversations import service as conversation_service
 from ..domain.plans import booking as plan_booking
 from ..domain.plans import card_operations
-from ..domain.plans import planner_integration, initial_publication
+from ..domain.plans import planner_integration, initial_publication, generation_runs
 from ..domain.plans.current_plan import current_plan_for_trip
 from ..domain.plans import direct_edits
 from ..domain.plans import item_approvals
@@ -112,12 +112,20 @@ async def lifespan(app: FastAPI):
     """The settlement scheduler starts with the backend, so no separate process is required."""
     _validate_auth_configuration()
     from ..jobs import scheduler
+    from ..jobs.planning_generation import GenerationRunner
 
     realtime_hub = RealtimeHub()
     realtime_listener = PostgresTripListener.from_sqlalchemy_url(DATABASE_URL, realtime_hub)
     app.state.realtime_hub = realtime_hub
     app.state.realtime_listener = realtime_listener
     await realtime_listener.start()
+    generation_runner = None
+    generation_task = None
+    app.state.generation_runner = None
+    if os.getenv("CADENSY_DISABLE_GENERATION_RUNNER") != "1" and os.getenv("CADENSY_PLANNER_RUNTIME", "legacy").strip().lower() == "next":
+        generation_runner = GenerationRunner(SessionLocal)
+        app.state.generation_runner = generation_runner
+        generation_task = asyncio.create_task(generation_runner.serve())
     task = None
     if os.getenv("DISABLE_SCHEDULER") != "1":
         task = scheduler.start(app)
@@ -126,6 +134,14 @@ async def lifespan(app: FastAPI):
     finally:
         if task:
             task.cancel()
+        if generation_runner:
+            await generation_runner.stop()
+        if generation_task:
+            generation_task.cancel()
+            try:
+                await generation_task
+            except asyncio.CancelledError:
+                pass
         await realtime_listener.stop()
 
 
@@ -2471,7 +2487,12 @@ def generate_trip_plan(
             if runtime == 'next':
                 actor_id = me.id
                 db.close()
-                return planner_integration.generate_next(SessionLocal, trip_id, actor_id, idempotency_key)
+                with SessionLocal.begin() as session:
+                    result = generation_runs.start(session, trip_id, actor_id, idempotency_key)
+                runner = getattr(app.state, 'generation_runner', None)
+                if runner:
+                    runner.notify()
+                return JSONResponse(result, status_code=202 if result['state'] in generation_runs.ACTIVE else 200)
             payload = initial_publication.generate_legacy(db, trip_id, me.id, idempotency_key,
                                                          _generator_result_out)
             db.commit()
@@ -2496,6 +2517,61 @@ def generate_trip_plan(
             raise HTTPException(404, str(exc)) from exc
     finally:
         db.close()
+
+
+def _generation_response(db, operation):
+    try:
+        result = operation()
+        db.commit()
+        return result
+    except initial_publication.PublicationError as exc:
+        db.rollback()
+        raise HTTPException(exc.status, {"code": exc.code, "message": "Generation operation is unavailable."}) from exc
+
+
+@app.get("/api/trips/{trip_id}/generation-runs/current")
+def current_generation_run(trip_id: str, db: Session = Depends(get_session),
+                           me: TripMembership = Depends(current_membership)):
+    _require_scoped_trip(db, me, trip_id)
+    def read():
+        try:
+            return generation_runs.status(db, trip_id, me.id)
+        except initial_publication.PublicationError as exc:
+            if exc.code == 'RUN_NOT_FOUND':
+                return None
+            raise
+    return _generation_response(db, read)
+
+
+@app.get("/api/trips/{trip_id}/generation-runs/{run_id}")
+def get_generation_run(trip_id: str, run_id: str, db: Session = Depends(get_session),
+                       me: TripMembership = Depends(current_membership)):
+    _require_scoped_trip(db, me, trip_id)
+    return _generation_response(db, lambda: generation_runs.status(db, trip_id, me.id, run_id))
+
+
+@app.post("/api/trips/{trip_id}/generation-runs/{run_id}/cancel")
+def cancel_generation_run(trip_id: str, run_id: str, db: Session = Depends(get_session),
+                          me: TripMembership = Depends(current_membership)):
+    _require_scoped_trip(db, me, trip_id)
+    return _generation_response(db, lambda: generation_runs.cancel(db, trip_id, me.id, run_id))
+
+
+@app.post("/api/trips/{trip_id}/generation-runs/{run_id}/retry")
+def retry_generation_run(trip_id: str, run_id: str, db: Session = Depends(get_session),
+                         me: TripMembership = Depends(current_membership),
+                         idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+    _require_scoped_trip(db, me, trip_id)
+    try:
+        if planner_integration.selected_runtime() != 'next':
+            raise initial_publication.PublicationError('RUNTIME_CONFIGURATION_ERROR', 503)
+    except initial_publication.PublicationError as exc:
+        raise HTTPException(exc.status, {"code": exc.code}) from exc
+    result = _generation_response(db, lambda: generation_runs.start(db, trip_id, me.id, idempotency_key, run_id))
+    runner = getattr(app.state, 'generation_runner', None)
+    if runner:
+        runner.notify()
+    return JSONResponse(result, status_code=202 if result['state'] in generation_runs.ACTIVE else 200)
 
 
 @app.post("/api/plans/{plan_id}/direct-edits")
