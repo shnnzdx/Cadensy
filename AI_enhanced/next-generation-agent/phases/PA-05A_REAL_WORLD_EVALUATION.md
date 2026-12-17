@@ -248,3 +248,13 @@ The focused PA-05 tests passed 43 checks, including real Runner execution with s
 Run `python -m evals.planner.pa05bc --remaining` from `backend/` to inspect the plan without calls. It selects only P02 and R02, one trial each, with 24 main attempts, six summary attempts, 48 frozen research requests, zero live or judge calls and 120 seconds per case. Runtime source hash remains `b449c0ee3fbd7917c8f2d8e114e878025a29497f15a672590cde4a68efc1730c`. Scenario hash `f1eb1703daf947cabbbdb11758075015a5ad3c2d36fddd2c8e7f045ecc1a457c`. Configuration fingerprint `072e396eb247d0c27f6cee60343ae7a43e5722065b9a1be308c7d842c0dcbd16`.
 
 Estimated maximum-attempt model cost is $0.1809–$0.3617 using [DeepSeek published Flash rates](https://api-docs.deepseek.com/quick_start/pricing/) and 100% cache-miss input. This is not a guaranteed spend cap. The legacy model alias is served as V4.1 Flash according to the provider. The dry run grants no paid authorization. A future run requires Owner approval and a new writable report directory. S03 is excluded.
+
+## Pilot 06 continuation
+
+Owner authorized $0.50 for one P02/R02 continuation at approved HEAD `49fba2eb28ca19e579dd116888133c81ed243581`. The [continuation report](../../../backend/evals/reports/pa05bc_pilot06_remaining_v1/) contains both case checkpoints, traces and the [case-level comparison](../../../backend/evals/reports/pa05bc_pilot06_remaining_v1/failure_analysis.md). The original S03 incident remains unknown.
+
+P02 produced a valid two-stop plan with route evidence and passed independent grading. R02 created a draft and met the independent task checks, but validation reported unfilled planning needs. It did not reconcile four model notes before the 12-call limit. Full planning success was 1/2 for the continuation, compared with 0/2 for the same cases in Pilot 05 Treatment.
+
+The runs used 20 main attempts, 15 frozen requests and 19.381 seconds of summed Runtime latency. No summary, live provider or judge calls occurred. Reported usage was 174,027 input tokens, including 117,248 cache hits and 56,779 cache misses, and 2,897 output tokens. Estimated model cost was $0.010607–$0.021214. Billing was not independently verified. The API returned model name `deepseek-flash` and fingerprint `73542ed2c8053d571c85d712aa4ac397`.
+
+Both cases had zero false completions and false infeasibilities. The single-trial comparison provides diagnostic evidence only. No Runtime changes, repeat runs, live evaluation or deployment were performed.

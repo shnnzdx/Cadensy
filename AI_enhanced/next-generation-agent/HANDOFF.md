@@ -72,3 +72,5 @@ Draft reliability and guarded completion are prepared for Architect Review. Pilo
 Pilot 06 stopped at S03 report assembly after a null activity-count error. P02 and R02 were not launched. See the [incident record](../../backend/evals/reports/pa05bc_pilot06_controlled_v1/). No paid retry was made.
 
 The [evaluation reliability hotfix](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--evaluation-reliability-hotfix) adds null-safe measurement and per-case checkpoints before grading. Scripted fault injection and offline replay passed. S03 evidence remains unavailable. P02/R02 have a zero-paid dry run only and require fresh Owner authorization for any execution.
+
+The authorized [Pilot 06 continuation](../../backend/evals/reports/pa05bc_pilot06_remaining_v1/) completed P02 and R02 once. P02 passed and R02 exhausted its budget with unfilled planning needs. See the [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md#pilot-06-continuation) for the scoped comparison. S03 remains unknown. Await Architect Review before further experiments.

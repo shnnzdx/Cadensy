@@ -72,3 +72,5 @@ The [Draft reliability offline report](../../backend/evals/reports/pa05bc_draft_
 [Pilot 06 incident record](../../backend/evals/reports/pa05bc_pilot06_controlled_v1/) preserves the interrupted run and unknown metrics. No quality comparison is available.
 
 The [reliability hotfix record](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--evaluation-reliability-hotfix) documents zero-paid fault injection, offline checkpoint replay and the P02/R02-only dry run. The original incident and historical evaluations remain unchanged.
+
+[Pilot 06 continuation](../../backend/evals/reports/pa05bc_pilot06_remaining_v1/) ran P02 and R02 once under the Owner's $0.50 authorization. P02 passed and R02 exhausted its model-call budget with unfilled planning needs. The [case comparison](../../backend/evals/reports/pa05bc_pilot06_remaining_v1/failure_analysis.md) uses only the same two Pilot 05 Treatment cases. S03 remains unknown.
