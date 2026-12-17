@@ -192,3 +192,22 @@ Invalid place-ID attempts and individual outstanding caller requirements cannot 
 The clearest observed change is fewer schema rejections. Malformed draft arguments and the transition from a valid draft to submission remain important failures. A follow-up hypothesis is to inspect draft argument generation and submission timing using traces. No Runtime changes were made in this evaluation.
 
 Pilot 04 used different S03/R02 environments and may have served a different model revision. Its results remain historical. The Control/Treatment comparison is a single diagnostic trial per case. It cannot establish statistical significance or isolate the separate effects of Tool Protocol and Reconciliation.
+## PA-05B/C — Draft Reliability and Completion Efficiency
+
+### Findings and changes
+
+Pilot 05 recorded four invalid `update_draft_itinerary` calls in S03 and P02. Reported output tokens were 429, 433, 437 and 433 with finish reason `tool_calls`. The SDK classified their arguments as invalid. The saved previews cannot establish the exact parse error or whether the provider, transport or adapter caused it. Output-token exhaustion is not established. A local mock-transport test confirms how the installed SDK handles malformed JSON.
+
+The existing draft tool now exposes ordered, flat stops. Trip dates and incoming leg endpoints are derived from the ordered stops. Route evidence and direction still pass the independent validator. The old day structure remains accepted by scripted callers and is hidden from the model schema. The bounded recovery path gives a compact example without guessing missing values. New diagnostics record parse category, length, position when available, finish reason, output tokens and tool name. Raw invalid arguments are no longer included in trace previews.
+
+Validation can request completion with `finish_if_valid`. Successful note reconciliation can also finish after checking current constraints and caller requirements. The existing model-budget hook stops before an additional model call only while the draft and input binding still match. Final validation and authorization are checked again on exit. Cancellation, timeouts and actual budget exhaustion remain incomplete. No authoritative publication is performed by these tools.
+
+### Verification
+
+Focused tests passed, 45 total. They cover compact and legacy schemas, multi-day and repeated stops, route direction, SDK parsing with a mock transport, bounded recovery, stale authorization, missing goals and sync/async completion. The original [16-case offline run](../../../backend/evals/reports/pa05bc_draft_reliability_offline_v1/) binds clean code `eaf338b539faa7112583a735d8b210ec86644c6e`. It retained 10/16 case passes, seven full plans, zero false completions or infeasibilities and one validator false positive. The case-level execution, outcome and validation statuses match the preceding offline run. Dataset, Oracle and Grader remain unchanged.
+
+### Pilot 06 preparation
+
+The zero-paid dry run uses the Pilot 05 versioned scenarios and grader, `deepseek-v4-flash`, disabled thinking, temperature 0.2, 32K context, 2048 output tokens and 120 seconds per case. The three-case cap is 36 main attempts, nine summary attempts, 72 frozen research requests and zero live or judge calls. Configuration fingerprint `7cb14af81a5fcb5ade39a0232da0451014eed7b0cd078d8e67ad05d67cf9931f`. Runtime source hash `b449c0ee3fbd7917c8f2d8e114e878025a29497f15a672590cde4a68efc1730c`.
+
+Estimated maximum-attempt cost is $0.2713–$0.5426 at published off-peak/peak cache-miss rates. [DeepSeek pricing](https://api-docs.deepseek.com/quick_start/pricing/) identifies the legacy alias as served by V4.1 Flash. This estimate is not a guaranteed billing cap. No paid Pilot 06 or live evaluation was run. Pilot 05 Treatment is the historical reference, with one stochastic trial per case. Actual improvement remains unmeasured.
