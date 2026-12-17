@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from .membership_policy import access_authorized_membership_clause, is_membership_access_authorized
+from .plans.current_plan import current_plan_for_trip
 from ..db.models import Plan, PlanItem, TimeCard, TripMembership, User, WorkspacePresence
 
 
@@ -54,12 +55,7 @@ def _require_current_membership(membership: TripMembership, trip_id: str) -> Non
 
 
 def _require_current_plan(db: Session, *, trip_id: str, plan_id: str) -> Plan:
-    plan = db.scalar(
-        select(Plan)
-        .where(Plan.trip_id == trip_id)
-        .order_by(Plan.created_at.desc(), Plan.id.desc())
-        .limit(1)
-    )
+    plan = current_plan_for_trip(db, trip_id)
     if plan is None or plan.id != plan_id:
         raise WorkspacePresenceError("Presence not found")
     return plan

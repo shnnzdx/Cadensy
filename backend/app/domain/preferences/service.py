@@ -543,7 +543,9 @@ def scan_conflicts(
     **只报告,不改任何东西。** 用户可能宁愿放宽自己的要求,
     也不愿意去动一个已经定好的安排 —— 这个选择该他自己做。
     """
-    plan = db.scalar(select(Plan).where(Plan.trip_id == membership.trip_id))
+    from ..plans.current_plan import current_plan_for_trip
+
+    plan = current_plan_for_trip(db, membership.trip_id)
     if plan is None:
         return []
 
