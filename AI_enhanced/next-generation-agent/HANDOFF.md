@@ -30,6 +30,6 @@ FIX-01–03 now bind completion to current effective facts and validated candida
 
 The [final verification](phases/PA-04A_PRODUCT_CONTRACT.md#final-verification) records 1,383 local backend passes and the recurring registry authentication blocker in CI at `9314c5a3dfb3663433e5a6454c4de5adf5caed36`.
 
-## PA-04B architect closeout
+## PA-04B completed — continuation checkpoint
 
-PR #131 merged into Main at `a7f528c094eb9ddf6f8c822a7d21bedb4f7c0809`. Draft [PR #132](https://github.com/shnnzdx/Cadensy/pull/132) carries the bounded integrity closeout. The [phase record](phases/PA-04B_PRODUCT_INTEGRATION.md) documents the shared publication fence, persisted evidence, safe disclosures and multi-activity tests. Await Architect Final Review. PA-04C may reuse the read, execution and commit boundaries after separate authorization.
+PA-04B completed and [PR #132](https://github.com/shnnzdx/Cadensy/pull/132) merged into Main at `927e5e8c41e1525303e2e7e66283b4288ef28985`. The reviewed head was `c62a447fa8124b8f43269496f58c5e7eac4d7e89`. [Final PR CI](https://github.com/shnnzdx/Cadensy/actions/runs/49957550046) passed all six jobs. [Merge CI](https://github.com/shnnzdx/Cadensy/actions/runs/49962472583) passed all six jobs on the Main merge commit, including both image proofs. The [phase record](phases/PA-04B_PRODUCT_INTEGRATION.md) documents publication fencing, persisted evidence, safe disclosures and multi-activity tests. PA-04C may reuse the read, execution and commit boundaries after separate Owner authorization. No PA-04C implementation or deployment is authorized by this closeout.

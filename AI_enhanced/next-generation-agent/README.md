@@ -4,7 +4,7 @@
 
 [AI engineering index](../README.md) · [Architecture](PLANNER_AGENT_DESIGN.md) · [Previous AI archive](../archive/README.md) · [Repository rules](../../AGENTS.md)
 
-**Checkpoint — 2026-12-16:** PA-01 through PA-03D merged. PA-03D merged in [#130](https://github.com/shnnzdx/Cadensy/pull/130) at `de1887d780202765b701dcf0263bdc6b48439d60`. PA-04A is on unmerged PR #131. Owner directed PA-04B to proceed on its reviewed branch. No deployment or paid run is authorized.
+**Checkpoint — 2026-12-17:** PA-01 through PA-04B merged. PA-04A merged in [#131](https://github.com/shnnzdx/Cadensy/pull/131) at `a7f528c094eb9ddf6f8c822a7d21bedb4f7c0809`. PA-04B merged in [#132](https://github.com/shnnzdx/Cadensy/pull/132) at `927e5e8c41e1525303e2e7e66283b4288ef28985`. [Final PR CI](https://github.com/shnnzdx/Cadensy/actions/runs/49957550046) passed 6/6. [Merge CI](https://github.com/shnnzdx/Cadensy/actions/runs/49962472583) passed 6/6. PA-04C requires separate Owner authorization. No deployment or paid run is authorized.
 
 ## Phase records
 
@@ -21,8 +21,8 @@
 | PA-03B — Global itinerary optimization | [Record](phases/PA-03B_GLOBAL_OPTIMIZATION.md) | [#122](https://github.com/shnnzdx/Cadensy/pull/122) |
 | PA-03C — Group Intelligence | [Record](phases/PA-03C_GROUP_INTELLIGENCE.md) | [#127](https://github.com/shnnzdx/Cadensy/pull/127) |
 | PA-03D — Adaptive Repair | [Record](phases/PA-03D_ADAPTIVE_REPAIR.md) | [#130](https://github.com/shnnzdx/Cadensy/pull/130) |
-| PA-04A — Product Contract | [Record](phases/PA-04A_PRODUCT_CONTRACT.md) | [#131](https://github.com/shnnzdx/Cadensy/pull/131), unmerged |
-| PA-04B — Product Integration | [Record](phases/PA-04B_PRODUCT_INTEGRATION.md) | Local implementation, Architect Review pending |
+| PA-04A — Product Contract | [Record](phases/PA-04A_PRODUCT_CONTRACT.md) | [#131](https://github.com/shnnzdx/Cadensy/pull/131), merged |
+| PA-04B — Product Integration | [Record](phases/PA-04B_PRODUCT_INTEGRATION.md) | [#132](https://github.com/shnnzdx/Cadensy/pull/132), merged at `927e5e8c41e1525303e2e7e66283b4288ef28985` |
 
 [Evaluation evidence index](EVALUATION_EVIDENCE.md) · [Architect continuation](HANDOFF.md)
 

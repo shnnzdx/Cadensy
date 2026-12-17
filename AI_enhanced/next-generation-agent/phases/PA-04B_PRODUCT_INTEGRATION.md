@@ -2,7 +2,7 @@
 
 ## Status
 
-[Draft PR #132](https://github.com/shnnzdx/Cadensy/pull/132) is aligned to Main `a7f528c094eb9ddf6f8c822a7d21bedb4f7c0809` after [#131](https://github.com/shnnzdx/Cadensy/pull/131) merged. The earlier stacked review and CI remain historical evidence. The [closeout CI](https://github.com/shnnzdx/Cadensy/actions/runs/49956811401) passed all six jobs at `e279485c8ce7bebc0b74527d3d389585b338edd4`, including both image proofs. The [push CI](https://github.com/shnnzdx/Cadensy/actions/runs/49956803409) also passed. The final documentation update is checked by the current CI linked on #132. Architect Final Review remains pending. No merge of #132, deployment, runtime activation or paid evaluation was performed.
+[PR #132](https://github.com/shnnzdx/Cadensy/pull/132) merged into Main on 2026-12-17 at `927e5e8c41e1525303e2e7e66283b4288ef28985`. Reviewed head `c62a447fa8124b8f43269496f58c5e7eac4d7e89`. [Final PR CI](https://github.com/shnnzdx/Cadensy/actions/runs/49957550046) passed all six jobs including both image proofs. [Merge CI](https://github.com/shnnzdx/Cadensy/actions/runs/49962472583) passed all six jobs on the Main merge commit, including both image proofs. PA-04B is complete. #131 merged at `a7f528c094eb9ddf6f8c822a7d21bedb4f7c0809`. No deployment, runtime activation or paid evaluation was performed.
 
 ## Approved decisions
 
@@ -51,7 +51,7 @@ The PostgreSQL integration tests exercise a real scripted Planner, authenticated
 - An empty disposable PostgreSQL instance upgraded through Alembic to `e04b20261217`. Historical migration checks remain separate.
 - The Trip Node tests passed 39 checks. The frontend direct-edit, workspace and final-approval checks passed 44. `pip check` and Harness map validation passed.
 - A local scripted API request measured 296.1 ms end to end. Read took 43.7 ms, execution 197.8 ms, publication 47.1 ms and acceptance 0.5 ms. The model reported 5 ms and no external provider was called. The read and publication timings include transaction acquisition and commit, so they bound lock holding time rather than measuring it directly. The sample is not a production latency estimate.
-- The original stacked PR passed [six CI jobs](https://github.com/shnnzdx/Cadensy/actions/runs/49946078886). #131's earlier registry failure was resolved on its second attempt. The current review uses Main as its base.
+- The original stacked PR passed [six CI jobs](https://github.com/shnnzdx/Cadensy/actions/runs/49946078886). #131's earlier registry failure was resolved on its second attempt. The final review used Main as its base.
 
 ## Architect integrity closeout
 
@@ -71,4 +71,4 @@ PA-04C can reuse the current lifecycle and publication fence after Owner authori
 
 ## Remaining limits and handoff
 
-No live provider quality or production latency was measured. A run can execute twice before one publication wins. Cancellation is cooperative and is checked again before commit. Browser reload recovery, durable generation jobs and progress UI remain for PA-04C. Full browser and collaborative approval journeys remain for PA-04D. Production activation, merge and deployment require separate authorization.
+No live provider quality or production latency was measured. A run can execute twice before one publication wins. Cancellation is cooperative and is checked again before commit. Browser reload recovery, durable generation jobs and progress UI remain for PA-04C. Full browser and collaborative approval journeys remain for PA-04D. Production activation and deployment require separate authorization.
