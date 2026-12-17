@@ -83,6 +83,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   const attemptRef = useRef(null)
   const timeDraftsRef = useRef(timeDrafts)
   const cardDragRef = useRef(null)
+  const replaceItemIdRef = useRef(replaceItemId)
   const timeSaveTimersRef = useRef(new Map())
   const submittingRef = useRef(false)
   const scrollTopsRef = useRef({})
@@ -92,6 +93,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   const scrollLoopRef = useRef(0)
   selectionRef.current = selection
   timeDraftsRef.current = timeDrafts
+  replaceItemIdRef.current = replaceItemId
   openDaysRef.current = openDays
   daysRef.current = days
 
@@ -391,7 +393,13 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     return previewCardMove(snapshot, cardDrag, cardDrag.target)
   }, [app.renderedWorkspaceSnapshot, app.workspaceSnapshot, cardDrag])
   useEffect(() => () => {
+    const hadActivePresenceSurface = Boolean(
+      cardDragRef.current
+      || Object.keys(timeDraftsRef.current).length
+      || replaceItemIdRef.current,
+    )
     cancelActiveGesture()
+    if (hadActivePresenceSurface) void appRef.current.endWorkspacePresence?.()
     timeSaveTimersRef.current.forEach(timer => window.clearTimeout(timer))
     timeSaveTimersRef.current.clear()
   }, [cancelActiveGesture])
@@ -798,7 +806,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     const latest = timeDraftsRef.current[cardId]
     if (!latest || latest.operationId !== queued.id) return outcome
     if (outcome.outcome === 'acknowledged') {
-      if (draft.operationId) app.dismissCardOperation?.(draft.operationId)
+      if (latest.operationId) app.dismissCardOperation?.(latest.operationId)
       writeTimeDraft(cardId, null)
       setSavedTimeCards(current => ({ ...current, [cardId]: true }))
       const timer = timeSaveTimersRef.current.get(cardId)
@@ -1165,7 +1173,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     requestRemove,
     confirmRemove,
     openReplace,
-    closeReplace: () => setReplaceItemId(null),
+    closeReplace: () => openReplace(null),
     openRequestChange: setRequestChangeItemId,
     dismissFeedback: () => setFeedback(null),
     reviewConflict,

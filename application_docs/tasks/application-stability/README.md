@@ -142,4 +142,75 @@ No product features, canonical selector changes (`current_plan.py`), schema/Alem
 ## Remaining Limitations
 
 - Local Windows environment lacks `jq` on `PATH`, so `test_cd01_delivery_safety.py::test_release_evidence_accepts_activation_upgrade_and_rejects_the_old_head` is verified on Linux CI.
-- AS-02 remains on a Draft PR targeting `main` (**not merged, not deployed**); passing CI verifies repository integration and regression gates only.
+- AS-02 PR [#141](https://github.com/shnnzdx/Cadensy/pull/141) is **merged** into `main` at `5e12b69563bd0a8e3612404cde7a3723d479691a` (**not deployed**); passing CI and merge verify repository integration and regression gates only.
+
+---
+
+# Application Stability — AS-03: Application Runtime Bug Hunt
+
+## Investigation Scope
+
+Maintenance task **AS-03** conducts an evidence-first runtime defect audit across four non-Agent frontend/workspace areas:
+
+- **AS-03A — Realtime Synchronization** (`realtimeTripEvents.js`, `presenceRequestQueue.js`, `workspaceSnapshot.js`, `TripAppState.jsx`, `usePlanInteractionRuntime.js`)
+- **AS-03B — Mutation & Auto Save** (`semanticMutationQueue.js`, `cardOperationContract.js`, `timeDraftContract.js`, `useItineraryCanvas.js`, `workspaceUiStore.js`, `TripAppState.jsx`)
+- **AS-03C — Canvas Interaction** (`ItineraryCanvas.jsx`, `cardDragContract.js`, `PlanFeature.jsx`, `useItineraryCanvas.js`, `presenceRequestQueue.js`)
+- **AS-03D — Navigation & Recovery** (`TripAppState.jsx`, `workspace-navigation-model.js`, `navigation-normalizers.js`, workspace lifecycle consumers)
+
+No feature work, UI/UX redesign, frozen-seam edits, or Agent/Planner changes are included. `BUG-06` (walking distance / budget / planning evidence) remains **DEFERRED**.
+
+## Baseline & Isolation
+
+- **Actual Base SHA:** `5e12b69563bd0a8e3612404cde7a3723d479691a` (`origin/main`, includes merged AS-01 PR #138 and AS-02 PR #141)
+- **Branch:** `fix/as03-application-runtime-stability`
+- **Isolated Worktree:** `C:/Users/zdxzh/Desktop/capstone/worktrees/as03-application-runtime-stability`
+- **Engineering Harness:** `node harness/cli.mjs validate` passed (7 features valid)
+
+## Confirmed Bugs Fixed (3 of 3 max)
+
+| Bug ID | Area & Severity | Root Cause | Minimal Fix |
+| --- | --- | --- | --- |
+| **BUG-07** | AS-03B / AS-03D — **High** | In `trip/src/final/plan-feature/useItineraryCanvas.js:801` (`commitTimeEdit`), the `outcome.outcome === 'acknowledged'` branch referenced an undeclared variable `draft` (`if (draft.operationId) app.dismissCardOperation?.(draft.operationId)`). Every acknowledged TimeCard save threw `ReferenceError: draft is not defined` as an unhandled promise rejection, preventing `writeTimeDraft(cardId, null)` and `setSavedTimeCards(...)` from running and leaving the TimeCard stuck in `status: 'sending'` / `readOnly` (also keeping `hasUnsubmittedTimeEdits === true`). | Replaced `draft.operationId` with `latest.operationId` in `commitTimeEdit`. |
+| **BUG-08** | AS-03C — **High** | In `trip/src/final/plan-feature/ItineraryCanvas.jsx` (`onTouchMove` / `onTouchUp`), the touch drag adapter passed `cardTargetAtPoint(event.clientX, event.clientY)` directly without desktop drag's `isPreviewSource` guard. Once live FLIP preview moved the dragged card under the touch pointer, lifting the finger hit the source card itself; `normalizeCardDropTarget()` filtered out `source.cardId` and returned `null`, silently aborting the move even though the preview showed it moved. | Added pure helper `resolvePreviewSourceDropTarget()` in `trip/src/final/plan-feature/cardDragContract.js` and tracked `touch.lastTarget` in `ItineraryCanvas.jsx` (`onTouchDown`, `onTouchMove`, `onTouchUp`) so preview-source self-hits resolve to the last valid target while leaving all lanes still clears to `null`. |
+| **BUG-09** | AS-03A / AS-03C / AS-03D — **Medium-High** | (1) `useItineraryCanvas.js` unmount cleanup called `cancelActiveGesture()` without calling `appRef.current.endWorkspacePresence?.()`, so navigating from Plan to another route in the same Trip while editing a TimeCard, replacing a place, or dragging left `TripAppState`'s 10s presence heartbeat running indefinitely. (2) `closeReplace` called `setReplaceItemId(null)` directly instead of `openReplace(null)`, leaving `"editing"` presence active after closing `ReplacePopover`. | In `useItineraryCanvas.js`, checked active presence surfaces (`cardDragRef`, `timeDraftsRef`, `replaceItemIdRef`) during unmount cleanup and called `endWorkspacePresence()`, and wired `closeReplace` to `() => openReplace(null)`. |
+
+## Rejected Hypotheses & Deferred Findings
+
+- **AS-03A SSE / Coalescer / Query Fencing:** `createSseEventDecoder`, `consumeTripEventStream`, `createInvalidationRefreshCoalescer`, `workspaceSnapshotKey`, `keepNewestWorkspaceRevision`, and `TripAppState` sequence/epoch fencing (`planFetchSeqRef`, `tripFetchSeqRef`, `meFetchSeqRef`, `updatesFetchSeqRef`, `finalPlanFetchSeqRef`, `sessionRequestIdentityIsCurrent`) were verified sound; no defect reproduced.
+- **AS-03B SemanticMutationQueue & TimeDraftContract:** Same-card dependency serialization, version advancement from acknowledged predecessors, cross-card independence, `unknown` same-key retry + 24h retention expiry, offline rejection, and Enter+Blur dedup were verified sound; no defect reproduced beyond BUG-07 in `useItineraryCanvas.commitTimeEdit`.
+- **AS-03D Navigation & Session Policy:** `workspace-navigation-model.js`, `FinalApp` route guards, and frozen `shared/trip-navigation-policy/` & `shared/session-runtime/` were verified via existing matrix tests; no consumer defect reproduced.
+- **BUG-06 (Walking Distance / Budget / Planning Evidence):** Remains **DEFERRED**.
+
+## Before / After Regression Evidence
+
+### Before Fix (`5e12b69563bd0a8e3612404cde7a3723d479691a`)
+- Command: `node --test trip/tests/as03-runtime-stability.test.mjs`
+- Result: **4 failed, 0 passed** (`116.9ms`)
+  - BUG-07: `ReferenceError: draft is not defined` at `useItineraryCanvas.js:801:7`.
+  - BUG-08: Touch drag adapter lacked `isPreviewSource` / `lastTarget` resolution.
+  - BUG-09: `closeReplace()` and unmount while editing/dragging recorded `0` calls to `endWorkspacePresence()` (expected `1`).
+
+### After Fix
+- **Trip build:** `cd trip && npm run build` — **EXECUTED-PASS** (`2.73s`).
+- **Embedded Trip preview build & sync:** `cd frontend && npm run build:trip-preview` — **EXECUTED-PASS** (`2.67s`; generated `frontend/public/trip-app/` restored before commit so no generated artifacts enter the PR diff).
+- **Full Frontend + Trip build & test suite:** `cd frontend && npm test` — **EXECUTED-PASS** (**363 passed, 0 failed, 1 expected opt-in browser skip**, including all 4 new AS-03 behavioral tests in `trip/tests/as03-runtime-stability.test.mjs`).
+
+## Changed Files
+
+- `trip/src/final/plan-feature/useItineraryCanvas.js`
+- `trip/src/final/plan-feature/cardDragContract.js`
+- `trip/src/final/plan-feature/ItineraryCanvas.jsx`
+- `trip/tests/as03-runtime-stability.test.mjs`
+- `application_docs/tasks/application-stability/README.md`
+
+## Planner Isolation
+
+- **Open parallel PR:** [PR #139](https://github.com/shnnzdx/Cadensy/pull/139) (`codex/pa05-holdout-live`, strictly in `AI_enhanced/next-generation-agent/`, `backend/evals/planner/`, `backend/evals/reports/`, `backend/tests/test_pa05_*`).
+- **Frozen paths modified:** No.
+- **Parallel PR #139 file overlap:** No (0 overlapping files).
+- **Backend / Schema / Agent impact:** None (0 backend files modified; full backend + AS-01/AS-02 + offline Agent compatibility verified via Linux CI).
+
+## Remaining Limitations
+
+- Local Chromium Browser Acceptance (`run_pr06b4_local_e2e.ps1 -CanvasAcceptance` / `-ProductWideAcceptance`) was **NOT RUN** in the isolated worktree because the worktree does not duplicate `backend/.venv`.
+- AS-03 remains on a Draft PR targeting `main` (**not merged, not deployed**).
