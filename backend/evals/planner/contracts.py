@@ -362,3 +362,8 @@ class DryRunPlan:
     optimization_version: str = "pa02d_p02_p06_v1"
     frozen_environment_version: str = "frozen_env_v1.0"
     baseline_git_sha: str = ""
+    configuration_fingerprint: str = ""
+    product_equivalent: bool = False
+    runtime_version: str = ""
+    runtime_source_sha256: str = ""
+    runtime_budget: dict[str, Any] = field(default_factory=dict)

@@ -20,7 +20,7 @@ Key integrity guarantees:
 from __future__ import annotations
 
 import asyncio
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -66,6 +66,7 @@ from .dataset_v1 import (
 )
 from .environment import EvalScriptedModel, build_frozen_readers
 from .graders import PLANNER_GRADER_VERSION, grade_planner_run
+from .measurement import trace_measurements
 from .trajectory import (
     CADENSY_RUBRIC_VERSION,
     build_reference_trajectory_from_tools,
@@ -91,7 +92,7 @@ DEEPSEEK_FLASH_PRICING_USD_PER_1M: dict[str, dict[str, float]] = {
     },
 }
 DEEPSEEK_PRICE_REFERENCE = (
-    "DeepSeek API 2026-12-14 official reference (deepseek-flash / DeepSeek-V4.1-Flash-1214): "
+    "DeepSeek API 2026-12-17 https://api-docs.deepseek.com/quick_start/pricing/ (Flash aliases): "
     "Off-peak $0.003/1M cache-hit input, $0.15/1M cache-miss input, $0.60/1M output; "
     "Peak $0.006/1M cache-hit input, $0.30/1M cache-miss input, $1.20/1M output — "
     "estimate only, NOT a provider-guaranteed spend cap."
@@ -168,6 +169,15 @@ def _file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _runtime_source_sha256() -> str:
+    root = BACKEND_ROOT / "app" / "agents" / "planner_agent"
+    digest = hashlib.sha256()
+    for path in sorted(root.glob("*.py")):
+        digest.update(path.name.encode())
+        digest.update(path.read_text(encoding="utf-8").encode("utf-8"))
+    return digest.hexdigest()
+
+
 def _per_run_max_research_requests(r_budget: ResearchBudget | None = None) -> int:
     """Single source of truth for per-run research request ceiling (FIX-02)."""
     rb = r_budget or ResearchBudget()
@@ -215,6 +225,7 @@ def _resolve_mode_models(
     thinking_mode: str = "disabled",
     max_output_tokens: int = 2048,
     temperature: float = 0.2,
+    model_base_url: str = "https://api.deepseek.com",
 ) -> tuple[BaseChatModel, BaseChatModel | None, str]:
     """Enforce strict Mode Binding (FIX-01).
 
@@ -268,6 +279,7 @@ def _resolve_mode_models(
         )
     main_m = build_deepseek_chat_model(
         api_key=api_key,
+        base_url=model_base_url,
         model_name=planner_model_name if planner_model_name != "eval_scripted_offline" else "deepseek-flash",
         temperature=temperature,
         max_output_tokens=max_output_tokens,
@@ -276,6 +288,7 @@ def _resolve_mode_models(
     sum_m = (
         build_deepseek_chat_model(
             api_key=api_key,
+            base_url=model_base_url,
             model_name=summary_model_name,
             temperature=temperature,
             max_output_tokens=max_output_tokens,
@@ -303,6 +316,8 @@ def build_dry_run_plan(
     temperature: float = 0.2,
     global_budget: GlobalEvaluationBudget | None = None,
     allow_paid: bool = False,
+    product_equivalent: bool = False,
+    model_base_url: str = "https://api.deepseek.com",
 ) -> DryRunPlan:
     """Compute exact planned execution scope, caps, and cost uncertainty BEFORE running (FIX-02)."""
     all_cases = cases or load_planner_dataset_v1()
@@ -339,7 +354,7 @@ def build_dry_run_plan(
     case_context_overrides = {
         c.case_id: dict(c.budget_overrides)
         for c in selected
-        if c.budget_overrides
+        if c.budget_overrides and not product_equivalent
     }
     context_profile = {
         "default_natural": {
@@ -355,6 +370,11 @@ def build_dry_run_plan(
         conservative_max_cost: float | None = 0.0
         est_cost = "$0.00 (deterministic offline scripted model + frozen providers)"
         cost_note = "Zero paid API calls in offline mode (0 live provider requests)."
+    elif model_base_url.rstrip("/") != "https://api.deepseek.com" or planner_model_name not in {"deepseek-flash", "deepseek-v4-flash"} or summary_model_name not in {"deepseek-flash", "deepseek-v4-flash"}:
+        conservative_max_cost = None
+        est_cost = "Unknown (unverified model price; NOT a guaranteed cap)"
+        provider_note = "Frozen providers: 0 live paid provider requests." if mode is EvaluationMode.CONTROLLED else "Live provider cost is unknown."
+        cost_note = f"Model pricing is unverified. {provider_note} Paid execution requires explicit Owner authorization."
     else:
         total_max_attempts = max_planner_attempts + max_summary_attempts
         peak = DEEPSEEK_FLASH_PRICING_USD_PER_1M["peak"]
@@ -367,8 +387,10 @@ def build_dry_run_plan(
             / 1_000_000.0,
             4,
         )
+        off = DEEPSEEK_FLASH_PRICING_USD_PER_1M["off_peak"]
+        off_cost = total_max_attempts * (default_ctx.model_context_window * off["cache_miss_input"] + max_output_tokens * off["output"]) / 1_000_000
         est_cost = (
-            f"<= ~${conservative_max_cost:.4f} USD unverified conservative upper bound "
+            f"~${off_cost:.4f}–${conservative_max_cost:.4f} USD at maximum attempts, "
             f"({total_max_attempts} max attempts x {default_ctx.model_context_window} input / "
             f"{max_output_tokens} output @ peak 100% cache-miss; NOT a guaranteed cap)"
         )
@@ -380,6 +402,19 @@ def build_dry_run_plan(
         cost_note = f"{DEEPSEEK_PRICE_REFERENCE} {provider_note} Paid execution requires explicit Owner authorization."
 
     git_sha, _ = _git_info()
+    fingerprint_data = {
+        "mode": mode.value, "dataset": compute_dataset_hash(all_cases),
+        "cases": [c.case_id for c in selected], "splits": [s.value for s in splits],
+        "trials": max(1, trial_count), "configs": [asdict(c) for c in configs],
+        "planner": planner_model_name, "summary": summary_model_name, "judge": judge_model_name,
+        "thinking": thinking_mode, "output": max_output_tokens, "temperature": temperature,
+        "model_base_url": model_base_url, "product_equivalent": product_equivalent,
+        "budget": asdict(g_budget), "planner_budget": asdict(default_planner_budget),
+        "runtime": RUNTIME_VERSION, "runtime_source_sha256": _runtime_source_sha256(),
+        "optimization": OPTIMIZATION_VERSION,
+        "frozen_environment": FROZEN_ENVIRONMENT_VERSION, "grader": PLANNER_GRADER_VERSION,
+    }
+    fingerprint = hashlib.sha256(json.dumps(fingerprint_data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return DryRunPlan(
         mode=mode,
         dataset_version=DATASET_V1_VERSION,
@@ -417,6 +452,14 @@ def build_dry_run_plan(
         optimization_version=OPTIMIZATION_VERSION,
         frozen_environment_version=FROZEN_ENVIRONMENT_VERSION,
         baseline_git_sha=git_sha,
+        configuration_fingerprint=fingerprint,
+        product_equivalent=product_equivalent,
+        runtime_version=RUNTIME_VERSION,
+        runtime_source_sha256=_runtime_source_sha256(),
+        runtime_budget=asdict(replace(default_planner_budget, lifecycle=LifecycleConfig(
+            overall_deadline_seconds=g_budget.per_run_deadline_seconds,
+            finalization_reserve_seconds=min(0.5, g_budget.per_run_deadline_seconds * 0.2),
+        ))),
     )
 
 
@@ -684,6 +727,8 @@ async def run_planner_evaluation_async(
     temperature: float = 0.2,
     global_budget: GlobalEvaluationBudget | None = None,
     allow_paid: bool = False,
+    product_equivalent: bool = False,
+    model_base_url: str = "https://api.deepseek.com",
     output_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Execute PA-02D Evaluation against the REAL ``run_planner_agent_async()`` runtime."""
@@ -764,6 +809,7 @@ async def run_planner_evaluation_async(
                     thinking_mode=thinking_mode,
                     max_output_tokens=max_output_tokens,
                     temperature=temperature,
+                    model_base_url=model_base_url,
                 )
                 observed_planner_model_types.add(getattr(model, "_llm_type", type(model).__name__))
                 if s_model is not None:
@@ -783,7 +829,8 @@ async def run_planner_evaluation_async(
                     routing_provider,
                     safety_monitor,
                 ) = build_frozen_readers(
-                    case, brief, inject_oracle_prices=cfg.inject_oracle_prices
+                    case, brief, inject_oracle_prices=cfg.inject_oracle_prices,
+                    product_equivalent=product_equivalent,
                 )
 
                 # FIX-02: Clamp EVERY per-run budget to remaining global budget & global deadline!
@@ -797,20 +844,21 @@ async def run_planner_evaluation_async(
                 # Closeout #3: Natural Workload uses formal production ContextBudgetConfig default
                 # (32K) rather than silently overriding to 64K; Stress/explicit overrides remain allowed.
                 default_ctx = ContextBudgetConfig()
+                overrides = {} if product_equivalent else case.budget_overrides
                 ctx_window = (
                     cfg.model_context_window_override
                     or (
-                        int(case.budget_overrides["context_window"])
-                        if "context_window" in case.budget_overrides
+                        int(overrides["context_window"])
+                        if "context_window" in overrides
                         else default_ctx.model_context_window
                     )
                 )
                 pruning_ratio = float(
-                    case.budget_overrides.get("pruning_ratio", cfg.pruning_trigger_ratio)
+                    overrides.get("pruning_ratio", cfg.pruning_trigger_ratio)
                 )
                 # Case overrides CANNOT exceed global per_run_deadline_seconds!
                 raw_case_deadline = float(
-                    case.budget_overrides.get(
+                    overrides.get(
                         "overall_deadline_seconds", g_budget.per_run_deadline_seconds
                     )
                 )
@@ -824,7 +872,7 @@ async def run_planner_evaluation_async(
                         model_context_window=ctx_window,
                         pruning_trigger_ratio=pruning_ratio,
                         summarization_trigger_ratio=cfg.summarization_trigger_ratio,
-                        keep_recent_tool_uses=1 if case.workload_profile is WorkloadProfile.STRESS else 3,
+                        keep_recent_tool_uses=1 if not product_equivalent and case.workload_profile is WorkloadProfile.STRESS else 3,
                     ),
                     lifecycle=LifecycleConfig(
                         overall_deadline_seconds=deadline_s,
@@ -993,6 +1041,7 @@ async def run_planner_evaluation_async(
                         "repair_succeeded": repair_success,
                         "metrics": metrics_dict,
                         "comparative_metrics": comparative,
+                        "trace_measurements": trace_measurements(raw_events),
                         "observer_event_count": len(raw_events),
                         "observer_errors": list(observer.observer_errors),
                     }
@@ -1009,7 +1058,15 @@ async def run_planner_evaluation_async(
                 )
 
     git_sha, is_dirty = _git_info()
+    planned = build_dry_run_plan(mode=mode, cases=all_cases, splits=splits, case_ids=case_ids,
+        trial_count=trial_count, configs=configs, planner_model_name=planner_model_name,
+        summary_model_name=summary_model_name, judge_model_name=judge_model_name,
+        thinking_mode=thinking_mode, max_output_tokens=max_output_tokens, temperature=temperature,
+        global_budget=g_budget, product_equivalent=product_equivalent, model_base_url=model_base_url)
     manifest = {
+        "configuration_fingerprint": planned.configuration_fingerprint,
+        "product_equivalent": product_equivalent,
+        "model_base_url": model_base_url,
         "git_sha": git_sha,
         "dirty_worktree": is_dirty,
         "production_lock_sha256": _file_sha256(BACKEND_ROOT / "requirements.lock.txt"),
@@ -1017,6 +1074,7 @@ async def run_planner_evaluation_async(
         "python_version": sys.version.split()[0],
         "agentevals_version": get_agentevals_version(),
         "runtime_version": RUNTIME_VERSION,
+        "runtime_source_sha256": planned.runtime_source_sha256,
         "optimization_version": OPTIMIZATION_VERSION,
         "frozen_environment_version": FROZEN_ENVIRONMENT_VERSION,
         "dataset_version": DATASET_V1_VERSION,
