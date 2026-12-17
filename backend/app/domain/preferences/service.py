@@ -34,7 +34,11 @@ from ..analytics.activation import (
     record_preferences_updated,
 )
 from ..constraints.engine import SAFE_TEXT, violates
-from ..membership_policy import current_participant_membership_clause
+from ..membership_policy import (
+    current_participant_membership_clause,
+    is_membership_access_authorized,
+)
+from ..transactions.kernel import MembershipNotAuthorized
 from ..constraints.types import (
     Constraint,
     ConstraintKind,
@@ -177,17 +181,17 @@ def _validate_preference_budget(data: PreferenceData) -> None:
 def save_mine(
     db: Session, membership: TripMembership, data: PreferenceData
 ) -> dict:
-    # N-5a: trip KEY SHARE before any preference insert. Autoflush of a new
-    # Preference would otherwise take the membership KEY SHARE first.
-    db.scalar(
-        select(Trip.id)
-        .where(Trip.id == membership.trip_id)
-        .with_for_update(read=True, key_share=True)
+    # N-5a: trip KEY SHARE before membership/preference locks. Serializing
+    # on the membership row also prevents concurrent first-submit races.
+    membership = _lock_and_revalidate_membership(
+        db, membership, serialize_member_writes=True
     )
     _validate_preference_budget(data)
     _validate_preference_dates(db, membership, data)
     pref = db.scalar(
-        select(Preference).where(Preference.trip_membership_id == membership.id)
+        select(Preference)
+        .where(Preference.trip_membership_id == membership.id)
+        .execution_options(populate_existing=True)
     )
     if pref is None:
         pref = Preference(trip_membership_id=membership.id)
@@ -403,7 +407,7 @@ def add_constraint(
     original_text: str = "",
     visibility: str = "planning_only",
 ) -> tuple[MemberConstraint, list[dict]]:
-    _lock_trip_before_fact_write(db, membership.trip_id)
+    membership = _lock_and_revalidate_membership(db, membership)
     try:
         kind_enum = ConstraintKind(kind)
     except ValueError as exc:
@@ -438,7 +442,7 @@ def update_constraint(
     params: dict | None = None,
     importance: str | None = None,
 ) -> tuple[MemberConstraint, list[dict]]:
-    _lock_trip_before_fact_write(db, membership.trip_id)
+    membership = _lock_and_revalidate_membership(db, membership)
     row = _owned(db, membership, constraint_id)
     if params is not None:
         row.params = _validated_constraint_params(ConstraintKind(row.kind), params)
@@ -455,7 +459,7 @@ def delete_constraint(db: Session, membership: TripMembership, constraint_id: st
     如果它正挡着一个待确认的提案,**提案不会自动通过** ——
     其他人是基于旧情况表的态,得让发起人重新提一次。
     """
-    _lock_trip_before_fact_write(db, membership.trip_id)
+    membership = _lock_and_revalidate_membership(db, membership)
     row = _owned(db, membership, constraint_id)
     private = db.get(MemberConstraintPrivate, row.id)
     if private is not None:
@@ -491,6 +495,39 @@ def _lock_trip_before_fact_write(db: Session, trip_id: str) -> None:
         .where(Trip.id == trip_id)
         .with_for_update(read=True, key_share=True)
     )
+
+
+def _lock_and_revalidate_membership(
+    db: Session,
+    membership: TripMembership,
+    *,
+    serialize_member_writes: bool = False,
+) -> TripMembership:
+    """Lock Trip (KEY SHARE), then re-read and authorize this Membership.
+
+    Preserves the canonical Trip -> TripMembership lock order used by
+    TripTransactionKernel and PlanTransactionKernel. ``populate_existing=True``
+    bypasses any stale ORM identity-map state from pre-lock lookups.
+    """
+
+    with db.no_autoflush:
+        _lock_trip_before_fact_write(db, membership.trip_id)
+        stmt = (
+            select(TripMembership)
+            .where(
+                TripMembership.id == membership.id,
+                TripMembership.trip_id == membership.trip_id,
+            )
+            .execution_options(populate_existing=True)
+        )
+        if serialize_member_writes:
+            stmt = stmt.with_for_update(key_share=True)
+        else:
+            stmt = stmt.with_for_update(read=True)
+        current = db.scalar(stmt)
+    if current is None or not is_membership_access_authorized(current):
+        raise MembershipNotAuthorized("Membership is no longer active")
+    return current
 
 
 # ————————————————————— 扫描:我这条要求撞到了什么 —————————————————————
