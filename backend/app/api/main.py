@@ -60,6 +60,7 @@ from ..domain.preferences import service as pref_service
 from ..domain.analytics.activation import InviteOpenContext
 from ..domain.trips import final_plan as final_plan_service
 from ..domain.trips.final_validation import export_projection
+from ..domain.trips.final_export import activity_cost_label
 from ..domain.trips import service as trip_service
 from ..observability.invite_access_log import install_invite_access_log_redaction
 from ..realtime.runtime import PostgresTripListener, RealtimeHub
@@ -2163,8 +2164,10 @@ def export_final_plan(
         time_text = f"{int(clock.time_value):02d}:{int(round((clock.time_value % 1) * 60)) % 60:02d}" if clock else "Time not set"
         booked = " · Booked" if activity.settledness == "booked" else ""
         place = f" — {html_escape(activity.place)}" if activity.place else ""
+        cost_label = activity_cost_label(activity, plan.currency, clock.time_value if clock else None)
+        cost_note = f" <small>{html_escape(cost_label)}</small>" if cost_label else ""
         days.setdefault(entry.day_date.isoformat(), []).append(
-            f"<li><time>{time_text}</time> — <strong>{html_escape(activity.title)}</strong>{place}{booked}</li>"
+            f"<li><time>{time_text}</time> — <strong>{html_escape(activity.title)}</strong>{place}{booked}{cost_note}</li>"
         )
     day_sections = "".join(
         f"<section><h2>{html_escape(day)}</h2><ol>{''.join(rows)}</ol></section>"

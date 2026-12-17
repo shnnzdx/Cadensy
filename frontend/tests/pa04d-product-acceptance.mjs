@@ -189,6 +189,7 @@ async function exportPlan(session, city) {
   const html = readFileSync(await download.path(), 'utf8');
   assert.ok(html.includes('PA04D ' + city) && html.includes(city + ' Museum') && html.includes(city + ' Garden'));
   assert.ok(html.indexOf(city + ' Museum') < html.indexOf(city + ' Garden'));
+  assert.ok(html.includes('USD 18.00–22.00 per person (verified range)'));
   assert.ok(!html.includes('73.42') && !html.includes('81.73'));
   const workspace = await api(session, '/api/plans/' + session.trip.plan_id + '/workspace');
   for (const card of workspace.body.time_cards) {
