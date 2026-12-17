@@ -258,3 +258,11 @@ P02 produced a valid two-stop plan with route evidence and passed independent gr
 The runs used 20 main attempts, 15 frozen requests and 19.381 seconds of summed Runtime latency. No summary, live provider or judge calls occurred. Reported usage was 174,027 input tokens, including 117,248 cache hits and 56,779 cache misses, and 2,897 output tokens. Estimated model cost was $0.010607–$0.021214. Billing was not independently verified. The API returned model name `deepseek-flash` and fingerprint `73542ed2c8053d571c85d712aa4ac397`.
 
 Both cases had zero false completions and false infeasibilities. The single-trial comparison provides diagnostic evidence only. No Runtime changes, repeat runs, live evaluation or deployment were performed.
+
+## PA-05 Pilot closeout and next-stage gate
+
+Architect accepted the Pilot 04–06 engineering work at reviewed HEAD `011df515d934f6d1bab9c486fcc5512a255381f8` on [Draft PR #136](https://github.com/shnnzdx/Cadensy/pull/136). The [push CI](https://github.com/shnnzdx/Cadensy/actions/runs/50169759867) passed all six checks. The separate [PR CI](https://github.com/shnnzdx/Cadensy/actions/runs/50169770079) had five completed checks and backend regression in progress at this review. PR #136 remains open and unmerged, pending Owner action.
+
+Pilot 06 continuation recorded 1/2 full planning success and 2/2 successful drafts. For the same P02/R02 cases, malformed tool calls changed from 2 to 0, main attempts from 22 to 20, and summed Runtime latency from 23.538 s to 19.381 s. False completion was zero. S03 remains unknown. These single trials do not establish statistical significance or the causal contribution of any one mechanism.
+
+Start Holdout and Live readiness work from the latest Main after the Owner merges #136. The three historical holdouts are a limited generalization check. No paid Holdout or Live run has been authorized for that next stage.
