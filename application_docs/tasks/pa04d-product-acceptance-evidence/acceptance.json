@@ -1,5 +1,5 @@
 {
-  "source_sha": "bcf39a81525b300e0266d4ca72355fbb3d60f62a",
+  "source_sha": "f9f2f05b6ac8e2162846b44397ba9e048b7152f0",
   "source_clean_excluding_generated_preview": true,
   "selection": "ALL",
   "runtime": "real-next-planner-and-generation-runner",
@@ -36,6 +36,11 @@
       "times": 2,
       "published": true,
       "revision": 1,
+      "place_identities": 2,
+      "bound_routes": 1,
+      "route_buffers": [
+        10
+      ],
       "range_costs": 1,
       "unknown_costs": 0,
       "routes": 1,
@@ -109,6 +114,11 @@
       "times": 2,
       "published": true,
       "revision": 3,
+      "place_identities": 2,
+      "bound_routes": 1,
+      "route_buffers": [
+        10
+      ],
       "range_costs": 1,
       "unknown_costs": 0,
       "routes": 1,
@@ -186,6 +196,11 @@
       "times": 2,
       "published": true,
       "revision": 2,
+      "place_identities": 2,
+      "bound_routes": 1,
+      "route_buffers": [
+        10
+      ],
       "range_costs": 1,
       "unknown_costs": 0,
       "routes": 1,
@@ -325,6 +340,11 @@
       "times": 2,
       "published": true,
       "revision": 2,
+      "place_identities": 2,
+      "bound_routes": 1,
+      "route_buffers": [
+        10
+      ],
       "range_costs": 1,
       "unknown_costs": 0,
       "routes": 1,
