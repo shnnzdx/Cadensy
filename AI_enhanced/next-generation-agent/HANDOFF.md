@@ -68,3 +68,5 @@ The local branch `codex/pa05bc-targeted-execution` builds on the unmerged #136 h
 Pilot 05 Control and Treatment completed once under Owner's .00 authorization. Both scored 0/3 full plans. See [Pilot 05 comparison](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05bc--pilot-05-comparative-evaluation) and the two report directories. No further paid run or Runtime optimization is authorized.
 
 Draft reliability and guarded completion are prepared for Architect Review. Pilot 06 is dry-run only. See the [phase evidence](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05bc--draft-reliability-and-completion-efficiency). No paid run is authorized.
+
+Pilot 06 stopped at S03 report assembly after a null activity-count error. P02 and R02 were not launched. See the [incident record](../../backend/evals/reports/pa05bc_pilot06_controlled_v1/). No paid retry was made.

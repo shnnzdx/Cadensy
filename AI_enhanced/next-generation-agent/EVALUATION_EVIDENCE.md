@@ -68,3 +68,5 @@ The [historical offline run](../../backend/evals/reports/pa05bc_historical_offli
 Pilot 05 comparative evidence preserves [Control](../../backend/evals/reports/pa05bc_pilot05_control_v1/) and [Treatment](../../backend/evals/reports/pa05bc_pilot05_treatment_v1/). Both scored 0/3 full plans. See the [case analysis](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05bc--pilot-05-comparative-evaluation) for limitations and cost estimates.
 
 The [Draft reliability offline report](../../backend/evals/reports/pa05bc_draft_reliability_offline_v1/) binds code af338b539faa7112583a735d8b210ec86644c6e. Pilot 06 remains a dry run.
+
+[Pilot 06 incident record](../../backend/evals/reports/pa05bc_pilot06_controlled_v1/) preserves the interrupted run and unknown metrics. No quality comparison is available.

@@ -210,4 +210,23 @@ Focused tests passed, 45 total. They cover compact and legacy schemas, multi-day
 
 The zero-paid dry run uses the Pilot 05 versioned scenarios and grader, `deepseek-v4-flash`, disabled thinking, temperature 0.2, 32K context, 2048 output tokens and 120 seconds per case. The three-case cap is 36 main attempts, nine summary attempts, 72 frozen research requests and zero live or judge calls. Configuration fingerprint `7cb14af81a5fcb5ade39a0232da0451014eed7b0cd078d8e67ad05d67cf9931f`. Runtime source hash `b449c0ee3fbd7917c8f2d8e114e878025a29497f15a672590cde4a68efc1730c`.
 
-Estimated maximum-attempt cost is $0.2713–$0.5426 at published off-peak/peak cache-miss rates. [DeepSeek pricing](https://api-docs.deepseek.com/quick_start/pricing/) identifies the legacy alias as served by V4.1 Flash. This estimate is not a guaranteed billing cap. No paid Pilot 06 or live evaluation was run. Pilot 05 Treatment is the historical reference, with one stochastic trial per case. Actual improvement remains unmeasured.
+Estimated maximum-attempt cost is $0.2713–$0.5426 at published off-peak/peak cache-miss rates. [DeepSeek pricing](https://api-docs.deepseek.com/quick_start/pricing/) identifies the legacy alias as served by V4.1 Flash. This estimate is not a guaranteed billing cap. At preparation, no paid Pilot 06 or live evaluation had been run. Pilot 05 Treatment is the historical reference, with one stochastic trial per case. Actual improvement remains unmeasured.
+
+## Pilot 06 — interrupted evaluation
+
+The Owner authorized one controlled run with a $1.00 budget. Preflight matched approved HEAD `11ee8201cf415a6efce7d60e26b044d8338f8adb`, Runtime code `eaf338b539faa7112583a735d8b210ec86644c6e`, source hash `b449c0ee3fbd7917c8f2d8e114e878025a29497f15a672590cde4a68efc1730c` and configuration fingerprint `7cb14af81a5fcb5ade39a0232da0451014eed7b0cd078d8e67ad05d67cf9931f`. Official [DeepSeek pricing](https://api-docs.deepseek.com/quick_start/pricing/) lists the legacy alias as served by V4.1 Flash. Estimated maximum-attempt cost was $0.2713–$0.5426, without a guaranteed billing cap.
+
+The run stopped while assembling the S03 report. `trace_measurements` compared a null `activity_count` with an integer. The runner writes its artifacts after the case loop, so S03's in-memory grade, trace and usage were lost. P02 and R02 were not launched. A zero-paid synthetic reproduction confirmed the reporting error. The [incident record](../../../backend/evals/reports/pa05bc_pilot06_controlled_v1/) contains the available evidence.
+
+| Metric | Pilot 05 Treatment | Pilot 06 |
+| --- | --- | --- |
+| Full planning success | 0/3 | Unknown |
+| Schema rejections / malformed calls | 0 / 4 | Unknown |
+| Successful drafts | 1/3 | Unknown |
+| Main attempts / total latency | 34 / 37.836 s | Unknown |
+| Estimated cost | $0.02268–$0.04536 | Unknown |
+| False completion | 0 | Unknown |
+
+No model identity, final validation, token usage or execution trace was persisted for S03. No conclusions about draft reliability, guarded completion or travel value can be drawn. The approved Runtime and historical evaluation data remain unchanged. No paid retry was made.
+
+Recommend reviewing a minimal evaluation-only null-handling fix and report persistence on failure. Any further paid execution needs an explicit decision about the unrun cases and the lost S03 result.
