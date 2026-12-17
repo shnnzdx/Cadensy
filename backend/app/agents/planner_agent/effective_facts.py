@@ -100,6 +100,7 @@ def reproject_draft_with_effective_facts(
                     cost_lower_bound=eff.cost.min_amount,
                     cost_upper_bound=eff.cost.max_amount,
                     cost_upper_reliable=eff.cost.reliable_upper_bound,
+                    cost_currency=eff.cost.currency,
                 )
             )
 
@@ -311,6 +312,8 @@ def _applicable_facts(
             continue
         if f.applicable_days:
             ad = f.applicable_days.strip().casefold()
+            if ad not in {"weekday", "weekend", "daily"}:
+                continue
             if ad in {"weekday", "weekend"} and ad != day_bucket:
                 continue
         if audience and f.audience:
@@ -319,6 +322,40 @@ def _applicable_facts(
                 continue
         matched.append(f)
     return matched
+
+
+def current_fact_support(*, evidence_store, place_id, fact_type, day_date, audience=None):
+    """Return current agreeing evidence using the store's authority and applicability rules.
+
+    Historical supported rows remain in the store for audit. They cannot support
+    the current value after a higher-ranked or newer conflicting fact supersedes them.
+    """
+    from .evidence import _normalize_value, _source_authority_rank
+
+    facts = _applicable_facts(evidence_store=evidence_store, place_id=place_id,
+                              fact_type=fact_type, day_date=day_date, audience=audience)
+    facts = [f for f in facts if f.status in {EvidenceStatus.SUPPORTED, EvidenceStatus.CONFLICTING}]
+    if not facts:
+        return ()
+    def rank(f):
+        raw = evidence_store._raw_sources.get(f.source_evidence_id or "")
+        return (_source_authority_rank(fact_type=f.fact_type, url=f.original_source_url,
+                authority=raw.authority if raw else None, verification_level=f.verification_level),
+                f.source_published_at or "")
+    best = max(rank(f) for f in facts)
+    winners = [f for f in facts if rank(f) == best]
+    if any(f.status is EvidenceStatus.CONFLICTING for f in winners):
+        return ()
+    def identity(f):
+        metadata = ((f.currency or "").strip().upper(), (f.unit or "").strip().casefold(),
+                    (f.audience or "").strip().casefold()) if fact_type == "price" else ()
+        return repr(_normalize_value(f.value)), metadata
+    if len({identity(f) for f in winners}) != 1:
+        return ()
+    value = identity(winners[0])
+    return tuple(f for f in facts if f.status is EvidenceStatus.SUPPORTED
+                 and identity(f) == value
+                 and (rank(f) == best or rank(f)[0] == best[0]))
 
 
 def _resolve_cost(
@@ -338,7 +375,9 @@ def _resolve_cost(
         day_date=day_date,
         audience=audience,
     )
-    active_conflicts = [f for f in facts if f.status is EvidenceStatus.CONFLICTING]
+    current = current_fact_support(evidence_store=evidence_store, place_id=place.place_id,
+                                   fact_type="price", day_date=day_date, audience=audience)
+    active_conflicts = [f for f in facts if f.status in {EvidenceStatus.SUPPORTED, EvidenceStatus.CONFLICTING}] if not current else []
     if active_conflicts:
         return (
             CostEstimate(
@@ -359,7 +398,7 @@ def _resolve_cost(
     # Prefer CONSTRAINT_ELIGIBLE supported research facts (most specific date/day first, then latest)
     eligible = [
         f
-        for f in facts
+        for f in current
         if f.status is EvidenceStatus.SUPPORTED
         and f.verification_level is VerificationLevel.CONSTRAINT_ELIGIBLE
     ]
@@ -396,7 +435,7 @@ def _resolve_cost(
     # Next: semantically unverified or estimated research facts (usable for display/estimates ONLY, never strict bounds!)
     non_eligible = [
         f
-        for f in facts
+        for f in current
         if f.status in {EvidenceStatus.SUPPORTED, EvidenceStatus.ESTIMATED}
     ]
     if non_eligible:
@@ -519,13 +558,15 @@ def _resolve_opening_hours(
         fact_type="opening_hours",
         day_date=day_date,
     )
-    conflicts = [f for f in facts if f.status is EvidenceStatus.CONFLICTING]
+    current = current_fact_support(evidence_store=evidence_store, place_id=place.place_id,
+                                   fact_type="opening_hours", day_date=day_date)
+    conflicts = [f for f in facts if f.status in {EvidenceStatus.SUPPORTED, EvidenceStatus.CONFLICTING}] if not current else []
     if conflicts:
         return None, conflicts[-1].evidence_id, False, True
 
     eligible = [
         f
-        for f in facts
+        for f in current
         if f.status is EvidenceStatus.SUPPORTED
         and f.verification_level is VerificationLevel.CONSTRAINT_ELIGIBLE
     ]

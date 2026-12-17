@@ -202,6 +202,9 @@ def export_run_snapshot(
     if brief and brief.member_preferences:
         todos_tuple = tuple({"content": "Planning task", "status": t.status} for t in task_plan)
 
+    from .completion import requirements_from_goal
+    requirements = (workspace.completion_requirements if workspace.completion_requirements is not None
+                    else requirements_from_goal(goal))
     return RunSnapshot(
         schema_version=SNAPSHOT_SCHEMA_VERSION,
         run_id=workspace.run_id,
@@ -225,6 +228,16 @@ def export_run_snapshot(
         raw_sources=raw_sources,
         snapshot_trust_origin="application_run_snapshot",
         planning_state={
+            "itinerary_revision": brief.authoritative_plan.itinerary_revision if brief else 0,
+            "plan_id": brief.authoritative_plan.plan_id if brief else None,
+            "completion_requirements": [
+                {"kind": r.kind, "subject": r.subject, "fact_type": r.fact_type,
+                 "min_independent_sources": r.min_independent_sources, "audience": r.audience}
+                if redact(r.subject) == r.subject else
+                {"kind": "unsupported", "subject": "", "fact_type": None,
+                 "min_independent_sources": 1, "audience": None}
+                for r in requirements
+            ],
             "skeleton": (
                 {
                     "objectives": [workspace.protected_registry.redact(x) for x in workspace.planning_skeleton.objectives],
@@ -332,7 +345,10 @@ def restore_workspace_from_snapshot(
 
     # FIX-06: Check trip_revision staleness against authoritative trip state
     current_rev = brief.authoritative_plan.revision
-    is_stale = snapshot.trip_revision != current_rev
+    saved_state = snapshot.planning_state or {}
+    is_stale = (snapshot.trip_revision != current_rev
+                or saved_state.get("itinerary_revision", 0) != brief.authoritative_plan.itinerary_revision
+                or ("plan_id" in saved_state and saved_state["plan_id"] != brief.authoritative_plan.plan_id))
     ws.snapshot_stale = is_stale
     if is_stale:
         ws.snapshot_stale_reason = (
@@ -386,6 +402,18 @@ def restore_workspace_from_snapshot(
         ws.evidence_store.register_place_source(place)
 
     state = snapshot.planning_state or {}
+    from .contracts import GoalRequirement
+    from .completion import requirements_from_goal
+    def _restore_requirement(row):
+        try:
+            return GoalRequirement(**row) if isinstance(row, dict) else GoalRequirement("unsupported", "")
+        except (TypeError, ValueError):
+            return GoalRequirement("unsupported", "")
+    raw_requirements = state.get("completion_requirements")
+    ws.completion_requirements = (
+        tuple(_restore_requirement(r) for r in raw_requirements)
+        if raw_requirements is not None else requirements_from_goal(snapshot.goal)
+    )
     valid_statuses = {"relevant", "shortlisted", "selected", "discarded"}
     ws.candidate_decisions = {
         str(pid): str(status)
@@ -634,6 +662,7 @@ def _serialize_draft(draft: DraftItinerary) -> dict[str, Any]:
                         "cost_lower_bound": a.cost_lower_bound,
                         "cost_upper_bound": a.cost_upper_bound,
                         "cost_upper_reliable": a.cost_upper_reliable,
+                        "cost_currency": a.cost_currency,
                     }
                     for a in d.activities
                 ],
@@ -670,7 +699,7 @@ def _deserialize_draft(data: dict[str, Any]) -> DraftItinerary:
                 cost_kind=CostKind(a.get("cost_kind", "unknown")),
                 cost_lower_bound=a.get("cost_lower_bound"),
                 cost_upper_bound=a.get("cost_upper_bound"),
-                cost_upper_reliable=bool(a.get("cost_upper_reliable", False)),
+                cost_upper_reliable=bool(a.get("cost_upper_reliable", False)), cost_currency=a.get("cost_currency"),
             )
             for a in d.get("activities") or ()
         )

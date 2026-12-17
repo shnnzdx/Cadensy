@@ -71,6 +71,33 @@ def validate_draft_itinerary(
     routes = route_evidence_by_id or {}
     buffers = planning_buffer_min_by_mode or {}
 
+    # Unsupported or malformed required constraints cannot be silently satisfied.
+    def valid_constraint(hc):
+        p = hc.params
+        def number(key, minimum=0, maximum=float("inf")):
+            v = p.get(key)
+            return isinstance(v, (int, float)) and not isinstance(v, bool) and isfinite(v) and minimum <= v <= maximum
+        if hc.kind == "budget_ceiling":
+            return bool(p.get("currency_unverified")) or number("max_total_per_person")
+        if hc.kind == "walk_limit":
+            return number("max_km_per_day")
+        if hc.kind == "time_window":
+            keys = [k for k in ("earliest_hour", "latest_hour") if p.get(k) is not None]
+            return bool(keys) and all(number(k, 0, 24) for k in keys) and (
+                len(keys) < 2 or p["earliest_hour"] <= p["latest_hour"])
+        if hc.kind == "date_range":
+            return any(p.get(k) is not None for k in ("start", "end")) and all(
+                p.get(k) is None or _parse_date(p[k]) is not None for k in ("start", "end"))
+        if hc.kind in {"dietary", "avoid_tag"}:
+            tags = p.get("required_tags" if hc.kind == "dietary" else "tags")
+            return isinstance(tags, (list, tuple)) and bool(tags) and all(isinstance(t, str) and t.strip() for t in tags)
+        return False
+    if any(not valid_constraint(hc) for hc in brief.hard_constraints):
+        return ValidationReport(False, (ValidationFinding("UNSUPPORTED_REQUIRED_CONSTRAINT",
+            ValidationSeverity.ERROR, "A required constraint needs clarification."),),
+            tuple(ConstraintEvaluation(hc.constraint_id, hc.kind, ConstraintEvaluationStatus.INSUFFICIENT_DATA,
+                "Required constraint inputs need review.") for hc in brief.hard_constraints))
+
     if draft is None:
         findings.append(
             ValidationFinding(

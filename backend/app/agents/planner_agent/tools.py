@@ -105,6 +105,8 @@ class PlanningWorkspace:
     actor_membership_id: str
     brief: TripPlanningBrief | None = None
     goal: str = ""
+    completion_requirements: tuple | None = None
+    successful_web_queries: set[str] = field(default_factory=set)
     evidence_by_place_id: dict[str, PlaceEvidence] = field(default_factory=dict)
     route_evidence_by_id: dict[str, RouteEvidence] = field(default_factory=dict)
     evidence_store: EvidenceStore = field(default_factory=EvidenceStore)
@@ -909,6 +911,12 @@ def build_planner_tools(
         )
         return cap_tool_output(framed, budget.max_tool_output_chars)
 
+    def _record_successful_search(query, outcome):
+        if outcome.status == "ok" and outcome.hits:
+            import hashlib
+            key = hashlib.sha256(" ".join(query.casefold().split()).encode()).hexdigest()
+            workspace.commit_if_active(lifecycle, lambda: workspace.successful_web_queries.add(key))
+
     def _search_web_sync(
         query: str,
         mode: Literal["standard", "supplementary", "cross_check"] = "standard",
@@ -928,6 +936,7 @@ def build_planner_tools(
             time_range=time_range,
             force_refresh=force_refresh,
         )
+        _record_successful_search(query, outcome)
         return _search_web_format(outcome, max_results)
 
     async def _search_web_async(
@@ -949,6 +958,7 @@ def build_planner_tools(
             time_range=time_range,
             force_refresh=force_refresh,
         )
+        _record_successful_search(query, outcome)
         return _search_web_format(outcome, max_results)
 
     search_web = StructuredTool.from_function(
@@ -1926,7 +1936,13 @@ def build_planner_tools(
                 "error": "Planning state changed during validation; retry against current state." if stale_during_validation
                          else "Run is closed or cancelled; validation not committed.",
             }
-        return cap_tool_output(_serialize_validation(report), budget.max_tool_output_chars)
+        from .completion import evaluate_requirements
+        from .contracts import ConstraintEvaluationStatus
+        response = _serialize_validation(report)
+        response["outstanding_required_tasks"] = [c.code for c in evaluate_requirements(
+            workspace.completion_requirements or (), workspace)
+            if c.status is not ConstraintEvaluationStatus.SATISFIED][:6]
+        return cap_tool_output(response, budget.max_tool_output_chars)
 
     @tool("submit_planner_outcome", args_schema=SubmitOutcomeArgs)
     def submit_planner_outcome(
@@ -2005,24 +2021,32 @@ def build_planner_tools(
                 observer.record("route_recorded", {"status": res.get("status"), "route_evidence_id": res.get("route_evidence_id"), "mode": res.get("mode")})
 
         def _sync_wrapper(*args: Any, **kwargs: Any) -> Any:
+            import time
+            started = time.perf_counter()
             observer.record("tool_call_requested", {"tool_name": t_name, "args": kwargs})
             try:
                 res = orig_func(*args, **kwargs)
             except BaseException as exc:
-                observer.record("tool_call_error", {"tool_name": t_name, "error_type": type(exc).__name__})
+                observer.record("tool_call_error", {"tool_name": t_name, "error_type": type(exc).__name__,
+                    "latency_ms": int((time.perf_counter() - started) * 1000)})
                 raise
-            observer.record("tool_call_finished", {"tool_name": t_name, "result": res})
+            observer.record("tool_call_finished", {"tool_name": t_name, "result": res,
+                "latency_ms": int((time.perf_counter() - started) * 1000)})
             _emit_domain_event(res)
             return res
 
         async def _async_wrapper(*args: Any, **kwargs: Any) -> Any:
+            import time
+            started = time.perf_counter()
             observer.record("tool_call_requested", {"tool_name": t_name, "args": kwargs})
             try:
                 res = await orig_coro(*args, **kwargs)
             except BaseException as exc:
-                observer.record("tool_call_error", {"tool_name": t_name, "error_type": type(exc).__name__})
+                observer.record("tool_call_error", {"tool_name": t_name, "error_type": type(exc).__name__,
+                    "latency_ms": int((time.perf_counter() - started) * 1000)})
                 raise
-            observer.record("tool_call_finished", {"tool_name": t_name, "result": res})
+            observer.record("tool_call_finished", {"tool_name": t_name, "result": res,
+                "latency_ms": int((time.perf_counter() - started) * 1000)})
             _emit_domain_event(res)
             return res
 

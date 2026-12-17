@@ -319,6 +319,10 @@ def _build_progress_state(
     optional_gaps: list[str] = []
     irrelevant_gaps: list[str] = []
     brief = workspace.brief
+    from .completion import evaluate_requirements
+    from .contracts import ConstraintEvaluationStatus
+    outstanding = [c.code for c in evaluate_requirements(workspace.completion_requirements or (), workspace)
+                   if c.status is not ConstraintEvaluationStatus.SATISFIED][:6]
     from .group_intelligence import research_feedback
     selected = ([a.place_id for d in workspace.draft_itinerary.days for a in d.activities]
                 if workspace.draft_itinerary else list(workspace.evidence_by_place_id))
@@ -349,8 +353,12 @@ def _build_progress_state(
                 )
                 conflict_bucket.append(f"conflict:{pid}.{fact_type}")
 
-    if val_status == "valid" and draft_exists:
+    if outstanding and rem_main > reserve_calls:
+        next_action = "resolve_required_tasks_or_report_incomplete"
+    elif val_status == "valid" and draft_exists and not outstanding:
         next_action = "submit_outcome"
+    elif outstanding:
+        next_action = "finalize_or_report_incomplete"
     elif val_status == "invalid" and draft_exists:
         from .repair import diagnose
         diagnosis = diagnose(workspace.last_validation)
@@ -390,6 +398,7 @@ def _build_progress_state(
         "in_finalization_reserve": rem_main <= reserve_calls,
         "draft_exists": draft_exists,
         "validation_status": val_status,
+        "outstanding_required_tasks": outstanding,
         "known_required_research_gaps": known_gaps[:6],
         "relevant_research_gaps": relevant_gaps[:6],
         "optional_research_gaps": optional_gaps[:6],
@@ -561,6 +570,7 @@ def _build_execution_metrics(
         main_model_calls=main_calls,
         summary_model_calls=summary_calls,
         main_model_attempts=usage.main_model_attempts,
+        model_latency_ms=usage.total_model_latency_ms,
         summary_model_attempts=usage.summary_model_attempts,
         failed_model_attempts=usage.failed_model_attempts,
         successful_model_calls=usage.successful_model_calls,
@@ -736,6 +746,8 @@ async def run_planner_agent_async(
         actor_membership_id=request.actor_membership_id,
         brief=brief,
     )
+    from .completion import requirements_from_goal
+    workspace.completion_requirements = (*request.requirements, *requirements_from_goal(request.goal))
     workspace.protected_registry.register(
         [request.trip_id, request.actor_membership_id, *protected_secrets]
     )
@@ -1013,6 +1025,8 @@ def run_planner_agent(
         actor_membership_id=request.actor_membership_id,
         brief=brief,
     )
+    from .completion import requirements_from_goal
+    workspace.completion_requirements = (*request.requirements, *requirements_from_goal(request.goal))
     # Register run-scoped protected identifiers/secrets so outbound queries cannot leak them
     workspace.protected_registry.register(
         [request.trip_id, request.actor_membership_id, *protected_secrets]
@@ -1214,9 +1228,50 @@ def _last_ai_text(messages: list[Any]) -> str:
 
 def _finalize_outcome(**kwargs) -> PlannerRunResult:
     from .privacy_projection import project_outcome
+    from .completion import authorization_binding, brief_fingerprint, evaluate_requirements, place_fingerprint, requirements_from_goal
+    from .contracts import ConstraintEvaluationStatus
+    from dataclasses import replace
     workspace = kwargs["workspace"]
     workspace.last_validation = kwargs["final_validation"]
-    return project_outcome(_decide_outcome(**kwargs), workspace)
+    requirements = workspace.completion_requirements
+    if requirements is None:
+        requirements = requirements_from_goal(workspace.goal)
+    checks = evaluate_requirements(requirements, workspace)
+    result = _decide_outcome(**kwargs)
+    missing = any(c.status is not ConstraintEvaluationStatus.SATISFIED for c in checks)
+    metrics = kwargs["metrics"]
+    interrupted = (kwargs["budget_exhausted"] or metrics.termination_reason is not ExecutionTerminationReason.NORMAL_COMPLETION
+        or metrics.cancellation_state.value != "none" or
+        (metrics.deadline_seconds is not None and metrics.elapsed_ms >= metrics.deadline_seconds * 1000))
+    if result.status is PlannerOutcomeStatus.COMPLETED and (missing or interrupted or
+            not kwargs["final_validation"].is_valid or workspace.draft_itinerary is None):
+        result = replace(result, status=PlannerOutcomeStatus.INCOMPLETE,
+            summary="Required planning checks remain incomplete.",
+            blockers=("Required planning checks need review before completion.",))
+    incomplete_preferences = bool(workspace.brief and (
+        any(f in {"member_preferences", "member_preferences_incomplete"} for f in workspace.brief.unknown_facts)
+        or any(not p.submitted for p in workspace.brief.member_preferences)))
+    disclosure_codes = ["PREFERENCES_INCOMPLETE"] if incomplete_preferences else []
+    if workspace.brief:
+        budgets = [c for c in workspace.brief.hard_constraints if c.kind == "budget_ceiling"]
+        if budgets and all(c.visibility == "everyone" for c in budgets) and any(
+            e.kind == "budget_ceiling" and e.status is ConstraintEvaluationStatus.INSUFFICIENT_DATA
+            for e in kwargs["final_validation"].constraint_evaluations
+        ):
+            disclosure_codes.append("REQUIRED_BUDGET_UNVERIFIED")
+    result = project_outcome(replace(result, completion_checks=checks, source_trip_id=workspace.trip_id,
+        source_place_fingerprint=place_fingerprint(workspace.evidence_by_place_id),
+        input_disclosure_codes=tuple(disclosure_codes),
+        source_plan_revision=workspace.brief.authoritative_plan.revision if workspace.brief else None,
+        source_itinerary_revision=workspace.brief.authoritative_plan.itinerary_revision if workspace.brief else None,
+        source_input_fingerprint=brief_fingerprint(workspace.brief) if workspace.brief else None,
+        source_authorization_binding=authorization_binding(workspace.trip_id, workspace.actor_membership_id, workspace.brief)
+            if workspace.brief else None), workspace)
+    from .completion import candidate_fingerprint, evidence_fingerprint, requirements_fingerprint
+    result = replace(result, requirements_fingerprint=requirements_fingerprint(requirements),
+        effective_evidence_fingerprint=evidence_fingerprint(workspace.evidence_store,
+            workspace.route_evidence_by_id, workspace.entity_matches, workspace.successful_web_queries))
+    return replace(result, validated_candidate_fingerprint=candidate_fingerprint(result))
 
 
 def _decide_outcome(
