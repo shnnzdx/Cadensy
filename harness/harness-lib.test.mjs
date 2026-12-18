@@ -68,3 +68,59 @@ test('impact refuses execution flags', () => {
   assert.equal(result.status, 1)
   assert.match(result.stderr, /No checks can run/)
 })
+
+test('Planner impact routes intelligence, publication and evaluation seams to local checks', () => {
+  const map = loadFeatureMap(root)
+  const paths = [
+    'backend/app/agents/planner_agent/optimization.py',
+    'backend/app/domain/plans/generation_runs.py',
+    'backend/evals/planner/checkpoint.py',
+    'backend/app/agents/planner_agent/entity_resolution.py',
+  ]
+  const plan = planImpact(map, paths)
+  assert.deepEqual(plan.unmapped, [])
+  assert.deepEqual(plan.features.map(feature => feature.id), [
+    'planner.intelligence-integrity', 'planner.publication-lifecycle', 'planner.evaluation-integrity',
+    'planner.research-boundary',
+  ])
+  assert.equal(plan.checks_run, false)
+  const evaluation = map.features.find(feature => feature.id === 'planner.evaluation-integrity')
+  assert.equal(evaluation.runtime, undefined)
+  assert.ok(evaluation.checks.every(check => check.command[0] === 'python'
+    && check.command.includes('pytest') && !check.command.includes('--execute')))
+})
+
+test('core Planner source paths route to their owning verification slices', () => {
+  const map = loadFeatureMap(root)
+  const planner = 'backend/app/agents/planner_agent/'
+  const plans = 'backend/app/domain/plans/'
+  const evals = 'backend/evals/planner/'
+  const cases = [
+    ['planner.intelligence-integrity', [
+      ...['runtime.py', 'tools.py', 'contracts.py', 'completion.py', 'effective_facts.py',
+        'cost_model.py', 'opening_hours.py', 'snapshot.py', 'group_alternatives.py',
+        'context_management.py', 'observer.py', 'handoff.py'].map(path => planner + path),
+    ]],
+    ['planner.publication-lifecycle', [
+      plans + 'draft_mapping.py', plans + 'published_evidence.py',
+      'trip/src/final/useGenerationRun.js', 'trip/tests/generation-lifecycle.test.mjs',
+    ]],
+    ['planner.evaluation-integrity', [
+      ...['contracts.py', 'environment.py', 'trajectory.py', 'live_baseline.py', 'pa05a.py',
+        'scenarios_pa05bc.py'].map(path => evals + path),
+    ]],
+    ['planner.research-boundary', [
+      ...['evidence.py', 'semantic_verification.py', 'place_query.py', 'capabilities.py']
+        .map(path => planner + path),
+    ]],
+  ]
+  for (const [id, paths] of cases) {
+    for (const path of paths) {
+      const plan = planImpact(map, [path])
+      assert.deepEqual(plan.unmapped, [], path)
+      assert.ok(plan.features.some(feature => feature.id === id
+        && feature.preview.at(-1) === id), path)
+      assert.equal(plan.checks_run, false)
+    }
+  }
+})

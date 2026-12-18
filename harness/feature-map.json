@@ -502,6 +502,165 @@
         "Only the actual published Workspace may be approved and exported."
       ],
       "recovery": "Review the redacted scenario results and disposable runtime prerequisites before rerunning."
+    },
+    {
+      "id": "planner.intelligence-integrity",
+      "purpose": "Verify bounded planning, protected commitments, group privacy, independent validation and adaptive repair without live providers.",
+      "entrypoints": [
+        {"path": "backend/app/agents/planner_agent/runtime.py", "needle": "async def run_planner_agent_async", "role": "synchronous and asynchronous runtime completion"},
+        {"path": "backend/app/agents/planner_agent/tools.py", "needle": "def build_planner_tools", "role": "validated planning tool and workspace boundaries"},
+        {"path": "backend/app/agents/planner_agent/contracts.py", "needle": "class PlannerRequest", "role": "typed planning, evidence and constraint contracts"},
+        {"path": "backend/app/agents/planner_agent/completion.py", "needle": "def evaluate_requirements", "role": "caller-owned completion and state binding"},
+        {"path": "backend/app/agents/planner_agent/effective_facts.py", "needle": "def reproject_draft_with_effective_facts", "role": "current evidence and cost projection"},
+        {"path": "backend/app/agents/planner_agent/cost_model.py", "needle": "def aggregate_cost_intervals", "role": "known and unknown cost bounds"},
+        {"path": "backend/app/agents/planner_agent/opening_hours.py", "needle": "def evaluate_opening_hours", "role": "date-specific opening windows"},
+        {"path": "backend/app/agents/planner_agent/snapshot.py", "needle": "def restore_workspace_from_snapshot", "role": "snapshot restoration and reauthorization"},
+        {"path": "backend/app/agents/planner_agent/group_alternatives.py", "needle": "def key_alternatives", "role": "bounded independently validated alternatives"},
+        {"path": "backend/app/agents/planner_agent/context_management.py", "needle": "class ProgressiveContextMiddleware", "role": "context budgets and evidence retention"},
+        {"path": "backend/app/agents/planner_agent/observer.py", "needle": "class EvaluationObserver", "role": "redacted execution observation"},
+        {"path": "backend/app/agents/planner_agent/handoff.py", "needle": "def validate_candidate", "role": "candidate freshness and authorization"},
+        {"path": "backend/app/agents/planner_agent/optimization.py", "needle": "def optimize_itinerary", "role": "bounded heuristic and CP-SAT scheduling"},
+        {"path": "backend/app/agents/planner_agent/validator.py", "needle": "def validate_draft_itinerary", "role": "independent feasibility and unknown facts"},
+        {"path": "backend/app/agents/planner_agent/group_intelligence.py", "needle": "def research_feedback", "role": "group coverage and privacy-safe research direction"},
+        {"path": "backend/app/agents/planner_agent/privacy_projection.py", "needle": "def project_outcome", "role": "shared outcome boundary"},
+        {"path": "backend/app/agents/planner_agent/repair.py", "needle": "def assess", "role": "bounded repair acceptance"},
+        {"path": "backend/app/agents/planner_agent/lifecycle.py", "needle": "class RunLifecycleController", "role": "deadline and cancellation fencing"}
+      ],
+      "tests": [
+        {"path": "backend/tests/test_planner_agent_pa03b.py", "needle": "test_narrow_opening_window_survives_bounded_sampling_for_both_engines", "purpose": "solver, time domains, budgets and cancellation"},
+        {"path": "backend/tests/test_planner_agent_pa03c.py", "needle": "test_private_values_do_not_enter_model_tools_snapshot_trace_or_provider", "purpose": "group privacy and authorization"},
+        {"path": "backend/tests/test_planner_pa03d_integrity.py", "needle": "test_historical_candidate_cannot_be_reinstalled", "purpose": "repair and snapshot integrity"},
+        {"path": "backend/tests/test_planner_pa03c_closeout.py", "needle": "test_pace_distinguishes_travel_and_preserves_unknown", "purpose": "group and pace counterexamples"}
+      ],
+      "checks": [
+        {
+          "id": "optimization-group-repair",
+          "kind": "targeted-test",
+          "command": ["python", "-m", "pytest", "-q", "backend/tests/test_planner_agent_pa03b.py", "backend/tests/test_planner_agent_pa03c.py", "backend/tests/test_planner_pa03c_closeout.py", "backend/tests/test_planner_pa03d_integrity.py"],
+          "requires": ["canonical backend dependencies including OR-Tools"],
+          "evidence": "scripted optimization, privacy, validation and repair counterexamples"
+        }
+      ],
+      "invariants": [
+        "Unknown facts cannot certify a hard budget or feasibility.",
+        "Private member facts stay within server-side validation and authorized projections.",
+        "Deadline, cancellation and stale input fences apply to optimization and repair."
+      ],
+      "recovery": "Inspect the failing counterexample and preserve the frozen oracle. Use the Planner phase records for historical results; do not run paid evaluation."
+    },
+    {
+      "id": "planner.publication-lifecycle",
+      "purpose": "Trace initial Planner publication, authorization projection and generation lifecycle across product and server boundaries.",
+      "entrypoints": [
+        {"path": "backend/app/domain/plans/draft_mapping.py", "needle": "def map_draft_for_review", "role": "authorized product preview projection"},
+        {"path": "backend/app/domain/plans/published_evidence.py", "needle": "def published_cost_bounds", "role": "persisted cost and route evidence"},
+        {"path": "backend/app/domain/plans/initial_publication.py", "needle": "def publish", "role": "atomic initial publication and authorization"},
+        {"path": "backend/app/domain/plans/generation_runs.py", "needle": "def claim", "role": "run admission and cancellation"},
+        {"path": "backend/app/domain/plans/planner_integration.py", "needle": "def compose_next", "role": "trusted Planner composition"},
+        {"path": "backend/app/jobs/planning_generation.py", "needle": "def execute_claim", "role": "worker execution fence"},
+        {"path": "trip/src/final/useGenerationRun.js", "needle": "acceptGenerationResponse", "role": "client response fence"}
+      ],
+      "tests": [
+        {"path": "trip/tests/generation-lifecycle.test.mjs", "needle": "generation state accepts newer versions", "purpose": "client lifecycle and current authorization response fences"},
+        {"path": "backend/tests/test_planner_pa04a_contract.py", "needle": "test_required_fact_blocks_all_completion_paths", "purpose": "read-only completion and evidence contract"},
+        {"path": "backend/tests/test_pa04c_generation_lifecycle.py", "needle": "test_cancel_during_real_runtime_prevents_publication", "purpose": "PostgreSQL cancellation and publication fencing"},
+        {"path": "backend/tests/test_pa04c_closeout.py", "needle": "test_admission_rechecks_before_model", "purpose": "PostgreSQL admission and recovery"},
+        {"path": "backend/tests/test_pa04d_export_cost.py", "needle": "test_export_only_discloses_current_reliable_cost_bounds", "purpose": "current cost evidence in exports"}
+      ],
+      "checks": [
+        {
+          "id": "completion-and-export-contract",
+          "kind": "targeted-test",
+          "command": ["python", "-m", "pytest", "-q", "backend/tests/test_planner_pa04a_contract.py", "backend/tests/test_pa04d_export_cost.py"],
+          "requires": ["canonical backend dependencies"],
+          "evidence": "scripted completion and export contracts; PostgreSQL lifecycle tests remain separate"
+        },
+        {
+          "id": "client-generation-lifecycle",
+          "kind": "targeted-test",
+          "command": ["node", "--test", "trip/tests/generation-lifecycle.test.mjs"],
+          "requires": ["Node 18+", "trip npm dependencies"],
+          "evidence": "client response ordering, terminal state and authorization projection tests"
+        }
+      ],
+      "invariants": [
+        "Only current authorized evidence may be published or disclosed.",
+        "Late, cancelled or stale runs cannot commit a draft.",
+        "PostgreSQL concurrency and rollback require separate disposable database verification."
+      ],
+      "recovery": "Run the linked lifecycle and integration tests only with an explicitly disposable local TEST_DATABASE_URL. Review the PA-04 phase evidence and current CI for database-backed coverage."
+    },
+    {
+      "id": "planner.evaluation-integrity",
+      "purpose": "Verify evaluation checkpoints, independent grading and safe failure handling without executing paid or live pilots.",
+      "entrypoints": [
+        {"path": "backend/evals/planner/contracts.py", "needle": "class HiddenOracle", "role": "independent evaluation and budget contracts"},
+        {"path": "backend/evals/planner/environment.py", "needle": "class FrozenRoutingProvider", "role": "controlled providers and scripted environment"},
+        {"path": "backend/evals/planner/trajectory.py", "needle": "def evaluate_deterministic_trajectory", "role": "deterministic tool trajectory evidence"},
+        {"path": "backend/evals/planner/live_baseline.py", "needle": "def live_dry_run", "role": "isolated live preflight and authorization boundary"},
+        {"path": "backend/evals/planner/pa05a.py", "needle": "def pilot_configuration", "role": "bounded pilot configuration"},
+        {"path": "backend/evals/planner/scenarios_pa05bc.py", "needle": "def grade_pilot_scenario", "role": "versioned independent scenario grading"},
+        {"path": "backend/evals/planner/runner.py", "needle": "def run_planner_evaluation", "role": "evaluation orchestration and report assembly"},
+        {"path": "backend/evals/planner/checkpoint.py", "needle": "class CheckpointStore", "role": "safe case evidence before grading"},
+        {"path": "backend/evals/planner/measurement.py", "needle": "def trace_measurements", "role": "nullable execution metrics"},
+        {"path": "backend/evals/planner/graders.py", "needle": "def grade_planner_run", "role": "independent evaluation oracle"},
+        {"path": "backend/evals/planner/dataset_v1.py", "needle": "H01_osaka_multiday_dietary", "role": "frozen historical scenario identity"},
+        {"path": "backend/evals/planner/pa05bc.py", "needle": "def remaining_pilot_configuration", "role": "bounded pilot configuration"}
+      ],
+      "tests": [
+        {"path": "backend/tests/test_pa05_evaluation_reliability.py", "needle": "test_runner_retains_evidence_and_stops_after_fault", "purpose": "scripted fault injection and checkpoint recovery"},
+        {"path": "backend/tests/test_pa05bc_execution.py", "needle": "test_reconciliation_checks_goals_and_draft_before_clearing_notes", "purpose": "scripted planning progress"},
+        {"path": "backend/tests/test_pa05a_evaluation_baseline.py", "needle": "def test_", "purpose": "baseline evaluation contract"}
+      ],
+      "checks": [
+        {
+          "id": "zero-paid-evaluation-contract",
+          "kind": "targeted-test",
+          "command": ["python", "-m", "pytest", "-q", "backend/tests/test_pa05_evaluation_reliability.py", "backend/tests/test_pa05bc_execution.py", "backend/tests/test_pa05a_evaluation_baseline.py"],
+          "requires": ["canonical backend dependencies"],
+          "evidence": "scripted evaluation reliability and scenario contracts, without live provider calls"
+        }
+      ],
+      "invariants": [
+        "Checkpoint evidence precedes derived grading and failed cases stop subsequent paid calls.",
+        "Unknown metrics and unrun cases remain distinct from zero and failure.",
+        "Frozen datasets, graders and historical reports remain unchanged; live experiments require separate Owner authorization."
+      ],
+      "recovery": "Inspect saved case evidence and use offline regrading where supported. Preserve failed reports and obtain separate authorization before any paid or live evaluation."
+    },
+    {
+      "id": "planner.research-boundary",
+      "purpose": "Verify provider contracts, entity resolution, directional routes and outbound privacy and SSRF guards using controlled evidence.",
+      "entrypoints": [
+        {"path": "backend/app/agents/planner_agent/evidence.py", "needle": "class EvidenceStore", "role": "source grounding and evidence conflicts"},
+        {"path": "backend/app/agents/planner_agent/semantic_verification.py", "needle": "def verify_candidate_fact_semantics", "role": "entity and applicability checks"},
+        {"path": "backend/app/agents/planner_agent/place_query.py", "needle": "def filter_places_normalized", "role": "local category and name filtering"},
+        {"path": "backend/app/agents/planner_agent/capabilities.py", "needle": "class SqlAlchemyTripFactsReader", "role": "authorized trip facts and preferences"},
+        {"path": "backend/app/agents/planner_agent/router.py", "needle": "class AdaptiveResearchRouter", "role": "bounded research and provider orchestration"},
+        {"path": "backend/app/agents/planner_agent/providers.py", "needle": "class GeoapifyPlacesAdapter", "role": "Places and web provider contracts"},
+        {"path": "backend/app/agents/planner_agent/entity_resolution.py", "needle": "def resolve_web_candidate_to_places", "role": "verified identity and ambiguity"},
+        {"path": "backend/app/agents/planner_agent/routing.py", "needle": "class GeoapifyRoutingAdapter", "role": "directional route evidence"},
+        {"path": "backend/app/agents/planner_agent/security.py", "needle": "def validate_public_http_url", "role": "outbound privacy and SSRF boundary"}
+      ],
+      "tests": [
+        {"path": "backend/tests/test_planner_agent_pa02a.py", "needle": "test_entity_resolution_handles_resolved_ambiguous_and_web_only", "purpose": "provider contracts, identity and SSRF"},
+        {"path": "backend/tests/test_planner_agent_pa02b.py", "needle": "test_b04_b06_routing_adapter_directional_cache_budget_and_mixed_transport", "purpose": "directional routing and bounded research"}
+      ],
+      "checks": [
+        {
+          "id": "controlled-research-contract",
+          "kind": "targeted-test",
+          "command": ["python", "-m", "pytest", "-q", "backend/tests/test_planner_agent_pa02a.py", "backend/tests/test_planner_agent_pa02b.py"],
+          "requires": ["canonical backend dependencies"],
+          "evidence": "mocked provider, entity resolution, security and route contracts"
+        }
+      ],
+      "invariants": [
+        "Ambiguous and unlocated entities cannot certify navigable places.",
+        "Private data and non-public fetch targets remain blocked.",
+        "A successful bounded provider probe does not establish full planning success or explain an earlier timeout."
+      ],
+      "recovery": "Inspect the current source and pinned probe evidence in the Planner handoff. Real HTTP probes require separate Owner authorization; this check uses controlled providers."
     }
   ]
 }
