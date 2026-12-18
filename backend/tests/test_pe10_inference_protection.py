@@ -1,6 +1,6 @@
 """PE-10 Inference Protection — Adversarial & Regression Suite (local PostgreSQL 18, zero paid calls).
 
-Covers Section 5 of application_docs/tasks/preference-experience-v2/02-inference-protection-pe10/README.md:
+Covers Section 4.5 of application_docs/tasks/preference-experience-v2/01-core-delivery/README.md:
 - ADV-T1: Subset / Exclusion Identification (P1 public category + feasible alternative, caller-scoped self_view)
 - ADV-T2: Binary-Search Repeated Probing Defense (P2 rolling-window mitigation, anonymized telemetry via caplog, hard cap intact)
 - ADV-T3: Membership Delta Inference (no per-member diff/attribution/count delta; enforcement matches active members)
