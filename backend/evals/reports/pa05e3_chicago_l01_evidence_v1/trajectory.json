@@ -1,0 +1,400 @@
+{
+  "source": "PA-05E.3 existing local record",
+  "turns": [
+    {
+      "turn": 1,
+      "tools": [
+        {
+          "name": "get_trip_planning_brief",
+          "repeated": false
+        }
+      ],
+      "observed_statuses": [],
+      "remaining_main_attempts": 11,
+      "valid_tool_calls": 1,
+      "invalid_tool_calls": 0
+    },
+    {
+      "turn": 2,
+      "tools": [
+        {
+          "name": "get_place_details",
+          "repeated": false
+        },
+        {
+          "name": "update_planning_skeleton",
+          "repeated": false
+        },
+        {
+          "name": "get_place_details",
+          "repeated": true
+        }
+      ],
+      "observed_statuses": [
+        "found",
+        "found"
+      ],
+      "remaining_main_attempts": 10,
+      "valid_tool_calls": 3,
+      "invalid_tool_calls": 0
+    },
+    {
+      "turn": 3,
+      "tools": [
+        {
+          "name": "search_web",
+          "repeated": false
+        },
+        {
+          "name": "search_web",
+          "repeated": true
+        }
+      ],
+      "observed_statuses": [
+        "blocked",
+        "ok"
+      ],
+      "remaining_main_attempts": 9,
+      "valid_tool_calls": 2,
+      "invalid_tool_calls": 0
+    },
+    {
+      "turn": 4,
+      "tools": [
+        {
+          "name": "search_web",
+          "repeated": true
+        }
+      ],
+      "observed_statuses": [
+        "blocked"
+      ],
+      "remaining_main_attempts": 8,
+      "valid_tool_calls": 1,
+      "invalid_tool_calls": 0
+    },
+    {
+      "turn": 5,
+      "tools": [
+        {
+          "name": "search_web",
+          "repeated": true
+        }
+      ],
+      "observed_statuses": [
+        "blocked"
+      ],
+      "remaining_main_attempts": 7,
+      "valid_tool_calls": 1,
+      "invalid_tool_calls": 0
+    },
+    {
+      "turn": 6,
+      "tools": [
+        {
+          "name": "search_web",
+          "repeated": true
+        }
+      ],
+      "observed_statuses": [
+        "blocked"
+      ],
+      "remaining_main_attempts": 6,
+      "valid_tool_calls": 1,
+      "invalid_tool_calls": 0
+    },
+    {
+      "turn": 7,
+      "tools": [
+        {
+          "name": "search_web",
+          "repeated": true
+        }
+      ],
+      "observed_statuses": [
+        "blocked"
+      ],
+      "remaining_main_attempts": 5,
+      "valid_tool_calls": 1,
+      "invalid_tool_calls": 0
+    },
+    {
+      "turn": 8,
+      "tools": [
+        {
+          "name": "search_web",
+          "repeated": true
+        }
+      ],
+      "observed_statuses": [
+        "blocked"
+      ],
+      "remaining_main_attempts": 4,
+      "valid_tool_calls": 1,
+      "invalid_tool_calls": 0
+    },
+    {
+      "turn": 9,
+      "tools": [
+        {
+          "name": "search_web",
+          "repeated": true
+        }
+      ],
+      "observed_statuses": [],
+      "remaining_main_attempts": 3,
+      "valid_tool_calls": 1,
+      "invalid_tool_calls": 0
+    },
+    {
+      "turn": 10,
+      "tools": [
+        {
+          "name": "read_research_evidence",
+          "repeated": false
+        }
+      ],
+      "observed_statuses": [],
+      "remaining_main_attempts": 2,
+      "valid_tool_calls": 1,
+      "invalid_tool_calls": 0
+    },
+    {
+      "turn": 11,
+      "tools": [
+        {
+          "name": "read_web_page",
+          "repeated": false
+        }
+      ],
+      "observed_statuses": [],
+      "remaining_main_attempts": 1,
+      "valid_tool_calls": 1,
+      "invalid_tool_calls": 0
+    },
+    {
+      "turn": 12,
+      "tools": [
+        {
+          "name": "record_research_fact",
+          "repeated": false
+        }
+      ],
+      "observed_statuses": [
+        "rejected"
+      ],
+      "remaining_main_attempts": 0,
+      "valid_tool_calls": 1,
+      "invalid_tool_calls": 0
+    }
+  ],
+  "diagnostics": [
+    {
+      "kind": "required_resolution",
+      "turn": null,
+      "status": "resolved"
+    },
+    {
+      "kind": "required_resolution",
+      "turn": null,
+      "status": "resolved"
+    },
+    {
+      "kind": "research_blocked",
+      "turn": null,
+      "reason_code": "CONVERGENCE_RESERVE"
+    },
+    {
+      "kind": "research_blocked",
+      "turn": null,
+      "reason_code": "CONVERGENCE_RESERVE"
+    },
+    {
+      "kind": "deferred",
+      "turn": 0,
+      "reason": "duration_or_placement_missing"
+    },
+    {
+      "kind": "research_result",
+      "turn": 0,
+      "status": "timeout",
+      "gap_kind": "opening_hours"
+    },
+    {
+      "kind": "research_result",
+      "turn": 0,
+      "status": "unsupported_evidence",
+      "gap_kind": "opening_hours"
+    },
+    {
+      "kind": "research_result",
+      "turn": 0,
+      "status": "deduplicated",
+      "gap_kind": "opening_hours"
+    },
+    {
+      "kind": "research_result",
+      "turn": 0,
+      "status": "deduplicated",
+      "gap_kind": "opening_hours"
+    },
+    {
+      "kind": "research_result",
+      "turn": 0,
+      "status": "timeout",
+      "gap_kind": "price"
+    },
+    {
+      "kind": "research_result",
+      "turn": 0,
+      "status": "unsupported_evidence",
+      "gap_kind": "price"
+    },
+    {
+      "kind": "research_result",
+      "turn": 0,
+      "status": "deduplicated",
+      "gap_kind": "price"
+    },
+    {
+      "kind": "research_result",
+      "turn": 0,
+      "status": "deduplicated",
+      "gap_kind": "price"
+    },
+    {
+      "kind": "research_deduplicated",
+      "turn": 1
+    },
+    {
+      "kind": "research_deduplicated",
+      "turn": 1
+    },
+    {
+      "kind": "research_deduplicated",
+      "turn": 1
+    },
+    {
+      "kind": "research_deduplicated",
+      "turn": 1
+    },
+    {
+      "kind": "research_deduplicated",
+      "turn": 1
+    },
+    {
+      "kind": "research_deduplicated",
+      "turn": 1
+    },
+    {
+      "kind": "research_deduplicated",
+      "turn": 1
+    },
+    {
+      "kind": "research_deduplicated",
+      "turn": 1
+    },
+    {
+      "kind": "semantic_intent_updated",
+      "turn": 2,
+      "intents": 0,
+      "estimates": 0,
+      "uncertain": 0
+    },
+    {
+      "kind": "deferred",
+      "turn": 2,
+      "reason": "duration_or_placement_missing"
+    }
+  ],
+  "charged_tool_ledger": [
+    "program_search_web",
+    "program_read_web_page",
+    "program_search_web",
+    "program_read_web_page",
+    "program_search_web",
+    "program_read_web_page",
+    "program_search_web",
+    "get_trip_planning_brief",
+    "update_planning_skeleton",
+    "get_place_details",
+    "get_place_details",
+    "search_web",
+    "search_web",
+    "search_web",
+    "search_web",
+    "search_web",
+    "search_web",
+    "search_web",
+    "search_web",
+    "read_research_evidence",
+    "read_web_page",
+    "record_research_fact"
+  ],
+  "http": [
+    {
+      "stage": "geocoding",
+      "outcome": "response"
+    },
+    {
+      "stage": "geocoding",
+      "outcome": "response"
+    },
+    {
+      "stage": "search",
+      "outcome": "response"
+    },
+    {
+      "stage": "fetch",
+      "outcome": "timeout"
+    },
+    {
+      "stage": "search",
+      "outcome": "response"
+    },
+    {
+      "stage": "fetch",
+      "outcome": "response"
+    },
+    {
+      "stage": "search",
+      "outcome": "response"
+    },
+    {
+      "stage": "fetch",
+      "outcome": "timeout"
+    },
+    {
+      "stage": "search",
+      "outcome": "response"
+    },
+    {
+      "stage": "search",
+      "outcome": "response"
+    }
+  ],
+  "counts": {
+    "main_attempts": 12,
+    "tool_calls": 22,
+    "places": 2,
+    "verified_facts": 0,
+    "routes": 0,
+    "first_skeleton_turn": 2,
+    "first_draft_turn": null,
+    "elapsed_ms": 47006
+  },
+  "source_sha256": {
+    "actions.jsonl": "f21e8ccac4e29585bfa8839be7b9a11ca44f8e7b68665d3b0611a1042337bc2c",
+    "checkpoints/case-0001.json": "af3acbf45113eb3948f61c1762892573aebeb0017bbdcd6a5854163e9c27353d",
+    "http_diagnostics.json": "fe82c267f906813ca9697571b285d4a626c9cc8f746a78915fb04aacca2937f1",
+    "manifest.json": "9239bcbb1066a47aed9558c7ce3c6b5d6570ff44933a725e3b104bbada71ee86",
+    "run_state.json": "a4f563b15f339a384e8e66a07563bc770e73a233641978c80d4be5f575a2786b",
+    "summary.json": "1ea2919f3d911c73bd2f37d80d44608f2d31b69b2a7cc312bbc4053d71f549b5"
+  },
+  "limitations": [
+    "Tool arguments and full responses were not retained in the action projection.",
+    "Per-turn evidence deltas, exact remaining tool budget and feedback visibility are unavailable.",
+    "Observed statuses may describe controller events rather than individual tool results.",
+    "No hidden reasoning is available or inferred."
+  ]
+}
