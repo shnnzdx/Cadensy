@@ -319,7 +319,11 @@ async function openPlanCanvas(session) {
     await session.frame.getByText('Review current plan', { exact: false }).first().click();
   }
   const canvas = session.frame.locator('.itineraryCanvas');
-  await canvas.waitFor({ state: 'visible', timeout: 20_000 });
+  try {
+    await canvas.waitFor({ state: 'visible', timeout: 20_000 });
+  } catch (error) {
+    throw new Error(`Plan canvas unavailable. Page errors: ${JSON.stringify(session.pageErrors)}. ${error.message}`)
+  }
   const firstClosedDay = session.frame.locator('button.accordionHead[aria-expanded="false"]').first();
   if (await firstClosedDay.count()) await firstClosedDay.click();
   await session.frame.locator('.dayCanvasViewport').first().waitFor({ state: 'visible', timeout: 20_000 });
@@ -543,6 +547,14 @@ async function exerciseCwFrontendUx(browser) {
     }
     if (baseline) return
     await session.page.setViewportSize({ width: 1440, height: 900 })
+    const distanceCards = session.frame.locator('.canvasActivity:has(.canvasDistance)')
+    const coordinateRows = workspace.body.projection.filter(row => Array.isArray(row.legacy_item?.coords)
+      && row.legacy_item.coords.length >= 2)
+    const coordinateDays = Map.groupBy(coordinateRows, row => row.day_date)
+    if ([...coordinateDays.values()].some(rows => rows.length >= 2)) {
+      assert.ok(await distanceCards.count() > 0, 'existing coordinates show straight-line distance')
+      assert.match(await distanceCards.first().locator('.canvasDistance').innerText(), /mi apart, straight line/)
+    }
     const firstActivity = session.frame.locator('.canvasActivity').first()
     const firstTime = session.frame.locator('.independentTimeCard').first()
     await firstActivity.getByText('Schedule details', { exact: true }).click()
@@ -563,7 +575,7 @@ async function exerciseCwFrontendUx(browser) {
     const handle = session.frame.locator('[data-cw-card-id="' + source.id + '"] [data-cw-draggable]')
     const target = session.frame.locator('[data-cw-card-id="' + anchor.id + '"]')
     await handle.scrollIntoViewIfNeeded()
-    await target.scrollIntoViewIfNeeded()
+    await target.evaluate(node => node.scrollIntoView({ block: 'center' }))
     await handle.hover()
     const start = await handle.boundingBox(), end = await target.boundingBox()
     assert.ok(start && end)
@@ -580,13 +592,20 @@ async function exerciseCwFrontendUx(browser) {
     await sleep(450)
     assert.deepEqual(await order(), held, 'stationary pointer must not reorder repeatedly')
     const boundary = end.y + end.height / 2
-    await session.page.mouse.move(end.x + end.width / 2, boundary - 12, { steps: 10 })
-    await sleep(250)
-    const crossed = await order()
+    // Native dragover events may be coalesced. Nudge within the target region
+    // until the preview has actually crossed the boundary.
+    let crossed = held
+    for (let attempt = 0; attempt < 12; attempt++) {
+      await session.page.mouse.move(end.x + end.width / 2, boundary - 20 + (attempt % 2), { steps: attempt ? 1 : 10 })
+      await sleep(120)
+      crossed = await order()
+      if (crossed.indexOf(source.id) < crossed.indexOf(anchor.id)) break
+    }
+    assert.ok(crossed.indexOf(source.id) < crossed.indexOf(anchor.id), 'preview crosses the anchor')
     if (dir) await session.page.screenshot({ path: path.join(dir, 'drag-boundary.png') })
     for (const offset of [-3, 3, -2, 2, 0]) {
-      await session.page.mouse.move(end.x + end.width / 2, boundary - 12 + offset)
-      await sleep(100)
+      await session.page.mouse.move(end.x + end.width / 2, boundary - 20 + offset)
+      await sleep(150)
       assert.deepEqual(await order(), crossed, 'small boundary movements must remain stable')
     }
     assert.equal(writes(), count, 'preview must not write')
@@ -618,6 +637,51 @@ async function exerciseCwFrontendUx(browser) {
       await sleep(200)
       return h
     }
+    const invalidDrop = async (destination, label, previewDestination = null, card = source, type = 'activity') => {
+      await destination.scrollIntoViewIfNeeded()
+      await begin(card, type)
+      await session.frame.locator('.itineraryCanvas.isDragging').waitFor()
+      if (previewDestination) {
+        await previewDestination.evaluate(node => node.scrollIntoView({ block: 'center' }))
+        const previewBox = await previewDestination.boundingBox()
+        const placeholder = session.frame.locator('[data-cw-drop-placeholder="activity"]')
+        // Native dragover events can be coalesced after scrolling.
+        for (let attempt = 0; attempt < 12 && !await placeholder.isVisible(); attempt++) {
+          await session.page.mouse.move(previewBox.x + previewBox.width / 2 + (attempt % 2),
+            previewBox.y + previewBox.height / 2, { steps: attempt ? 1 : 12 })
+          await sleep(120)
+        }
+        await placeholder.waitFor({ timeout: 3000 })
+      }
+      await destination.evaluate(node => node.scrollIntoView({ block: 'center' }))
+      const box = await destination.boundingBox()
+      assert.ok(box)
+      const before = writes()
+      await session.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 10 })
+      await sleep(200)
+      await session.page.mouse.up()
+      await sleep(350)
+      assert.equal(writes(), before, label + ' must send no semantic operation')
+      report('CW-UX-INVALID-' + label, 'PASS', JSON.stringify({ source: card.id, writes: 0 }))
+    }
+    const oppositeTime = session.frame.locator('.timeCardLane[data-cw-day="' + source.day_date + '"] [data-cw-card-id]').first()
+    await invalidDrop(oppositeTime, 'OPPOSITE-LANE')
+    const oppositeTimeId = await oppositeTime.getAttribute('data-cw-card-id')
+    const reverseTime = workspace.body.time_cards.find(card => card.id === oppositeTimeId)
+    assert.ok(reverseTime)
+    await invalidDrop(target, 'OPPOSITE-ACTIVITY', null, reverseTime, 'time')
+    const collapsedDate = (await session.frame.locator('button.accordionHead').evaluateAll(nodes => nodes.map(n => n.dataset.dayDate)))
+      .find(date => date && date !== source.day_date)
+    const collapsedHead = session.frame.locator('button.accordionHead[data-day-date="' + collapsedDate + '"]')
+    if (await collapsedHead.getAttribute('aria-expanded') === 'true') await collapsedHead.click()
+    await invalidDrop(collapsedHead, 'COLLAPSED-HEADER')
+    await collapsedHead.click()
+    const previewActivity = session.frame.locator('.activityCardLane[data-cw-day="' + collapsedDate + '"] [data-cw-card-id]').last()
+    const previewTime = session.frame.locator('.timeCardLane[data-cw-day="' + collapsedDate + '"] [data-cw-card-id]').first()
+    await previewActivity.waitFor()
+    await previewTime.waitFor()
+    await invalidDrop(previewTime, 'CROSS-PREVIEW-OPPOSITE', previewActivity)
+
     const cancelCount = writes()
     await begin(source, 'activity')
     await session.page.keyboard.press('Escape')
@@ -651,7 +715,7 @@ async function exerciseCwFrontendUx(browser) {
       .find(date => date && date !== source.day_date)
     assert.ok(otherDay)
     const otherHead = session.frame.locator('button.accordionHead[data-day-date="' + otherDay + '"]')
-    if (await otherHead.getAttribute('aria-expanded') === 'true') await otherHead.click()
+    if (await otherHead.getAttribute('aria-expanded') !== 'true') await otherHead.click()
     const created = await api(session.token, '/api/plans/' + plan.planId + '/card-operations', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'cw-ux-create-' + Date.now() },
       body: JSON.stringify({ operations: [{ action: 'create_activity_card', day_date: source.day_date,
@@ -661,10 +725,13 @@ async function exerciseCwFrontendUx(browser) {
     const crossSource = { id: created.body.results[0].card_id }
     await session.frame.locator('[data-cw-card-id="' + crossSource.id + '"]').waitFor()
     await begin(crossSource, 'activity')
-    await otherHead.evaluate(node => node.scrollIntoView({ block: 'center' }))
-    const otherBox = await otherHead.boundingBox()
+    const otherLane = session.frame.locator('.activityCardLane[data-cw-day="' + otherDay + '"]')
+    const otherCards = otherLane.locator('[data-cw-card-id]')
+    const otherDestination = await otherCards.count() ? otherCards.last() : otherLane.locator('.canvasEmptyDay')
+    await otherDestination.evaluate(node => node.scrollIntoView({ block: 'center' }))
+    const otherBox = await otherDestination.boundingBox()
     const crossBefore = writes()
-    await session.page.mouse.move(otherBox.x + otherBox.width / 2, otherBox.y + otherBox.height / 2, { steps: 15 })
+    await session.page.mouse.move(otherBox.x + otherBox.width / 2, otherBox.y + otherBox.height - 3, { steps: 15 })
     await sleep(350)
     const crossResponsePromise = session.page.waitForResponse(r => r.url().includes('/card-operations') && r.request().method() === 'POST')
     await session.page.mouse.up()
@@ -698,11 +765,14 @@ async function exerciseCwFrontendUx(browser) {
     await session.page.setViewportSize({ width: 390, height: 844 })
     await longCard.scrollIntoViewIfNeeded()
     const mobileLong = await longCard.evaluate(node => {
+      const category = node.querySelector('.canvasTitleLine span').getBoundingClientRect()
+      const handle = node.querySelector('[data-cw-draggable]').getBoundingClientRect()
+      const overlaps = category.left < handle.right && category.right > handle.left && category.top < handle.bottom && category.bottom > handle.top
       const title = node.querySelector('h3')
       const range = document.createRange()
       range.selectNodeContents(title)
       return {
-        lines: range.getClientRects().length, scroll: node.scrollWidth, client: node.clientWidth,
+        lines: range.getClientRects().length, overlaps, scroll: node.scrollWidth, client: node.clientWidth,
         controls: [...node.querySelectorAll('.canvasActivityBody > .canvasActions button, :scope > [data-cw-draggable]')].map(button => ({
           name: button.getAttribute('aria-label') || button.textContent.trim(),
           title: button.getAttribute('title'), width: button.getBoundingClientRect().width,
@@ -711,9 +781,17 @@ async function exerciseCwFrontendUx(browser) {
       }
     })
     assert.ok(mobileLong.lines > 1 && mobileLong.scroll <= mobileLong.client + 1, 'long mobile title wraps')
+    assert.equal(mobileLong.overlaps, false, 'category does not overlap the drag handle')
+    const authoritative = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+    const approval = authoritative.body.projection.find(row => row.activity_card_id === moved.id)?.legacy_item?.approval
+    const ratio = [Number(approval?.count) || 0, Number(approval?.eligible_member_count) || 0].join('/')
+    assert.ok(approval && Number.isFinite(Number(approval.eligible_member_count)), 'approval eligibility is present')
+    assert.equal((await longCard.locator('.canvasApproval').innerText()).trim(), ratio, 'approval uses server count and eligibility')
+
     assert.ok(mobileLong.controls.every(control => control.name && control.title && control.width >= 44 && control.height >= 44),
       'mobile icon controls have names, tooltips and touch targets: ' + JSON.stringify(mobileLong.controls))
-    report('CW-UX-MOBILE-DETAIL', 'PASS', JSON.stringify({ lines: mobileLong.lines, controls: mobileLong.controls.length }))
+    if (dir) await session.page.screenshot({ path: path.join(dir, 'review-mobile-detail.png') })
+    report('CW-UX-MOBILE-DETAIL', 'PASS', JSON.stringify({ lines: mobileLong.lines, controls: mobileLong.controls.length, approval: ratio, categoryOverlapsHandle: mobileLong.overlaps, distanceIndicators: await distanceCards.count() }))
     await session.page.setViewportSize({ width: 1440, height: 900 })
 
     await session.page.emulateMedia({ reducedMotion: 'reduce' })
@@ -785,6 +863,27 @@ async function exerciseCwFrontendUx(browser) {
     await postOperations(latest.body.time_cards.filter(c => c.day_date === safeDay).map(c => ({
       action: 'delete_time_card', card_id: c.id, expected_version: c.card_version,
     })), 'cw-ux-empty')
+    const afterTimeDeletion = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+    const safeActivities = afterTimeDeletion.body.activity_cards.filter(c => c.day_date === safeDay)
+    if (safeActivities.length) await postOperations(safeActivities.map(c => ({
+      action: 'delete_activity_card', card_id: c.id, expected_version: c.card_version,
+    })), 'cw-ux-empty-activities')
+    await session.page.setViewportSize({ width: 390, height: 844 })
+    const mobileEmptyHead = session.frame.locator('button.accordionHead[data-day-date="' + safeDay + '"]')
+    if (await mobileEmptyHead.getAttribute('aria-expanded') !== 'true') await mobileEmptyHead.click()
+    const emptyLanes = session.frame.locator('.canvasDay[data-cw-day-section="' + safeDay + '"] .canvasEmptyDay')
+    await emptyLanes.nth(1).waitFor()
+    const mobileEmpty = await emptyLanes.evaluateAll(nodes =>
+      nodes.map(node => { const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } }))
+    assert.equal(mobileEmpty.length, 2, 'both empty lanes render')
+    assert.ok(Math.abs(mobileEmpty[0].x - mobileEmpty[1].x) < 2 && Math.abs(mobileEmpty[0].width - mobileEmpty[1].width) < 2
+      && mobileEmpty[0].y + mobileEmpty[0].height <= mobileEmpty[1].y, 'empty lanes stack in one mobile column')
+    if (dir) {
+      await mobileEmptyHead.scrollIntoViewIfNeeded()
+      await session.page.screenshot({ path: path.join(dir, 'review-mobile-empty.png') })
+    }
+    await session.page.setViewportSize({ width: 1440, height: 900 })
+    report('CW-UX-MOBILE-EMPTY', 'PASS', JSON.stringify({ lanes: mobileEmpty.length, stacked: true }))
     const createdTime = await postOperations([
       { action: 'create_time_card', day_date: source.day_date, time_value: 23 },
       { action: 'create_time_card', day_date: source.day_date, time_value: 23.5 },
@@ -797,8 +896,10 @@ async function exerciseCwFrontendUx(browser) {
     await session.frame.locator('.timeCardLane[data-cw-day="' + safeDay + '"] .canvasEmptyDay').waitFor()
     const emptyBefore = writes()
     await begin(emptySource, 'time')
-    await emptyHead.evaluate(node => node.scrollIntoView({ block: 'center' }))
-    const emptyBox = await emptyHead.boundingBox()
+    const emptyLane = session.frame.locator('.timeCardLane[data-cw-day="' + safeDay + '"]')
+    const emptyDestination = emptyLane.locator('.canvasEmptyDay')
+    await emptyDestination.evaluate(node => node.scrollIntoView({ block: 'center' }))
+    const emptyBox = await emptyDestination.boundingBox()
     await session.page.mouse.move(emptyBox.x + emptyBox.width / 2, emptyBox.y + emptyBox.height / 2, { steps: 12 })
     const emptyResponse = session.page.waitForResponse(r => r.url().includes('/card-operations') && r.request().method() === 'POST')
     await session.page.mouse.up()
@@ -807,8 +908,9 @@ async function exerciseCwFrontendUx(browser) {
     assert.equal(emptySaved.body.time_cards.find(c => c.id === emptySource.id).day_date, safeDay)
     assert.equal(writes() - emptyBefore, 1)
     await begin(secondSource, 'time')
-    await emptyHead.evaluate(node => node.scrollIntoView({ block: 'center' }))
-    const secondBox = await emptyHead.boundingBox()
+    const secondDestination = emptyLane.locator('[data-cw-card-id]').last()
+    await secondDestination.evaluate(node => node.scrollIntoView({ block: 'center' }))
+    const secondBox = await secondDestination.boundingBox()
     await session.page.mouse.move(secondBox.x + secondBox.width / 2, secondBox.y + secondBox.height / 2, { steps: 12 })
     const returnResponse = session.page.waitForResponse(r => r.url().includes('/card-operations') && r.request().method() === 'POST')
     await session.page.mouse.up()
@@ -818,6 +920,25 @@ async function exerciseCwFrontendUx(browser) {
     assert.equal(writes() - emptyBefore, 2)
     report('CW-UX-EMPTY-CONSECUTIVE', 'PASS', JSON.stringify({ source: emptySource.id, destination: safeDay,
       secondSource: secondSource.id, writes: 2, savedDay: safeDay }))
+    const createdActivity = await postOperations([
+      { action: 'create_activity_card', day_date: source.day_date, title: 'Empty activity lane test', place: 'Chicago' },
+    ], 'cw-ux-empty-activity-source')
+    const activitySource = { id: createdActivity.results[0].card_id }
+    await session.frame.locator('[data-cw-card-id="' + activitySource.id + '"]').waitFor()
+    const activityDestination = session.frame.locator('.activityCardLane[data-cw-day="' + safeDay + '"] .canvasEmptyDay')
+    await activityDestination.waitFor()
+    const activityBefore = writes()
+    await begin(activitySource, 'activity')
+    await activityDestination.evaluate(node => node.scrollIntoView({ block: 'center' }))
+    const activityBox = await activityDestination.boundingBox()
+    await session.page.mouse.move(activityBox.x + activityBox.width / 2, activityBox.y + activityBox.height / 2, { steps: 12 })
+    const activityResponse = session.page.waitForResponse(r => r.url().includes('/card-operations') && r.request().method() === 'POST')
+    await session.page.mouse.up()
+    assert.equal((await activityResponse).status(), 200)
+    const activitySaved = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+    assert.equal(activitySaved.body.activity_cards.find(c => c.id === activitySource.id).day_date, safeDay)
+    assert.equal(writes() - activityBefore, 1)
+    report('CW-UX-EMPTY-ACTIVITY', 'PASS', JSON.stringify({ writes: 1, savedDay: safeDay }))
     await postOperations([
       { action: 'create_time_card', day_date: safeDay, time_value: 23 },
       { action: 'create_time_card', day_date: safeDay, time_value: 23 },

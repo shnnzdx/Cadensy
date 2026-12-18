@@ -4,6 +4,7 @@ import { draggable, dropTargetForElements, monitorForElements } from '@atlaskit/
 import { autoScrollForElements } from '@atlaskit/pragmatic-drag-and-drop-auto-scroll/element'
 import {
   timeInputFromHour,
+  itemMapCoords,
 } from './directEditContract.js'
 import {
   itemCanEdit,
@@ -55,6 +56,16 @@ const usefulLocalName = item => {
   const english = item.title?.trim()
   if (!local || !english || local.toLowerCase() === english.toLowerCase()) return null
   return local
+}
+
+const straightLineLabel = (from, to) => {
+  const start = itemMapCoords(from), end = itemMapCoords(to)
+  if (!start || !end) return null
+  const radians = value => value * Math.PI / 180
+  const dLat = radians(end[0] - start[0]), dLng = radians(end[1] - start[1])
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(radians(start[0])) * Math.cos(radians(end[0])) * Math.sin(dLng / 2) ** 2
+  const miles = 3958.8 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+  return Number.isFinite(miles) ? `About ${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi apart, straight line` : null
 }
 
 const originLabel = origin => ({
@@ -193,6 +204,7 @@ function CanvasRow({ item, day, dayOptions, index, nextItem, view, actions, canv
     ? canvas.drag.type
     : null
   const category = categoryPresentation(item)
+  const distance = nextItem && straightLineLabel(item, nextItem)
   const comments = view.comments[item.id] || []
   const history = view.changeHistory[item.id] || []
 
@@ -223,6 +235,7 @@ function CanvasRow({ item, day, dayOptions, index, nextItem, view, actions, canv
             <h3>{placeDisplayName(item.title)}</h3>
             <span>{category.label}</span>
           </div>
+          {distance && <p className="canvasDistance">{distance}</p>}
           {usefulLocalName(item) && <p className="canvasLocal">{usefulLocalName(item)}</p>}
           {concisePlace(item.place, item.title) && <p className="canvasPlace" title={item.place}>{concisePlace(item.place, item.title)}</p>}
           {protectedItem && <p className="canvasLock"><Icon name="lock" />{protectionLabel || 'Protected'}</p>}
@@ -309,6 +322,36 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
       register(node)
       node.querySelectorAll('[data-cw-draggable]').forEach(register)
     }
+    // Measure layout positions without the temporary transforms used by FLIP.
+    const layoutBox = (node, origin) => {
+      const box = node.getBoundingClientRect()
+      const transform = getComputedStyle(node).transform
+      const matrix = transform && transform !== 'none' ? new DOMMatrixReadOnly(transform) : null
+      const dx = matrix?.m41 || 0
+      const dy = matrix?.m42 || 0
+      return { left: box.left - origin.left - dx, right: box.right - origin.left - dx,
+        top: box.top - origin.top - dy, bottom: box.bottom - origin.top - dy }
+    }
+    const measureDay = (day, type, origin) => {
+      const grid = day.querySelector('[data-independent-card-lanes]')
+      if (!grid) return null // A collapsed day has no drop region.
+      const box = layoutBox(grid, origin)
+      const cards = [...grid.querySelectorAll(`[data-cw-card-type="${type}"]`)].map(card => ({
+        id: card.dataset.cwCardId, ...layoutBox(card, origin),
+      }))
+      const empty = grid.querySelector(`[data-cw-drop-empty="${type}"]`)
+      const placeholder = grid.querySelector(`[data-cw-drop-placeholder="${type}"]`)
+      const placeholderBox = placeholder && layoutBox(placeholder, origin)
+      // Only cards of the dragged type and explicit empty/preview slots accept
+      // drops. A small desktop margin covers the gap between adjacent rows.
+      const desktop = getComputedStyle(grid).gridTemplateColumns.split(' ').length === 2
+      const regions = [
+        ...cards.map(card => desktop ? { ...card, top: card.top - 5, bottom: card.bottom + 5 } : card),
+        ...(empty ? [layoutBox(empty, origin)] : []),
+        ...(placeholderBox ? [placeholderBox] : []),
+      ]
+      return { dayDate: day.dataset.cwDaySection, gridTop: box.top, regions, cards, placeholder: placeholderBox }
+    }
     const capture = source => {
       const rect = root.getBoundingClientRect()
       animationsRef.current.forEach(animation => animation.cancel())
@@ -320,23 +363,19 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
       const sourceNode = root.querySelector(`[data-cw-card-id="${CSS.escape(source.cardId)}"]`)
       root.style.setProperty('--source-height', `${sourceNode?.getBoundingClientRect().height || 0}px`)
       root.style.minHeight = `${rect.height}px`
-      geometryRef.current = [...root.querySelectorAll('[data-cw-day-section]')].map(day => {
-        const bounds = day.getBoundingClientRect()
-        return {
-          dayDate: day.dataset.cwDaySection,
-          top: bounds.top - rect.top, bottom: bounds.bottom - rect.top,
-          left: bounds.left - rect.left, right: bounds.right - rect.left,
-          cards: [...day.querySelectorAll(`[data-cw-card-type="${source.cardType}"]`)].map(card => {
-            const box = card.getBoundingClientRect()
-            return { id: card.dataset.cwCardId, top: box.top - rect.top, bottom: box.bottom - rect.top }
-          }),
-        }
-      })
+      geometryRef.current = [...root.querySelectorAll('[data-cw-day-section]')]
+        .map(day => measureDay(day, source.cardType, rect)).filter(Boolean)
       logicalTargetRef.current = null
     }
     const resolve = (source, x, y) => {
       const rect = root.getBoundingClientRect()
-      const next = logicalDropTarget({ days: geometryRef.current || [], source, x: x - rect.left, y: y - rect.top, previous: logicalTargetRef.current })
+      const frozen = geometryRef.current || []
+      const days = [...root.querySelectorAll('[data-cw-day-section]')].flatMap(day => {
+        const original = frozen.find(entry => entry.dayDate === day.dataset.cwDaySection)
+        const live = original && measureDay(day, source.cardType, rect)
+        return live ? [{ ...original, regions: live.regions, layoutGridTop: live.gridTop, layoutCards: live.cards, placeholder: live.placeholder }] : []
+      })
+      const next = logicalDropTarget({ days, source, x: x - rect.left, y: y - rect.top, previous: logicalTargetRef.current })
       const old = logicalTargetRef.current
       logicalTargetRef.current = next
       if (old?.dayDate !== next?.dayDate || old?.index !== next?.index) canvas.hoverCardTarget(next?.target || null)
@@ -613,13 +652,13 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
               <section className="timeCardLane" aria-label={`Time cards for ${day.label}`} data-cw-lane data-cw-type="time" data-cw-day={day.dayDate || ''}>
                 <span className="independentLaneLabel">Time cards</span>
                 {day.timeCards.map(card => <TimeCardLaneItem key={card.id} card={card} day={day} dayOptions={dayOptions} canvas={canvas} index={rankAt("time", day.timeCards.indexOf(card))} />)}
-                {crossTarget?.cardType === 'time' && <div className="crossDayPlaceholder" style={{ "--rank": insertRank }} aria-hidden="true" />}
-                {day.timeCards.length === 0 && !crossTarget && <div className="canvasEmptyDay"><p>No time cards on this day.</p></div>}
+                {crossTarget?.cardType === 'time' && <div className="crossDayPlaceholder" data-cw-drop-placeholder="time" style={{ "--rank": insertRank }} aria-hidden="true" />}
+                {day.timeCards.length === 0 && crossTarget?.cardType !== 'time' && <div className="canvasEmptyDay" data-cw-drop-empty="time"><p>No time cards on this day.</p></div>}
               </section>
               <section className="activityCardLane" aria-label={`Activity cards for ${day.label}`} data-cw-lane data-cw-type="activity" data-cw-day={day.dayDate || ''}>
                 <span className="independentLaneLabel">Activities</span>
-                {crossTarget?.cardType === 'activity' && <div className="crossDayPlaceholder isActivity" style={{ "--rank": insertRank }} aria-hidden="true" />}
-                {day.activityCards.length === 0 && !crossTarget && <div className="canvasEmptyDay"><p>No activity cards on this day.</p><button type="button" onClick={() => actions.openAddStop(day, { position: 'empty' })}><Icon name="add" />Add stop</button></div>}
+                {crossTarget?.cardType === 'activity' && <div className="crossDayPlaceholder isActivity" data-cw-drop-placeholder="activity" style={{ "--rank": insertRank }} aria-hidden="true" />}
+                {day.activityCards.length === 0 && crossTarget?.cardType !== 'activity' && <div className="canvasEmptyDay" data-cw-drop-empty="activity"><p>No activity cards on this day.</p><button type="button" onClick={() => actions.openAddStop(day, { position: 'empty' })}><Icon name="add" />Add stop</button></div>}
                 {day.activityCards.map(({ card, item, issues = [] }, index) => <CanvasRow key={card.id} item={item} day={day} dayOptions={dayOptions} index={rankAt("activity", index)} nextItem={day.activityCards[index + 1]?.item} view={view} actions={actions} canvas={canvas} issues={issues} />)}
               </section>
             </div>

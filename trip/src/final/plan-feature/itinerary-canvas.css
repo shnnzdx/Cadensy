@@ -967,7 +967,8 @@
   gap:4px 10px;
 }
 .canvasActivity > .dragHandle{position:absolute;top:10px;right:10px}
-.canvasActivityBody{padding-right:36px}
+.canvasActivityBody{padding-right:48px}
+.canvasDistance{margin:0;color:var(--cadensy-muted);font-size:12px}
 .canvasTitleLine h3{display:block;min-width:0;overflow-wrap:anywhere}
 .canvasActivityIndex{display:inline-grid;place-items:center;flex:none;width:21px;height:21px;border-radius:50%;background:var(--day-accent,var(--cadensy-nav));color:#fff;font-size:11px;font-variant-numeric:tabular-nums}
 .canvasTitleLine h3{
@@ -1288,6 +1289,9 @@
   .independentCardLanes{grid-template-columns:minmax(0,1fr);gap:6px}
   .independentTimeCard{grid-column:1;grid-row:calc(var(--rank) * 2 + 1)}
   .canvasStop{grid-column:1;grid-row:calc(var(--rank) * 2 + 2);margin-bottom:8px}
+  .timeCardLane > .canvasEmptyDay{grid-column:1;grid-row:1}
+  .activityCardLane > .canvasEmptyDay{grid-column:1;grid-row:2}
+  .canvasActivityBody{padding-right:56px}
   .timeBlock{min-height:44px}
   .timeLabel{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
   .timeDragHandle{width:36px;height:36px}
@@ -1350,3 +1354,6 @@
     min-height:44px;
   }
 }
+
+/* Keep the browser from moving the scroll position as preview rows change. */
+html:has(.itineraryCanvas.isDragging){overflow-anchor:none}

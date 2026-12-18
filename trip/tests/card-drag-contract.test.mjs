@@ -55,11 +55,11 @@ test('preview reorders only a derived snapshot and supports empty lanes', () => 
 
 
 test('frozen hit boundaries retain the previous anchor through small pointer movements', () => {
-  const days = [{ dayDate: 'd1', top: 0, bottom: 400, left: 0, right: 300,
+  const days = [{ dayDate: 'd1', regions: [{ top: 20, bottom: 400, left: 0, right: 100 }],
     cards: [{ id: 't1', top: 30, bottom: 70 }, { id: 't2', top: 120, bottom: 180 },
       { id: 't3', top: 220, bottom: 280 }] },
-    { dayDate: 'd2', top: 410, bottom: 470, left: 0, right: 300, cards: [] }]
-  const hit = (y, previous) => logicalDropTarget({ days, source, x: 100, y, previous })
+    { dayDate: 'd2', regions: [{ top: 420, bottom: 470, left: 0, right: 100 }], cards: [] }]
+  const hit = (y, previous) => logicalDropTarget({ days, source, x: 50, y, previous })
   const initial = hit(140)
   assert.equal(initial.target.cardId, 't2')
   for (const y of [151, 154, 148, 155]) assert.equal(hit(y, initial).target.cardId, 't2')
@@ -69,6 +69,10 @@ test('frozen hit boundaries retain the previous anchor through small pointer mov
   assert.equal(hit(140, crossed).target.cardId, 't2')
   assert.deepEqual(hit(440, crossed).target, { cardType: 'time', dayDate: 'd2', cardId: null })
   assert.equal(hit(500, crossed), null)
+  assert.equal(logicalDropTarget({ days, source, x: 150, y: 140 }), null, 'opposite lane is invalid')
+  assert.equal(hit(10, crossed), null, 'header is invalid')
+  assert.equal(logicalDropTarget({ days: [], source, x: 50, y: 440 }), null, 'collapsed days have no region')
+
 })
 
 test('drag signatures ignore array order and unrelated card types but detect version and rank changes', () => {
@@ -79,4 +83,15 @@ test('drag signatures ignore array order and unrelated card types but detect ver
   assert.equal(dragLaneSignature(current, 'time'), signature)
   current.time_cards[0].card_version++
   assert.notEqual(dragLaneSignature(current, 'time'), signature)
+})
+
+test('cross-day preview maps moved layout slots back to frozen anchors', () => {
+  const days = [{ dayDate: 'd2', regions: [{ left: 0, right: 100, top: 300, bottom: 650 }],
+    cards: [{ id: 't2', top: 320, bottom: 360 }, { id: 't3', top: 400, bottom: 440 }],
+    layoutCards: [{ id: 't2', top: 380, bottom: 420 }, { id: 't3', top: 460, bottom: 500 }],
+    placeholder: { left: 0, right: 100, top: 310, bottom: 370 } }]
+  const previous = { dayDate: 'd2', index: 0, target: { cardType: 'time', dayDate: 'd2', cardId: 't2', edge: 'top' } }
+  assert.equal(logicalDropTarget({ days, source, x: 50, y: 340, previous }), previous)
+  assert.equal(logicalDropTarget({ days, source, x: 50, y: 470 }).target.cardId, 't3')
+  assert.equal(logicalDropTarget({ days, source, x: 50, y: 510 }).target.edge, 'bottom')
 })

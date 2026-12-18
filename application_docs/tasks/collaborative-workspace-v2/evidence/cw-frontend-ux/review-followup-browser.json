@@ -1,0 +1,261 @@
+{
+  "date": "2026-12-18",
+  "runtime": "Chromium with disposable local PostgreSQL",
+  "results": [
+    {
+      "journey": "CW-UX-LAYOUT-desktop",
+      "status": "OBSERVED",
+      "detail": {
+        "activity": {
+          "x": 198,
+          "y": 353.03125,
+          "width": 681.109375,
+          "height": 193
+        },
+        "time": {
+          "x": 54,
+          "y": 353.03125,
+          "width": 132,
+          "height": 54
+        },
+        "viewport": {
+          "x": 34,
+          "y": 341.03125,
+          "width": 865.109375,
+          "height": 687
+        },
+        "overflow": false,
+        "dayScroll": "visible",
+        "timeRadius": "8px"
+      }
+    },
+    {
+      "journey": "CW-UX-LAYOUT-tablet",
+      "status": "OBSERVED",
+      "detail": {
+        "activity": {
+          "x": 190.5625,
+          "y": 328.171875,
+          "width": 388.625,
+          "height": 193
+        },
+        "time": {
+          "x": 46.5625,
+          "y": 328.171875,
+          "width": 132,
+          "height": 54
+        },
+        "viewport": {
+          "x": 26.5625,
+          "y": 316.171875,
+          "width": 572.625,
+          "height": 687
+        },
+        "overflow": false,
+        "dayScroll": "visible",
+        "timeRadius": "8px"
+      }
+    },
+    {
+      "journey": "CW-UX-LAYOUT-mobile",
+      "status": "OBSERVED",
+      "detail": {
+        "activity": {
+          "x": 24,
+          "y": 323.953125,
+          "width": 342,
+          "height": 196
+        },
+        "time": {
+          "x": 24,
+          "y": 255.953125,
+          "width": 342,
+          "height": 62
+        },
+        "viewport": {
+          "x": 14,
+          "y": 251.953125,
+          "width": 362,
+          "height": 922
+        },
+        "overflow": false,
+        "dayScroll": "visible",
+        "timeRadius": "8px"
+      }
+    },
+    {
+      "journey": "CW-UX-DRAG",
+      "status": "PASS",
+      "detail": {
+        "source": "1427732021874a5ba67453dc8f918ffb",
+        "before": "90fce1aee94546cc817af02ed978f3ec",
+        "day": "2026-08-14",
+        "writes": 1,
+        "saved": [
+          "1427732021874a5ba67453dc8f918ffb",
+          "90fce1aee94546cc817af02ed978f3ec",
+          "961a3efaf32d45b2a3528fe4322de669"
+        ],
+        "stationaryStable": true,
+        "boundaryStable": true
+      }
+    },
+    {
+      "journey": "CW-UX-KEYBOARD",
+      "status": "PASS",
+      "detail": {
+        "source": "1427732021874a5ba67453dc8f918ffb",
+        "writes": 1
+      }
+    },
+    {
+      "journey": "CW-UX-INVALID-OPPOSITE-LANE",
+      "status": "PASS",
+      "detail": {
+        "source": "1427732021874a5ba67453dc8f918ffb",
+        "writes": 0
+      }
+    },
+    {
+      "journey": "CW-UX-INVALID-OPPOSITE-ACTIVITY",
+      "status": "PASS",
+      "detail": {
+        "source": "cd6826371e554039badba527a2cbb86d",
+        "writes": 0
+      }
+    },
+    {
+      "journey": "CW-UX-INVALID-COLLAPSED-HEADER",
+      "status": "PASS",
+      "detail": {
+        "source": "1427732021874a5ba67453dc8f918ffb",
+        "writes": 0
+      }
+    },
+    {
+      "journey": "CW-UX-INVALID-CROSS-PREVIEW-OPPOSITE",
+      "status": "PASS",
+      "detail": {
+        "source": "1427732021874a5ba67453dc8f918ffb",
+        "writes": 0
+      }
+    },
+    {
+      "journey": "CW-UX-TIME",
+      "status": "PASS",
+      "detail": {
+        "source": "1906264344034f268eceb481256ab811",
+        "before": "cd6826371e554039badba527a2cbb86d",
+        "writes": 1,
+        "saved": [
+          "1906264344034f268eceb481256ab811",
+          "cd6826371e554039badba527a2cbb86d",
+          "47bbf0b5bdd74d3ea8937acac3c209f8"
+        ]
+      }
+    },
+    {
+      "journey": "CW-UX-CROSS-DAY",
+      "status": "PASS",
+      "detail": {
+        "source": "1c2be48ec460416f8be9faa0b21ea7ec",
+        "day": "2026-08-15",
+        "writes": 1,
+        "savedDay": "2026-08-15"
+      }
+    },
+    {
+      "journey": "CW-UX-CANCEL",
+      "status": "PASS",
+      "detail": {
+        "escapeWrites": 0,
+        "remoteWritesFromBrowser": 0,
+        "source": "1c2be48ec460416f8be9faa0b21ea7ec"
+      }
+    },
+    {
+      "journey": "CW-UX-MOBILE-DETAIL",
+      "status": "PASS",
+      "detail": {
+        "lines": 3,
+        "controls": 5,
+        "approval": "0/7",
+        "categoryOverlapsHandle": false,
+        "distanceIndicators": 4
+      }
+    },
+    {
+      "journey": "CW-UX-REDUCED-MOTION",
+      "status": "PASS",
+      "detail": "No FLIP animations; Escape sent no operation"
+    },
+    {
+      "journey": "CW-UX-TOUCH",
+      "status": "PASS",
+      "detail": {
+        "source": "cd6826371e554039badba527a2cbb86d",
+        "before": "1906264344034f268eceb481256ab811",
+        "writes": 1,
+        "saved": [
+          "cd6826371e554039badba527a2cbb86d",
+          "1906264344034f268eceb481256ab811",
+          "47bbf0b5bdd74d3ea8937acac3c209f8"
+        ],
+        "canceledWrites": 0
+      }
+    },
+    {
+      "journey": "CW-UX-AUTOSCROLL",
+      "status": "PASS",
+      "detail": {
+        "scrollBefore": 0,
+        "scrollAfter": 914,
+        "canceledWrites": 0
+      }
+    },
+    {
+      "journey": "CW-UX-MOBILE-EMPTY",
+      "status": "PASS",
+      "detail": {
+        "lanes": 2,
+        "stacked": true
+      }
+    },
+    {
+      "journey": "CW-UX-EMPTY-CONSECUTIVE",
+      "status": "PASS",
+      "detail": {
+        "source": "8fd0ee93fb8a45f5848544cd56e752ec",
+        "destination": "2026-08-16",
+        "secondSource": "d693ce6a456a48cf89aefb41fee7c718",
+        "writes": 2,
+        "savedDay": "2026-08-16"
+      }
+    },
+    {
+      "journey": "CW-UX-EMPTY-ACTIVITY",
+      "status": "PASS",
+      "detail": {
+        "writes": 1,
+        "savedDay": "2026-08-16"
+      }
+    },
+    {
+      "journey": "CW-UX-WARNINGS",
+      "status": "PASS",
+      "detail": {
+        "categories": 1,
+        "affected": 3,
+        "sourceIssues": 1
+      }
+    },
+    {
+      "journey": "CW-UX-UNMOUNT",
+      "status": "PASS",
+      "detail": {
+        "source": "1427732021874a5ba67453dc8f918ffb",
+        "writes": 0
+      }
+    }
+  ]
+}

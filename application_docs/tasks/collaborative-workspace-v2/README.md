@@ -692,3 +692,13 @@ Set `CADENSY_CW_UX_ARTIFACTS` to a local output directory to capture screenshots
 - Chromium touch emulation is not physical iOS or Android acceptance. Booked schedule changes can still receive a 409 under existing protection rules. No backend policy was changed.
 
 No merge, deployment or production infrastructure change was performed. Review the working-tree diff and the browser evidence before authorizing delivery.
+
+### PR #159 review follow-up — 2026-12-18
+
+The accepted layout and Pragmatic drag framework remain in place. Drop regions now cover only cards of the dragged type and explicit empty or preview slots. Collapsed headers have no drop region. Cross-day preview geometry is mapped back to captured insertion boundaries while FLIP remains interruptible.
+
+Mobile cards reserve space for the drag handle, empty lanes stack in one column, approval shows the server's approved/eligible count, and existing coordinates show straight-line distance. No backend or Planner changes were made.
+
+The [focused Chromium results](evidence/cw-frontend-ux/review-followup-browser.json) record zero operations for both opposite-lane directions, collapsed headers and an opposite-lane drop after cross-day preview. Valid empty Time and Activity drops each saved one operation. The [mobile cards](evidence/cw-frontend-ux/review-after-mobile.png), [long card](evidence/cw-frontend-ux/review-mobile-detail.png) and [empty lanes](evidence/cw-frontend-ux/review-mobile-empty.png) show the updated layout.
+
+The frontend build and test suite passed with 390 tests passing and one existing skipped browser recovery test. Harness validation and the declared Canvas contract checks passed. The focused browser runtime passed against disposable local PostgreSQL. Earlier backend and broader collaboration evidence remains applicable to unchanged behavior.

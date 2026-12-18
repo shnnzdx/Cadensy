@@ -303,7 +303,8 @@ test('BUG-08: touch drag adapter preserves last valid target when FLIP preview m
   assert.match(touchAdapter, /resolve\(touch\.data, event\.clientX, event\.clientY\)/)
   assert.match(touchAdapter, /finishCardDrag\(target, !target\)/)
   assert.match(touchAdapter, /const onTouchCancel[\s\S]*?cancelCardDrag\(\)/)
-  assert.match(canvasSource, /logicalDropTarget\(\{ days: geometryRef\.current/)
+  assert.match(canvasSource, /logicalDropTarget\(\{ days, source/)
+  assert.match(canvasSource, /measureDay\(day, source\.cardType, rect\)/)
 
   // And the resolved target produces the valid semantic move operation.
   const op = createCardMoveOperation(fx.snapshot, source, step2.target)
