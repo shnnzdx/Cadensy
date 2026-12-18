@@ -168,11 +168,15 @@ jobs:
 
           if backend_ref:
               lines.append(
-                  f"sed -i -E 's|\$\{{BACKEND_IMAGE:-[^}}]+\}}|\${{BACKEND_IMAGE:-{backend_ref}}}|g' /opt/cadensy/docker-compose.yml"
+                  'python3 -c "import re,sys; p='/opt/cadensy/docker-compose.yml'; s=open(p).read(); '
+                  'open(p,'w').write(re.sub(r'\\$\\{BACKEND_IMAGE:-[^}]+\\}', '\\${BACKEND_IMAGE:-'+sys.argv[1]+'}', s))" '
+                  + json.dumps(backend_ref)
               )
           if frontend_ref:
               lines.append(
-                  f"sed -i -E 's|\$\{{FRONTEND_IMAGE:-[^}}]+\}}|\${{FRONTEND_IMAGE:-{frontend_ref}}}|g' /opt/cadensy/docker-compose.yml"
+                  'python3 -c "import re,sys; p='/opt/cadensy/docker-compose.yml'; s=open(p).read(); '
+                  'open(p,'w').write(re.sub(r'\\$\\{FRONTEND_IMAGE:-[^}]+\\}', '\\${FRONTEND_IMAGE:-'+sys.argv[1]+'}', s))" '
+                  + json.dumps(frontend_ref)
               )
 
           lines += [
