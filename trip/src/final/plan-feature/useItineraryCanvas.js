@@ -406,18 +406,9 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     return previewCardMove(snapshot, cardDrag, cardDrag.target)
   }, [app.renderedWorkspaceSnapshot, app.workspaceSnapshot, cardDrag])
   useEffect(() => () => {
-    const hadActivePresenceSurface = Boolean(
-      presenceOwnerRef.current
-      || cardDragRef.current
-      || Object.keys(timeDraftsRef.current).length
-      || replaceItemIdRef.current,
-    )
     const activeOwner = presenceOwnerRef.current
     cancelActiveGesture()
-    if (hadActivePresenceSurface) {
-      if (activeOwner) endOwnedPresence(activeOwner)
-      else void appRef.current.endWorkspacePresence?.()
-    }
+    if (activeOwner) endOwnedPresence(activeOwner)
     timeSaveTimersRef.current.forEach(timer => window.clearTimeout(timer))
     timeSaveTimersRef.current.clear()
   }, [cancelActiveGesture])

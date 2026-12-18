@@ -213,7 +213,7 @@ No feature work, UI/UX redesign, frozen-seam edits, or Agent/Planner changes are
 ## Remaining Limitations
 
 - Physical mobile handset touch testing remains **NOT RUN** (Chromium Touch Emulation via CDP `Input.dispatchTouchEvent` is verified and explicitly distinguished from physical handset hardware).
-- AS-03 remains on a Draft PR targeting `main` ([PR #142](https://github.com/shnnzdx/Cadensy/pull/142), **not merged, not deployed**).
+- **Historical status correction:** AS-03 [PR #142](https://github.com/shnnzdx/Cadensy/pull/142) was subsequently accepted and **merged to `main`** at `08460ce035767405fa79e866e087e7ce271e922c` (Linux CI [Run 50189200011](https://github.com/shnnzdx/Cadensy/actions/runs/50189200011) passed 6/6). Merged to `main` does **not** establish production deployment.
 
 ---
 
@@ -274,3 +274,78 @@ Executed via the official local runtime harness (`backend/scripts/run_pr06b4_loc
 - `trip/tests/as03-runtime-stability.test.mjs` (BUG-07, BUG-08, BUG-09, FIX-02 Scenarios A–D)
 - `frontend/tests/pr06b4-local-browser-e2e.mjs` (fix `gesture.cdp.send` typo in `dispatchTouchDrag` + targeted `exerciseAs03TargetedBrowserAcceptance` for BUG-07/08/09)
 - `application_docs/tasks/application-stability/README.md`
+
+---
+
+# AS-04 — Regression & Final Closeout
+
+- **Actual Base SHA (`origin/main`):** `08460ce035767405fa79e866e087e7ce271e922c`
+- **Branch:** `fix/as04-regression-closeout`
+- **Worktree:** `C:/Users/zdxzh/Desktop/capstone/worktrees/as04-regression-closeout`
+- **AS-04 Status:** Final Regression & Maintenance Closeout on Draft PR targeting `main` (**not merged, not deployed**).
+
+## AS-04B — Touch Browser Test Evidence Hardening
+
+Hardened `exerciseAs03TargetedBrowserAcceptance()` in `frontend/tests/pr06b4-local-browser-e2e.mjs` without altering business rules or production drag logic:
+- **Issue A (Self-hit Coverage):** Replaced the single sleep + unasserted flag with a bounded DOM check (up to 1,500ms) verifying `document.elementFromPoint` hits `sameSource.id` under the finger after FLIP preview, and added a mandatory `assert.equal(previewMovedSourceUnderFinger, true, ...)`.
+- **Issue B (Cross-day Coverage):** Replaced the optional `if (otherDayEntry)` branch with mandatory `assert.ok(otherDayEntry, ...)` and `assert.equal(crossDayVerified, true, ...)` so cross-day touch drag and reload persistence cannot be silently skipped.
+
+## AS-04C — Remaining Presence Ownership Boundary
+
+- **Before Fix (`08460ce035767405fa79e866e087e7ce271e922c`):**
+  - Reproduced in `trip/tests/as03-runtime-stability.test.mjs` (`AS-04C` test: **FAILED**, `actual: undefined`, `expected: 'act-b'`).
+  - When a TimeCard submission settled with `conflicted` / `rejected` / `unknown`, `commitTimeEdit` ended its owned presence (`presenceOwnerRef.current = null`) while retaining the conflict `TimeDraft` in `timeDraftsRef`. If a newer interaction then acquired presence and the old canvas unmounted, `hadActivePresenceSurface` evaluated true via `Object.keys(timeDraftsRef.current).length` and fell through to the unowned `else void appRef.current.endWorkspacePresence?.()` branch, clearing the newer interaction's active presence.
+- **Minimal Fix (`trip/src/final/plan-feature/useItineraryCanvas.js`):**
+  - Removed the unsafe unowned unmount fallback; unmount cleanup now calls `if (activeOwner) endOwnedPresence(activeOwner)` exclusively. Because every presence-starting surface in `useItineraryCanvas.js` (`beginTimeEdit`, `beginCardDrag`, `openReplace`) mints an owner token in `presenceOwnerRef`, normal unmount cleanup (BUG-09) remains intact while unowned stale drafts can never clear another owner's presence.
+- **After Fix:** `node --test trip/tests/as03-runtime-stability.test.mjs` — **9 passed, 0 failed** (BUG-07, BUG-08, BUG-09 x2, FIX-02 Scenarios A–D, AS-04C).
+
+## BUG-06 — Explicit Deferral Record
+
+- **Suspected Issue:** Walking distance / budget / planning evidence handling during preference constraint scanning and schedule validation.
+- **Source Anchors:** `backend/app/domain/preferences/service.py` (`TRIP_LEVEL`, `scan_conflicts`, `price_per_person`, `BUDGET_CEILING`, `WALK_LIMIT`) and Planner constraint/evidence contracts.
+- **Status:** **DEFERRED** (not counted among the 8 fixed bugs; no walking distance, budget evidence, routing, or constraint validation code modified).
+- **Reason for Deferral & Dependencies:** Depends on Planner Evidence / Constraint Validation semantics currently evolving alongside the Planner Agent line.
+- **Conditions for Future Investigation:** Address in a dedicated Planner Evidence / Constraint Validation phase once Planner evidence contracts stabilize, with explicit domain specification for unknown distance/price handling.
+
+## Final Bug Register (BUG-01 through BUG-09)
+
+| Bug ID | Root Cause | Minimal Fix | Relevant PR | Final Verification | Status | Remaining Limitations |
+| --- | --- | --- | --- | --- | --- | --- |
+| **BUG-01** | `save_mine()` wrote `membership.status = "preferences_submitted"` using a stale ORM Membership without revalidating inside the Trip-locked transaction, allowing membership resurrection after concurrent removal/quarantine. | Revalidated authoritative Membership state inside the Trip-locked transaction via `FOR UPDATE` row lock and `is_membership_access_authorized()`. | [PR #138](https://github.com/shnnzdx/Cadensy/pull/138) (merged `9b32a2df`) | Two-session PostgreSQL concurrency tests in `test_as01_authorization_transaction_integrity.py` + AS-04 consolidated regression (**EXECUTED-PASS**). | **FIXED / VERIFIED** | Not deployed to production. |
+| **BUG-02** | `add_constraint()`, `update_constraint()`, and `delete_constraint()` did not revalidate Membership authorization after acquiring the Trip lock. | Reused the same in-transaction locked Membership revalidation guard after acquiring the Trip lock. | [PR #138](https://github.com/shnnzdx/Cadensy/pull/138) (merged `9b32a2df`) | Two-session PostgreSQL removal/quarantine race tests in `test_as01_authorization_transaction_integrity.py` + AS-04 consolidated regression (**EXECUTED-PASS**). | **FIXED / VERIFIED** | Not deployed to production. |
+| **BUG-03** | `workspace_presence._require_current_plan()` sorted plans descending (opposite of canonical `current_plan_for_trip()`) and `preferences.service.scan_conflicts()` queried `Plan` without deterministic ordering. | Switched both consumers to canonical `current_plan_for_trip()`. | [PR #141](https://github.com/shnnzdx/Cadensy/pull/141) (merged `5e12b695`) | Multi-plan PostgreSQL tests in `test_as02_state_lifecycle_consistency.py` + AS-04 consolidated regression (**EXECUTED-PASS**). | **FIXED / VERIFIED** | Duplicate historical plan cleanup remains out of scope; not deployed. |
+| **BUG-04** | `save_mine()` used SELECT-then-INSERT on unique `trip_membership_id`, causing unhandled unique violations or duplicate first-submission analytics under concurrent first saves. | Serialized per-member preference writes via Membership `FOR UPDATE` lock inside the Trip-first lock order. | [PR #138](https://github.com/shnnzdx/Cadensy/pull/138) (merged `9b32a2df`) | Barrier-synchronized dual-session PostgreSQL tests in `test_as01_authorization_transaction_integrity.py` + AS-04 consolidated regression (**EXECUTED-PASS**). | **FIXED / VERIFIED** | Not deployed to production. |
+| **BUG-05** | `invite_lifecycle._replay()` treated live rows as `active_hmac` before `_classify()`, causing unnecessary 503 `InviteHmacUnavailable` when replaying closed/expired invites with missing HMAC keys. | Unified `_replay()` through `_classify()` before `_token_for_active()`, never deriving tokens for terminal states. | [PR #141](https://github.com/shnnzdx/Cadensy/pull/141) (merged `5e12b695`) | PostgreSQL invite replay lifecycle tests in `test_as02_state_lifecycle_consistency.py` + AS-04 consolidated regression (**EXECUTED-PASS**). | **FIXED / VERIFIED** | Not deployed to production. |
+| **BUG-06** | Walking distance / budget / planning evidence handling during constraint scanning. | None (intentionally out of scope; depends on Planner Evidence / Constraint Validation). | N/A | N/A | **DEFERRED** | Deferred to future Planner Evidence / Constraint Validation phase. |
+| **BUG-07** | `useItineraryCanvas.commitTimeEdit()` referenced undeclared `draft.operationId` on acknowledged saves, throwing `ReferenceError` and leaving TimeCards stuck in `sending`. | Replaced `draft.operationId` with `latest.operationId`. | [PR #142](https://github.com/shnnzdx/Cadensy/pull/142) (merged `08460ce0`) | Hook test in `as03-runtime-stability.test.mjs` + real Chromium `AS03-BUG07-TIMECARD-BROWSER` in AS-04 (**EXECUTED-PASS**). | **FIXED / VERIFIED** | Not deployed to production. |
+| **BUG-08** | Touch drag adapter lacked FLIP preview-source self-hit resolution (`normalizeCardDropTarget` returned `null` on self-hit) and captured pointer on the source handle, which unmounted during cross-day preview. | Added `resolvePreviewSourceDropTarget()` + `touch.lastTarget` tracking and moved touch pointer capture to stable `.itineraryCanvas` `root`. | [PR #142](https://github.com/shnnzdx/Cadensy/pull/142) (merged `08460ce0`); assertions hardened in AS-04 | Unit/contract tests + real Chromium Touch Emulation `AS03-BUG08-TOUCH-EMULATION` with mandatory Self-hit & Cross-day assertions (**EXECUTED-PASS**). | **FIXED / VERIFIED** | Physical mobile handset testing remains **NOT RUN** (Chromium Touch Emulation verified). |
+| **BUG-09** | `closeReplace` skipped `openReplace(null)`, canvas unmount skipped presence cleanup, delayed `commitTimeEdit` ACK cleared newer/cross-scope presence, and AS-04C unowned unmount fallback cleared newer presence when a conflict draft remained. | Wired `closeReplace` -> `openReplace(null)`, added per-interaction `Symbol` presence ownership in `TripAppState` & `useItineraryCanvas`, ordered ACK cleanup after scope check, and removed unowned unmount fallback (AS-04C). | [PR #142](https://github.com/shnnzdx/Cadensy/pull/142) (merged `08460ce0`) + AS-04 Draft PR | Behavioral tests (BUG-09, FIX-02 A–D, AS-04C) + dual-member Chromium `AS03-BUG09-PRESENCE-BROWSER` (**EXECUTED-PASS**). | **FIXED / VERIFIED** | Not deployed to production. |
+
+## Final Regression Record (AS-04 Re-execution on `08460ce0`)
+
+- **Harness Validation:**
+  - `node harness/cli.mjs list` & `node harness/cli.mjs validate`: **EXECUTED-PASS** (`7 features`).
+- **Backend Consolidated Regression (disposable PostgreSQL `tripsync_as04_test`, dropped cleanly after run):**
+  - Targeted AS-01 + AS-02 + core domain suites (`pytest tests/test_as01_authorization_transaction_integrity.py tests/test_as02_state_lifecycle_consistency.py tests/test_preferences.py tests/test_auth.py tests/test_pr06b1a_membership_policy.py tests/test_pr06b1a2_membership_lifecycle.py tests/test_workspace_cards.py tests/test_realtime_collaboration.py tests/test_option_c_invite_recovery_postgres.py tests/test_option_c_final_plan_postgres.py -q`): **EXECUTED-PASS** (`99 passed in 36.65s`).
+  - Full Backend Regression on local Windows (`pytest -q`): `1510 passed, 2 failed` — failures classified as (1) `test_cd01_delivery_safety.py::test_release_evidence_accepts_activation_upgrade_and_rejects_the_old_head` (Windows host missing `jq`), and (2) `test_planner_agent_pa03b.py::test_cross_day_heuristic_and_solver_keep_selected_candidates` (Planner CP-SAT 2s deadline under local Windows CPU load; unrelated Planner test). Both validated in full Ubuntu Linux CI on the AS-04 Draft PR.
+- **Frontend & Trip Regression:**
+  - `node --test trip/tests/as03-runtime-stability.test.mjs`: **EXECUTED-PASS** (`9 passed, 0 failed`).
+  - `cd trip && npm run build`: **EXECUTED-PASS** (`2.13s`).
+  - `cd frontend && npm test` (includes `vinext build` + all `frontend/tests/*.test.mjs` and `trip/tests/*.test.mjs`): **EXECUTED-PASS** (`368 passed, 0 failed, 1 expected opt-in browser recovery skip`).
+- **Real Chromium Browser Acceptance (`backend/scripts/run_pr06b4_local_e2e.ps1` with exclusive local PostgreSQL 18.4, disposable per-run DBs, read-only `-PythonPath`, offline deterministic provider):**
+  - `-CanvasAcceptance`: **EXECUTED-PASS** (`12/12` journeys PASS; `0` page errors; mandatory `previewMovedSourceUnderFinger === true` and `crossDayVerified === true` enforced; PostgreSQL reload persistence verified).
+  - `-ProductWideAcceptance`: **EXECUTED-PASS** (`PUBLIC-SIGNUP-CREATE-TRIP` PASS, `PRODUCT-WIDE-BROWSER` PASS across 1440px/1280px/390px; `0` page errors).
+  - Exclusive local PostgreSQL daemon stopped cleanly after runs; generated `frontend/public/trip-app/` artifacts restored before commit.
+- **Planner Isolation:** Open parallel PR is [PR #139](https://github.com/shnnzdx/Cadensy/pull/139) (`codex/pa05-holdout-live`); `0` overlapping files, `0` frozen paths modified, `0` backend/schema/Agent/CI/dependency files modified.
+
+## Final Maintenance Summary
+
+- **AS-01 (Authorization & Transaction Integrity):** [PR #138](https://github.com/shnnzdx/Cadensy/pull/138) merged (`9b32a2df3841e4afede1493e4132741ffe3d65a2`) — BUG-01, BUG-02, BUG-04 fixed & verified.
+- **AS-02 (State & Lifecycle Consistency):** [PR #141](https://github.com/shnnzdx/Cadensy/pull/141) merged (`5e12b69563bd0a8e3612404cde7a3723d479691a`) — BUG-03, BUG-05 fixed & verified.
+- **AS-03 (Application Runtime Bug Hunt & Targeted Verification):** [PR #142](https://github.com/shnnzdx/Cadensy/pull/142) merged (`08460ce035767405fa79e866e087e7ce271e922c`) — BUG-07, BUG-08, BUG-09 fixed & verified.
+- **AS-04 (Regression & Closeout):** Consolidated regression verified on `08460ce0`, AS-04B mandatory Self-hit & Cross-day touch assertions enforced, AS-04C unowned unmount fallback removed and verified, final archive completed.
+- **Total Fixed & Verified Bugs:** **8** (`BUG-01`, `BUG-02`, `BUG-03`, `BUG-04`, `BUG-05`, `BUG-07`, `BUG-08`, `BUG-09`).
+- **Remaining Deferred Items:** **1** (`BUG-06` — Walking Distance / Budget / Planning Evidence).
+- **Unverified Environments:** Physical mobile handset touch hardware (**NOT RUN**; Chromium Touch Emulation verified).
+- **Production Deployment Status:** **NOT DEPLOYED** (merged PRs #138, #141, #142 and AS-04 Draft PR represent repository verification only).
+- **Maintenance Closure Status:** **CLOSED** pending final acceptance of the AS-04 Draft PR (no AS-05 planned unless new user-reported defects arise).
