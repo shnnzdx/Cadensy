@@ -7,14 +7,23 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Mapping, Sequence
+from typing import Any, Mapping, Sequence
 
-from .contracts import AnonymousMemberPreference, PlaceEvidence, TripPlanningBrief
-
-_FAMILIES = (
-    frozenset(("culture", "museum", "museums", "art museum", "gallery", "heritage")),
-    frozenset(("nature", "park", "parks", "garden", "gardens", "hiking")),
-    frozenset(("food", "cuisine", "restaurant", "dining", "food market")),
+from .contracts import (
+    AnonymousMemberPreference,
+    InterestMatchClassification,
+    InterestMatchResult,
+    PlaceEvidence,
+    TripPlanningBrief,
+)
+from .experience_semantics import (
+    GENERAL_FAMILIES as _FAMILIES,
+    build_candidate_search_hints,
+    evaluate_commitment_selection_match,
+    evaluate_selection_match,
+    member_interest_selections,
+    search_candidates_for_brief,
+    selection_identity_key,
 )
 
 
@@ -22,25 +31,19 @@ def _terms(place: PlaceEvidence) -> set[str]:
     return {str(x).strip().casefold() for x in (*place.tags, place.category or "") if str(x).strip()}
 
 
-def match_interest(interest: str, place: PlaceEvidence) -> int:
-    """Exact verified tags score 100, explicit family matches 50, repeats add zero."""
-    if not place.provenance.verified:
-        return 0
-    term = interest.strip().casefold()
-    tags = _terms(place)
-    if term in tags:
-        return 100
-    if any(term in family and bool(tags & family) for family in _FAMILIES):
-        return 50
-    return 0
+def match_interest(interest: str | Mapping[str, Any], place: PlaceEvidence) -> int:
+    """Match an interest string or structured selection against a verified PlaceEvidence.
+
+    - Specific destination_experience / custom: 100 ONLY on verified specific evidence;
+      broad parent category matches return 0 (BROAD_RECALL_ONLY, never certified).
+    - General / legacy string: 100 on exact verified tag, 50 on explicit family match.
+    - Unverified places always score 0.
+    """
+    return evaluate_selection_match(interest, place).score
 
 
-def commitment_match(interest, commitment):
-    term = interest.strip().casefold()
-    tags = {str(t).strip().casefold() for t in commitment.tags}
-    if term in tags:
-        return 100
-    return 50 if any(term in family and tags & family for family in _FAMILIES) else 0
+def commitment_match(interest: str | Mapping[str, Any], commitment) -> int:
+    return evaluate_commitment_selection_match(interest, commitment).score
 
 
 def _anchor_match(brief, term):
@@ -48,12 +51,41 @@ def _anchor_match(brief, term):
                 if c.day_date in brief.planned_dates), default=0)
 
 
+def _anchor_classification(brief, sel) -> InterestMatchClassification:
+    best = InterestMatchClassification.UNVERIFIED
+    for c in brief.protected_commitments:
+        if c.day_date in brief.planned_dates:
+            res = evaluate_commitment_selection_match(sel, c)
+            best = _better_classification(best, res.classification)
+    return best
+
+
+_CLASSIFICATION_RANK: dict[InterestMatchClassification, int] = {
+    InterestMatchClassification.UNVERIFIED: 0,
+    InterestMatchClassification.BROAD_RECALL_ONLY: 1,
+    InterestMatchClassification.VERIFIED_GENERAL: 2,
+    InterestMatchClassification.VERIFIED_SPECIFIC: 3,
+}
+
+
+def _better_classification(
+    left: InterestMatchClassification, right: InterestMatchClassification
+) -> InterestMatchClassification:
+    return right if _CLASSIFICATION_RANK[right] > _CLASSIFICATION_RANK[left] else left
+
+
 def known_profiles(brief: TripPlanningBrief) -> tuple[AnonymousMemberPreference, ...]:
-    return tuple(p for p in brief.member_preferences if p.submitted and interests(p))
+    return tuple(
+        p for p in brief.member_preferences if p.submitted and member_interest_selections(p)
+    )
 
 
 def interests(profile: AnonymousMemberPreference) -> tuple[str, ...]:
-    return tuple(sorted({i.strip().casefold() for i in profile.interests if i.strip()}))
+    if profile.interests:
+        return tuple(sorted({i.strip().casefold() for i in profile.interests if i.strip()}))
+    return tuple(
+        sorted({sel["label"].strip().casefold() for sel in member_interest_selections(profile) if sel["label"].strip()})
+    )
 
 
 @dataclass(frozen=True)
@@ -69,28 +101,109 @@ class Coverage:
     available_unserved: int
 
 
+def evaluate_experience_coverage(
+    brief: TripPlanningBrief,
+    places: Mapping[str, PlaceEvidence],
+    selected: Sequence[str],
+    pool: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Return machine-readable, privacy-safe coverage classification per selection.
+
+    Explicitly separates ``verified_specific`` and ``verified_general`` from
+    ``broad_recall_only`` and ``unverified`` so callers never mistake broad
+    category recall for verified coverage or measured traveler satisfaction.
+    """
+    selected_places = [places[p] for p in dict.fromkeys(selected) if p in places]
+    pool_ids = tuple(places) if pool is None else tuple(dict.fromkeys(pool))
+    pool_places = [places[p] for p in pool_ids if p in places]
+
+    unique_selections: dict[tuple[str, str], dict[str, Any]] = {}
+    for profile in known_profiles(brief):
+        for sel in member_interest_selections(profile):
+            unique_selections.setdefault(selection_identity_key(sel), sel)
+
+    items: list[dict[str, Any]] = []
+    counts = {
+        InterestMatchClassification.VERIFIED_SPECIFIC.value: 0,
+        InterestMatchClassification.VERIFIED_GENERAL.value: 0,
+        InterestMatchClassification.BROAD_RECALL_ONLY.value: 0,
+        InterestMatchClassification.UNVERIFIED.value: 0,
+    }
+    for sel in unique_selections.values():
+        sel_cls = _anchor_classification(brief, sel)
+        verified_ids: list[str] = []
+        broad_only_ids: list[str] = []
+        for place in selected_places:
+            res = evaluate_selection_match(sel, place)
+            sel_cls = _better_classification(sel_cls, res.classification)
+            if res.certified:
+                verified_ids.append(place.place_id)
+            elif res.classification is InterestMatchClassification.BROAD_RECALL_ONLY:
+                broad_only_ids.append(place.place_id)
+
+        pool_cls = _anchor_classification(brief, sel)
+        for place in pool_places:
+            res = evaluate_selection_match(sel, place)
+            pool_cls = _better_classification(pool_cls, res.classification)
+            if (
+                res.classification is InterestMatchClassification.BROAD_RECALL_ONLY
+                and place.place_id not in broad_only_ids
+            ):
+                broad_only_ids.append(place.place_id)
+
+        counts[sel_cls.value] += 1
+        items.append(
+            {
+                "kind": sel["kind"],
+                "label": sel["label"],
+                "semantic_key": sel.get("semantic_key"),
+                "experience_id": sel.get("experience_id"),
+                "selected_classification": sel_cls.value,
+                "pool_classification": pool_cls.value,
+                "certified": sel_cls
+                in (
+                    InterestMatchClassification.VERIFIED_SPECIFIC,
+                    InterestMatchClassification.VERIFIED_GENERAL,
+                ),
+                "verified_place_ids": tuple(verified_ids),
+                "broad_recall_only_place_ids": tuple(broad_only_ids),
+            }
+        )
+
+    return {
+        "selections": tuple(items),
+        "counts": counts,
+        "note": "Coverage reflects verified place evidence only and never equals measured traveler satisfaction.",
+    }
+
+
 def coverage(brief: TripPlanningBrief, places: Mapping[str, PlaceEvidence],
              selected: Sequence[str], pool: Sequence[str]) -> Coverage:
     profiles = known_profiles(brief)
     selected_places = [places[p] for p in set(selected) if p in places]
     pool_places = [places[p] for p in set(pool) if p in places]
     scores, unserved_available = [], 0
-    all_interests, shared = set(), None
+    all_selections: dict[tuple[str, str], dict[str, Any]] = {}
+    shared_keys: set[tuple[str, str]] | None = None
     for profile in profiles:
-        terms = interests(profile)
-        all_interests.update(terms)
-        shared = set(terms) if shared is None else shared & set(terms)
-        values = [max(_anchor_match(brief, t), max((match_interest(t, p) for p in selected_places), default=0)) for t in terms]
-        scores.append(sum(values) * 10 // len(terms))
-        if not any(values) and any(match_interest(t, p) for t in terms for p in pool_places):
+        sels = member_interest_selections(profile)
+        keys = set()
+        for sel in sels:
+            k = selection_identity_key(sel)
+            keys.add(k)
+            all_selections.setdefault(k, sel)
+        shared_keys = set(keys) if shared_keys is None else shared_keys & keys
+        values = [max(_anchor_match(brief, sel), max((match_interest(sel, p) for p in selected_places), default=0)) for sel in sels]
+        scores.append(sum(values) * 10 // len(sels))
+        if not any(values) and any(match_interest(sel, p) for sel in sels for p in pool_places):
             unserved_available += 1
-    shared = shared or set()
+    shared_keys = shared_keys or set()
     return Coverage(
         mean=sum(scores) // len(scores) if scores else 0,
         minimum=min(scores) if scores else None,
         unserved=sum(s == 0 for s in scores),
-        shared=sum(max(_anchor_match(brief, t), max((match_interest(t, p) for p in selected_places), default=0)) for t in shared),
-        distinct=sum(max(_anchor_match(brief, t), max((match_interest(t, p) for p in selected_places), default=0)) for t in all_interests),
+        shared=sum(max(_anchor_match(brief, all_selections[k]), max((match_interest(all_selections[k], p) for p in selected_places), default=0)) for k in shared_keys),
+        distinct=sum(max(_anchor_match(brief, sel), max((match_interest(sel, p) for p in selected_places), default=0)) for sel in all_selections.values()),
         missing_profiles=max(0, brief.participant_count - len(profiles)),
         member_scores=tuple(scores), available_unserved=unserved_available,
     )
@@ -99,8 +212,8 @@ def coverage(brief: TripPlanningBrief, places: Mapping[str, PlaceEvidence],
 def group_score(brief: TripPlanningBrief, places: Mapping[str, PlaceEvidence],
                 selected: Sequence[str], pool: Sequence[str]) -> int:
     c = coverage(brief, places, selected, pool)
-    available = sum(any(_anchor_match(brief, t) or any(match_interest(t, places[p])
-                        for p in set(pool) if p in places) for t in interests(profile)) for profile in known_profiles(brief))
+    available = sum(any(_anchor_match(brief, sel) or any(match_interest(sel, places[p])
+                        for p in set(pool) if p in places) for sel in member_interest_selections(profile)) for profile in known_profiles(brief))
     served = available - c.available_unserved
     return (8 * (c.minimum or 0) + 8 * c.mean
             + 4 * (served * 1000 // available if available else 0)) // 10
@@ -144,7 +257,7 @@ def coverage_objective(brief, places, pool):
     """Compile evidence matches once for repeated insertion evaluations."""
     profiles = known_profiles(brief)
     matrix = [
-        [({pid: match_interest(term, places[pid]) for pid in pool}, _anchor_match(brief, term)) for term in interests(p)]
+        [({pid: match_interest(sel, places[pid]) for pid in pool}, _anchor_match(brief, sel)) for sel in member_interest_selections(p)]
         for p in profiles
     ]
     available = [any(anchor or any(m.values()) for m, anchor in row) for row in matrix]
@@ -333,10 +446,19 @@ def diagnostics(brief, places, selected, pool, daily_minutes, lower, upper, vali
     pool_places = [places[p] for p in set(pool) if p in places]
     reasons = []
     for profile in known_profiles(brief):
-        for term in interests(profile):
-            if not _anchor_match(brief, term) and not any(match_interest(term, p) for p in selected_places):
-                reasons.append("matching_candidate_unselected" if any(
-                    match_interest(term, p) for p in pool_places) else "no_matching_candidate_in_pool")
+        for sel in member_interest_selections(profile):
+            if not _anchor_match(brief, sel) and not any(match_interest(sel, p) for p in selected_places):
+                if any(match_interest(sel, p) for p in pool_places):
+                    reasons.append("matching_candidate_unselected")
+                elif any(
+                    evaluate_selection_match(sel, p).classification
+                    is InterestMatchClassification.BROAD_RECALL_ONLY
+                    for p in pool_places
+                ):
+                    reasons.append("broad_recall_only_in_pool")
+                else:
+                    reasons.append("no_matching_candidate_in_pool")
+    exp_coverage = evaluate_experience_coverage(brief, places, selected, pool)
     styles = {(p.travel_style or "").casefold() for p in brief.member_preferences if p.submitted}
     targets = _targets(brief)
     flexible = tuple(f.kind for f in brief.flexible_constraints)
@@ -361,7 +483,8 @@ def diagnostics(brief, places, selected, pool, daily_minutes, lower, upper, vali
         conflict("protected_commitment", "schedule", "Preserve existing arrangements")
     if upper is None or c.missing_profiles or reasons:
         conflict("evidence_gap", "evidence", "Gather missing facts or preferences")
-    return {"coverage": c, "budget_deviation": budget_deviation(brief, lower, upper),
+    return {"coverage": c, "experience_coverage": exp_coverage,
+            "budget_deviation": budget_deviation(brief, lower, upper),
             "pace_cost": pace_cost(brief, daily_minutes), "unfulfilled_reasons": tuple(reasons),
             "flexible_kinds": flexible, "conflicts": tuple(conflicts)}
 
@@ -460,18 +583,19 @@ def add_solver_terms(model, variables, options, problem, uncertain_routes=(), fi
     pool = sorted({o.place_id for o in options})
     scores, served = [], []
     for pi, profile in enumerate(profiles):
+        sels = member_interest_selections(profile)
         values = []
-        for ti, term in enumerate(interests(profile)):
-            matches = [match_interest(term, places[o.place_id]) * variables[i]
-                       for i, o in enumerate(options) if match_interest(term, places[o.place_id])]
+        for ti, sel in enumerate(sels):
+            matches = [match_interest(sel, places[o.place_id]) * variables[i]
+                       for i, o in enumerate(options) if match_interest(sel, places[o.place_id])]
             value = model.new_int_var(0, 100, f"interest_{pi}_{ti}")
-            model.add_max_equality(value, [*matches, _anchor_match(brief, term)])
+            model.add_max_equality(value, [*matches, _anchor_match(brief, sel)])
             values.append(value)
         score = model.new_int_var(0, 1000, f"coverage_{pi}")
         model.add_division_equality(score, sum(values) * 10, len(values))
         scores.append(score)
-        if any(_anchor_match(brief, t) or any(match_interest(t, places[p]) for p in pool)
-               for t in interests(profile)):
+        if any(_anchor_match(brief, sel) or any(match_interest(sel, places[p]) for p in pool)
+               for sel in sels):
             active = model.new_bool_var(f"served_{pi}")
             model.add(score > 0).only_enforce_if(active)
             model.add(score == 0).only_enforce_if(active.Not())

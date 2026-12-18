@@ -2,7 +2,7 @@
 
 *Discover the destination. Understand the traveler. Respect every voice.*
 
-**Status:** Owner-confirmed product design (Design 01–06), 2026-12-17. Slice 1 merged on `main` (PR #149); Slice 2 implemented and locally verified on `feat/pe-v2-slice2-discovery-budget-fx` (2026-12-18). Slice 3 (PE-11 structured Planner experience matching), release, and production observation are NOT RUN. This record does not authorize spending, merge, or deployment.
+**Status:** Owner-confirmed product design (Design 01–06), 2026-12-17. Slice 1 (PR #149) and Slice 2 (PR #150) merged on `main`; Slice 3 (PE-11 structured Planner experience semantics) implemented and locally verified on `feat/pe-v2-slice3-planner-experience-semantics` (2026-12-18). Live LLM/online research runs, release, and production observation are NOT RUN. This record does not authorize spending, merge, or deployment.
 
 [Application index](../../README.md) · [Product strategy](../../product/PRODUCT_STRATEGY.md) · [Current product contract](../../product/PRODUCT.md) · [Planner engineering](../../../AI_enhanced/next-generation-agent/README.md) · [CW V2](../collaborative-workspace-v2/README.md)
 
@@ -165,3 +165,33 @@ Open engineering decisions: bounded live-research provider policy for unseeded c
 - Only 6 cities are pre-seeded in `destination_knowledge`; unseeded cities return `missing` and degrade cleanly to general/custom interests and manual budget entry.
 - Seeded ECB FX rates are static reference rates as of `2026-12-17` (valid until `2027-06-30`); automated periodic FX refresh is not part of Slice 2.
 - **Slice 3 (PE-11)** owns structured specific-experience matching in Planner (`group_intelligence.py`, candidate research, and scoring); Slice 2 intentionally leaves Planner prompts, search strategy, scoring, and PA-05 frozen evaluation assets untouched.
+
+## 12. Slice 3 (PE-11) Implementation Record (2026-12-18)
+
+### Scope implemented
+- **Planner Contracts & Projection (`backend/app/agents/planner_agent/contracts.py`, `capabilities.py`, `security.py`)**:
+  - Added machine-readable `InterestMatchClassification` (`verified_specific`, `verified_general`, `broad_recall_only`, `unverified`), `InterestMatchResult`, and `CandidateSearchHint` contracts.
+  - Extended `SoftPreferenceSummary` with backward-compatible `interest_selections` (`default=()`) and normalized structured selection projection in `_member_profiles`, `_aggregate_soft_preferences`, and `_anonymize_member_preferences`.
+  - Extended `ProtectedDataRegistry.register_group` to guard unique labels from `interest_selections` at outbound and trace boundaries alongside `interests`.
+  - No DB schema migration was needed (Slice 2 already persisted `preference.interest_selections`).
+- **Deterministic Candidate Search & Specific-Experience Semantics (`backend/app/agents/planner_agent/experience_semantics.py`)**:
+  - Added specific evidence keyword registry covering all 36 seeded catalog experiences across Tokyo, Kyoto, Paris, London, Chicago, and New York plus canonical specific-experience patterns (`tea_culture`, `ramen_culture`, `japanese_gardens`, `anime_manga`, `vintage_fashion`), with word-boundary/token-aware matching and dynamic umbrella-word stripping for unseeded `destination_experience` labels.
+  - Added `build_candidate_search_hints(brief)` and `search_candidates_for_brief(place_reader, brief)` (zero paid calls) feeding specific experience semantics and verbatim custom text into candidate discovery while isolating broad `parent_categories` strictly as secondary recall hints (`certifies_coverage_from_recall_categories=False`).
+- **Strict Tiered Matching & Honest Coverage (`backend/app/agents/planner_agent/group_intelligence.py`, `optimization.py`)**:
+  - Upgraded `match_interest`, `commitment_match`, `coverage`, `group_score`, `coverage_objective`, `add_solver_terms`, and `diagnostics` to evaluate structured `interest_selections` while preserving full backward compatibility for legacy string `interests`.
+  - Enforced the **Broad Parent Category Non-Certification** invariant: a place matching only a broad `parent_category` (e.g., an ordinary museum tagged `culture`/`museum` for `Tea Culture`, a generic restaurant tagged `food` for `Ramen Culture`, or a generic park tagged `nature`/`park` for `Japanese Gardens`) is classified `broad_recall_only` with `score = 0` and `certified = False`.
+  - Preserved custom interests verbatim (`verified_specific` on explicit verified place evidence, explicitly `unverified` otherwise).
+  - Added `evaluate_experience_coverage(...)` (and exposed it in `diagnostics()["experience_coverage"]`) with explicit machine-readable counts and honesty note stating coverage reflects verified place evidence only, never measured traveler satisfaction.
+  - PA-05 frozen evaluation datasets, oracles, and graders were left completely untouched.
+
+### Verification evidence (2026-12-18)
+- **VERIFIED-PASS (local PostgreSQL 18, zero paid calls)**:
+  - `backend/tests/test_pe_v2_slice3_planner_semantics.py` — **7 passed** (`Tea Culture` vs ordinary museum + word-boundary guard; `Ramen Culture`, `Japanese Gardens`, `Anime, Manga & Arcades` broad-category non-certification; greedy & CP-SAT optimizer selection; verbatim custom interest & general legacy compatibility; candidate search hints & retrieval separation; end-to-end DB/API projection, neutrality, privacy guard, unresolved FX, and plan continuity with `needs_refresh`).
+  - Combined 13-file backend regression suite (`test_pe_v2_slice3_planner_semantics.py`, `test_pe_v2_slice1_semantics_privacy.py`, `test_pe_v2_slice2_discovery_budget_fx.py`, `test_planner_agent_pa03c.py`, `test_planner_pa04a_contract.py`, `test_planner_pa04b_integration.py`, `test_pa04c_closeout.py`, `test_pa04d_export_cost.py`, `test_plan_generation.py`, `test_plan_day_variety.py`, `test_planner_agent_pa01.py`, `test_planner_agent_pa02d.py`, `test_planner_agent_pa02d_opt.py`) — **177 passed**.
+  - Zero-paid offline PA-05 regression suite (`test_pa05a_evaluation_baseline.py`, `test_pa05bc_draft_reliability.py`, `test_pa05bc_execution.py`, `test_pa05_evaluation_reliability.py`) — **43 passed** (PA-05 frozen datasets, oracles, and graders untouched).
+- **VERIFIED-PASS (Harness checks)**:
+  - `node harness/cli.mjs validate` — **11 features valid**.
+  - `node harness/cli.mjs verify planner.publication-lifecycle --run` — **37 backend passed + 7 frontend passed**.
+- **NOT RUN**:
+  - Live paid LLM / online destination research / external provider pilot runs (out of scope; zero paid API calls made).
+  - Production deployment and live user observation.

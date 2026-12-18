@@ -166,6 +166,66 @@ class ConstraintEvaluationStatus(str, Enum):
     INSUFFICIENT_DATA = "insufficient_data"
 
 
+class InterestMatchClassification(str, Enum):
+    """Honest, machine-readable classification for interest-to-place matching (PE-11).
+
+    Invariants:
+    - ``VERIFIED_SPECIFIC`` certifies a ``destination_experience`` or ``custom``
+      interest only when explicit verified place evidence matches its specific
+      semantics.
+    - ``VERIFIED_GENERAL`` certifies a ``general`` interest (or legacy string)
+      via verified tags or explicit synonym families.
+    - ``BROAD_RECALL_ONLY`` indicates a place only matched a broad
+      ``parent_category`` (e.g. an ordinary museum tagged ``culture`` for
+      ``Tea Culture``). It may aid search/recall, NEVER certify coverage.
+    - ``UNVERIFIED`` means verified place evidence does not support the interest.
+    """
+
+    VERIFIED_SPECIFIC = "verified_specific"
+    VERIFIED_GENERAL = "verified_general"
+    BROAD_RECALL_ONLY = "broad_recall_only"
+    UNVERIFIED = "unverified"
+
+
+@dataclass(frozen=True)
+class InterestMatchResult:
+    """Result of matching one member interest selection against a PlaceEvidence."""
+
+    classification: InterestMatchClassification
+    score: int
+    selection_kind: str  # destination_experience | general | custom
+    selection_label: str
+    semantic_key: str | None = None
+    experience_id: str | None = None
+    matched_terms: tuple[str, ...] = ()
+    broad_recall_categories: tuple[str, ...] = ()
+
+    @property
+    def certified(self) -> bool:
+        return self.classification in (
+            InterestMatchClassification.VERIFIED_SPECIFIC,
+            InterestMatchClassification.VERIFIED_GENERAL,
+        )
+
+
+@dataclass(frozen=True)
+class CandidateSearchHint:
+    """Structured search/retrieval hint separating specific intent from recall hints.
+
+    ``recall_categories`` come from broad ``parent_categories`` and are strictly
+    secondary recall aids; they NEVER certify coverage of a specific experience.
+    """
+
+    selection_kind: str  # destination_experience | general | custom
+    label: str
+    semantic_key: str | None = None
+    experience_id: str | None = None
+    destination_key: str | None = None
+    specific_queries: tuple[str, ...] = ()
+    recall_categories: tuple[str, ...] = ()
+    certifies_coverage_from_recall_categories: bool = False
+
+
 @dataclass(frozen=True)
 class FactProvenance:
     """Origin and retrieval metadata for a grounded domain fact."""
@@ -235,6 +295,7 @@ class SoftPreferenceSummary:
     travel_styles: tuple[str, ...] = ()
     ideal_budget_per_person: float | None = None
     notes: tuple[str, ...] = ()
+    interest_selections: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
