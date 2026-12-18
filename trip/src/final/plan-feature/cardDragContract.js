@@ -2,6 +2,20 @@ import { moveActivityCardOperation, moveTimeCardOperation } from './cardOperatio
 
 export const cardLaneKey = (cardType, dayDate) => `${cardType}:${dayDate || ''}`
 
+export const resolvePreviewSourceDropTarget = ({ rawTarget, source, lastValidTarget }) => {
+  if (!rawTarget) return { target: null, lastValidTarget: null, isPreviewSource: false }
+  const isPreviewSource = Boolean(
+    rawTarget.cardId
+    && source?.cardId
+    && rawTarget.cardId === source.cardId
+    && rawTarget.cardType === source.cardType,
+  )
+  if (isPreviewSource) {
+    return { target: lastValidTarget || null, lastValidTarget: lastValidTarget || null, isPreviewSource: true }
+  }
+  return { target: rawTarget, lastValidTarget: rawTarget, isPreviewSource: false }
+}
+
 const laneCards = (snapshot, cardType, dayDate) => {
   const cards = cardType === 'time' ? snapshot?.time_cards : snapshot?.activity_cards
   return (cards || [])

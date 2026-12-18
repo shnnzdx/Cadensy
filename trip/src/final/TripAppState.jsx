@@ -656,13 +656,14 @@ export function TripAppProvider({ children }) {
       presenceHeartbeatTimerRef.current = null
     }
   }, [activeTripId, membershipId, planId, sessionRuntime])
-  const startWorkspacePresence = useCallback(async ({ cardType, cardId, activityKind }) => {
+  const startWorkspacePresence = useCallback(async ({ cardType, cardId, activityKind, owner = null }) => {
     if (!presenceSessionIdRef.current || !activeTripId || !planId || !cardId) return null
     const payload = {
       tripId: activeTripId,
       planId,
       membershipId,
       requestEpoch: sessionRuntime.getRequestEpoch(),
+      owner,
       body: {
           session_id: presenceSessionIdRef.current,
           plan_id: planId,
@@ -680,8 +681,9 @@ export function TripAppProvider({ children }) {
     }
     return response
   }, [activeTripId, membershipId, planId, sendPresenceHeartbeat, sessionRuntime])
-  const endWorkspacePresence = useCallback(async () => {
+  const endWorkspacePresence = useCallback(async (owner = null) => {
     if (!presenceSessionIdRef.current || !activeTripId) return null
+    if (owner != null && presencePayloadRef.current?.owner !== owner) return null
     const requestTripId = activeTripId
     const requestMembershipId = membershipId
     const requestEpoch = sessionRuntime.getRequestEpoch()

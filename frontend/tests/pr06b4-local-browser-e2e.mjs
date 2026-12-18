@@ -586,7 +586,7 @@ async function dispatchTouchDrag(session, source, destination, { onOverlayVisibl
   for (let step = 1; step <= steps; step += 1) {
     const nextX = Math.round(gesture.startX + ((end.x - gesture.startX) * step) / steps);
     const nextY = Math.round(gesture.startY + ((end.y - gesture.startY) * step) / steps);
-    await cdp.send('Input.dispatchTouchEvent', {
+    await gesture.cdp.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
       touchPoints: [{ x: nextX, y: nextY, id: 1 }],
     });
@@ -1992,6 +1992,246 @@ async function exerciseProductWideAcceptance(browser) {
   report('PRODUCT-WIDE-BROWSER', 'PASS', 'My Trips multi-trip Collection & Cartographic Placeholder, New Trip creation, Chat, Updates truthful filters & permissions, Preferences validation & persistence, Members, Invite & Guest Join, Account auxiliary page verified across 1440px, 1280px, and 390px');
 }
 
+async function exerciseAs03TargetedBrowserAcceptance(browser) {
+  // 1. BUG-07 & BUG-09: Dual-member real Chromium verification
+  const owner = await login(browser, fixture.organizer, { viewport: { width: 1440, height: 900 } })
+  const member = await login(browser, fixture.member, { viewport: { width: 1440, height: 900 } })
+  await openPlanCanvas(owner)
+  await openPlanCanvas(member)
+  const plan = await fetchCurrentPlan(owner)
+  const initialWorkspace = await browserApi(owner, `/api/plans/${plan.planId}/workspace`)
+  assert.equal(initialWorkspace.response.status, 200)
+
+  // Ensure Day 1 is open on both owner and member
+  const timeCardsByDate = new Map()
+  for (const card of initialWorkspace.body.time_cards || []) {
+    const lane = timeCardsByDate.get(card.day_date) || []
+    lane.push(card)
+    timeCardsByDate.set(card.day_date, lane)
+  }
+  const timeDateEntry = [...timeCardsByDate].find(([, cards]) => cards.length >= 2)
+  assert.ok(timeDateEntry, 'AS-03 verification needs a day with at least two TimeCards')
+  const [dayDate, dayTimeCards] = timeDateEntry
+  const orderedTimes = [...dayTimeCards].sort((a, b) => (a.position_key < b.position_key ? -1 : a.position_key > b.position_key ? 1 : 0))
+  const openDay = async session => {
+    const head = session.frame.locator(`button.accordionHead[data-day-date="${dayDate}"]`)
+    if (await head.count() && await head.getAttribute('aria-expanded') !== 'true') await head.click()
+  }
+  await openDay(owner)
+  await openDay(member)
+
+  // BUG-07: Real TimeCard edit via Enter -> ACK exits sending/editor state -> zero errors -> persists after reload
+  const bug07Card = orderedTimes[0]
+  const bug07Root = owner.frame.locator(`[data-cw-card-type="time"][data-cw-card-id="${bug07Card.id}"]`)
+  await bug07Root.getByRole('button', { name: /Edit start time/ }).click()
+  const bug07Input = bug07Root.locator('input[type="time"]')
+  await bug07Input.waitFor({ state: 'visible', timeout: 5_000 })
+  const bug07Old = await bug07Input.inputValue()
+  const [b07H, b07M] = bug07Old.split(':').map(Number)
+  const b07NextMin = (b07H * 60 + b07M + 15) % (24 * 60)
+  const b07NextVal = `${String(Math.floor(b07NextMin / 60)).padStart(2, '0')}:${String(b07NextMin % 60).padStart(2, '0')}`
+  const bug07AckPromise = owner.page.waitForResponse(res => res.request().method() === 'POST' && res.url().includes('/card-operations'))
+  await bug07Input.fill(b07NextVal)
+  await bug07Input.press('Enter')
+  const bug07Ack = await bug07AckPromise
+  assert.equal(bug07Ack.status(), 200, 'BUG-07 TimeCard edit must be acknowledged with 200')
+  await bug07Input.waitFor({ state: 'detached', timeout: 5_000 })
+  assert.deepEqual(owner.pageErrors, [], 'BUG-07 TimeCard ACK must not throw ReferenceError or unhandled rejection')
+  await reloadWorkspace(owner)
+  await openPlanCanvas(owner)
+  await openDay(owner)
+  const bug07Persisted = await owner.frame.locator(`[data-cw-card-type="time"][data-cw-card-id="${bug07Card.id}"]`).getAttribute('data-cw-time-value')
+  assert.equal(Number(bug07Persisted), b07NextMin / 60, 'BUG-07 edited TimeCard value must persist after reload')
+  report('AS03-BUG07-TIMECARD-BROWSER', 'PASS', JSON.stringify({
+    cardId: bug07Card.id,
+    editedTo: b07NextVal,
+    exitedSendingState: true,
+    persistedAfterReload: true,
+    pageErrors: 0,
+  }))
+
+  // BUG-09: Dual-member Replace Popover presence + same-trip Preferences navigation cleanup + return to Workspace
+  const replaceActivity = (initialWorkspace.body.activity_cards || []).find(card => card.day_date === dayDate && card.settledness !== 'booked')
+  assert.ok(replaceActivity, 'BUG-09 verification needs an editable ActivityCard on the open day')
+  const replaceCardRoot = owner.frame.locator(`[data-cw-card-type="activity"][data-cw-card-id="${replaceActivity.id}"]`)
+  const memberActivityHint = member.frame.locator(`[data-cw-card-id="${replaceActivity.id}"] .workspacePresenceHint`)
+  await replaceCardRoot.locator('button[aria-label^="Replace place for "]').click()
+  await owner.frame.locator('.replacePopover').waitFor({ state: 'visible', timeout: 5_000 })
+  await memberActivityHint.getByText(/is editing/).waitFor({ state: 'visible', timeout: 5_000 })
+  const closeDeletePromise = owner.page.waitForResponse(res => res.request().method() === 'DELETE' && res.url().includes('/workspace-presence'))
+  await owner.frame.locator('button[aria-label="Close replace place"]').click()
+  assert.equal((await closeDeletePromise).status(), 200, 'closing Replace Popover must send DELETE /workspace-presence')
+  await memberActivityHint.waitFor({ state: 'detached', timeout: 5_000 })
+
+  // Navigate to same-Trip Preferences while actively editing a TimeCard -> presence must end
+  const bug09TimeRoot = owner.frame.locator(`[data-cw-card-type="time"][data-cw-card-id="${bug07Card.id}"]`)
+  const memberTimeHint = member.frame.locator(`[data-cw-card-id="${bug07Card.id}"] .workspacePresenceHint`)
+  await bug09TimeRoot.getByRole('button', { name: /Edit start time/ }).click()
+  await memberTimeHint.getByText(/is editing/).waitFor({ state: 'visible', timeout: 5_000 })
+  const navDeletePromise = owner.page.waitForResponse(res => res.request().method() === 'DELETE' && res.url().includes('/workspace-presence'))
+  await owner.frame.getByRole('link', { name: 'Preferences', exact: true }).click()
+  await owner.frame.locator('.preferenceWrap').waitFor({ state: 'visible', timeout: 10_000 })
+  assert.equal((await navDeletePromise).status(), 200, 'navigating to same-Trip Preferences while editing must send DELETE /workspace-presence')
+  await memberTimeHint.waitFor({ state: 'detached', timeout: 5_000 })
+
+  // Return to Plan workspace and verify new presence can be established cleanly
+  await owner.frame.getByRole('link', { name: 'Plan', exact: true }).click()
+  await owner.frame.locator('.itineraryCanvas').waitFor({ state: 'visible', timeout: 10_000 })
+  await openDay(owner)
+  await owner.frame.locator(`[data-cw-card-type="activity"][data-cw-card-id="${replaceActivity.id}"] button[aria-label^="Replace place for "]`).click()
+  await memberActivityHint.getByText(/is editing/).waitFor({ state: 'visible', timeout: 5_000 })
+  await owner.frame.locator('button[aria-label="Close replace place"]').click()
+  await memberActivityHint.waitFor({ state: 'detached', timeout: 5_000 })
+  assert.deepEqual(owner.pageErrors, [])
+  assert.deepEqual(member.pageErrors, [])
+  report('AS03-BUG09-PRESENCE-BROWSER', 'PASS', JSON.stringify({
+    replacePopoverStartAndClose: true,
+    sameTripPreferencesNavCleanup: true,
+    reenterWorkspaceNewPresence: true,
+    pageErrors: 0,
+  }))
+  await owner.context.close()
+  await member.context.close()
+
+  // 2. BUG-08: Chromium Touch Emulation (explicitly NOT physical handset evidence)
+  const mobile = await login(browser, fixture.organizer, {
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  await openPlanCanvas(mobile)
+  const touchPlan = await fetchCurrentPlan(mobile)
+  const touchWs = await browserApi(mobile, `/api/plans/${touchPlan.planId}/workspace`)
+  assert.equal(touchWs.response.status, 200)
+  const mobileWrites = () => mobile.calls.filter(call => call.method === 'POST' && call.url.includes('/card-operations'))
+  const frameBox = await mobile.page.locator('iframe[title="TripSync workspace"]').boundingBox()
+  assert.ok(frameBox)
+
+  // Group time cards by day
+  const touchDays = new Map()
+  for (const card of touchWs.body.time_cards || []) {
+    const lane = touchDays.get(card.day_date) || []
+    lane.push(card)
+    touchDays.set(card.day_date, lane)
+  }
+  const dayEntries = [...touchDays].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  const multiCardDay = dayEntries.find(([, cards]) => cards.length >= 2)
+  assert.ok(multiCardDay, 'BUG-08 touch emulation needs a day with at least 2 TimeCards')
+  const [sameLaneDate, sameLaneCards] = multiCardDay
+  const sortedSameLane = [...sameLaneCards].sort((a, b) => (a.position_key < b.position_key ? -1 : a.position_key > b.position_key ? 1 : 0))
+  const sameSource = sortedSameLane[0]
+  const sameTarget = sortedSameLane[1]
+  const sameDayHead = mobile.frame.locator(`button.accordionHead[data-day-date="${sameLaneDate}"]`)
+  if (await sameDayHead.getAttribute('aria-expanded') !== 'true') await sameDayHead.click()
+
+  // (a) Same-lane touch drag where FLIP preview moves source under finger -> pointerup submits move -> persists on reload
+  const sourceHandle = mobile.frame.locator(`[data-cw-card-id="${sameSource.id}"] [data-cw-draggable]`)
+  const targetCard = mobile.frame.locator(`[data-cw-card-id="${sameTarget.id}"]`)
+  await sourceHandle.scrollIntoViewIfNeeded()
+  await targetCard.evaluate(node => node.scrollIntoView({ block: 'center' }))
+  const targetBox = await targetCard.boundingBox()
+  assert.ok(targetBox)
+  const dropPoint = { x: Math.round(targetBox.x + targetBox.width / 2), y: Math.round(targetBox.y + targetBox.height * 0.78) }
+  let previewMovedSourceUnderFinger = false
+  const sameMovePromise = mobile.page.waitForResponse(res => res.request().method() === 'POST' && res.url().includes('/card-operations'), { timeout: 8_000 }).catch(() => null)
+  const sameGesture = await beginTouchDrag(mobile, sourceHandle)
+  for (let step = 1; step <= 6; step += 1) {
+    const nx = Math.round(sameGesture.startX + ((dropPoint.x - sameGesture.startX) * step) / 6)
+    const ny = Math.round(sameGesture.startY + ((dropPoint.y - sameGesture.startY) * step) / 6)
+    await sameGesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: nx, y: ny, id: 1 }] })
+    await sleep(35)
+  }
+  await sleep(100)
+  // After FLIP preview swaps cards, sample elementFromPoint at the finger coordinate
+  const cardUnderFinger = await mobile.frame.locator('body').evaluate((_node, [lx, ly]) => (
+    document.elementFromPoint(lx, ly)?.closest?.('[data-cw-card-id]')?.dataset.cwCardId || null
+  ), [dropPoint.x - frameBox.x, dropPoint.y - frameBox.y])
+  previewMovedSourceUnderFinger = cardUnderFinger === sameSource.id
+  // Dispatch one final touchMove at the exact same finger point (hitting the previewed source card) before touchEnd
+  await sameGesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: dropPoint.x, y: dropPoint.y, id: 1 }] })
+  await sleep(40)
+  await sameGesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await sameGesture.cdp.detach()
+  const sameMoveResp = await sameMovePromise
+  assert.ok(sameMoveResp, 'BUG-08 same-lane touch release over FLIP-previewed source must still submit Card Operations')
+  assert.equal(sameMoveResp.status(), 200)
+  await reloadWorkspace(mobile)
+  await openPlanCanvas(mobile)
+  const afterSameReload = await browserApi(mobile, `/api/plans/${touchPlan.planId}/workspace`)
+  const reloadedSameOrder = afterSameReload.body.time_cards
+    .filter(c => c.day_date === sameLaneDate)
+    .sort((a, b) => (a.position_key < b.position_key ? -1 : a.position_key > b.position_key ? 1 : 0))
+    .map(c => c.id)
+  assert.ok(reloadedSameOrder.indexOf(sameSource.id) > reloadedSameOrder.indexOf(sameTarget.id), `same-lane touch move must persist after reload; order=${JSON.stringify(reloadedSameOrder)}`)
+
+  // (b) Drag outside lane -> touchEnd must NOT submit a mutation
+  const sameHead2 = mobile.frame.locator(`button.accordionHead[data-day-date="${sameLaneDate}"]`)
+  if (await sameHead2.getAttribute('aria-expanded') !== 'true') await sameHead2.click()
+  const writesBeforeOutside = mobileWrites().length
+  const outsideHandle = mobile.frame.locator(`[data-cw-card-id="${sameSource.id}"] [data-cw-draggable]`)
+  await outsideHandle.scrollIntoViewIfNeeded()
+  const outsideGesture = await beginTouchDrag(mobile, outsideHandle)
+  await outsideGesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 10, y: 10, id: 1 }] })
+  await sleep(80)
+  await outsideGesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await outsideGesture.cdp.detach()
+  await mobile.frame.locator('.itineraryCanvas.isDragging').waitFor({ state: 'hidden', timeout: 5_000 })
+  await sleep(150)
+  assert.equal(mobileWrites().length, writesBeforeOutside, 'dragging outside all lanes must not submit a mutation')
+
+  // (c) Pointer cancel -> no mutation, no residual dragging class
+  const writesBeforeCancel = mobileWrites().length
+  await cancelTouchDrag(mobile, outsideHandle, { x: outsideHandle ? 100 : 100, y: 300 })
+  await mobile.frame.locator('.itineraryCanvas.isDragging').waitFor({ state: 'hidden', timeout: 5_000 })
+  await sleep(150)
+  assert.equal(mobileWrites().length, writesBeforeCancel, 'touchCancel must not submit a mutation')
+
+  // (d) Cross-day touch drag -> submits move_time_card to target day -> persists after reload
+  let crossDayVerified = false
+  const otherDayEntry = dayEntries.find(([d]) => d !== sameLaneDate)
+  if (otherDayEntry) {
+    const [otherDate] = otherDayEntry
+    // Use a taller tablet-width touch viewport so Day 1 and Day 2 time lanes are both in-viewport simultaneously.
+    await mobile.page.setViewportSize({ width: 1024, height: 2100 })
+    await sleep(120)
+    const otherDayHead = mobile.frame.locator(`button.accordionHead[data-day-date="${otherDate}"]`)
+    if (await otherDayHead.getAttribute('aria-expanded') !== 'true') await otherDayHead.click()
+    await sleep(100)
+    // Pick the last TimeCard in Day 1 and drop at the end of Day 2 so booked earlier stops keep their projected time.
+    const crossSource = sortedSameLane.at(-1)
+    const crossSourceHandle = mobile.frame.locator(`[data-cw-card-id="${crossSource.id}"] [data-cw-draggable]`)
+    const otherLane = mobile.frame.locator(`.timeCardLane[data-cw-day="${otherDate}"]`)
+    await crossSourceHandle.scrollIntoViewIfNeeded()
+    await sleep(100)
+    const srcBox = await crossSourceHandle.boundingBox()
+    const otherLaneBox = await otherLane.boundingBox()
+    assert.ok(srcBox && otherLaneBox, `cross-day touch requires visible boxes: ${JSON.stringify({ srcBox, otherLaneBox })}`)
+    const crossDrop = { x: Math.round(otherLaneBox.x + otherLaneBox.width / 2), y: Math.round(otherLaneBox.y + otherLaneBox.height - 12) }
+    const crossRespPromise = mobile.page.waitForResponse(res => res.request().method() === 'POST' && res.url().includes('/card-operations'), { timeout: 8_000 }).catch(() => null)
+    await dispatchTouchDrag(mobile, crossSourceHandle, crossDrop)
+    const crossResp = await crossRespPromise
+    const crossBody = crossResp ? await crossResp.text().catch(() => '') : ''
+    assert.ok(crossResp && crossResp.status() === 200, `BUG-08 cross-day touch drag must commit with 200: ${JSON.stringify({ srcBox, otherLaneBox, crossDrop, status: crossResp?.status() || null, body: crossBody })}`)
+    await reloadWorkspace(mobile)
+    await openPlanCanvas(mobile)
+    const afterCrossReload = await browserApi(mobile, `/api/plans/${touchPlan.planId}/workspace`)
+    const movedCard = afterCrossReload.body.time_cards.find(c => c.id === crossSource.id)
+    assert.equal(movedCard?.day_date, otherDate, 'BUG-08 cross-day touch move must persist target day_date after reload')
+    crossDayVerified = true
+  }
+  assert.deepEqual(mobile.pageErrors, [], 'BUG-08 Chromium Touch Emulation session must emit zero page errors')
+  report('AS03-BUG08-TOUCH-EMULATION', 'PASS', JSON.stringify({
+    environment: 'Chromium Touch Emulation (CDP Input.dispatchTouchEvent; distinct from physical mobile device)',
+    sameLaneMovePersisted: true,
+    previewMovedSourceUnderFinger,
+    outsideLaneNoMutation: true,
+    pointerCancelClean: true,
+    crossDayMovePersisted: crossDayVerified,
+    pageErrors: 0,
+  }))
+  await mobile.context.close()
+}
+
 await waitForHealth();
 await waitForFrontend();
 const browser = await chromium.launch({ headless: true, executablePath: installedChromium });
@@ -2003,6 +2243,7 @@ try {
     const session = await login(browser, fixture.organizer);
     await exerciseCw05CanvasAcceptance(browser, session);
     await session.context.close();
+    await exerciseAs03TargetedBrowserAcceptance(browser);
     await exerciseCw07FinalizationAcceptance(browser);
   } else if (runtimeOff) {
     const session = await login(browser, fixture.organizer);
