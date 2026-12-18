@@ -8,7 +8,7 @@ Main baseline `c46b9f31411aa509da4f984dd8ed6b1642399562` contains [PR #134](http
 
 ## Contract
 
-PA04D-D01–D07 remain approved. The [frozen acceptance contract](../../../application_docs/tasks/pa04d-product-acceptance.md) defines actors, initial conditions, independent assertions and failure criteria. Initial Planning First, application-owned publication, current authorization, independent validation and human approval remain in force.
+PA04D-D01–D07 remain approved. The [frozen acceptance contract](../tasks/pa04d-product-acceptance.md) defines actors, initial conditions, independent assertions and failure criteria. Initial Planning First, application-owned publication, current authorization, independent validation and human approval remain in force.
 
 The existing disposable PostgreSQL driver runs real Chromium, product pages, FastAPI, PostgreSQL, the generation dispatcher, Next Planner, validation, publication, workspace and export. The model and research, place and route providers are controlled at their dependency boundaries. Test-only composition requires test mode and a loopback disposable database. No live provider or paid calls are made. Chat's fake runtime remains separate.
 
@@ -23,7 +23,7 @@ The existing disposable PostgreSQL driver runs real Chromium, product pages, Fas
 | E Lifecycle | PASS, L3 | Real execution barrier, semantic progress, reload and page reopening, SSE reconnect and polling, duplicate admission, cancel without publication, retry, Trip switching and revoked membership. |
 | F Conflict | PASS, L3 | Continues B's actual generated workspace. Independent edits propagate, stale writes fail, overlap remains editable, export blocks, repairs require current approvals and export succeeds. |
 
-[Machine results](../../../application_docs/tasks/pa04d-product-acceptance-evidence/acceptance.json) bind the code SHA and record browser steps, revisions and database counts. [Redacted tool trace](../../../application_docs/tasks/pa04d-product-acceptance-evidence/runtime-trace.jsonl) contains fixed tool names and status codes only. Chromium captures show the [generated workspace](../../../application_docs/tasks/pa04d-product-acceptance-evidence/solo-workspace.png) and [active generation](../../../application_docs/tasks/pa04d-product-acceptance-evidence/active-generation.png). No tokens or private test values are retained in these artifacts.
+[Machine results](../tasks/pa04d-product-acceptance-evidence/acceptance.json) bind the code SHA and record browser steps, revisions and database counts. [Redacted tool trace](../tasks/pa04d-product-acceptance-evidence/runtime-trace.jsonl) contains fixed tool names and status codes only. Chromium captures show the [generated workspace](../tasks/pa04d-product-acceptance-evidence/solo-workspace.png) and [active generation](../tasks/pa04d-product-acceptance-evidence/active-generation.png). No tokens or private test values are retained in these artifacts.
 
 User actions run in the browser. Supplemental API reads assert authorization, stale writes and current projections. Read-only database checks verify published cards, route and cost evidence, opening hours and membership counts. The research fact is minted through the actual tool contract and persisted during publication. No post-publication price injection is used. Both budget canaries are checked against model input and shared product responses.
 

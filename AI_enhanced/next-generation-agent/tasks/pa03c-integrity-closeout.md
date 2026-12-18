@@ -16,9 +16,9 @@ zero-fare assumption. Route feasibility remains separately evaluated.
 
 ## Evidence
 
-- [Closeout offline evaluation](../../backend/evals/reports/pa03c_closeout_offline_v2/summary.json)
+- [Closeout offline evaluation](../../../backend/evals/reports/pa03c_closeout_offline_v2/summary.json)
   binds code SHA `389c386801d9aebcb9469bbd1f205ded1c905237`.
-- [Group evaluation](../../backend/evals/reports/pa03c_group_closeout_v3/summary.json)
+- [Group evaluation](../../../backend/evals/reports/pa03c_group_closeout_v3/summary.json)
   records the scripted provider trace, fixed pace cases and equal-budget comparison.
 - The group-disabled comparison is a current-engine ablation. Both modes achieved
   minimum exact coverage of 1.0 in the competition case. No fairness improvement was observed.
@@ -26,7 +26,7 @@ zero-fare assumption. Route feasibility remains separately evaluated.
   Rest opportunities are 530 and 480 minutes. Missing routes leave rest unknown.
 
 The final closeout run passed 12 of 16 cases, matching v5. The earlier
-[closeout run](../../backend/evals/reports/pa03c_closeout_offline_v1/summary.json)
+[closeout run](../../../backend/evals/reports/pa03c_closeout_offline_v1/summary.json)
 passed 10. S01 and P01 initially became incomplete when unprotected manual
 walking fares were treated as unknown. The final implementation retains that
 manual fare assumption while keeping protected and optimized transitions strict.
