@@ -1,0 +1,177 @@
+{
+  "evidence_type": "mock only",
+  "mock_requests": 6,
+  "external_connection_attempts": 0,
+  "execution_order": [
+    "B1",
+    "C1",
+    "C2",
+    "B2",
+    "B3",
+    "C3"
+  ],
+  "wire_requests": [
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "timeout": {
+        "connect": 45.0,
+        "read": 45.0,
+        "write": 45.0,
+        "pool": 45.0
+      },
+      "messages_sha256": "1b9704ca1dcd84e90f8e95e815bb928f5323bae9f2958f49040453b776776b2c",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "thinking": {
+        "type": "disabled"
+      },
+      "response_format": {
+        "type": "json_object"
+      },
+      "tools": false
+    },
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "timeout": {
+        "connect": 45.0,
+        "read": 45.0,
+        "write": 45.0,
+        "pool": 45.0
+      },
+      "messages_sha256": "3d1a58d1782a11b4df5d1281172af3eb9301b7fc687d5c076b8d3f7a768d7e8d",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "thinking": {
+        "type": "disabled"
+      },
+      "response_format": {
+        "type": "json_object"
+      },
+      "tools": false
+    },
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "timeout": {
+        "connect": 45.0,
+        "read": 45.0,
+        "write": 45.0,
+        "pool": 45.0
+      },
+      "messages_sha256": "3d1a58d1782a11b4df5d1281172af3eb9301b7fc687d5c076b8d3f7a768d7e8d",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "thinking": {
+        "type": "disabled"
+      },
+      "response_format": {
+        "type": "json_object"
+      },
+      "tools": false
+    },
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "timeout": {
+        "connect": 45.0,
+        "read": 45.0,
+        "write": 45.0,
+        "pool": 45.0
+      },
+      "messages_sha256": "1b9704ca1dcd84e90f8e95e815bb928f5323bae9f2958f49040453b776776b2c",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "thinking": {
+        "type": "disabled"
+      },
+      "response_format": {
+        "type": "json_object"
+      },
+      "tools": false
+    },
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "timeout": {
+        "connect": 45.0,
+        "read": 45.0,
+        "write": 45.0,
+        "pool": 45.0
+      },
+      "messages_sha256": "1b9704ca1dcd84e90f8e95e815bb928f5323bae9f2958f49040453b776776b2c",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "thinking": {
+        "type": "disabled"
+      },
+      "response_format": {
+        "type": "json_object"
+      },
+      "tools": false
+    },
+    {
+      "model": "deepseek-flash",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "timeout": {
+        "connect": 45.0,
+        "read": 45.0,
+        "write": 45.0,
+        "pool": 45.0
+      },
+      "messages_sha256": "3d1a58d1782a11b4df5d1281172af3eb9301b7fc687d5c076b8d3f7a768d7e8d",
+      "temperature": 0.2,
+      "max_tokens": 2048,
+      "thinking": {
+        "type": "disabled"
+      },
+      "response_format": {
+        "type": "json_object"
+      },
+      "tools": false
+    }
+  ],
+  "groups": {
+    "B": {
+      "attempts": 3,
+      "transport_success": 3,
+      "json_valid": 3,
+      "schema_valid": 3,
+      "semantic_valid": 3,
+      "proposals_with_required_places": 3,
+      "proposals_with_date_coverage": 3,
+      "proposals_with_duration_decisions": 3,
+      "activity_duration_decisions": 6,
+      "estimated": 6,
+      "verified": 0,
+      "insufficient_basis": 0,
+      "needs_clarification": 0,
+      "scheduling_ready": 3,
+      "provisional_drafts": 3,
+      "useful_draft_proxy": 3,
+      "factual_and_experience_review": "manual_required"
+    },
+    "C": {
+      "attempts": 3,
+      "transport_success": 3,
+      "json_valid": 3,
+      "schema_valid": 3,
+      "semantic_valid": 3,
+      "proposals_with_required_places": 3,
+      "proposals_with_date_coverage": 3,
+      "proposals_with_duration_decisions": 3,
+      "activity_duration_decisions": 6,
+      "estimated": 6,
+      "verified": 0,
+      "insufficient_basis": 0,
+      "needs_clarification": 0,
+      "scheduling_ready": 3,
+      "provisional_drafts": 3,
+      "useful_draft_proxy": 3,
+      "factual_and_experience_review": "manual_required"
+    }
+  },
+  "synthetic_scheduling_ready": 6,
+  "synthetic_provisional_drafts": 6
+}
