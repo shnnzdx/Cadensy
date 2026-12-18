@@ -2,6 +2,7 @@ import asyncio
 import json
 import socket
 from datetime import date, datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -21,6 +22,9 @@ def no_external_network(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", guarded)
     monkeypatch.setenv("DEEPSEEK_MODEL", "deepseek-v4-flash")
     monkeypatch.setenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
+    # Historical frozen runner tests use their original reviewed model ID.
+    monkeypatch.setattr(live, "provider_catalog", lambda: {"deepseek": SimpleNamespace(
+        api_key="offline-placeholder", model="deepseek-v4-flash", base_url="https://api.deepseek.com")})
     monkeypatch.delenv("GEOAPIFY_API_KEY2", raising=False)
 
 

@@ -151,7 +151,7 @@ Put runtime variables in `backend/.env`. Do not commit real secrets.
 | `UNSPLASH_ACCESS_KEY` | backend-only Trip city cover search | none |
 | `DEEPSEEK_API_KEY` | DeepSeek cloud API key | none |
 | `DEEPSEEK_BASE_URL` | DeepSeek base URL | `https://api.deepseek.com` |
-| `DEEPSEEK_MODEL` | DeepSeek model name | `deepseek-v4-flash` |
+| `DEEPSEEK_MODEL` | DeepSeek model name | `deepseek-flash` |
 | `DEEPSEEK_THINKING` | Legacy DeepSeek thinking mode | `disabled` |
 | `CHAT_AGENT_RUNTIME` | Chat Runtime selector | `legacy` |
 | `MOCK_AI` | use local mock AI when `1` | `1` |
