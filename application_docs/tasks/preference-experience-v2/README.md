@@ -249,7 +249,7 @@ Open engineering decisions: bounded live-research provider policy for unseeded c
 
 ### 13.4 Handoff & Next Workstreams (Ready Entry Points)
 
-1. **PE-10 — Inference Protection (Owner-priority ongoing research)**: Threat modeling and adversarial test design for small-group and repeated-edit threshold inference without weakening hard-constraint enforcement.
+1. **PE-10 — Inference Protection (Owner-priority ongoing research)**: Threat modeling and adversarial test design for small-group and repeated-edit threshold inference without weakening hard-constraint enforcement — see [PE-10 Inference Protection Architecture & Threat Model](../inference-protection-pe10/README.md).
 2. **Live Destination Knowledge & FX Provider Upgrade (Future, requires spend authorization)**: Plug bounded online research with single-flight deduplication and live dated FX refresh into the existing `destination_knowledge` and `fx_rate` seams without breaking the API contract.
 3. **Teammate Public Preference Display (Deferred UX slice)**: Design and build a group-facing display for `Whole group` (`everyone`) preferences while preserving `Only Cadensy` isolation and PE-10 inference guardrails.
 4. **Deferred / Parallel Future Capabilities**: **PE-12 — Personal Travel Profile (L1/L2/L3 parallel research)**, **PE-13 — Incremental Planner Integration**, **PE-14 — Seasonal Context**, and **PE-15 — Must-do Experience** all remain out of current delivery scope until separately opened.
