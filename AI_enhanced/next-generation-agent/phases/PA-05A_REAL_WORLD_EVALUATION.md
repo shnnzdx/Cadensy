@@ -268,3 +268,7 @@ Architect accepted the Pilot 04–06 engineering work at reviewed HEAD `011df515
 Pilot 06 continuation recorded 1/2 full planning success and 2/2 successful drafts. For the same P02/R02 cases, malformed tool calls changed from 2 to 0, main attempts from 22 to 20, and summed Runtime latency from 23.538 s to 19.381 s. False completion was zero. S03 remains unknown. These single trials do not establish statistical significance or the causal contribution of any one mechanism.
 
 Start Holdout and Live readiness work from the latest Main after the Owner merges #136. The three historical holdouts are a limited generalization check. No paid Holdout or Live run has been authorized for that next stage.
+
+## PA-05E · Editable drafts · 2026-12-18
+
+The [product decision](../PLANNER_AGENT_DESIGN.md#draft-first-refine-later) makes a useful, adjustable first itinerary the first milestone. Keep completion and authorized application separate. [Evidence through E.4.1 V2](../EVALUATION_EVIDENCE.md) includes a successful scripted two-day case and three live isolated proposals with no usable visit length. [E.4.2](../tasks/pa05e42-duration-decision-ablation.md) will examine whether the model treats a suggested stay as a missing external fact. That explanation remains unconfirmed. This entry records direction and does not authorize execution.

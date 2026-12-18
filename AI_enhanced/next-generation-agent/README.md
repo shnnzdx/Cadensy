@@ -4,7 +4,9 @@
 
 [AI engineering index](../README.md) · [Architecture](PLANNER_AGENT_DESIGN.md) · [Previous AI archive](../archive/README.md) · [Repository rules](../../AGENTS.md)
 
-**Current direction · 2026-12-18** · [PA-05E hybrid planning](PLANNER_AGENT_DESIGN.md#pa-05e-hybrid-planning-contract) is approved for design. Start with the [Architect handoff](HANDOFF.md) and [PA-05E.1 offline task](tasks/pa05e1-controlled-draft-progression.md). [Draft #139](https://github.com/shnnzdx/Cadensy/pull/139) remains unmerged. The [latest Chicago evidence](EVALUATION_EVIDENCE.md) shows two resolved identities and no draft after 12 calls. Live evaluation remains paused.
+**Current direction · 2026-12-18** · [Draft first, refine later](PLANNER_AGENT_DESIGN.md#draft-first-refine-later). Give travelers a useful day-by-day proposal they can adjust together. Clearly label suggested visit lengths and facts still to check. Measure usefulness separately from verified completion.
+
+[Draft #139](https://github.com/shnnzdx/Cadensy/pull/139) remains unmerged. The [isolated V2 probe](EVALUATION_EVIDENCE.md) assigned both places to dates in all three responses. None supplied usable durations. See the [handoff](HANDOFF.md) and [proposed duration experiment](tasks/pa05e42-duration-decision-ablation.md).
 
 **Historical PA-04 checkpoint — 2026-12-17:** PA-04 is COMPLETE — Controlled Product Engineering & Acceptance. PA-04A merged in [#131](https://github.com/shnnzdx/Cadensy/pull/131) at `a7f528c094eb9ddf6f8c822a7d21bedb4f7c0809`. PA-04B merged in [#132](https://github.com/shnnzdx/Cadensy/pull/132) at `927e5e8c41e1525303e2e7e66283b4288ef28985`. [Final PR CI](https://github.com/shnnzdx/Cadensy/actions/runs/49957550046) and [Merge CI](https://github.com/shnnzdx/Cadensy/actions/runs/49962472583) passed 6/6. PA-04C merged through #134. PA-04D merged through [#135](https://github.com/shnnzdx/Cadensy/pull/135) at `6977435f769df1781776a34e0996b492ed672060`. [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50122387504) passed 6/6. PA-05A prepares evaluation locally. No deployment or paid run is authorized.
 
@@ -31,6 +33,7 @@
 | PA-04D — Integrated Product Acceptance | [Record](phases/PA-04D_PRODUCT_ACCEPTANCE.md) | [#135](https://github.com/shnnzdx/Cadensy/pull/135), merged |
 | PA-05 — Real-world Evaluation and targeted optimization | [Phase history through Pilot 06](phases/PA-05A_REAL_WORLD_EVALUATION.md) | [#136](https://github.com/shnnzdx/Cadensy/pull/136), merged |
 | PA-05 — Holdout and live diagnosis / handoff | [Session closeout](phases/PA-05_SESSION_HANDOFF_2026-12-17.md) | [#139](https://github.com/shnnzdx/Cadensy/pull/139), draft; not merged |
+| PA-05E — Editable first drafts | [Decision](PLANNER_AGENT_DESIGN.md#draft-first-refine-later) · [Evidence](EVALUATION_EVIDENCE.md) | [PA-05E.4.2](tasks/pa05e42-duration-decision-ablation.md) proposed |
 
 [Planner task records and acceptance evidence](tasks/README.md) · [Evaluation evidence index](EVALUATION_EVIDENCE.md) · [Architect continuation](HANDOFF.md)
 
