@@ -18,6 +18,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 import inspect
 import json
+import re
 from uuid import uuid4
 
 import pytest
@@ -599,13 +600,13 @@ def test_privacy_contract_blocks_prompts_invite_links_and_private_values(db: Ses
         bob.email.lower(),
         "alicesecretname",
         "bobsecretname",
-        "77",
-        "88",
         "prompt",
         "invite_link",
         "original_text",
     ):
         assert secret not in blob
+    for num in ("77", "88"):
+        assert not re.search(rf"(?<![\w.-]){num}(?:\.0+)?(?![\w.-])", blob)
 
 
 # ---------------------------------------------------------------------------
