@@ -68,3 +68,24 @@ test('impact refuses execution flags', () => {
   assert.equal(result.status, 1)
   assert.match(result.stderr, /No checks can run/)
 })
+
+test('Planner impact routes intelligence, publication and evaluation seams to local checks', () => {
+  const map = loadFeatureMap(root)
+  const paths = [
+    'backend/app/agents/planner_agent/optimization.py',
+    'backend/app/domain/plans/generation_runs.py',
+    'backend/evals/planner/checkpoint.py',
+    'backend/app/agents/planner_agent/entity_resolution.py',
+  ]
+  const plan = planImpact(map, paths)
+  assert.deepEqual(plan.unmapped, [])
+  assert.deepEqual(plan.features.map(feature => feature.id), [
+    'planner.intelligence-integrity', 'planner.publication-lifecycle', 'planner.evaluation-integrity',
+    'planner.research-boundary',
+  ])
+  assert.equal(plan.checks_run, false)
+  const evaluation = map.features.find(feature => feature.id === 'planner.evaluation-integrity')
+  assert.equal(evaluation.runtime, undefined)
+  assert.ok(evaluation.checks.every(check => check.command[0] === 'python'
+    && check.command.includes('pytest') && !check.command.includes('--execute')))
+})
