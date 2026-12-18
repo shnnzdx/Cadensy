@@ -39,4 +39,26 @@ The [V2 runner](../../../backend/evals/planner/pa05e41_semantic_probe_v2.py) use
 
 The [V2 manifest and mock results](../../../backend/evals/reports/pa05e41_semantic_probe_v2_preflight/) retain the original prompt, schema, input and parameters. Mock Transport exercises the same runner path as live execution. V1 remains a separate historical sample of one request, with zero scheduling-ready proposals. V2 statistics exclude it.
 
-The V2 candidate remains `PREFLIGHT_ONLY / NOT_AUTHORIZED`. No V2 live directory was created. Three independent real requests require a new Owner authorization and reviewed commit. A timeout consumes a slot and does not trigger a retry.
+At preflight the V2 candidate was `PREFLIGHT_ONLY / NOT_AUTHORIZED` and no V2 live directory existed. The subsequent Owner-authorized run is recorded below. A timeout consumes a slot and does not trigger a retry.
+
+## V2 live result
+
+The Owner separately authorized three requests at reviewed HEAD `6d47b10`. All three requests completed without retries, travel-provider HTTP or full L01 execution. Both wire model names were `deepseek-flash` in every response. The provider's underlying deployed model is not independently established by this alias.
+
+| Metric | V2 |
+| --- | ---: |
+| Transport, JSON and schema success | 3/3 |
+| Semantic validation success | 3/3 |
+| Required place dispositions and duration decisions | 6/6 each |
+| Scheduling-ready | 0/3 |
+| Estimated durations | 0/6 |
+| Insufficient basis | 6/6 |
+| Provisional drafts / independent validation | 0 / 0 |
+| Travel HTTP / retries / full L01 | 0 / 0 / 0 |
+| Reported input / output tokens | 3240 / 1054 |
+
+Each response retained both places on distinct authorized dates and described relevant purposes. All durations were left null with a request for more information. Hours, prices and routes remained unresolved. Manual review found no asserted confirmed prices or opening hours in the proposals. The screening threshold of at least 2/3 scheduling-ready proposals was missed. The prompt's influence on this behavior remains a hypothesis.
+
+V1 remains a separate sample of one request, with zero scheduling-ready proposals. It is excluded from all V2 counts. Three V2 samples provide directional evidence only. No billing amount was returned.
+
+The [sanitized V2 evidence](../../../backend/evals/reports/pa05e41_semantic_probe_evidence_v2/summary.json) includes source hashes. Raw proposals and one-time markers remain local. The [projection tool](../../../backend/evals/planner/pa05e41_v2_evidence.py) reads existing files only. No additional request is authorized.
