@@ -59,6 +59,7 @@ node harness/cli.mjs doctor
 | --- | --- |
 | `validate` | Checks the map structure, source/test anchors, declared command paths, and runtime safety metadata. |
 | `list` | Lists feature IDs, purposes, check IDs and runtime availability as JSON. |
+| `impact [path ...]` | Suggests verification previews for exact source and test anchors. Reports unmapped paths separately. |
 | `doctor` | Reports Node version and local dependency presence, including the Windows backend virtual environment. It does not read environment files or secrets, or establish database, browser, or provider readiness. |
 | `verify <feature-id>` | Prints declared targeted checks and their prerequisites. |
 | `verify <feature-id> --run` | Executes only those declared checks. |
@@ -73,6 +74,24 @@ node harness/cli.mjs verify plan.direct-editing --run
 ```
 
 Review prerequisites before adding `--run`. The CLI does not install dependencies or establish their readiness. Python checks use the `python` executable on PATH; select the intended backend environment first. PostgreSQL-backed tests require a safe disposable `TEST_DATABASE_URL` as documented in the [local development guide](../backend/LOCAL_DEV.md).
+
+### Find checks for a change
+
+```bash
+node harness/cli.mjs impact
+node harness/cli.mjs impact trip/src/final/TripAppState.jsx
+node harness/cli.mjs verify plan.direct-editing
+```
+
+Without paths, `impact` reads tracked changes against Git HEAD, including staged
+and unstaged edits. Pass repository-relative paths explicitly for untracked
+files or committed changes. Explicit paths replace Git discovery.
+
+The JSON lists every matching feature, its check IDs and a `preview` argument
+array. Review prerequisites with the preview command before choosing to run
+checks. Matching uses exact entrypoint and test paths only. Review `unmapped`
+paths and indirect dependencies separately. An empty result gives no assurance
+of coverage. This command never runs checks or starts a browser runtime.
 
 ## Feature Map
 

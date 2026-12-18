@@ -23,6 +23,7 @@ Start with [repository rules](../AGENTS.md), [documentation rules](AGENTS.md), [
 
 | Task | Recorded status |
 | --- | --- |
+| [Architecture north star](tasks/architecture-north-star/README.md) | Proposed pre-launch priorities, pilot metrics and criteria for future changes |
 | [Collaborative Workspace V2](tasks/collaborative-workspace-v2/README.md) | CW-00–07 merged; maintenance; release readiness and deployment not established |
 | [Application Stability](tasks/application-stability/README.md) | Task 01 closed; AS-01–04 merged; 8 fixed, BUG-06 deferred; deployment not established |
 | [Preference Experience V2](tasks/preference-experience-v2/README.md) | Design 01–06 Owner-confirmed; technical design and implementation pending |

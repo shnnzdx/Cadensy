@@ -125,3 +125,21 @@ export function summarizeFeature(feature) {
     runtime: feature.runtime?.kind || null,
   }
 }
+
+export function planImpact(map, paths) {
+  const remaining = new Set(paths)
+  const features = []
+  for (const feature of map.features) {
+    const anchors = [...feature.entrypoints, ...feature.tests]
+    const matched = [...new Set(anchors.map(entry => entry.path).filter(path => paths.includes(path)))]
+    if (!matched.length) continue
+    for (const path of matched) remaining.delete(path)
+    features.push({
+      id: feature.id,
+      matched,
+      checks: feature.checks.map(check => check.id),
+      preview: ['node', 'harness/cli.mjs', 'verify', feature.id],
+    })
+  }
+  return { features, unmapped: [...remaining], checks_run: false }
+}
