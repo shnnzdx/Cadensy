@@ -1,6 +1,20 @@
 # Planner evaluation evidence index
 
-## PA-05E decision evidence · 2026-12-18
+## Editable draft evidence · 2026-12-18
+
+[Product target](PLANNER_AGENT_DESIGN.md#draft-first-refine-later) · [Next experiment](tasks/pa05e42-duration-decision-ablation.md) · [Unmerged #139 snapshot](https://github.com/shnnzdx/Cadensy/tree/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b)
+
+| Evidence | What happened | What it establishes |
+| --- | --- | --- |
+| [E.1–E.2 offline progression](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/application_docs/tasks/pa05e2-evidence-driven-planning/README.md) and [two-day preflight](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/application_docs/tasks/pa05e21a-final-preflight/README.md) | With scripted dates and visit lengths, the program constructed a draft and the positive two-day fixture passed all six checks. | The scheduler can use sufficient inputs. The script supplied the decisions under investigation. |
+| [E.2.1 fact audit](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/backend/evals/reports/pa05e21_live_readiness_offline_v1/facts.json) | Two of eleven positive synthetic examples accepted and no false acceptances in 38 cases. | Real web coverage remains unknown. Keep factual verification separate from the value of a suggested stay. |
+| [E.3 full Chicago run](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/application_docs/tasks/pa05e4-isolated-semantic-planning/live-evidence.md) | Turn 2 accepted a skeleton update with zero retained activity intents or estimates. No construction attempt followed. The run used all 12 main calls and satisfied 0/6 checks. | Placement and duration were possible blockers. Missing raw arguments prevent a single-cause diagnosis. |
+| [E.4.1 V1](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/application_docs/tasks/pa05e41-isolated-semantic-probe/README.md) | Stopped after one request on a model identifier mismatch. | Excluded from V2. The exact returned identifier was not retained. |
+| [E.4.1 V2 isolated live probe](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/backend/evals/reports/pa05e41_semantic_probe_evidence_v2/summary.json) | Three requests reported `deepseek-flash`. All three passed structural and semantic validation and covered both dates. All six visit decisions were `insufficient_basis`. Zero of three proposals could be scheduled. | The optimizer never ran. No travel provider or tool selection was involved. Three responses cannot establish general reliability. |
+
+The [prompt](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/backend/evals/reports/pa05e4_isolated_semantic_planning_offline_v1/prompt.txt) permits estimates while the [input](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/backend/evals/reports/pa05e4_isolated_semantic_planning_offline_v1/frozen_input.json) lists duration among unknown facts. Whether either choice led to abstention is open. V2 used synthetic place references. The public report omits the original explanations. No new A/B/C results or user editing data are available.
+
+## Earlier PA-05E decision evidence · 2026-12-18
 
 These reports are pinned to the reviewed snapshot of unmerged [Draft #139](https://github.com/shnnzdx/Cadensy/pull/139). Each report identifies its own execution context.
 
