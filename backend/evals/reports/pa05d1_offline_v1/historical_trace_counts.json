@@ -1,0 +1,28 @@
+{
+  "tool_requests": {
+    "get_trip_planning_brief": 1,
+    "update_planning_skeleton": 1,
+    "search_places": 5,
+    "read_research_evidence": 1,
+    "get_place_details": 2,
+    "search_web": 6
+  },
+  "tool_results": {
+    "get_trip_planning_brief:none": 1,
+    "update_planning_skeleton:skeleton_updated": 1,
+    "search_places:empty": 2,
+    "search_places:ok": 2,
+    "search_places:blocked": 1,
+    "read_research_evidence:none": 1,
+    "get_place_details:web_only_unlocated": 2,
+    "search_web:blocked": 4,
+    "search_web:ok": 2
+  },
+  "http_stages": {
+    "geocoding": 6,
+    "places": 6,
+    "search": 2
+  },
+  "model_attempts": 12,
+  "validation_tool_events": 0
+}

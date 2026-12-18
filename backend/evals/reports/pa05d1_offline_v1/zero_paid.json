@@ -1,0 +1,9 @@
+{
+  "real_provider_requests": 0,
+  "real_llm_calls": 0,
+  "model_budget": 12,
+  "place_budget": 6,
+  "tool_budget": 24,
+  "lifecycle_seconds": 120,
+  "method": "Synthetic scripted decisions and HTTP MockTransport; no live L01"
+}

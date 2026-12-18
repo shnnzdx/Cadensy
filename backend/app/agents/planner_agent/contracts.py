@@ -948,6 +948,7 @@ class ExecutionMetrics:
     irrelevant_research_gap_count: int = 0
     stalled_model_turns: int = 0
     model_latency_ms: int = 0
+    reliability_diagnostics: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)

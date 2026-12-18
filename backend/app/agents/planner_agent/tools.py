@@ -116,6 +116,7 @@ class PlanningWorkspace:
         default_factory=ProtectedDataRegistry
     )
     entity_matches: dict[str, PlaceEntityMatch] = field(default_factory=dict)
+    required_public_entities: dict[str, str] = field(default_factory=dict)
     draft_itinerary: DraftItinerary | None = None
     planning_skeleton: PlanningSkeleton | None = None
     candidate_decisions: dict[str, str] = field(default_factory=dict)
@@ -490,6 +491,84 @@ class SubmitOutcomeArgs(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+def resolve_and_commit_candidate(
+    *,
+    workspace, router, lifecycle, exact_lookup_enabled,
+    brief: TripPlanningBrief,
+    candidate_name: str,
+    fetched: tuple[PlaceEvidence, ...],
+    address_hint: str | None,
+    source_url: str | None,
+    latitude_hint: float | None,
+    longitude_hint: float | None,
+    lookup_errors: list[dict[str, str]],
+    lookup_status: str | None,
+) -> dict[str, Any]:
+    def _write() -> PlaceEntityMatch:
+        if exact_lookup_enabled:
+            match = resolve_web_candidate_to_places(
+                candidate_name=candidate_name, destination=brief.destination,
+                known_places=(*workspace.evidence_by_place_id.values(), *fetched),
+                source_url=source_url, require_entity_evidence=True,
+                address_hint=address_hint, latitude=latitude_hint, longitude=longitude_hint,
+            )
+            if match.navigable and router.exact_identity_blocked(match.matched_place_id):
+                match = replace(match, status=EntityResolutionStatus.AMBIGUOUS,
+                    matched_place_id=None, navigable=False, coordinates_verified=False,
+                    reason="Conflicting identity evidence was recorded during this run.")
+            if not match.navigable:
+                router.reject_exact_identity(match.candidate_place_ids)
+                if match.candidate_place_ids:
+                    workspace.last_validation = None
+                    workspace.group_analysis = None
+                    workspace.optimization_fingerprint = None
+                    if workspace.completion_binding is not None:
+                        workspace.completion_binding = None
+                        workspace.proposed_outcome = None
+                workspace.entity_matches[candidate_name.strip().casefold()] = match
+                return match
+        for p in fetched:
+            if exact_lookup_enabled and p.place_id != match.matched_place_id:
+                continue
+            workspace.evidence_by_place_id[p.place_id] = p
+            workspace.evidence_store.register_place_source(p)
+        if fetched:
+            workspace.last_validation = None
+            workspace.group_analysis = None
+            workspace.optimization_fingerprint = None
+        known = list(workspace.evidence_by_place_id.values())
+        match = resolve_web_candidate_to_places(
+            candidate_name=candidate_name.strip(),
+            destination=brief.destination,
+            known_places=known,
+            address_hint=address_hint,
+            latitude=latitude_hint, longitude=longitude_hint,
+            source_url=source_url,
+            require_entity_evidence=exact_lookup_enabled,
+        )
+        workspace.entity_matches[candidate_name.strip().casefold()] = match
+        return match
+
+    committed, match = workspace.commit_if_active(lifecycle, _write)
+    if not committed or match is None:
+        return {
+            "status": "rejected",
+            "error": "Run is closed or cancelled; entity resolution not committed.",
+        }
+    return {
+        "status": match.status.value,
+        "candidate_name": match.candidate_name,
+        "matched_place_id": match.matched_place_id,
+        "candidate_place_ids": list(match.candidate_place_ids),
+        "navigable": match.navigable,
+        "coordinates_verified": match.coordinates_verified,
+        "source_url": match.source_url,
+        "reason": match.reason,
+        "lookup_status": lookup_status,
+        "lookup_errors": lookup_errors,
+    }
+
+
 def build_planner_tools(
     *,
     workspace: PlanningWorkspace,
@@ -857,81 +936,9 @@ def build_planner_tools(
             budget.max_tool_output_chars,
         )
 
-    def _resolve_and_commit_candidate(
-        *,
-        brief: TripPlanningBrief,
-        candidate_name: str,
-        fetched: tuple[PlaceEvidence, ...],
-        address_hint: str | None,
-        source_url: str | None,
-        latitude_hint: float | None,
-        longitude_hint: float | None,
-        lookup_errors: list[dict[str, str]],
-        lookup_status: str | None,
-    ) -> dict[str, Any]:
-        def _write() -> PlaceEntityMatch:
-            if exact_lookup_enabled:
-                match = resolve_web_candidate_to_places(
-                    candidate_name=candidate_name, destination=brief.destination,
-                    known_places=(*workspace.evidence_by_place_id.values(), *fetched),
-                    source_url=source_url, require_entity_evidence=True,
-                    address_hint=address_hint, latitude=latitude_hint, longitude=longitude_hint,
-                )
-                if match.navigable and router.exact_identity_blocked(match.matched_place_id):
-                    match = replace(match, status=EntityResolutionStatus.AMBIGUOUS,
-                        matched_place_id=None, navigable=False, coordinates_verified=False,
-                        reason="Conflicting identity evidence was recorded during this run.")
-                if not match.navigable:
-                    router.reject_exact_identity(match.candidate_place_ids)
-                    if match.candidate_place_ids:
-                        workspace.last_validation = None
-                        workspace.group_analysis = None
-                        workspace.optimization_fingerprint = None
-                        if workspace.completion_binding is not None:
-                            workspace.completion_binding = None
-                            workspace.proposed_outcome = None
-                    workspace.entity_matches[candidate_name.strip().casefold()] = match
-                    return match
-            for p in fetched:
-                if exact_lookup_enabled and p.place_id != match.matched_place_id:
-                    continue
-                workspace.evidence_by_place_id[p.place_id] = p
-                workspace.evidence_store.register_place_source(p)
-            if fetched:
-                workspace.last_validation = None
-                workspace.group_analysis = None
-                workspace.optimization_fingerprint = None
-            known = list(workspace.evidence_by_place_id.values())
-            match = resolve_web_candidate_to_places(
-                candidate_name=candidate_name.strip(),
-                destination=brief.destination,
-                known_places=known,
-                address_hint=address_hint,
-                latitude=latitude_hint, longitude=longitude_hint,
-                source_url=source_url,
-                require_entity_evidence=exact_lookup_enabled,
-            )
-            workspace.entity_matches[candidate_name.strip().casefold()] = match
-            return match
-
-        committed, match = workspace.commit_if_active(lifecycle, _write)
-        if not committed or match is None:
-            return {
-                "status": "rejected",
-                "error": "Run is closed or cancelled; entity resolution not committed.",
-            }
-        return {
-            "status": match.status.value,
-            "candidate_name": match.candidate_name,
-            "matched_place_id": match.matched_place_id,
-            "candidate_place_ids": list(match.candidate_place_ids),
-            "navigable": match.navigable,
-            "coordinates_verified": match.coordinates_verified,
-            "source_url": match.source_url,
-            "reason": match.reason,
-            "lookup_status": lookup_status,
-            "lookup_errors": lookup_errors,
-        }
+    def _resolve_and_commit_candidate(**kwargs):
+        return resolve_and_commit_candidate(workspace=workspace, router=router,
+            lifecycle=lifecycle, exact_lookup_enabled=exact_lookup_enabled, **kwargs)
 
     def _candidate_has_location(brief, candidate_name, address_hint, source_url, latitude_hint, longitude_hint):
         match = resolve_web_candidate_to_places(
@@ -1231,7 +1238,7 @@ def build_planner_tools(
         is_free: bool | None = None,
         subject_entity_name: str | None = None,
     ) -> dict[str, Any]:
-        """Record a NEW structured fact from web/page research citing a server-minted source_evidence_id and verbatim excerpt. Do NOT use to re-record already-available place effective_facts."""
+        """Record a new public fact from research with its source ID and supporting excerpt. Reuse existing effective facts. Leave unsupported values unknown."""
         workspace.tool_call_names.append("record_research_fact")
         brief = _ensure_brief()
 
@@ -1594,7 +1601,7 @@ def build_planner_tools(
         assumptions: list[str] | None = None,
         tradeoffs: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Replace the candidate draft using ordered stops. Dates come from the trip. Include the incoming route ID for transitions when available."""
+        """Build or update the candidate draft using verified place IDs and ordered stops. Include incoming route IDs when available. Leave missing facts unknown and validate afterward."""
         workspace.tool_call_names.append("update_draft_itinerary")
         if workspace.repair_active:
             return {"status": "rejected", "error": "Use repair_itinerary to change a draft during repair."}
@@ -2238,6 +2245,49 @@ def build_planner_tools(
         validate_draft_itinerary_tool,
         submit_planner_outcome,
     ]
+    reliability = getattr(router, "reliability", None)
+    if reliability is not None:
+        def wrap_research(t):
+            if t.name not in {"search_places", "get_place_details", "search_web", "read_web_page"}:
+                return t
+            def begin(args):
+                key, rejection = reliability.begin(t.name, args)
+                if rejection:
+                    workspace.tool_call_names.append(t.name)
+                return key, rejection
+            def sync(**kwargs):
+                key, rejection = begin(kwargs)
+                if rejection:
+                    return rejection
+                before = reliability.remaining()
+                cache_before = router.usage.cache_hits
+                result = None
+                try:
+                    result = t.func(**kwargs)
+                    return reliability.annotate(result)
+                finally:
+                    reliability.finish(t.name, key, before, result, cache_before)
+            async def async_call(**kwargs):
+                key, rejection = begin(kwargs)
+                if rejection:
+                    return rejection
+                before = reliability.remaining()
+                cache_before = router.usage.cache_hits
+                result = None
+                try:
+                    result = await t.coroutine(**kwargs)
+                    return reliability.annotate(result)
+                finally:
+                    reliability.finish(t.name, key, before, result, cache_before)
+            descriptions = {
+                "search_places": "Discover optional places by public category or query. Resolve explicit named entities with get_place_details. Reuse verified places.",
+                "get_place_details": "Resolve an explicitly public named entity or inspect an already verified place_id. Do not repeat blocked lookups.",
+                "search_web": "Search public facts with authorized public queries. Use a different supported query after rejection.",
+                "read_web_page": "Read a public search result for missing evidence. Avoid repeating blocked requests.",
+            }
+            return StructuredTool.from_function(func=sync, coroutine=async_call, name=t.name,
+                description=descriptions[t.name], args_schema=t.args_schema)
+        raw_tools = [wrap_research(t) for t in raw_tools]
     if observer is None:
         return raw_tools
 

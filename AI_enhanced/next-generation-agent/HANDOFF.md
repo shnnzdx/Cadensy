@@ -130,3 +130,7 @@ full L01 is authorized. Await Architect review.
 ## PA-05C.1 and PA-05D
 
 The [current records](../../application_docs/tasks/planner-pa05c1-pa05d/README.md) separate the offline provider experiment from the single authorized Chicago L01 evaluation. The experiment remains isolated. L01 ended incomplete at the main model call limit. Await Architect review.
+
+## PA-05D.1 — Offline planning reliability
+
+The [task record](../../application_docs/tasks/planner-pa05d1/README.md) documents the confirmed budget-starvation mechanism, the synthetic comparison and opt-in runtime selection. Required public entities are resolved before discovery. The final three decisions are protected from new research. Production defaults and completion checks remain unchanged. Await Architect acceptance before any separately authorized live evaluation.

@@ -1,0 +1,10 @@
+{
+  "offline_regression_passed": 417,
+  "pa05d1_focused_passed": 27,
+  "external_http_and_dns_blocked": true,
+  "pip_check": "passed",
+  "harness_validate": "passed",
+  "planner_product_acceptance": "passed",
+  "real_provider_requests": 0,
+  "real_llm_calls": 0
+}

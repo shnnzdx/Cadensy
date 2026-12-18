@@ -155,6 +155,14 @@ class AdaptiveResearchRouter:
         self._providers_tried_by_query: dict[str, list[str]] = {}
         self.last_place_search_diagnostics: dict[str, Any] = {}
 
+    def _charge_place_query(self):
+        """Reserve one logical request without stealing queued exact lookups."""
+        with self._lock:
+            if self.usage.place_queries + len(self._exact_reserved) >= self._budget.max_place_queries:
+                return False
+            self.usage.place_queries += 1
+            return True
+
     def _effective_http_timeout(self) -> float:
         if self._lifecycle is not None:
             self._lifecycle.check_active()
@@ -1590,7 +1598,7 @@ class AdaptiveResearchRouter:
                 self.usage.blocked_security_requests += 1
                 return (), [{"code": exc.code, "message": exc.message}], "blocked"
 
-        if self.usage.place_queries >= self._budget.max_place_queries:
+        if not self._charge_place_query():
             return (
                 (),
                 [
@@ -1601,7 +1609,6 @@ class AdaptiveResearchRouter:
                 ],
                 "budget_exceeded",
             )
-        self.usage.place_queries += 1
 
         errors: list[dict[str, str]] = []
         found: list[PlaceEvidence] = []
@@ -1710,9 +1717,8 @@ class AdaptiveResearchRouter:
                 if (
                     not found
                     and self._geo_provider is not None
-                    and self.usage.place_queries < self._budget.max_place_queries
+                    and self._charge_place_query()
                 ):
-                    self.usage.place_queries += 1
                     _append_unique(_query_geo(relaxed_q, ()))
 
         diag_meta = {
@@ -1769,8 +1775,7 @@ class AdaptiveResearchRouter:
             and self._geo_provider.provider_name not in self.usage.disabled_providers
             and place_id.startswith("geoapify:")
         ):
-            if self.usage.place_queries < self._budget.max_place_queries:
-                self.usage.place_queries += 1
+            if self._charge_place_query():
                 try:
                     detail = self._geo_provider.get_place_details(
                         destination=destination,
@@ -1822,19 +1827,8 @@ class AdaptiveResearchRouter:
                 self.usage.blocked_security_requests += 1
                 return (), [{"code": exc.code, "message": exc.message}], "blocked"
 
-        with self._lock:
-            if self.usage.place_queries >= self._budget.max_place_queries:
-                return (
-                    (),
-                    [
-                        {
-                            "code": "budget_exceeded",
-                            "message": f"Place research budget exhausted ({self._budget.max_place_queries}).",
-                        }
-                    ],
-                    "budget_exceeded",
-                )
-            self.usage.place_queries += 1
+        if not self._charge_place_query():
+            return (), [{"code": "budget_exceeded", "message": "Place research budget exhausted."}], "budget_exceeded"
 
         errors: list[dict[str, str]] = []
         found: list[PlaceEvidence] = []
@@ -1985,12 +1979,7 @@ class AdaptiveResearchRouter:
                     self.usage.place_fallback_queries += 1
                 _append_unique(await _aquery_local(relaxed_q, relaxed_cat))
                 if not found and self._geo_provider is not None:
-                    can_geo_fallback = False
-                    with self._lock:
-                        if self.usage.place_queries < self._budget.max_place_queries:
-                            self.usage.place_queries += 1
-                            can_geo_fallback = True
-                    if can_geo_fallback:
+                    if self._charge_place_query():
                         _append_unique(await _aquery_geo(relaxed_q, ()))
 
         diag_meta = {
@@ -2056,10 +2045,7 @@ class AdaptiveResearchRouter:
             and self._geo_provider.provider_name not in self.usage.disabled_providers
             and place_id.startswith("geoapify:")
         ):
-            with self._lock:
-                can_query = self.usage.place_queries < self._budget.max_place_queries
-                if can_query:
-                    self.usage.place_queries += 1
+            can_query = self._charge_place_query()
             if can_query:
                 sem = (
                     self._lifecycle.get_io_semaphore()

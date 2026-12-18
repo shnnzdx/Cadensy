@@ -269,6 +269,16 @@ def build_domain_state_anchor(
 
     # Optional working-state sections added strictly in priority order while within budget
     optional_lines: list[str] = []
+    if workspace.required_public_entities:
+        entities = []
+        for name, status in list(workspace.required_public_entities.items())[:8]:
+            match = workspace.entity_matches.get(name.strip().casefold())
+            pid = (match.matched_place_id if match and match.navigable
+                   and workspace.evidence_store.is_place_eligible(match.matched_place_id) else None)
+            if match and match.navigable and pid is None:
+                status = "invalidated"
+            entities.append(f"{name}={status}" + (f"({pid})" if pid else ""))
+        optional_lines.append("Required public entities: " + " | ".join(entities))
     if progress_state:
         gaps = progress_state.get("known_required_research_gaps") or []
         optional_lines.append(

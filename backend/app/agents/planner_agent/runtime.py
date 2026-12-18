@@ -20,12 +20,14 @@ Architecture decisions (PA-01):
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 import json
 from collections.abc import Callable, Iterable, Sequence
 from datetime import date
 import time
 import uuid
 from typing import Any
+from .planning_reliability import PlanningReliability, ReliabilityObserver, observe_reliability_http
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
@@ -725,6 +727,7 @@ def _detect_middleware_budget_exhaustion(
     return False
 
 
+@observe_reliability_http
 async def run_planner_agent_async(
     request: PlannerRequest,
     *,
@@ -736,6 +739,7 @@ async def run_planner_agent_async(
     web_extract_providers: Sequence[WebExtractProvider] = (),
     geo_provider: GeoPlacesProvider | None = None,
     exact_lookup_enabled: bool = False,
+    planning_reliability_enabled: bool = False,
     routing_provider: RoutingProvider | None = None,
     protected_secrets: Iterable[str] = (),
     resolve_dns_on_extract: bool = False,
@@ -749,6 +753,10 @@ async def run_planner_agent_async(
     internal_diagnostics_sink: Any = None,
 ) -> PlannerRunResult:
     """Execute one isolated, native-async, deadline-propagated Planner Agent run."""
+    if planning_reliability_enabled and not exact_lookup_enabled:
+        raise ValueError("Planning reliability requires exact lookup")
+    if planning_reliability_enabled:
+        observer = ReliabilityObserver(observer)
     run_id = uuid.uuid4().hex
     if observer is not None:
         observer.bind_run(run_id=run_id)
@@ -843,6 +851,9 @@ async def run_planner_agent_async(
         dns_resolver=dns_resolver,
         lifecycle=lifecycle,
     )
+    reliability = (PlanningReliability(request, workspace, research_router, lifecycle, observer)
+                   if planning_reliability_enabled else None)
+    research_router.reliability = reliability
 
     try:
         agent, exposed_tool_names = create_planner_agent(
@@ -877,15 +888,18 @@ async def run_planner_agent_async(
     async def _invoke_with_cancellation() -> dict[str, Any]:
         """Structured task ownership: cancel & await BOTH invoke_task and cancel_task on ALL exit paths (FIX-02)."""
         lifecycle.check_active()
-        invoke_task: asyncio.Task[Any] = asyncio.create_task(
-            agent.ainvoke(
-                {"messages": [("user", user_message)]},
-                config={
-                    "recursion_limit": request.budget.recursion_limit,
-                    "run_name": f"cadensy-planner-{run_id[:8]}",
-                },
+        async def run_after_resolution():
+            message = user_message
+            if reliability is not None:
+                await reliability.aresolve()
+                message += reliability.model_context()
+            lifecycle.check_active()
+            return await agent.ainvoke(
+                {"messages": [("user", message)]},
+                config={"recursion_limit": request.budget.recursion_limit,
+                        "run_name": f"cadensy-planner-{run_id[:8]}"},
             )
-        )
+        invoke_task: asyncio.Task[Any] = asyncio.create_task(run_after_resolution())
         cancel_task: asyncio.Task[Any] | None = (
             asyncio.create_task(cancel_event.wait()) if cancel_event is not None else None
         )
@@ -1057,11 +1071,12 @@ async def run_planner_agent_async(
         task_plan=task_plan,
         messages=messages,
         budget_exhausted=budget_exhausted,
-        metrics=metrics,
+        metrics=replace(metrics, reliability_diagnostics=tuple(reliability.events + observer.model_events)) if reliability else metrics,
         abnormal_termination_note=abnormal_note,
     )
 
 
+@observe_reliability_http
 def run_planner_agent(
     request: PlannerRequest,
     *,
@@ -1073,6 +1088,7 @@ def run_planner_agent(
     web_extract_providers: Sequence[WebExtractProvider] = (),
     geo_provider: GeoPlacesProvider | None = None,
     exact_lookup_enabled: bool = False,
+    planning_reliability_enabled: bool = False,
     routing_provider: RoutingProvider | None = None,
     protected_secrets: Iterable[str] = (),
     resolve_dns_on_extract: bool = False,
@@ -1085,6 +1101,10 @@ def run_planner_agent(
     internal_diagnostics_sink: Any = None,
 ) -> PlannerRunResult:
     """Execute one isolated, bounded Planner Agent run synchronously (backward-compatible)."""
+    if planning_reliability_enabled and not exact_lookup_enabled:
+        raise ValueError("Planning reliability requires exact lookup")
+    if planning_reliability_enabled:
+        observer = ReliabilityObserver(observer)
     run_id = uuid.uuid4().hex
     lifecycle = RunLifecycleController(
         lifecycle=request.budget.lifecycle,
@@ -1131,6 +1151,9 @@ def run_planner_agent(
         dns_resolver=dns_resolver,
         lifecycle=lifecycle,
     )
+    reliability = (PlanningReliability(request, workspace, research_router, lifecycle, observer)
+                   if planning_reliability_enabled else None)
+    research_router.reliability = reliability
 
     agent, exposed_tool_names = create_planner_agent(
         model=model,
@@ -1158,6 +1181,10 @@ def run_planner_agent(
     )
 
     try:
+        if reliability is not None:
+            reliability.resolve()
+            user_message += reliability.model_context()
+        lifecycle.check_active()
         raw_state = agent.invoke(
             {"messages": [("user", user_message)]},
             config={
@@ -1282,7 +1309,7 @@ def run_planner_agent(
         task_plan=task_plan,
         messages=messages,
         budget_exhausted=budget_exhausted,
-        metrics=metrics,
+        metrics=replace(metrics, reliability_diagnostics=tuple(reliability.events + observer.model_events)) if reliability else metrics,
         abnormal_termination_note=abnormal_note,
     )
 

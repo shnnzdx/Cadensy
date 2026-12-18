@@ -403,3 +403,7 @@ Opt-in HTTP diagnostics now distinguish the four timeout types and record saniti
 ## PA-05B offline follow-up
 
 The [exact entity resolution record](PA-05B_EXACT_ENTITY_RESOLUTION.md) documents the opt-in implementation and zero-paid verification. Earlier evaluation reports remain unchanged.
+
+## PA-05D.1 — Planning reliability and research control
+
+The [offline investigation](../../../backend/evals/reports/pa05d1_offline_v1/analysis.md) reconstructs the budget mechanism with synthetic responses. Historical arguments and individual rejection causes remain unavailable. The [task record](../../../application_docs/tasks/planner-pa05d1/README.md) describes the opt-in runtime, comparison and verification. No real provider or model calls were made.
