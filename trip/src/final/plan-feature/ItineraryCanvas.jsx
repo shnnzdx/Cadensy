@@ -15,7 +15,7 @@ import {
 } from './a2CollaborationContract.js'
 import ActivityApprovalControl from './ActivityApprovalControl.jsx'
 import RequestChangeComposer from './RequestChangeComposer.jsx'
-import { independentWorkspaceLanes } from '../workspaceSnapshot.js'
+import { formatDayCardCounts, independentWorkspaceLanes } from '../workspaceSnapshot.js'
 import { logicalDropTarget } from './cardDragContract.js'
 
 const cx = (...classes) => classes.filter(Boolean).join(' ')
@@ -85,16 +85,6 @@ const formatChangeSummary = change => {
   return entries.map(([key, value]) => `${labels[key] || key}: ${value ?? '—'}`).join(' · ')
 }
 
-// A missing duration is meaningful: the API model allows it to be null, so the
-// timeline must not invent an end time from a display-only default.
-const endTimeFor = item => {
-  const startHour = Number(item.startHour)
-  const durationMin = Number(item.durationMin)
-  if (!Number.isFinite(startHour) || !Number.isFinite(durationMin) || durationMin <= 0) return null
-  const endHour = startHour + durationMin / 60
-  return endHour <= 24 ? timeInputFromHour(endHour) : null
-}
-
 function PresenceHints({ entries, membershipId, cardType, cardId }) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
@@ -124,7 +114,7 @@ const TimeCardLaneItem = ({ card, day, dayOptions, canvas, index }) => {
   const canEdit = !card.pending && (item ? itemCanEdit(item) : Boolean(canvas.canEditIndependentTime))
   const isDragSource = canvas.cardDrag?.cardId === card.id || Boolean(item && canvas.drag?.sourceItemIds?.includes(item.id))
   const selected = item ? canvas.isSelected(item.id, 'time') : false
-  const timeText = knownTime ? timeInputFromHour(card.time_value) : 'Time unavailable'
+  const timeText = knownTime ? timeInputFromHour(card.time_value) : '—'
   const draft = canvas.timeDraft(card.id)
   const timeEditing = Boolean(draft && ['editing', 'invalid', 'rejected', 'queued', 'sending'].includes(draft.status))
   const saveState = canvas.timeCardSaveState(card.id)
@@ -145,7 +135,7 @@ const TimeCardLaneItem = ({ card, day, dayOptions, canvas, index }) => {
         canvas.beginPointer(event, { kind: 'block', blockType: 'time', itemId: item.id, dayId: day.id })
       } : undefined}
     >
-      {canEdit && <button type="button" className="timeDragHandle" title="Drag or use arrow keys to move" onKeyDown={event => moveFromHandle(event, canvas, "time", card.id, card.day_date, dayOptions)} data-drag-handle data-cw-draggable aria-label={`Drag time card ${timeText}`}><Icon name="grip" /></button>}
+      {canEdit && <button type="button" className="timeDragHandle" title="Drag or use arrow keys to move" onKeyDown={event => moveFromHandle(event, canvas, "time", card.id, card.day_date, dayOptions)} data-drag-handle data-cw-draggable aria-label={`Drag time card ${knownTime ? timeText : 'with unavailable time'}`}><Icon name="grip" /></button>}
       <div className="timeLabel">
         {timeEditing ? <input
           ref={timeInputRef}
@@ -165,8 +155,7 @@ const TimeCardLaneItem = ({ card, day, dayOptions, canvas, index }) => {
           onKeyDown={event => {
             canvas.onTimeKeyDown(event, card)
           }}
-        /> : canEdit ? <button type="button" className="timeEditButton timeNodeStart" aria-label={`Edit start time for ${item?.title || 'time card'}`} onPointerDown={event => event.stopPropagation()} onClick={() => canvas.beginTimeEdit(card)}>{timeText}</button> : <span className="timeNodeStart">{timeText}</span>}
-        {item && endTimeFor(item) && <span className="timeNodeEnd">Ends {endTimeFor(item)}</span>}
+        /> : canEdit ? <button type="button" className="timeEditButton timeNodeStart" aria-label={`Edit start time for ${item?.title || 'time card'}`} onPointerDown={event => event.stopPropagation()} onClick={() => canvas.beginTimeEdit(card)}>{timeText}</button> : <span className="timeNodeStart" aria-label={knownTime ? undefined : 'Time unavailable'}>{timeText}</span>}
       </div>
     </div>
     {draft?.error && draft.status !== 'conflict' && <p id={`time-card-error-${card.id}`} className="timeCardSaveFeedback isError" role="alert">{draft.error}</p>}
@@ -235,9 +224,9 @@ function CanvasRow({ item, day, dayOptions, index, nextItem, view, actions, canv
             <h3>{placeDisplayName(item.title)}</h3>
             <span>{category.label}</span>
           </div>
-          {distance && <p className="canvasDistance">{distance}</p>}
-          {usefulLocalName(item) && <p className="canvasLocal">{usefulLocalName(item)}</p>}
           {concisePlace(item.place, item.title) && <p className="canvasPlace" title={item.place}>{concisePlace(item.place, item.title)}</p>}
+          {usefulLocalName(item) && <p className="canvasLocal">{usefulLocalName(item)}</p>}
+          {distance && <p className="canvasDistance">{distance}</p>}
           {protectedItem && <p className="canvasLock"><Icon name="lock" />{protectionLabel || 'Protected'}</p>}
           {canEdit && protectedItem && item.protection?.reason === 'majority_consensus' && <p className="canvasHint">Editing this activity will reset its current approvals.</p>}
           {canEdit && item.protection?.reason === 'actual_booking' && <p className="canvasHint">This changes the itinerary, not the external reservation.</p>}
@@ -314,7 +303,7 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
       registrations.set(element, draggable({
         element,
         getInitialData: () => cardData(card),
-        onGenerateDragPreview({ nativeSetDragImage }) { nativeSetDragImage(card, 18, 18) },
+        onGenerateDragPreview({ nativeSetDragImage }) { nativeSetDragImage(card.dataset.cwCardType === 'time' ? card.querySelector('.timeBlock') || card : card, 18, 18) },
       }))
     }
     const scan = node => {
@@ -617,7 +606,7 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
         <button type="button" className="accordionHead" data-day-head data-day-id={day.id} data-day-date={day.dayDate || ''} onClick={() => actions.toggleDay(day.id)} aria-expanded={open}>
           <span className="dayHeaderIndex"><small>Day</small><b>{day.label.replace(/[^0-9]/g, '') || (dayIndex + 1)}</b><em>{day.date}</em></span>
           <span className="dayHeaderMain"><h2>{day.title}</h2></span>
-          <span className="dayHeaderStats"><b>{day.activityCards.length} activities 路 {day.timeCards.length} times</b></span>
+          <span className="dayHeaderStats"><b>{formatDayCardCounts(day.activityCards.length, day.timeCards.length)}</b></span>
           <i>{open ? '−' : '+'}</i>
         </button>
         {open && <div className="accordionBody"><div className="accordionInner">
@@ -675,7 +664,6 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
     )}
     {canvas.drag && createPortal(
       <div className={cx('dragOverlay', `is-${canvas.drag.type}`, `is-${canvas.drag.mode}`, canvas.drag.phase === 'returning' && 'isReturning')} style={{ transform: `translate3d(${canvas.drag.x}px, ${canvas.drag.y}px, 0)` }} role="status">
-        {canvas.drag.mode !== 'activity' && <div className="dragPreviewTimeNode"><span>Start</span><strong>{canvas.drag.sourceItems?.[0]?.startHour == null ? 'Time unavailable' : timeInputFromHour(canvas.drag.sourceItems[0].startHour)}</strong><em>{endTimeFor(canvas.drag.sourceItems?.[0] || {}) ? `Ends ${endTimeFor(canvas.drag.sourceItems?.[0] || {})}` : 'End time unavailable'}</em></div>}
         {canvas.drag.mode !== 'time' && <div className="dragPreviewActivityCard">
           <span className="dragPreviewActivityType">Activity</span>
           <strong>{canvas.drag.title}</strong>

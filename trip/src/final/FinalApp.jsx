@@ -2209,7 +2209,7 @@ function InvitePage() {
       ? 'Final plan approved by the group. This invite stays closed.'
       : 'This 180-day invite window has ended.')
     : (canReplaceInvite
-      ? '生成新链接 revokes the link already shared and does not extend the 180-day deadline. The current link can be retrieved on another device.'
+      ? 'Generating a new link revokes the link already shared and does not extend the 180-day deadline. The current link can be retrieved on another device.'
       : 'Create a link when you are ready to invite people. After that, the same link can be retrieved on another device.')
   const manager = <div className="inviteManager">
     <TripCoverHero className="shareHero" trip={currentTrip}>
@@ -2218,19 +2218,19 @@ function InvitePage() {
     </TripCoverHero>
     <section className="linkPanel">
       <div><span className="roleChip">{app.inviteCopied ? 'Link copied' : 'Ready to share'}</span><h2>{model.name}</h2><p>{model.destination} · {model.dates}</p></div>
-      <label>Invite link<textarea ref={inviteFieldRef} className="inviteLinkField" readOnly rows={3} value={shownLoading ? 'Loading link...' : shownError || shareFieldValue || (canCreateInvite ? '生成新链接后，链接会显示在这里。' : inviteHint)}/></label>
-      {!inviteUrl && !shownLoading && !closedInvite && <p>{canCreateInvite ? '还没有邀请链接。' : '当前没有可复制的链接。'}</p>}
+      <label>Invite link<textarea ref={inviteFieldRef} className="inviteLinkField" readOnly rows={3} value={shownLoading ? 'Loading link...' : shownError || shareFieldValue || (canCreateInvite ? 'Your invite link will appear here.' : inviteHint)}/></label>
+      {!inviteUrl && !shownLoading && !closedInvite && <p>{canCreateInvite ? 'No invite link yet.' : 'No link available to copy.'}</p>}
       <p>{inviteHint}</p>
       <div className="copyActions">
-        <Button disabled={!inviteUrl || closedInvite} onClick={copyLink}>{copyState === 'copied' ? '已复制' : 'Copy link'}</Button>
-        <Button secondary disabled={!inviteUrl || closedInvite} onClick={copyWeChat}>复制微信分享</Button>
-        {canCreateInvite && <Button ghost disabled={shownLoading} onClick={generateLink}>生成新链接</Button>}
-        {canReplaceInvite && <Button ghost disabled={shownLoading} onClick={replaceLink}>生成新链接</Button>}
+        <Button disabled={!inviteUrl || closedInvite} onClick={copyLink}>{copyState === 'copied' ? 'Copied' : 'Copy link'}</Button>
+        <Button secondary disabled={!inviteUrl || closedInvite} onClick={copyWeChat}>Copy for WeChat</Button>
+        {canCreateInvite && <Button ghost disabled={shownLoading} onClick={generateLink}>Generate new link</Button>}
+        {canReplaceInvite && <Button ghost disabled={shownLoading} onClick={replaceLink}>Generate new link</Button>}
         <Button secondary onClick={() => navigate(model.startPlanningHref)}>Start planning</Button>
         {shownInvite?.token && !closedInvite && <Button ghost onClick={revokeLink}>Revoke link</Button>}
       </div>
-      {copyState === 'copied' && <div className="copiedState"><strong>已复制</strong></div>}
-      {copyState === 'failed' && <div className="copiedState copyFailure"><strong>复制失败，请手动选择链接</strong></div>}
+      {copyState === 'copied' && <div className="copiedState"><strong>Copied</strong></div>}
+      {copyState === 'failed' && <div className="copiedState copyFailure"><strong>Copy failed. Select the link to copy it manually.</strong></div>}
       {shownError && <div className="copiedState"><strong>{shownError}</strong></div>}
     </section>
   </div>
