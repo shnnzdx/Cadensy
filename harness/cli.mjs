@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { findFeature, loadFeatureMap, summarizeFeature, validateFeatureMap } from './harness-lib.mjs'
+import { findFeature, loadFeatureMap, planImpact, summarizeFeature, validateFeatureMap } from './harness-lib.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const map = loadFeatureMap(root)
@@ -21,7 +21,17 @@ function requireValidMap() {
 }
 
 function usage() {
-  console.log('Usage: node harness/cli.mjs <list|validate|doctor|verify|runtime> [feature-id] [--run]')
+  console.log('Usage: node harness/cli.mjs impact [repo-relative-path ...]')
+  console.log('       node harness/cli.mjs <list|validate|doctor|verify|runtime> [feature-id] [--run]')
+}
+
+function trackedChanges() {
+  const result = spawnSync('git', ['diff', '--name-only', '--no-renames', '-z', 'HEAD', '--'], {
+    cwd: root, encoding: 'utf8',
+  })
+  if (result.error) throw result.error
+  if (result.status !== 0) throw new Error(result.stderr.trim() || 'git diff failed')
+  return result.stdout.split('\0').filter(Boolean)
 }
 
 function reportCommand(command) {
@@ -58,6 +68,21 @@ try {
     case 'list':
       if (requireValidMap()) console.log(JSON.stringify(map.features.map(summarizeFeature), null, 2))
       break
+    case 'impact': {
+      if (!requireValidMap()) break
+      if (args.some(arg => !arg || arg.startsWith('-'))) {
+        fail('impact accepts repository-relative paths only. No checks can run.')
+        break
+      }
+      const paths = args.length
+        ? args.map(path => path.replaceAll('\\', '/').replace(/^\.\//, ''))
+        : trackedChanges()
+      console.log(JSON.stringify({
+        scope: args.length ? 'explicit paths' : 'tracked changes against HEAD',
+        ...planImpact(map, paths),
+      }, null, 2))
+      break
+    }
     case 'doctor':
       if (!requireValidMap()) break
       console.log(JSON.stringify({

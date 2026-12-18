@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import test from 'node:test'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { loadFeatureMap, validateFeatureMap } from './harness-lib.mjs'
+import { loadFeatureMap, planImpact, validateFeatureMap } from './harness-lib.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -35,4 +36,35 @@ test('a runtime that loses its local-only declaration is rejected before it can 
   const result = validateFeatureMap({ root, map })
   assert.equal(result.ok, false)
   assert.match(result.errors.join('\n'), /runtime safety declaration is incomplete/)
+})
+
+test('impact retains every shared slice, deduplicates anchors and reports gaps', () => {
+  const map = loadFeatureMap(root)
+  const [first, second] = map.features
+  const shared = first.entrypoints[0]
+  second.tests.push(shared, shared)
+  const result = planImpact(map, [shared.path, shared.path, 'unknown', 'unknown'])
+  assert.deepEqual(result.features.map(item => item.id), [first.id, second.id])
+  assert.deepEqual(result.features[1].matched, [shared.path])
+  assert.deepEqual(result.unmapped, ['unknown'])
+  assert.deepEqual(planImpact(map, []), { features: [], unmapped: [], checks_run: false })
+})
+
+function impact(...args) {
+  return spawnSync(process.execPath, ['harness/cli.mjs', 'impact', ...args], { cwd: root, encoding: 'utf8' })
+}
+
+test('impact accepts explicit Windows paths and returns a verify preview only', () => {
+  const result = impact('.\\trip\\src\\final\\TripAppState.jsx', 'other file.md')
+  assert.equal(result.status, 0, result.stderr)
+  const plan = JSON.parse(result.stdout)
+  assert.equal(plan.checks_run, false)
+  assert.deepEqual(plan.unmapped, ['other file.md'])
+  assert.deepEqual(plan.features[0].preview, ['node', 'harness/cli.mjs', 'verify', 'plan.direct-editing'])
+})
+
+test('impact refuses execution flags', () => {
+  const result = impact('--run')
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /No checks can run/)
 })
