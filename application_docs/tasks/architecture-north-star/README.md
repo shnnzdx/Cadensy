@@ -59,7 +59,7 @@ Inspect existing place storage and supplier terms first. Measure duplicate norma
 
 ## 4. Engineering workflow and Harness
 
-**Status (2026-12-18):** Implemented in [`harness/feature-map.json`](../../../harness/feature-map.json) (12 mapped features, including `privacy.inference-protection`), [`harness/harness-lib.mjs`](../../../harness/harness-lib.mjs), [`harness/cli.mjs`](../../../harness/cli.mjs), and enforced in CI (`frontend-regression` and `documentation-ci` in [`.github/workflows/build-validation.yml`](../../../.github/workflows/build-validation.yml)). Historical change-preview origin remains recorded in [PR #145](https://github.com/shnnzdx/Cadensy/pull/145).
+**Status (2026-12-18):** Implemented and merged via [PR #161](https://github.com/shnnzdx/Cadensy/pull/161) ([`4bc4124`](https://github.com/shnnzdx/Cadensy/commit/4bc4124a6079c426b6d22b518e94d8e414cd65fe)) in [`harness/feature-map.json`](../../../harness/feature-map.json) (12 mapped features, including `privacy.inference-protection`), [`harness/harness-lib.mjs`](../../../harness/harness-lib.mjs), [`harness/cli.mjs`](../../../harness/cli.mjs), and enforced in CI (`frontend-regression` and `documentation-ci` in [`.github/workflows/build-validation.yml`](../../../.github/workflows/build-validation.yml)). See the [Section 04 delivery archive](./04-engineering-workflow-harness/README.md) for full diagnosis, design decisions, and executed verification evidence. Historical change-preview origin remains recorded in [PR #145](https://github.com/shnnzdx/Cadensy/pull/145).
 
 Use [the feature map](../../../harness/feature-map.json) and the Harness CLI from the repository root:
 
