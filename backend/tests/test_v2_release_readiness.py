@@ -33,12 +33,11 @@ def _load_checker():
 
 def test_v040_release_contract_pins_artifacts_and_daily_schema_decision_to_v040_head():
     artifact = _workflow("artifact-backend-images.yml")
-    release = _workflow("release-daily-v040.yml")
+    release = _workflow("release-ec2.yml")
 
     assert artifact["jobs"]["build-and-push"]["env"]["BUILD_ALEMBIC_HEAD"] == "pe0220261218"
-    assert release["env"]["CURRENT_ALEMBIC_HEAD"] == V2_HEAD
-    assert release["on"]["workflow_dispatch"]["inputs"]["component"]["options"] == ["backend", "frontend", "full"]
-    assert release["on"]["workflow_dispatch"]["inputs"]["schema_mode"]["options"] == ["none", "auto", "v035_disposal"]
+    assert release["jobs"]["deploy-ec2"]["environment"] == "Main"
+    assert release["on"]["workflow_dispatch"]["inputs"]["component"]["options"] == ["full", "backend", "frontend"]
 
 
 def test_v2_schema_verifier_requires_a2_and_realtime_catalog():

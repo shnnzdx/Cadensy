@@ -3,6 +3,8 @@ name: CI Regression Gates
 on:
   pull_request:
   push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -196,14 +198,18 @@ jobs:
           print(f"Validated relative links in {len(markdown_files)} changed Markdown file(s).")
           PY
 
-  backend-full-regression:
-    name: Backend — Full Regression
+  backend-full-regression-shard:
+    name: Backend — Regression Shard
     needs: classify-change-scope
     # If scope classification cannot run, the empty output is not "false" and
     # this required check runs rather than silently allowing a code change.
     if: ${{ always() && needs.classify-change-scope.outputs.code_changed != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       # The runtime-looking URL is deliberately different from the disposable
       # database. pytest replaces DATABASE_URL with TEST_DATABASE_URL internally.
@@ -273,9 +279,27 @@ jobs:
 
       - name: Run full regression in the canonical environment
         working-directory: backend
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: "4"
         run: |
           mkdir -p "$(dirname "$BACKEND_JUNIT_XML")"
-          python -m pytest -q --junitxml="$BACKEND_JUNIT_XML"
+          mapfile -t shard_files < <(python - <<'PY'
+          import os
+          import subprocess
+
+          shard_idx = int(os.environ["SHARD_INDEX"]) - 1
+          shard_total = int(os.environ["SHARD_TOTAL"])
+          out = subprocess.check_output(["python", "-m", "pytest", "--collect-only", "-q"], text=True)
+          files = sorted({line.split("::", 1)[0] for line in out.splitlines() if "::" in line})
+          selected = files[shard_idx::shard_total]
+          assert selected, f"No test files assigned to shard {shard_idx + 1}/{shard_total}"
+          for item in selected:
+              print(item)
+          PY
+          )
+          echo "Running shard ${SHARD_INDEX}/${SHARD_TOTAL} (${#shard_files[@]} test files)"
+          python -m pytest -q --junitxml="$BACKEND_JUNIT_XML" "${shard_files[@]}"
 
       - name: Validate full-suite JUnit skip contract
         working-directory: backend
@@ -294,11 +318,13 @@ jobs:
           PY
 
       - name: Generate frozen Golden Dataset report
+        if: ${{ matrix.shard == 1 }}
         working-directory: backend
         run: python -m evals.runner --output "$EVALUATION_OUTPUT"
 
       - name: Validate evaluation report is traceable and privacy-safe
         id: validate_evaluation_artifact
+        if: ${{ matrix.shard == 1 }}
         working-directory: backend
         run: |
           python - <<'PY'
@@ -419,6 +445,22 @@ jobs:
           path: backend/${{ env.EVALUATION_OUTPUT }}
           if-no-files-found: error
           retention-days: 14
+
+  backend-full-regression:
+    name: Backend — Full Regression
+    needs:
+      - classify-change-scope
+      - backend-full-regression-shard
+    if: ${{ always() && needs.classify-change-scope.outputs.code_changed != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify all backend regression shards succeeded
+        env:
+          SHARD_RESULT: ${{ needs.backend-full-regression-shard.result }}
+        run: |
+          echo "backend-full-regression-shard result: ${SHARD_RESULT}"
+          test "${SHARD_RESULT}" = "success"
 
   backend-production-pydantic-image-proof:
     name: Backend — Production Pydantic Image Proof
