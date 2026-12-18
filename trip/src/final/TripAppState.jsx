@@ -90,9 +90,12 @@ const emptyPreferences = {
   availableRange: { start: null, end: null },
   idealBudget: '',
   maxBudget: '',
+  currency: '',
   budgetVisibility: 'planning_only',
   pace: '',
   interests: [],
+  interestSelections: [],
+  budgetConversion: null,
   hardConstraintsConfirmation: '',
   essentialNeeds: [],
   avoid: '',
@@ -1654,6 +1657,14 @@ export function TripAppProvider({ children }) {
     return requestJson(`/api/trips/${tripId}/preferences/me`)
   }, [requestJson, resolveActiveTripId])
 
+  const loadDestinationKnowledge = useCallback(async (memberCurrency = null) => {
+    const tripId = resolveActiveTripId()
+    const query = memberCurrency
+      ? `?member_currency=${encodeURIComponent(String(memberCurrency).trim().toUpperCase())}`
+      : ''
+    return requestJson(`/api/trips/${tripId}/destination-knowledge${query}`)
+  }, [requestJson, resolveActiveTripId])
+
   const saveMyPreferences = useCallback(async payload => {
     const tripId = resolveActiveTripId()
     setLoading(current => ({ ...current, action: true }))
@@ -1675,9 +1686,12 @@ export function TripAppProvider({ children }) {
         },
         idealBudget: pref.ideal_budget !== null && pref.ideal_budget !== undefined ? String(pref.ideal_budget) : '',
         maxBudget: pref.maximum_budget !== null && pref.maximum_budget !== undefined ? String(pref.maximum_budget) : '',
+        currency: pref.currency || current.currency,
         budgetVisibility: pref.budget_visibility === 'everyone' ? 'everyone' : 'planning_only',
         pace: pref.travel_style || '',
         interests: Array.isArray(pref.top_interests) ? [...pref.top_interests] : [],
+        interestSelections: Array.isArray(pref.interest_selections) ? [...pref.interest_selections] : [],
+        budgetConversion: pref.budget_conversion || null,
         hardConstraintsConfirmation: pref.hard_constraints_confirmation || '',
       }))
       await Promise.all([
@@ -2660,6 +2674,7 @@ export function TripAppProvider({ children }) {
     preferences,
     setPreferences,
     loadMyPreferences,
+    loadDestinationKnowledge,
     saveMyPreferences,
     addConstraint,
     updateConstraint,
@@ -2679,7 +2694,7 @@ export function TripAppProvider({ children }) {
     preferencesSubmittedFor,
     submitPreferencesFor: tripId => setPreferencesSubmittedFor(current => current.includes(tripId) ? current : [...current, tripId]),
     notify,
-  }), [createTrip, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, changeRequestEpoch, collaborationSeq, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, workspaceSnapshot, renderedWorkspaceSnapshot, presenceQuery.data, startWorkspacePresence, endWorkspacePresence, pendingCardOperations, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, lastA1WriteResult, loading, logout, membershipId, notices, pendingA1Write, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, refreshPlan, refreshPlanRecovery, retryPendingA1Write, retryCardOperation, dismissCardOperation, submitCardOperations, setItemBooked, setItemApproval, createChangeRequest, listChangeRequests, markChangeRequestHandled, getOfflineChangeSummary, acknowledgeOfflineChangeSummary, generatePlan, generationRun.run, generationRun.cancel, generationRun.retry, remindMember, loadMyPreferences, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus])
+  }), [createTrip, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, changeRequestEpoch, collaborationSeq, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, workspaceSnapshot, renderedWorkspaceSnapshot, presenceQuery.data, startWorkspacePresence, endWorkspacePresence, pendingCardOperations, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, lastA1WriteResult, loading, logout, membershipId, notices, pendingA1Write, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, refreshPlan, refreshPlanRecovery, retryPendingA1Write, retryCardOperation, dismissCardOperation, submitCardOperations, setItemBooked, setItemApproval, createChangeRequest, listChangeRequests, markChangeRequestHandled, getOfflineChangeSummary, acknowledgeOfflineChangeSummary, generatePlan, generationRun.run, generationRun.cancel, generationRun.retry, remindMember, loadMyPreferences, loadDestinationKnowledge, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus])
 
   if (!currentUser) {
     const isJoinRoute = window.location.hash.startsWith('#/join/')

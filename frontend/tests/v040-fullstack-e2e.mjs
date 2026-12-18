@@ -100,7 +100,7 @@ async function run() {
       method: 'PUT',
       token: tok,
       headers: freshTh,
-      body: { pace: 'balanced', budget_tier: 'moderate', interests: ['museums', 'food'] },
+      body: { travel_style: 'Balanced', top_interests: ['Culture', 'Food'], hard_constraints_confirmation: 'none' },
     })
     assert.equal(pref.status, 200, `save prefs failed: ${JSON.stringify(pref)}`)
   }

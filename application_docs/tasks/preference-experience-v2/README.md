@@ -2,7 +2,7 @@
 
 *Discover the destination. Understand the traveler. Respect every voice.*
 
-**Status:** Owner-confirmed product design (Design 01–06), 2026-12-17 (America/Chicago). Technical design, implementation, QA, release and production observation are NOT RUN. This task record does not authorize implementation, spending, merge or deployment.
+**Status:** Owner-confirmed product design (Design 01–06), 2026-12-17. Slice 1 merged on `main` (PR #149); Slice 2 implemented and locally verified on `feat/pe-v2-slice2-discovery-budget-fx` (2026-12-18). Slice 3 (PE-11 structured Planner experience matching), release, and production observation are NOT RUN. This record does not authorize spending, merge, or deployment.
 
 [Application index](../../README.md) · [Product strategy](../../product/PRODUCT_STRATEGY.md) · [Current product contract](../../product/PRODUCT.md) · [Planner engineering](../../../AI_enhanced/next-generation-agent/README.md) · [CW V2](../collaborative-workspace-v2/README.md)
 
@@ -136,4 +136,32 @@ Before implementation inspect exact current source, existing tests, analytics an
 
 2026-12-17: Owner confirmed six designs with corrections: experience first; keep one page; shared destination catalog; compact icons rather than photos; source-backed approximate local budget and sliders; blank soft preferences neutral; mandatory hard-constraint confirmation; two visibility levels/equal privacy; prioritize inference protection; defer Must-do; profile L1/L2/L3 parallel; profile/trip no automatic overwrites. This record supersedes conflicting earlier Unit 01–10 guidance and interim design prototypes. Original strategic baseline remains in [PR #129](https://github.com/shnnzdx/Cadensy/pull/129).
 
-Open engineering decisions: exact source/provider and bounded research policy; resolved-city identity/freshness; interest semantic contract with PA; cost scope/currency and slider scale; confirmation/constraint persistence and legacy visibility migration; inference threat model; future profile consent/learning and authorized incremental trigger. No implementation or deployment claim. Append evidence here rather than creating competing task records.
+Open engineering decisions: bounded live-research provider policy for unseeded cities; PE-11 structured interest semantic matching contract with PA (Slice 3); inference threat model (PE-10); future profile consent/learning (PE-12) and authorized incremental trigger (PE-13). No deployment or production observation claim. Append evidence here rather than creating competing task records.
+
+## 11. Slice 2 Implementation Record (2026-12-18)
+
+### Scope implemented
+- **Backend — Shared Destination Knowledge, Budget Guide & FX (`backend/app/domain/destination_knowledge/`)**:
+  - Public, trip-independent tables `destination_knowledge` and `fx_rate` added via linear Alembic migration `pe0220261218` (`down_revision = pe0120261217`), plus lossless `preference.interest_selections` and `preference.budget_conversion_snapshot` JSON columns (preserving existing decimal `ideal_budget` / `maximum_budget` precision).
+  - Six seeded cities (`tokyo`, `kyoto`, `paris`, `london`, `chicago`, `new_york`), each with 6 semantically distinct experience types (`experience_id`, `semantic_key`, `title`, `description`, `icon_key`, `parent_categories`, `source_refs`) and source-backed daily local spending guides (`food_drinks`, `activities_admission`, `local_transport`, `provenance.sources`, `as_of_date`, `expires_at`, `assumptions`).
+  - Official ECB Euro reference FX rates (2026-12-17) seeded idempotently across `USD, CAD, CNY, EUR, GBP, JPY` (`Numeric(18, 8)`).
+  - New authenticated endpoint `GET /api/trips/{trip_id}/destination-knowledge?member_currency={ISO4217}` (Account & Guest scoped; returns HTTP 200 with explicit `missing` status on unseeded cities; never triggers paid external calls).
+  - Extended `GET/PUT /api/trips/{trip_id}/preferences/me` with authoritative structured `interest_selections` (max 3, server-validated against destination catalog, preserving legacy `top_interests` compatibility and previously saved retired catalog items) and cross-currency `budget_conversion_snapshot` using `Decimal` arithmetic with conservative `ROUND_FLOOR` on `converted_maximum_budget`.
+  - Planner & validation boundary (`capabilities.py`, `generator.py`, `final_validation.py`): resolved cross-currency budgets convert into `trip_currency`; unresolved or expired FX snapshots emit `hc-budget-currency` (`currency_unverified=True`), `BUDGET_UNVERIFIED`, or `required_budget_currency_unverified` without leaking member identity or private amounts. `interest_selections` enters `AnonymousMemberPreference` as a read-only projection only.
+- **Frontend — Experience-First Preferences UI (`trip/src/final/FinalApp.jsx`, `preferenceContract.js`, `ExperienceIcon.jsx`, `TripAppState.jsx`, `product-unification.css`)**:
+  - Single-page progressive disclosure in locked order: Discover `[Destination]` → What else do you enjoy? → Your travel pace → When can you join? → Your travel budget → Additional requirements & privacy → Save preferences.
+  - Lightweight SVG Experience Cards (no photos), unified 3-interest cap across cards/chips/custom input without FIFO replacement, inclusive calendar participation days scaling, Budget Guide card with provenance/exclusions, currency selector with confirm/cancel dialog when amounts exist, independent Ideal/Maximum sliders + exact inputs + Clear buttons (manual fallback when guide/FX missing), scope-fenced async state with retry banner on `GET /preferences/me` failure.
+
+### Verified local evidence (2026-12-18)
+- **Backend pytest (local PostgreSQL 18)**: `85 passed` across `test_pe_v2_slice2_discovery_budget_fx.py`, `test_pe_v2_slice1_semantics_privacy.py`, `test_preferences.py`, `test_activation_migration_postgres.py`, `test_v040_schema_migration.py`, `test_option_c_final_plan_postgres.py`, `test_planner_pa04b_integration.py`, `test_pa04c_closeout.py`.
+- **Alembic replay (clean disposable PostgreSQL DB)**: `upgrade head` (`pe0220261218`) → `downgrade -1` → `upgrade head` passed.
+- **Frontend contract tests**: `25 passed` (`pe-v2-slice1-preferences.test.mjs`, `pe-v2-slice2-preferences.test.mjs`, `p0c-preferences.test.mjs`, `trip-preview-integration.test.mjs`), plus `12 passed` (`final-plan-approval-panel.test.mjs`, `generation-lifecycle.test.mjs`) and `37 passed` (`test_planner_pa04a_contract.py`, `test_pa04d_export_cost.py`).
+- **Builds & Harness**: `cd trip && npm run build`, `cd frontend && npm run build:trip-preview`, `node harness/cli.mjs validate` (11 features valid).
+- **Local Chromium browser acceptance (disposable PostgreSQL)**:
+  - `node harness/cli.mjs runtime frontend.product-browser-acceptance --run` — **PASS** (`PUBLIC-SIGNUP-CREATE-TRIP` & `PRODUCT-WIDE-BROWSER` across 1440px, 1280px, 390px).
+  - `node harness/cli.mjs runtime planner.product-acceptance --run` — **PASS** (Scenarios A, B, B-workspace, C, D, E, F).
+
+### Residual limitations & Slice 3 handoff boundary
+- Only 6 cities are pre-seeded in `destination_knowledge`; unseeded cities return `missing` and degrade cleanly to general/custom interests and manual budget entry.
+- Seeded ECB FX rates are static reference rates as of `2026-12-17` (valid until `2027-06-30`); automated periodic FX refresh is not part of Slice 2.
+- **Slice 3 (PE-11)** owns structured specific-experience matching in Planner (`group_intelligence.py`, candidate research, and scoring); Slice 2 intentionally leaves Planner prompts, search strategy, scoring, and PA-05 frozen evaluation assets untouched.

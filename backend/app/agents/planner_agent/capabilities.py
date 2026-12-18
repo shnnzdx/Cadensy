@@ -42,6 +42,7 @@ from ...domain.membership_policy import (
     current_participant_membership_clause,
     is_current_participant,
 )
+from ...domain.destination_knowledge.fx import resolve_effective_budget_for_trip
 from ...domain.preferences.service import normalize_visibility
 from ...domain.places import service as place_service
 from .contracts import (
@@ -212,22 +213,38 @@ class SqlAlchemyTripFactsReader:
         # Historical submissions can lack a timestamp. The membership status
         # remains authoritative for reading those preferences.
         submitted_prefs = [p for p in prefs if p.trip_membership_id in submitted_ids]
+        trip_currency = (trip.currency or "USD").strip().upper()
+        effective_budgets = {
+            p.trip_membership_id: resolve_effective_budget_for_trip(
+                session, p, trip_currency
+            )
+            for p in submitted_prefs
+        }
         hard_constraints = _aggregate_hard_constraints(
             raw_constraints=[row for row in raw_constraints if row.importance == "required"],
-            prefs=submitted_prefs, trip_currency=trip.currency or "USD",
+            prefs=submitted_prefs,
+            trip_currency=trip_currency,
+            effective_budgets=effective_budgets,
         )
-        trip_currency = (trip.currency or "USD").strip().upper()
-        if any(p.maximum_budget is not None and p.maximum_budget >= 0
-               and (p.currency or trip_currency).strip().upper() != trip_currency
-               for p in submitted_prefs):
+        unresolved_max_reasons = [
+            effective_budgets[p.trip_membership_id].unresolved_reason or "fx_unavailable"
+            for p in submitted_prefs
+            if p.maximum_budget is not None
+            and p.maximum_budget >= 0
+            and effective_budgets[p.trip_membership_id].conversion_status == "unresolved"
+        ]
+        if unresolved_max_reasons:
             hard_constraints += (HardConstraintSpec(
                 "hc-budget-currency", "budget_ceiling",
-                {"currency_unverified": True}, "Required budget currency needs conversion.",
+                {"currency_unverified": True, "reason": unresolved_max_reasons[0]},
+                "Required budget currency needs conversion.",
             ),)
         flexible_constraints = _aggregate_flexible_constraints(
             [row for row in raw_constraints if row.importance == "flexible"]
         )
-        soft_prefs = _aggregate_soft_preferences(submitted_prefs)
+        soft_prefs = _aggregate_soft_preferences(
+            submitted_prefs, effective_budgets=effective_budgets
+        )
         # Read visibility metadata only. Private wording never enters this reader.
         # Legacy 'organizer' rows are conservatively normalized to 'planning_only'.
         visibility = {
@@ -237,7 +254,14 @@ class SqlAlchemyTripFactsReader:
                 .where(MemberConstraintPrivate.constraint_id.in_([r.id for r in raw_constraints]))
             ).all()
         }
-        member_prefs = _member_profiles(active_members, submitted_prefs, raw_constraints, visibility)
+        member_prefs = _member_profiles(
+            active_members,
+            submitted_prefs,
+            raw_constraints,
+            visibility,
+            effective_budgets=effective_budgets,
+            trip_currency=trip_currency,
+        )
 
         unknown_facts: list[str] = []
         if trip.preferred_start_date is None or trip.preferred_end_date is None:
@@ -452,6 +476,7 @@ def _aggregate_hard_constraints(
     raw_constraints: Sequence[MemberConstraint],
     prefs: Sequence[Preference],
     trip_currency: str | None = None,
+    effective_budgets: dict[str, Any] | None = None,
 ) -> tuple[HardConstraintSpec, ...]:
     """Anonymize and normalize required constraints without leaking identity."""
     specs: list[HardConstraintSpec] = []
@@ -473,12 +498,20 @@ def _aggregate_hard_constraints(
             )
         )
 
-    max_budgets = [
-        float(p.maximum_budget)
-        for p in prefs
-        if p.maximum_budget is not None and p.maximum_budget >= 0
-        and (trip_currency is None or p.currency == trip_currency)
-    ]
+    max_budgets: list[float] = []
+    for p in prefs:
+        if p.maximum_budget is None or p.maximum_budget < 0:
+            continue
+        if effective_budgets is not None and p.trip_membership_id in effective_budgets:
+            eff = effective_budgets[p.trip_membership_id]
+            if (
+                eff.conversion_status in ("same_currency", "resolved")
+                and eff.maximum_budget is not None
+                and eff.maximum_budget >= 0
+            ):
+                max_budgets.append(float(eff.maximum_budget))
+        elif trip_currency is None or (p.currency or trip_currency).strip().upper() == trip_currency:
+            max_budgets.append(float(p.maximum_budget))
     if max_budgets:
         tightest = min(max_budgets)
         specs.append(
@@ -540,7 +573,11 @@ def _aggregate_flexible_constraints(
     return tuple(specs)
 
 
-def _aggregate_soft_preferences(prefs: Sequence[Preference]) -> SoftPreferenceSummary:
+def _aggregate_soft_preferences(
+    prefs: Sequence[Preference],
+    *,
+    effective_budgets: dict[str, Any] | None = None,
+) -> SoftPreferenceSummary:
     interests: list[str] = []
     seen_interests: set[str] = set()
     styles: list[str] = []
@@ -558,7 +595,15 @@ def _aggregate_soft_preferences(prefs: Sequence[Preference]) -> SoftPreferenceSu
             if cleaned_style and cleaned_style.casefold() not in seen_styles:
                 seen_styles.add(cleaned_style.casefold())
                 styles.append(cleaned_style)
-        if pref.ideal_budget is not None and pref.ideal_budget >= 0:
+        if effective_budgets is not None and pref.trip_membership_id in effective_budgets:
+            eff = effective_budgets[pref.trip_membership_id]
+            if (
+                eff.conversion_status in ("same_currency", "resolved")
+                and eff.ideal_budget is not None
+                and eff.ideal_budget >= 0
+            ):
+                ideals.append(float(eff.ideal_budget))
+        elif pref.ideal_budget is not None and pref.ideal_budget >= 0:
             ideals.append(float(pref.ideal_budget))
 
     ideal_avg = round(sum(ideals) / len(ideals), 2) if ideals else None
@@ -597,7 +642,15 @@ def _anonymize_member_preferences(
     return tuple(profiles)
 
 
-def _member_profiles(members, prefs, constraints, visibility) -> tuple[AnonymousMemberPreference, ...]:
+def _member_profiles(
+    members,
+    prefs,
+    constraints,
+    visibility,
+    *,
+    effective_budgets: dict[str, Any] | None = None,
+    trip_currency: str | None = None,
+) -> tuple[AnonymousMemberPreference, ...]:
     """Join by membership before removing identity. Missing submissions retain a slot."""
     by_member = {p.trip_membership_id: p for p in prefs}
     result = []
@@ -616,16 +669,45 @@ def _member_profiles(members, prefs, constraints, visibility) -> tuple[Anonymous
                     visibility=visibility.get(r.id, "planning_only"))
             for r in rows if r.importance == "required"
         )
+        eff = effective_budgets.get(member.id) if (submitted and effective_budgets is not None) else None
+        if submitted and eff is not None:
+            if eff.conversion_status in ("same_currency", "resolved"):
+                ideal_amount = float(eff.ideal_budget) if (eff.ideal_budget is not None and eff.ideal_budget >= 0) else None
+                ideal_currency = eff.trip_currency
+            else:
+                ideal_amount = None
+                ideal_currency = eff.raw_currency
+        elif submitted and pref is not None:
+            ideal_amount = float(pref.ideal_budget) if (pref.ideal_budget is not None and pref.ideal_budget >= 0) else None
+            ideal_currency = (pref.currency.strip().upper() if pref.currency else trip_currency)
+        else:
+            ideal_amount = None
+            ideal_currency = None
+
+        structured_selections: tuple[dict[str, Any], ...] = ()
+        raw_selections = getattr(pref, "interest_selections", None) if pref is not None else None
+        if submitted and isinstance(raw_selections, list):
+            structured_selections = tuple(
+                {
+                    "kind": str(item.get("kind") or ""),
+                    "experience_id": item.get("experience_id"),
+                    "semantic_key": item.get("semantic_key"),
+                    "label": str(item.get("label") or ""),
+                    "parent_categories": tuple(item.get("parent_categories") or ()),
+                    "destination_key": item.get("destination_key"),
+                }
+                for item in pref.interest_selections
+                if isinstance(item, dict)
+            )
+
         result.append(AnonymousMemberPreference(
             member_slot="member_" + hashlib.sha256(member.id.encode()).hexdigest()[:20],
             interests=tuple(str(x).strip() for x in (pref.top_interests or ()) if str(x).strip()) if submitted else (),
+            interest_selections=structured_selections,
             travel_style=(pref.travel_style.strip() or None) if (submitted and pref.travel_style) else None,
-            ideal_budget_per_person=(
-                float(pref.ideal_budget) if submitted and pref.ideal_budget is not None
-                and pref.ideal_budget >= 0 else None
-            ),
+            ideal_budget_per_person=ideal_amount,
             submitted=submitted,
-            budget_currency=(pref.currency.strip().upper() if pref.currency else None) if submitted else None,
+            budget_currency=ideal_currency,
             budget_visibility=normalize_visibility(pref.budget_visibility if pref else None),
             flexible_constraints=flexible,
             required_constraints=required,

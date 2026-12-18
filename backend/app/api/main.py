@@ -56,6 +56,11 @@ from ..domain.plans import direct_edits
 from ..domain.plans import item_approvals
 from ..domain.plans import generator as plan_generator
 from ..domain.preferences import reminders as preference_reminders
+from ..domain.destination_knowledge import (
+    get_destination_knowledge_for_trip,
+    seed_destination_knowledge,
+    seed_fx_rates,
+)
 from ..domain.preferences import service as pref_service
 from ..domain.analytics.activation import InviteOpenContext
 from ..domain.trips import final_plan as final_plan_service
@@ -128,6 +133,14 @@ async def lifespan(app: FastAPI):
         app.state.generation_runner = generation_runner
         generation_task = asyncio.create_task(generation_runner.serve())
     task = None
+    if os.getenv("CADENSY_SKIP_PUBLIC_KNOWLEDGE_SEED") != "1":
+        try:
+            with SessionLocal() as seed_db:
+                seed_destination_knowledge(seed_db)
+                seed_fx_rates(seed_db)
+                seed_db.commit()
+        except Exception:  # noqa: BLE001 - never block boot if tables are not migrated yet
+            pass
     if os.getenv("DISABLE_SCHEDULER") != "1":
         task = scheduler.start(app)
     try:
@@ -553,6 +566,15 @@ class CardOperationsRequest(BaseModel):
     operations: list[CardOperationRequest] = Field(min_length=1, max_length=50)
 
 
+class InterestSelectionRequest(BaseModel):
+    kind: str = Field(pattern="^(destination_experience|general|custom)$")
+    experience_id: str | None = None
+    semantic_key: str | None = None
+    label: str = ""
+    parent_categories: list[str] = Field(default_factory=list)
+    destination_key: str | None = None
+
+
 class PreferenceRequest(BaseModel):
     preferred_start_date: date | None = None
     preferred_end_date: date | None = None
@@ -566,6 +588,7 @@ class PreferenceRequest(BaseModel):
     )
     travel_style: str | None = None
     top_interests: list[str] = Field(default_factory=list)
+    interest_selections: list[InterestSelectionRequest] | None = None
     hard_constraints_confirmation: str | None = None
 
 
@@ -2803,6 +2826,19 @@ def _protected_trip_error(exc: Exception) -> None:
     raise exc
 
 
+@app.get("/api/trips/{trip_id}/destination-knowledge")
+def get_trip_destination_knowledge(
+    trip_id: str,
+    member_currency: str | None = None,
+    me: TripMembership = Depends(current_membership),
+    db: Session = Depends(get_session),
+) -> dict:
+    trip = _require_scoped_trip(db, me, trip_id)
+    return get_destination_knowledge_for_trip(
+        db, trip, member_currency=member_currency
+    )
+
+
 @app.get("/api/trips/{trip_id}/preferences/me")
 def get_my_preferences(
     trip_id: str,
@@ -2824,9 +2860,13 @@ def save_my_preferences(
     db: Session = Depends(get_session),
 ) -> dict:
     _require_scoped_trip(db, me, trip_id)
+    payload = body.model_dump()
+    if payload.get("interest_selections") is not None:
+        payload["interest_selections"] = tuple(payload["interest_selections"])
+    payload["top_interests"] = tuple(payload.get("top_interests") or ())
     try:
         result = pref_service.save_mine(
-            db, me, pref_service.PreferenceData(**body.model_dump())
+            db, me, pref_service.PreferenceData(**payload)
         )
     except pref_service.MembershipNotAuthorized as exc:
         db.rollback()
@@ -2836,6 +2876,7 @@ def save_my_preferences(
     except (
         pref_service.PreferenceConfirmationInvalid,
         pref_service.PreferenceCurrencyInvalid,
+        pref_service.InvalidInterestSelection,
         pref_service.InvalidVisibility,
     ) as exc:
         raise HTTPException(

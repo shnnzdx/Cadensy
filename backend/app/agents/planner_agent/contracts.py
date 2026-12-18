@@ -255,6 +255,7 @@ class AnonymousMemberPreference:
     budget_visibility: str = "planning_only"
     flexible_constraints: tuple[FlexibleConstraintSpec, ...] = ()
     required_constraints: tuple[HardConstraintSpec, ...] = ()
+    interest_selections: tuple[dict[str, Any], ...] = ()
 
 
 def pace_planning_considerations(

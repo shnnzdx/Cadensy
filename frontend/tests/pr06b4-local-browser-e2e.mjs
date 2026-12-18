@@ -1850,37 +1850,124 @@ async function exerciseProductWideAcceptance(browser) {
   await desktop.frame.getByRole('link', { name: 'View activity →', exact: true }).first().click();
   await desktop.frame.locator('.itineraryCanvas').waitFor({ state: 'visible', timeout: 15_000 });
 
-  // 5. Preferences (Validation error + valid save + reload persistence + Complete later + Privacy box)
+  // 5. Preferences V2 Slice 2 (Experience cards + 3-cap + Currency switch confirm/cancel + Budget Guide & Sliders + Mandatory confirmation + reload persistence)
   await desktop.frame.getByRole('link', { name: 'Preferences', exact: true }).click();
   await desktop.frame.locator('.preferenceWrap').waitFor({ state: 'visible', timeout: 15_000 });
   await verifyShell(desktop, 'Preferences 1440', '.tripUnifiedHeader');
-  const idealInput = desktop.frame.getByLabel('Ideal total budget');
-  const maxInput = desktop.frame.getByLabel('Maximum acceptable budget');
+  // Seeded city (Chicago) renders compact experience cards + source-backed Budget Guide
+  await desktop.frame.locator('.pe2ExpCard').first().waitFor({ state: 'visible', timeout: 10_000 });
+  await desktop.frame.locator('.pe2GuideCard[data-guide-status="available"]').waitFor({ state: 'visible', timeout: 10_000 });
+  // Clear any pre-seeded interests first, then exercise unified 3-interest cap & remove/re-pick
+  while ((await desktop.frame.locator('.pe2PillRemove').count()) > 0) {
+    await desktop.frame.locator('.pe2PillRemove').first().click();
+  }
+  const expCards = desktop.frame.locator('.pe2ExpCard');
+  await expCards.nth(0).click();
+  await expCards.nth(1).click();
+  await expCards.nth(2).click();
+  assert.equal(await expCards.nth(3).isDisabled(), true, '4th experience card must be disabled at 3-interest cap');
+  await expCards.nth(2).click();
+  assert.equal(await expCards.nth(3).isDisabled(), false, 'Removing one interest must re-enable unselected cards');
+  await expCards.nth(3).click();
+  // FE-04: Incomplete limited availability shows daily-only guide (never falls back to full trip days)
+  await desktop.frame.getByText('Yes, all dates', { exact: true }).click();
+  await desktop.frame.getByText('No, I have limited availability', { exact: true }).click();
+  await desktop.frame.locator('.pe2GuideCard[data-guide-mode="daily_only"]').waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.getByText('Yes, all dates', { exact: true }).click();
+  await desktop.frame.locator('.pe2GuideCard[data-guide-mode="total"]').waitFor({ state: 'visible', timeout: 5_000 });
+  // FE-01 & FE-05: Invalid budget text blocks save; out-of-range exact amount is preserved; ideal > max rejected
+  const idealInput = desktop.frame.locator('#pe2-ideal-budget');
+  const maxInput = desktop.frame.locator('#pe2-max-budget');
+  await idealInput.fill('12abc');
+  await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await desktop.frame.getByText(/valid non-negative budget/i).waitFor({ state: 'visible', timeout: 5_000 });
   await idealInput.fill('900');
+  await maxInput.fill('9999');
+  await desktop.frame.locator('[data-testid="max-above-slider"]').waitFor({ state: 'visible', timeout: 5_000 });
+  assert.equal(await maxInput.inputValue(), '9999', 'Out-of-range exact amount must be preserved');
   await maxInput.fill('500');
   await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
   await desktop.frame.getByText('Ideal budget must be less than or equal to the maximum budget.', { exact: true }).waitFor({ state: 'visible', timeout: 5_000 });
+  // FE-06: Unresolved currency switch confirmation blocks save; cancel preserves amounts
+  await desktop.frame.getByLabel('Budget currency').selectOption('CAD');
+  await desktop.frame.locator('.pe2CurrencyConfirm').waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await desktop.frame.getByRole('alert').filter({ hasText: /Confirm or cancel switching your budget currency/i }).waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.getByRole('button', { name: /^Keep / }).click();
+  assert.equal(await idealInput.inputValue(), '900', 'Cancelling currency switch must preserve ideal budget');
+  // Confirming switch clears amounts; then switch back to USD and enter valid decimal amount (FE-01)
+  await desktop.frame.getByLabel('Budget currency').selectOption('CAD');
+  await desktop.frame.getByRole('button', { name: 'Switch & clear amounts', exact: true }).click();
+  assert.equal(await idealInput.inputValue(), '', 'Confirmed currency switch must clear ideal budget');
+  await desktop.frame.getByLabel('Budget currency').selectOption('USD');
+  await desktop.frame.locator('input[name="travelPace"][value="Relaxed"]').check();
   await desktop.frame.getByText('Yes, all dates', { exact: true }).click();
-  await idealInput.fill('450');
+  await idealInput.fill('450.5');
   await maxInput.fill('750');
-  const laterDetails = desktop.frame.locator('details.laterFields');
-  if (!(await laterDetails.evaluate(el => el.open))) await laterDetails.locator('summary').click();
+  // FE-06: Unresolved constraint draft blocks save; cancelling draft unblocks save
+  await desktop.frame.getByText('I have specific requirements', { exact: true }).click();
   await desktop.frame.getByText('Private by default', { exact: true }).waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.locator('.needAdd').click();
+  await desktop.frame.locator('.needPicker button').first().click();
+  await desktop.frame.locator('.needDraft').waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await desktop.frame.getByRole('alert').filter({ hasText: /Finish adding or cancel your in-progress requirement draft/i }).waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.locator('.needDraftActions').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await desktop.frame.getByText('No additional requirements', { exact: true }).click();
   await capture(desktop.page, 'preferences-1440.png');
   await desktop.page.setViewportSize({ width: 1280, height: 800 });
   await sleep(120);
   await verifyShell(desktop, 'Preferences 1280', '.tripUnifiedHeader');
   await capture(desktop.page, 'preferences-1280.png');
+  // 390px mobile responsive & overflow check on Preferences V2
+  await desktop.page.setViewportSize({ width: 390, height: 844 });
+  await sleep(150);
+  await verifyShell(desktop, 'Preferences 390', '.tripUnifiedHeader');
+  await capture(desktop.page, 'preferences-390.png');
   await desktop.page.setViewportSize({ width: 1440, height: 900 });
   const prefSaveResponse = desktop.page.waitForResponse(r => ['PUT', 'POST'].includes(r.request().method()) && r.url().includes('/preferences'));
   await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
   assert.equal((await prefSaveResponse).status(), 200, 'Preferences save must return HTTP 200');
   await desktop.frame.locator('.itineraryCanvas').waitFor({ state: 'visible', timeout: 15_000 });
+
+  // FE-02 Regression: Delay initial GET /preferences/me; verify form is non-editable/non-saveable during load,
+  // hydrates saved budget + pace upon release, and editing only one interest preserves original budget & pace.
+  let releaseDelayedPrefGet = null;
+  const delayedPrefGate = new Promise(resolve => { releaseDelayedPrefGet = resolve; });
+  let delayedPrefIntercepted = false;
+  const delayRouteHandler = async route => {
+    if (route.request().method() === 'GET' && !delayedPrefIntercepted) {
+      delayedPrefIntercepted = true;
+      await delayedPrefGate;
+    }
+    await route.continue();
+  };
+  await desktop.page.route('**/preferences/me', delayRouteHandler);
   await desktop.frame.getByRole('link', { name: 'Preferences', exact: true }).click();
-  await desktop.frame.locator('.preferenceWrap').waitFor({ state: 'visible', timeout: 15_000 });
-  await sleep(400);
-  assert.equal(await desktop.frame.getByLabel('Ideal total budget').inputValue(), '450', 'Saved ideal budget must persist after reload/re-entry');
-  assert.equal(await desktop.frame.getByLabel('Maximum acceptable budget').inputValue(), '750', 'Saved max budget must persist after reload/re-entry');
+  await desktop.frame.locator('.pe2FormFieldset[data-hydrated="false"]').waitFor({ state: 'visible', timeout: 10_000 });
+  assert.equal(await desktop.frame.locator('#pe2-ideal-budget').isDisabled(), true, 'Budget input must be disabled during initial hydration');
+  assert.equal(await desktop.frame.locator('.pe2ExpCard').first().isDisabled(), true, 'Experience cards must be disabled during initial hydration');
+  assert.equal(await desktop.frame.locator('input[name="travelPace"][value="Relaxed"]').isDisabled(), true, 'Pace radios must be disabled during initial hydration');
+  assert.equal(await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).isDisabled(), true, 'Save must be disabled during initial hydration');
+  releaseDelayedPrefGet();
+  await desktop.frame.locator('.pe2FormFieldset[data-hydrated="true"]').waitFor({ state: 'visible', timeout: 10_000 });
+  await desktop.page.unroute('**/preferences/me', delayRouteHandler);
+  assert.equal(await desktop.frame.locator('#pe2-ideal-budget').inputValue(), '450.5', 'Saved decimal ideal budget must hydrate after delayed load');
+  assert.equal(await desktop.frame.locator('#pe2-max-budget').inputValue(), '750', 'Saved max budget must hydrate after delayed load');
+  assert.equal(await desktop.frame.locator('input[name="travelPace"][value="Relaxed"]').isChecked(), true, 'Saved travel pace must hydrate after delayed load');
+  assert.equal(await desktop.frame.locator('.pe2SelectedPill').count(), 3, 'Saved 3 structured interests must hydrate after delayed load');
+  // Modify ONLY one interest and save; verify original budget and pace remain unchanged.
+  await desktop.frame.locator('.pe2PillRemove').first().click();
+  await desktop.frame.locator('.pe2ExpCard[aria-pressed="false"]').first().click();
+  const secondPrefSave = desktop.page.waitForResponse(r => r.request().method() === 'PUT' && r.url().includes('/preferences/me'));
+  await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  assert.equal((await secondPrefSave).status(), 200, 'Second preferences save after single-interest edit must return HTTP 200');
+  await desktop.frame.locator('.itineraryCanvas').waitFor({ state: 'visible', timeout: 15_000 });
+  await desktop.frame.getByRole('link', { name: 'Preferences', exact: true }).click();
+  await desktop.frame.locator('.pe2FormFieldset[data-hydrated="true"]').waitFor({ state: 'visible', timeout: 15_000 });
+  assert.equal(await desktop.frame.locator('#pe2-ideal-budget').inputValue(), '450.5', 'Original ideal budget must remain unchanged after single-interest edit');
+  assert.equal(await desktop.frame.locator('#pe2-max-budget').inputValue(), '750', 'Original max budget must remain unchanged after single-interest edit');
+  assert.equal(await desktop.frame.locator('input[name="travelPace"][value="Relaxed"]').isChecked(), true, 'Original travel pace must remain unchanged after single-interest edit');
 
   // 6. Members (Real roster + Remind + Organizer limits + 1440/1280)
   await desktop.frame.getByRole('link', { name: 'Members', exact: true }).click();
