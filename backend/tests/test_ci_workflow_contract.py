@@ -20,7 +20,7 @@ def _workflow() -> dict:
 
 
 def _full_regression_steps() -> list[dict]:
-    return _workflow()["jobs"]["backend-full-regression"]["steps"]
+    return _workflow()["jobs"]["backend-full-regression-shard"]["steps"]
 
 
 def test_legacy_artifact_upload_requires_successful_privacy_provenance_validation():
@@ -122,7 +122,8 @@ def test_ci_remote_job_contract_has_pinned_runtimes_isolated_postgres_and_no_sof
     assert set(jobs) == {
         "classify-change-scope",
         "documentation-ci",
-        "backend-full-regression",
+        "backend-full-regression-shard",
+        "backend-full-regression-shard",
         "backend-production-pydantic-image-proof",
         "backend-migration-runner-image-proof",
         "frontend-regression",
@@ -167,18 +168,18 @@ def test_ci_remote_job_contract_has_pinned_runtimes_isolated_postgres_and_no_sof
             assert "continue-on-error" not in step
             assert "|| true" not in step.get("run", "")
 
-    postgres = jobs["backend-full-regression"]["services"]["postgres"]
+    postgres = jobs["backend-full-regression-shard"]["services"]["postgres"]
     assert postgres["image"] == "postgres:16"
     assert postgres["env"]["POSTGRES_DB"] == "cadensy_ci_test"
     assert "pg_isready" in postgres["options"]
-    assert jobs["backend-full-regression"]["env"]["TEST_DATABASE_URL"].endswith("cadensy_ci_test")
+    assert jobs["backend-full-regression-shard"]["env"]["TEST_DATABASE_URL"].endswith("cadensy_ci_test")
     assert (
-        jobs["backend-full-regression"]["env"]["DATABASE_URL"]
-        != jobs["backend-full-regression"]["env"]["TEST_DATABASE_URL"]
+        jobs["backend-full-regression-shard"]["env"]["DATABASE_URL"]
+        != jobs["backend-full-regression-shard"]["env"]["TEST_DATABASE_URL"]
     )
 
     backend_python = next(
-        step for step in jobs["backend-full-regression"]["steps"] if step["name"] == "Set up Python"
+        step for step in jobs["backend-full-regression-shard"]["steps"] if step["name"] == "Set up Python"
     )
     frontend_node = next(
         step for step in jobs["frontend-regression"]["steps"] if step["name"] == "Set up Node.js"

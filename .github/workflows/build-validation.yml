@@ -198,8 +198,8 @@ jobs:
           print(f"Validated relative links in {len(markdown_files)} changed Markdown file(s).")
           PY
 
-  backend-full-regression:
-    name: Backend — Full Regression
+  backend-full-regression-shard:
+    name: Backend — Regression Shard
     needs: classify-change-scope
     # If scope classification cannot run, the empty output is not "false" and
     # this required check runs rather than silently allowing a code change.
@@ -445,6 +445,22 @@ jobs:
           path: backend/${{ env.EVALUATION_OUTPUT }}
           if-no-files-found: error
           retention-days: 14
+
+  backend-full-regression:
+    name: Backend — Full Regression
+    needs:
+      - classify-change-scope
+      - backend-full-regression-shard
+    if: ${{ always() && needs.classify-change-scope.outputs.code_changed != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify all backend regression shards succeeded
+        env:
+          SHARD_RESULT: ${{ needs.backend-full-regression-shard.result }}
+        run: |
+          echo "backend-full-regression-shard result: ${SHARD_RESULT}"
+          test "${SHARD_RESULT}" = "success"
 
   backend-production-pydantic-image-proof:
     name: Backend — Production Pydantic Image Proof
