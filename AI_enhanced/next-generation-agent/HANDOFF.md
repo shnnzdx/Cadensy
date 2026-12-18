@@ -2,7 +2,9 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
-**Cut:** 2026-12-16, Main `40e83f95ad8fa8a86495b6c3ac25cfb6cc3f7b85`. PA-03C [PR #127](https://github.com/shnnzdx/Cadensy/pull/127) merged; [phase record](phases/PA-03C_GROUP_INTELLIGENCE.md) and [canonical integrity closeout](../../application_docs/tasks/pa03c-integrity-closeout.md).
+**Latest handoff — 2026-12-17:** Start with the [PA-05 session closeout](phases/PA-05_SESSION_HANDOFF_2026-12-17.md). #136 merged; Draft #139 advanced during archive preparation: V1 named Places timed out; V2 passed four bounded HTTP requests, including KEY2 routing, and the exact public fact-template tests. The V1 timeout cause remains unknown. Full L01 is paused; no new spend or release authorized. The earlier cuts below are historical evidence, not current delivery state.
+
+**Cut:** 2026-12-16, Main `40e83f95ad8fa8a86495b6c3ac25cfb6cc3f7b85`. PA-03C [PR #127](https://github.com/shnnzdx/Cadensy/pull/127) merged; [phase record](phases/PA-03C_GROUP_INTELLIGENCE.md) and [canonical integrity closeout](tasks/pa03c-integrity-closeout.md).
 
 ## Role and working rules
 

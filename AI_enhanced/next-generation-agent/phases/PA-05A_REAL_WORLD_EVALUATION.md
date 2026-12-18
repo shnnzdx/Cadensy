@@ -1,5 +1,7 @@
 # PA-05A — Real-world Evaluation Baseline
 
+**Continuation at the 2026-12-17 session cut:** [Session closeout and Architect handoff](PA-05_SESSION_HANDOFF_2026-12-17.md) records #136's merge, #139's unmerged Holdout, L01 and provider probes V1/V2, and open gates. The dated entries below retain their original status at the time of writing.
+
 ## Status and decisions
 
 The preparation checkpoint made no paid model or live provider calls. Pilot 04 was subsequently authorized and executed once, as recorded below. Live experiments remain unauthorized. No production activation, deployment, Legacy deletion or Planner intelligence changes were made.

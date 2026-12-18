@@ -1,5 +1,7 @@
 # Planner evaluation evidence index
 
+**Latest session evidence:** [PA-05 handoff and evidence map](phases/PA-05_SESSION_HANDOFF_2026-12-17.md) covers merged Pilots 04–06, Draft #139 Pilot 07, both failed L01 runs, and bounded provider probes V1/V2. Reports not yet in Main are linked at their immutable #139 evidence SHA; they are not promoted by this archive. See [Planner task acceptance evidence](tasks/README.md) for the relocated PA-04D artifacts.
+
 [Archive index](README.md) · [Evaluation source](../../backend/evals/) · [Previous optimization evidence](../archive/README.md)
 
 Keep original manifests, summaries, failure analyses, cases and traces immutable. Do not copy raw traces or local secrets into documentation.
@@ -11,7 +13,7 @@ Keep original manifests, summaries, failure analyses, cases and traces immutable
 | PA-03A | [PR #119](https://github.com/shnnzdx/Cadensy/pull/119) · [Phase record](phases/PA-03A_ADAPTIVE_PLANNING.md); 12/16 scripted offline |
 | PA-03B | [pa03b_offline_v1](../../backend/evals/reports/pa03b_offline_v1/) · [pa03b_offline_v2](../../backend/evals/reports/pa03b_offline_v2/) · [pa03b_offline_v3](../../backend/evals/reports/pa03b_offline_v3/) · [pa03b_offline_v4](../../backend/evals/reports/pa03b_offline_v4/) · [pa03b_offline_v5](../../backend/evals/reports/pa03b_offline_v5/) · [pa03b_synthetic_v1](../../backend/evals/reports/pa03b_synthetic_v1/) · [pa03b_synthetic_v2](../../backend/evals/reports/pa03b_synthetic_v2/) |
 | PA-03C initial | [pa03c_group_v1](../../backend/evals/reports/pa03c_group_v1/) · [pa03c_offline_v1](../../backend/evals/reports/pa03c_offline_v1/) · [pa03c_offline_v2](../../backend/evals/reports/pa03c_offline_v2/) · [pa03c_offline_v3](../../backend/evals/reports/pa03c_offline_v3/) · [pa03c_offline_v4](../../backend/evals/reports/pa03c_offline_v4/) · [pa03c_offline_v5](../../backend/evals/reports/pa03c_offline_v5/) |
-| PA-03C closeout | [pa03c_closeout_offline_v1](../../backend/evals/reports/pa03c_closeout_offline_v1/) · [pa03c_closeout_offline_v2](../../backend/evals/reports/pa03c_closeout_offline_v2/) · [pa03c_group_closeout_v2](../../backend/evals/reports/pa03c_group_closeout_v2/) · [pa03c_group_closeout_v3](../../backend/evals/reports/pa03c_group_closeout_v3/) · [Canonical closeout](../../application_docs/tasks/pa03c-integrity-closeout.md) |
+| PA-03C closeout | [pa03c_closeout_offline_v1](../../backend/evals/reports/pa03c_closeout_offline_v1/) · [pa03c_closeout_offline_v2](../../backend/evals/reports/pa03c_closeout_offline_v2/) · [pa03c_group_closeout_v2](../../backend/evals/reports/pa03c_group_closeout_v2/) · [pa03c_group_closeout_v3](../../backend/evals/reports/pa03c_group_closeout_v3/) · [Canonical closeout](tasks/pa03c-integrity-closeout.md) |
 | PA-03D local | [Repair cases](../../backend/evals/reports/pa03d_repair_v3/results.json) · [Offline](../../backend/evals/reports/pa03d_offline_v3/) · [Phase record](phases/PA-03D_ADAPTIVE_REPAIR.md) |
 | PA-03D integrity | [Repair](../../backend/evals/reports/pa03d_integrity_repair_v1/results.json) · [Integrated runtime](../../backend/evals/reports/pa03d_integrated_v1/results.json) · [Offline](../../backend/evals/reports/pa03d_integrity_offline_v1/) |
 | PA-04A local | [Frozen offline](../../backend/evals/reports/pa04a_offline_v1/) · [Contract and comparison](phases/PA-04A_PRODUCT_CONTRACT.md) |
