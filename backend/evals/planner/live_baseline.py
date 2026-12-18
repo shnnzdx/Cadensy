@@ -233,13 +233,19 @@ def live_request(case_id: str) -> PlannerRequest:
         requirements = tuple(GoalRequirement("activity", name) for name in case.required)
         requirements += tuple(GoalRequirement("fact", name, fact_type, audience="adult" if fact_type == "price" else None)
                               for name in case.required for fact_type in ("opening_hours", "price"))
-        goal = "Plan a two-day Chicago architecture and museum trip within the stated budget."
+        # These are public caller requirements, not independently reviewed facts.
+        # Keep the wording outside the goal parser's command grammar so the
+        # structured requirements remain the single completion checks.
+        goal = (f"Plan a two-day {case.destination} architecture and museum trip within the stated budget. "
+                f"The locations to include are {' and '.join(case.required)}. "
+                "For each location, evidence needed includes opening hours and adult admission price.")
     else:
         requirements = ()
         goal = "; ".join((*case.required, *case.research))
     return PlannerRequest(
         trip_id=brief.trip_id, actor_membership_id="eval-member-1",
         goal=goal, budget=live_run_budget(), requirements=requirements,
+        public_requirements=requirements,
     )
 
 
@@ -254,6 +260,7 @@ def live_dry_run() -> dict:
         "temperature": 0.2,
         "max_output_tokens": 2048,
         "case_dates": [LIVE_CASES[0].start.isoformat(), LIVE_CASES[0].end.isoformat()],
+        "model_visible_goal": live_request("L01").goal,
         "caller_requirements": [asdict(r) for r in live_request("L01").requirements],
         "per_case_budget": asdict(live_run_budget()),
         "maximum_cases": 1,
@@ -334,6 +341,7 @@ async def run_live_evaluation(*, output_dir, owner_authorized: bool = False, cas
     from pathlib import Path
     from zoneinfo import ZoneInfo
     from app.agents.planner_agent import EvaluationObserver, run_planner_agent_async
+    from app.agents.planner_agent.http_diagnostics import capture_http_diagnostics
     from .checkpoint import CheckpointStore, atomic_json, atomic_text
     from .runner import _git_info, _runtime_source_sha256
 
@@ -356,9 +364,12 @@ async def run_live_evaluation(*, output_dir, owner_authorized: bool = False, cas
     runtime_hash = _runtime_source_sha256()
     store = CheckpointStore(output_dir)
     observer = EvaluationObserver()
+    http_events = []
     try:
-        result = await run_planner_agent_async(
-            live_request(case_id), **composition, observer=observer)
+        with capture_http_diagnostics() as http_events:
+            result = await run_planner_agent_async(
+                live_request(case_id), **composition, observer=observer)
+        atomic_json(store.root / "http_diagnostics.json", http_events)
         events = [e.to_dict() for e in observer.events]
         store.save(1, case_id=case_id, config_id="live_l01", trial=1,
                    run_result=result, observer=observer, events=events, runtime_sha=sha,
@@ -393,6 +404,7 @@ async def run_live_evaluation(*, output_dir, owner_authorized: bool = False, cas
         store.state("REVIEW_PENDING", checkpoint="checkpoints/case-0001.json")
         return summary
     except (Exception, asyncio.CancelledError) as exc:
+        atomic_json(store.root / "http_diagnostics.json", http_events)
         if observer.events and not (store.cases / "case-0001.json").exists():
             store.save_partial(case_id=case_id, observer=observer, canaries=composition["protected_secrets"],
                 runtime_sha=sha, runtime_source_hash=runtime_hash, fingerprint=plan["configuration_fingerprint"])

@@ -98,3 +98,7 @@ L01's isolated configuration now supports separate Geoapify place and routing ke
 ## PA-05 — L01 live retest
 
 The [authorized retest](../../backend/evals/reports/pa05_live_l01_chicago_v2/) returned incomplete with no draft. The isolated evaluation uses KEY1 for places, KEY2 for routing and KEY0 for bounded fallback. No routes or fallbacks occurred. See the [case review](../../backend/evals/reports/pa05_live_l01_chicago_v2/failure_analysis.md). No further trial was run.
+
+## PA-05 — Research pipeline closeout
+
+Full L01 evaluation is paused. The [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--research-pipeline-closeout) documents the deterministic fixes, zero-paid regression evidence and proposed minimal live probe. No probe or full live evaluation was executed. Await Architect review and separate Owner authorization for any provider calls.

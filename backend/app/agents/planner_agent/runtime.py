@@ -818,11 +818,13 @@ async def run_planner_agent_async(
     )
     from .completion import requirements_from_goal
     workspace.completion_requirements = (*request.requirements, *requirements_from_goal(request.goal))
+    protected_secrets = tuple(protected_secrets)
     workspace.protected_registry.register(
         [request.trip_id, request.actor_membership_id, *protected_secrets]
     )
     workspace.protected_registry.register_group(brief)
-    safe_goal = workspace.protected_registry.redact(request.goal)
+    from .goal_visibility import model_visible_goal
+    safe_goal = model_visible_goal(request, brief, workspace.protected_registry, protected_secrets)
     if observer is not None:
         observer.bind_run(run_id=run_id, protected_registry=workspace.protected_registry)
 
@@ -1102,11 +1104,13 @@ def run_planner_agent(
     from .completion import requirements_from_goal
     workspace.completion_requirements = (*request.requirements, *requirements_from_goal(request.goal))
     # Register run-scoped protected identifiers/secrets so outbound queries cannot leak them
+    protected_secrets = tuple(protected_secrets)
     workspace.protected_registry.register(
         [request.trip_id, request.actor_membership_id, *protected_secrets]
     )
     workspace.protected_registry.register_group(brief)
-    safe_goal = workspace.protected_registry.redact(request.goal)
+    from .goal_visibility import model_visible_goal
+    safe_goal = model_visible_goal(request, brief, workspace.protected_registry, protected_secrets)
     if observer is not None:
         observer.bind_run(run_id=run_id, protected_registry=workspace.protected_registry)
 

@@ -864,6 +864,9 @@ class PlannerRequest:
     goal: str
     budget: PlannerBudget = field(default_factory=PlannerBudget)
     requirements: tuple[GoalRequirement, ...] = ()
+    # Explicitly authorized for model display. These remain a subset of the
+    # existing completion checks and never create additional checks.
+    public_requirements: tuple[GoalRequirement, ...] = ()
 
 
 @dataclass(frozen=True)

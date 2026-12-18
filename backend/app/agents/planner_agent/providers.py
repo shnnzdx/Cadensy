@@ -30,6 +30,7 @@ import httpx
 
 from .contracts import FactProvenance, FactSourceKind, PlaceEvidence
 from .security import truncate_text
+from .http_diagnostics import DiagnosticClient, DiagnosticAsyncClient, diagnostics_active
 
 DEEPSEEK_SEARCH_URL = "https://api.deepseek.com/v1/tools/search"
 DEEPSEEK_FETCH_URL = "https://api.deepseek.com/v1/tools/fetch"
@@ -220,7 +221,7 @@ def _make_client(
     }
     if transport is not None:
         kwargs["transport"] = transport
-    return httpx.Client(**kwargs)
+    return (DiagnosticClient if diagnostics_active() else httpx.Client)(**kwargs)
 
 
 def _make_async_client(
@@ -232,7 +233,7 @@ def _make_async_client(
     }
     if transport is not None:
         kwargs["transport"] = transport
-    return httpx.AsyncClient(**kwargs)
+    return (DiagnosticAsyncClient if diagnostics_active() else httpx.AsyncClient)(**kwargs)
 
 
 # ---------------------------------------------------------------------------

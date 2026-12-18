@@ -192,6 +192,7 @@ class ProtectedDataRegistry:
 
     protected_literals: set[str] = field(default_factory=set)
     protected_numbers: set[str] = field(default_factory=set)
+    public_place_names: set[str] = field(default_factory=set)
 
     def register(self, values: Iterable[str | None]) -> None:
         for val in values:

@@ -43,6 +43,8 @@ def resolve_web_candidate_to_places(
     for place in known_places:
         if norm_dest and place.destination.strip().casefold() != norm_dest:
             continue
+        if not place.provenance.verified:
+            continue
 
         name_match = _names_match(norm_target, place.name, place.local_name)
         if not name_match:
@@ -51,8 +53,16 @@ def resolve_web_candidate_to_places(
         score = 1  # Name match alone is NOT sufficient if ambiguous
         reasons = ["name_match"]
 
+        if addr_tokens and not place.address:
+            continue
         if addr_tokens and place.address:
-            overlap = addr_tokens & _tokens(place.address)
+            hint_numbers = set(re.findall(r"\b\d+\b", address_hint or ""))
+            place_numbers = set(re.findall(r"\b\d+\b", place.address))
+            if hint_numbers and place_numbers and not hint_numbers & place_numbers:
+                continue
+            overlap = (addr_tokens & _tokens(place.address)) - _tokens(destination)
+            if not overlap:
+                continue
             if overlap:
                 score += 2 * len(overlap)
                 reasons.append(f"address_overlap({len(overlap)})")
@@ -109,7 +119,8 @@ def resolve_web_candidate_to_places(
         )
 
     best_place = top_matches[0][1]
-    coords_ok = best_place.latitude is not None and best_place.longitude is not None
+    coords_ok = (best_place.latitude is not None and best_place.longitude is not None
+                 and -90 <= best_place.latitude <= 90 and -180 <= best_place.longitude <= 180)
     return PlaceEntityMatch(
         candidate_name=candidate_name,
         status=EntityResolutionStatus.RESOLVED,
@@ -148,7 +159,7 @@ def _names_match(norm_target: str, canonical: str, local_name: str | None) -> bo
     for cand in candidates:
         if not cand:
             continue
-        if norm_target == cand or norm_target in cand or cand in norm_target:
+        if norm_target.removeprefix("the ") == cand.removeprefix("the "):
             return True
     return False
 

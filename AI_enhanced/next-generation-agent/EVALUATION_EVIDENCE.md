@@ -94,3 +94,7 @@ The [L01 report](../../backend/evals/reports/pa05_live_l01_chicago_v1/) binds cl
 ## PA-05 — L01 live retest evidence
 
 The [v2 report](../../backend/evals/reports/pa05_live_l01_chicago_v2/) binds clean code `7852ca60a089da4ec82ba2bb930699c9de6c3b81`. One authorized retest returned incomplete without a draft. [Independent review](../../backend/evals/reports/pa05_live_l01_chicago_v2/failure_analysis.md) records usage and limitations. The run did not exercise routing or fallback. The v1 report remains unchanged.
+
+## PA-05 — Research pipeline evidence
+
+The [phase closeout](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--research-pipeline-closeout) separates confirmed code defects from historical provider observations. [Mock Transport and runtime tests](../../backend/tests/test_pa05_research_pipeline.py) verify public goal projection, named lookup, provider diagnostics and privacy boundaries. Historical L01 reports remain unchanged. No real provider probe was executed.

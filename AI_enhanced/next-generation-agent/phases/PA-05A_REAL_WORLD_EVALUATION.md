@@ -357,3 +357,31 @@ The run took 77.519 s, used 12 main attempts and no summaries, and recorded six 
 The Owner authorized one additional L01 run with a USD 0.50 budget. The isolated evaluation uses KEY1 for places and geocoding, KEY2 for routing, and KEY0 as a bounded fallback after authentication or rate-limit errors. All keys are included in redaction. No secrets are stored in the repository.
 
 The [v2 report](../../../backend/evals/reports/pa05_live_l01_chicago_v2/) binds clean code SHA `7852ca60a089da4ec82ba2bb930699c9de6c3b81`. Runtime remained incomplete with no draft after 79.403 seconds. It used 12 main attempts and no summaries. Six place operations, one search and one fetch were recorded. No route or key fallback occurred, so KEY2 availability was not verified. Estimated model cost was USD 0.005792–0.011584. Actual billing and remaining quota are unknown. The [case review](../../../backend/evals/reports/pa05_live_l01_chicago_v2/failure_analysis.md) preserves the limitations. No further run occurred.
+
+## PA-05 — Research pipeline closeout
+
+Full L01 evaluation is paused. The original [v1](../../../backend/evals/reports/pa05_live_l01_chicago_v1/) and [v2](../../../backend/evals/reports/pa05_live_l01_chicago_v2/) reports remain unchanged. No live calls were made for this closeout.
+
+### Confirmed code paths and historical evidence
+
+- The L01 request supplied six structured checks for two locations and their hours and adult prices. Its goal omitted the names. The model received the redacted goal and a brief, while the checks stayed server-side. The previous brief also registered unique member interests as private, which can redact words inside a public place name. The historical trace does not retain the full model prompt. This finding follows from the reviewed code path.
+- V1 and v2 show broad searches returning 30 candidates, named searches returning empty, and a web-only unlocated candidate. The candidate lookup skipped external lookup whenever any workspace place existed. The Places adapter defaulted to tourism.sights without an explicit category. This is a plausible contributor to empty named searches. The historical records cannot establish the provider's underlying data or the exact reason for each empty response.
+- Both traces show a Places timeout and a Fetch timeout. Historical counters are logical operations. Exact HTTP counts, timings and individual provider billing are unknown. No routing was requested. The original diagnostics could label a timeout as category mismatch.
+
+### Changes and deterministic evidence
+
+Public requirements are explicitly opted in by the caller and remain the same six completion checks. The projection protects identifiers, credentials and private constraint values. Exact public names can be searched only as complete authorized names. The runtime still guards arbitrary research queries. Sync and async tests capture the actual model message and verify the checks are not duplicated.
+
+Candidate lookup now checks for the named entity rather than the existence of any cached place. Exact lookup preserves the full name and searches documented POI categories within the destination boundary. Resolution requires a verified geographic record, a matching name or local alias, valid coordinates for navigation, and compatible address evidence when provided. Ambiguous or unlocated candidates remain unresolved. This search cannot guarantee complete OSM coverage or exact identity for every branch.
+
+Opt-in HTTP diagnostics record stage, status, outcome and elapsed time without URLs, query text, headers or bodies. They distinguish geocoding, places, details, routing, search and fetch. Router diagnostics distinguish provider errors from local category filtering. Future authorized live runs can save the HTTP records; historical traces cannot be retroactively reconstructed.
+
+The [focused tests](../../../backend/tests/test_pa05_research_pipeline.py) use Mock Transport and scripted runtime boundaries. The Planner and PA-05 suite excluding PostgreSQL tests passed 223 tests. pip check passed. The PostgreSQL test could not authenticate with the available local credentials and remains unverified. No paid calls, full live run, model changes or budget increases occurred.
+
+### Proposed minimal live probe, awaiting separate Owner authorization
+
+Use public L01 place names only, without model inference or reference answers. Make at most two city geocodes and two named Places requests with limit 20, one Details request for a returned ID, and one two-point short-distance Routing request only if both coordinates are verified. Stop on authentication or rate-limit errors without key rotation or retries. Allow one Search and one Fetch on a public result URL if available. Maximum eight HTTP requests and zero model calls. Skip dependent steps when evidence is absent.
+
+At [Geoapify published rates](https://www.geoapify.com/pricing-details/), the simple path is approximately 6 credits before any additional detail features or long-route charges. Actual credits and account balance are unknown. At [DeepSeek published rates](https://api-docs.deepseek.com/quick_start/pricing/), Search and Fetch together cost up to USD 0.0015 for two successful standalone requests. No dollar conversion for Geoapify credits is assumed. Confirm actual account limits before any probe.
+
+Acceptance requires per-stage status and latency, verified name/address and coordinates or an explicit unresolved result, directional route evidence if available, and separate search/fetch outcomes. A successful probe would establish provider-path behavior for those requests only. It would not establish end-to-end planning success. Await Architect review and separate Owner authorization.

@@ -854,6 +854,8 @@ def build_planner_tools(
         fetched: tuple[PlaceEvidence, ...],
         address_hint: str | None,
         source_url: str | None,
+        lookup_errors: list[dict[str, str]],
+        lookup_status: str | None,
     ) -> dict[str, Any]:
         def _write() -> PlaceEntityMatch:
             for p in fetched:
@@ -889,7 +891,17 @@ def build_planner_tools(
             "coordinates_verified": match.coordinates_verified,
             "source_url": match.source_url,
             "reason": match.reason,
+            "lookup_status": lookup_status,
+            "lookup_errors": lookup_errors,
         }
+
+    def _candidate_has_location(brief, candidate_name, address_hint, source_url):
+        match = resolve_web_candidate_to_places(
+            candidate_name=candidate_name.strip(), destination=brief.destination,
+            known_places=tuple(workspace.evidence_by_place_id.values()),
+            address_hint=address_hint, source_url=source_url,
+        )
+        return match.navigable
 
     def _get_place_details_sync(
         place_id: str | None = None,
@@ -915,10 +927,12 @@ def build_planner_tools(
 
         if candidate_name and candidate_name.strip():
             fetched: tuple[PlaceEvidence, ...] = ()
-            if not workspace.evidence_by_place_id:
-                fetched, _, _ = router.search_places(
+            lookup_errors, lookup_status = [], None
+            if not _candidate_has_location(brief, candidate_name, address_hint, source_url):
+                fetched, lookup_errors, lookup_status = router.search_places(
                     destination=brief.destination,
                     query=candidate_name.strip(),
+                    exact_name=True,
                     limit=10,
                 )
             return _resolve_and_commit_candidate(
@@ -927,6 +941,8 @@ def build_planner_tools(
                 fetched=fetched,
                 address_hint=address_hint,
                 source_url=source_url,
+                lookup_errors=lookup_errors,
+                lookup_status=lookup_status,
             )
 
         return {
@@ -958,10 +974,12 @@ def build_planner_tools(
 
         if candidate_name and candidate_name.strip():
             fetched: tuple[PlaceEvidence, ...] = ()
-            if not workspace.evidence_by_place_id:
-                fetched, _, _ = await router.asearch_places(
+            lookup_errors, lookup_status = [], None
+            if not _candidate_has_location(brief, candidate_name, address_hint, source_url):
+                fetched, lookup_errors, lookup_status = await router.asearch_places(
                     destination=brief.destination,
                     query=candidate_name.strip(),
+                    exact_name=True,
                     limit=10,
                 )
             return _resolve_and_commit_candidate(
@@ -970,6 +988,8 @@ def build_planner_tools(
                 fetched=fetched,
                 address_hint=address_hint,
                 source_url=source_url,
+                lookup_errors=lookup_errors,
+                lookup_status=lookup_status,
             )
 
         return {

@@ -28,6 +28,7 @@ from .contracts import (
     WebSearchHit,
 )
 from .evidence import EvidenceStore
+from .entity_resolution import resolve_web_candidate_to_places
 from .place_query import (
     build_empty_search_diagnostics,
     normalize_place_category,
@@ -52,6 +53,14 @@ from .security import (
     canonicalize_url,
     sanitize_and_guard_outbound_query,
     validate_public_http_url,
+)
+
+# Places requires categories even for a name search. Include the main POI
+# families so exact lookup does not inherit the discovery tourism filter.
+_NAMED_PLACE_CATEGORIES = (
+    "tourism", "entertainment", "catering", "commercial", "leisure",
+    "heritage", "religion", "natural", "education", "accommodation",
+    "office", "healthcare", "service", "public_transport",
 )
 
 
@@ -142,6 +151,14 @@ class AdaptiveResearchRouter:
                 self._budget.http_timeout_seconds
             )
         return self._budget.http_timeout_seconds
+
+    def _guard_place_query(self, query: str, exact_name: bool) -> str:
+        # Only a complete, explicitly public place name may use this path.
+        # The registry still checks query shape and credential/PII patterns.
+        registry = self._protected
+        if exact_name and query.strip().casefold() in registry.public_place_names:
+            registry = ProtectedDataRegistry()
+        return sanitize_and_guard_outbound_query(query, protected_registry=registry)
 
     def _can_commit(self) -> bool:
         if self._lifecycle is not None:
@@ -1351,6 +1368,7 @@ class AdaptiveResearchRouter:
         longitude: float | None = None,
         radius_m: int | None = None,
         limit: int = 12,
+        exact_name: bool = False,
     ) -> tuple[tuple[PlaceEvidence, ...], list[dict[str, str]], str]:
         try:
             self._guard_place_filters(category, tags)
@@ -1359,9 +1377,7 @@ class AdaptiveResearchRouter:
             return (), [{"code": exc.code, "message": exc.message}], "blocked"
         if query and query.strip():
             try:
-                query = sanitize_and_guard_outbound_query(
-                    query, protected_registry=self._protected
-                )
+                query = self._guard_place_query(query, exact_name)
             except SecurityBoundaryError as exc:
                 self.usage.blocked_security_requests += 1
                 return (), [{"code": exc.code, "message": exc.message}], "blocked"
@@ -1381,13 +1397,20 @@ class AdaptiveResearchRouter:
 
         errors: list[dict[str, str]] = []
         found: list[PlaceEvidence] = []
+        geo_received_count = 0
+        geo_filtered_count = 0
         seen_ids: set[str] = set()
         norm_cat = normalize_place_category(category)
         norm_q = normalize_place_query(query, destination=destination)
-        effective_query = norm_q.destination_stripped_query or norm_q.normalized_query or None
+        effective_query = query.strip() if exact_name and query else (
+            norm_q.destination_stripped_query or norm_q.normalized_query or None)
 
         def _append_unique(items: Sequence[PlaceEvidence]) -> None:
             for p in items:
+                if exact_name and not resolve_web_candidate_to_places(
+                    candidate_name=effective_query or "", destination=destination, known_places=(p,)
+                ).navigable:
+                    continue
                 if p.place_id not in seen_ids:
                     seen_ids.add(p.place_id)
                     found.append(p)
@@ -1438,21 +1461,24 @@ class AdaptiveResearchRouter:
 
         # 2. Optional live/mocked Geoapify Places v2 adapter when configured and needed
         if self._geo_provider is not None and (
-            not found or (latitude is not None and longitude is not None)
+            exact_name or not found or (latitude is not None and longitude is not None)
         ):
-            geo_cats = norm_cat.provider_categories if norm_cat.raw_category else ()
+            geo_cats = _NAMED_PLACE_CATEGORIES if exact_name else (
+                norm_cat.provider_categories if norm_cat.raw_category else ())
             geo_results = _query_geo(effective_query, geo_cats)
+            geo_received_count = len(geo_results)
             if norm_cat.raw_category and not norm_cat.is_provider_taxonomy:
                 geo_results = tuple(
                     p for p in geo_results if place_matches_category(p, norm_cat)[0]
                 )
+            geo_filtered_count = geo_received_count - len(geo_results)
             _append_unique(geo_results)
 
         # 3. At most ONE bounded technical fallback when strict search returns empty
         #    (never relaxes destination, meal_only, tags, or explicit geo bounds).
         fallback_used = False
         fallback_reason: str | None = None
-        if not found and (
+        if not exact_name and not found and (
             (norm_cat.raw_category and norm_cat.supported and norm_cat.canonical_category != "restaurant")
             or (effective_query and len(norm_q.destination_stripped_tokens) >= 2)
         ):
@@ -1482,6 +1508,9 @@ class AdaptiveResearchRouter:
                     _append_unique(_query_geo(relaxed_q, ()))
 
         diag_meta = {
+            "lookup_mode": "exact_name" if exact_name else "discovery",
+            "provider_received_count": geo_received_count,
+            "category_filtered_count": geo_filtered_count,
             "original_query": norm_q.raw_query,
             "normalized_query": norm_q.normalized_query or None,
             "destination_stripped_query": (
@@ -1507,6 +1536,10 @@ class AdaptiveResearchRouter:
                     fallback_used=fallback_used,
                 )
             )
+            if errors:
+                diag_meta["empty_reason"] = "provider_error"
+            elif geo_filtered_count:
+                diag_meta["empty_reason"] = "candidate_category_mismatch"
         with self._lock:
             self.last_place_search_diagnostics = diag_meta
 
@@ -1561,6 +1594,7 @@ class AdaptiveResearchRouter:
         longitude: float | None = None,
         radius_m: int | None = None,
         limit: int = 12,
+        exact_name: bool = False,
     ) -> tuple[tuple[PlaceEvidence, ...], list[dict[str, str]], str]:
         """Native async place discovery: bounded sync cache reader + async Geoapify (FIX-01)."""
         if self._lifecycle is not None:
@@ -1572,9 +1606,7 @@ class AdaptiveResearchRouter:
             return (), [{"code": exc.code, "message": exc.message}], "blocked"
         if query and query.strip():
             try:
-                query = sanitize_and_guard_outbound_query(
-                    query, protected_registry=self._protected
-                )
+                query = self._guard_place_query(query, exact_name)
             except SecurityBoundaryError as exc:
                 self.usage.blocked_security_requests += 1
                 return (), [{"code": exc.code, "message": exc.message}], "blocked"
@@ -1595,13 +1627,20 @@ class AdaptiveResearchRouter:
 
         errors: list[dict[str, str]] = []
         found: list[PlaceEvidence] = []
+        geo_received_count = 0
+        geo_filtered_count = 0
         seen_ids: set[str] = set()
         norm_cat = normalize_place_category(category)
         norm_q = normalize_place_query(query, destination=destination)
-        effective_query = norm_q.destination_stripped_query or norm_q.normalized_query or None
+        effective_query = query.strip() if exact_name and query else (
+            norm_q.destination_stripped_query or norm_q.normalized_query or None)
 
         def _append_unique(items: Sequence[PlaceEvidence]) -> None:
             for p in items:
+                if exact_name and not resolve_web_candidate_to_places(
+                    candidate_name=effective_query or "", destination=destination, known_places=(p,)
+                ).navigable:
+                    continue
                 if p.place_id not in seen_ids:
                     seen_ids.add(p.place_id)
                     found.append(p)
@@ -1697,20 +1736,23 @@ class AdaptiveResearchRouter:
 
         # 2. Optional async Geoapify Places v2 adapter
         if self._geo_provider is not None and (
-            not found or (latitude is not None and longitude is not None)
+            exact_name or not found or (latitude is not None and longitude is not None)
         ):
-            geo_cats = norm_cat.provider_categories if norm_cat.raw_category else ()
+            geo_cats = _NAMED_PLACE_CATEGORIES if exact_name else (
+                norm_cat.provider_categories if norm_cat.raw_category else ())
             geo_results = await _aquery_geo(effective_query, geo_cats)
+            geo_received_count = len(geo_results)
             if norm_cat.raw_category and not norm_cat.is_provider_taxonomy:
                 geo_results = tuple(
                     p for p in geo_results if place_matches_category(p, norm_cat)[0]
                 )
+            geo_filtered_count = geo_received_count - len(geo_results)
             _append_unique(geo_results)
 
         # 3. At most ONE bounded technical fallback when strict search returns empty
         fallback_used = False
         fallback_reason: str | None = None
-        if not found and (
+        if not exact_name and not found and (
             (norm_cat.raw_category and norm_cat.supported and norm_cat.canonical_category != "restaurant")
             or (effective_query and len(norm_q.destination_stripped_tokens) >= 2)
         ):
@@ -1741,6 +1783,9 @@ class AdaptiveResearchRouter:
                         _append_unique(await _aquery_geo(relaxed_q, ()))
 
         diag_meta = {
+            "lookup_mode": "exact_name" if exact_name else "discovery",
+            "provider_received_count": geo_received_count,
+            "category_filtered_count": geo_filtered_count,
             "original_query": norm_q.raw_query,
             "normalized_query": norm_q.normalized_query or None,
             "destination_stripped_query": (
@@ -1766,6 +1811,10 @@ class AdaptiveResearchRouter:
                     fallback_used=fallback_used,
                 )
             )
+            if errors:
+                diag_meta["empty_reason"] = "provider_error"
+            elif geo_filtered_count:
+                diag_meta["empty_reason"] = "candidate_category_mismatch"
         with self._lock:
             self.last_place_search_diagnostics = diag_meta
 
