@@ -6,7 +6,7 @@
       "purpose": "Build and release controls use one locked dependency closure, explicit CI provenance, a controlled CW-07 forward schema decision, and digest-pinned rollback-aware deployment.",
       "entrypoints": [
         {
-          "path": ".github/workflows/release-daily-v040.yml",
+          "path": ".github/workflows/release-ec2.yml",
           "needle": "Release — Cadensy V040 Daily",
           "role": "single protected daily release entry point"
         },

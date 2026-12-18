@@ -286,11 +286,12 @@ jobs:
           mkdir -p "$(dirname "$BACKEND_JUNIT_XML")"
           mapfile -t shard_files < <(python - <<'PY'
           import os
-          from pathlib import Path
+          import subprocess
 
           shard_idx = int(os.environ["SHARD_INDEX"]) - 1
           shard_total = int(os.environ["SHARD_TOTAL"])
-          files = sorted(str(p) for p in Path("tests").rglob("test_*.py"))
+          out = subprocess.check_output(["python", "-m", "pytest", "--collect-only", "-q"], text=True)
+          files = sorted({line.split("::", 1)[0] for line in out.splitlines() if "::" in line})
           selected = files[shard_idx::shard_total]
           assert selected, f"No test files assigned to shard {shard_idx + 1}/{shard_total}"
           for item in selected:
