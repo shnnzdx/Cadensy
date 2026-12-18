@@ -33,6 +33,40 @@ def diagnostics_active():
     return _events.get() is not None
 
 
+def _request_shape(request):
+    """Describe only the structure of URL parameters. Never retain their text."""
+    params = request.url.params
+    spatial = params.get("filter", "")
+    prefix = spatial.partition(":")[0].lower()
+    mode = prefix if prefix in {"circle", "place", "rect", "polygon"} else (
+        "other" if spatial else "none")
+    radius = None
+    if mode == "circle":
+        parts = spatial.partition(":")[2].split(",")
+        if len(parts) == 3 and parts[2].isdigit() and len(parts[2]) <= 6:
+            radius = int(parts[2])
+    timeout = request.extensions.get("timeout", {})
+    timeout = timeout if isinstance(timeout, dict) else {}
+    return {
+        "query_in_url": any(key in params for key in ("text", "name", "q", "query")),
+        "category_count": len([part for part in params.get("categories", "").split(",") if part]),
+        "spatial_filter": mode,
+        "radius_m": radius,
+        "timeout_seconds": {key: value if type(value) in (int, float) and 0 <= value <= 3600 else None
+                            for key in ("connect", "read", "write", "pool")
+                            for value in (timeout.get(key),)},
+    }
+
+
+def _error_type(error):
+    for cls in (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout,
+                httpx.TimeoutException, asyncio.CancelledError, httpx.ConnectError,
+                httpx.ReadError, httpx.WriteError, httpx.HTTPError):
+        if isinstance(error, cls):
+            return cls.__name__
+    return None
+
+
 def _record(request, started, response=None, error=None):
     events = _events.get()
     if events is None or len(events) >= 256:
@@ -55,6 +89,7 @@ def _record(request, started, response=None, error=None):
             pass
     events.append({"stage": _STAGES.get((request.url.host, request.url.path), "other"),
                    "status_code": status, "outcome": outcome,
+                   "exception_type": _error_type(error), "request_shape": _request_shape(request),
                    "elapsed_ms": round((monotonic() - started) * 1000, 2)})
 
 

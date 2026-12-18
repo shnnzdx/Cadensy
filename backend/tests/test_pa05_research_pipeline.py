@@ -184,7 +184,8 @@ def test_http_diagnostics_observe_real_adapters_with_mock_transport():
         asyncio.run(exercise())
     assert [e["stage"] for e in events] == ["geocoding", "places", "details", "routing", "search", "fetch"]
     assert events[-2]["outcome"] == "empty" and events[-1]["outcome"] == "timeout"
-    assert all(set(e) == {"stage", "status_code", "outcome", "elapsed_ms"} for e in events)
+    assert all(set(e) == {"stage", "status_code", "outcome", "elapsed_ms",
+                          "exception_type", "request_shape"} for e in events)
     assert all(e["elapsed_ms"] >= 0 for e in events)
 
 
