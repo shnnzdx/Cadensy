@@ -1,0 +1,28 @@
+# PA-05E.4.1 Isolated Chicago Semantic Planning Probe
+
+The Owner authorized the separately frozen probe after PA-05E.4 acceptance. The one-time run stopped after one model request because the response's reported model identifier did not match the requested identifier. The remaining two attempts were not used. No automatic retries or full L01 execution occurred.
+
+## Result
+
+| Stage | Observed |
+| --- | --- |
+| Transport and response | 1/1 |
+| JSON and schema | 1/1 |
+| Semantic validation | 1/1 |
+| Required dispositions and dates | 2/2 places, 2/2 dates |
+| Duration decisions | 2/2 explicit, both insufficient basis |
+| Scheduling-ready | 0/1 |
+| Optimizer / provisional draft | Not invoked |
+| Travel HTTP / retries / full L01 | 0 / 0 / 0 |
+| Reported model match | False |
+| Reported tokens | 1080 input, 427 output |
+
+The requested model and frozen message were checked at the HTTP boundary. The execution recorded only the model-match boolean, so the exact returned identifier and whether it denotes an alias are unknown. The model was permitted to estimate durations and instead requested more information. The response described no confirmed prices or opening hours in its structured fields. Manual review found relevant purposes and distinct dates, with duration uncertainty unresolved.
+
+The three-sample screening criteria cannot be evaluated from one sample. Actual billing is unavailable in the returned usage metadata. The local default model differed from the frozen model, so the evaluation adapter explicitly bound the authorized model and the wire gate verified it. The production default was unchanged.
+
+## Evidence and safety
+
+The [sanitized record](../../../backend/evals/reports/pa05e41_semantic_probe_evidence_v1/summary.json) contains counts, stage results and hashes. The original run directory and its one-time marker remain local and must not be reused. The original response text and credentials are not included in the committed evidence.
+
+The execution runner enforces the frozen manifest, an exclusive output directory, one request per reservation, three attempts maximum, zero SDK retries, no tools, and the exact model endpoint and request body. It stops on a reported model mismatch. A new run requires separate review and authorization. Investigate the response identifier and provider alias behavior before considering any further experiment.

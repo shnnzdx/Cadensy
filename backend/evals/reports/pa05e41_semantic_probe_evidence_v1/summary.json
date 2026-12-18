@@ -1,0 +1,66 @@
+{
+  "experiment": "PA-05E.4.1",
+  "state": "STOPPED_INTEGRITY_REVIEW",
+  "stop_reason": "reported_model_identifier_mismatch",
+  "requested_model": "deepseek-v4-flash",
+  "returned_identifier": "not_retained",
+  "attempt_ceiling": 3,
+  "unused_attempts": 2,
+  "summary": {
+    "attempts_reserved": 1,
+    "model_http_requests": 1,
+    "travel_provider_http": 0,
+    "automatic_retries": 0,
+    "stopped": true,
+    "elapsed_seconds": 3.27,
+    "results_written": 1,
+    "full_l01_runs": 0
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "transport_success": true,
+      "response_received": true,
+      "parse_success": true,
+      "schema_success": true,
+      "semantic_success": true,
+      "scheduling_ready": false,
+      "http_requests": 1,
+      "reported_model_matches": false,
+      "integrity_stop": true,
+      "usage": {
+        "input_tokens": 1080,
+        "output_tokens": 427,
+        "total_tokens": 1507
+      },
+      "quality": {
+        "semantic_valid": true,
+        "required_dispositions": 2,
+        "scheduled_places": 2,
+        "covered_dates": 2,
+        "duration_decisions": 2,
+        "estimated_durations": 0,
+        "unknown_durations": 2
+      },
+      "pending_codes": [
+        "duration_unresolved"
+      ],
+      "scheduling": {
+        "attempted": false,
+        "provisional_draft": false,
+        "independently_valid": false,
+        "full_completion": false
+      }
+    }
+  ],
+  "billing_usd": "unavailable",
+  "source_sha256": {
+    "attempt-1.json": "d795c22f703c19cacc21e84482aea43d7b89b0525b77bac9bca3495119829845",
+    "manifest.json": "64a6f436ed5798b78e4039422643f926ac81004294f9abecceb66b03647c4191",
+    "result-1.json": "4780a3d8fc0c869ff47f55b299b58935e9039817a8ac8891edfd6ee035faeae1",
+    "stopped": "d130437852eb330d952787bd8738983b2b2e2ef6ee4f2ef2f86e6bd8eae30b4b",
+    "summary.json": "525447183824d0dcbadbf8b9a2b9fd615325e001351bb7a9401545ee3078ca6c"
+  },
+  "execution_runner_sha256": "d68425476292d44c607f624698b1c024c5abd2195d33da827b768c73463cf1c2",
+  "note": "Source hashes were computed after execution. Raw proposal and credentials are excluded."
+}
