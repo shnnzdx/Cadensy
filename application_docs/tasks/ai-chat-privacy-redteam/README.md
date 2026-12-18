@@ -2,9 +2,9 @@
 
 *Bounded research task charter — evaluating indirect privacy leakage in group-facing PydanticAI chat when raw private preferences are already excluded from LLM context.*
 
-**Status:** Task charter opened (2026-12-18), delegated from [PE-10 Inference Protection](../preference-experience-v2/02-inference-protection-pe10/README.md). Research synthesis, red-teaming protocol execution, and implementation are **NOT RUN**. This record does not authorize production coding, paid API calls, merge, or deployment.
+**Status:** Task charter opened (2026-12-18), delegated from [PE-10 Inference Protection](../preference-experience-v2/01-core-delivery/README.md#4-pe-10--inference-protection-architecture-threat-model--delivery-2026-12-18). Research synthesis, red-teaming protocol execution, and implementation are **NOT RUN**. This record does not authorize production coding, paid API calls, merge, or deployment.
 
-[Application index](../../README.md) · [PE-10 Inference Protection](../preference-experience-v2/02-inference-protection-pe10/README.md) · [Preference Experience V2](../preference-experience-v2/README.md)
+[Application index](../../README.md) · [PE-10 Inference Protection](../preference-experience-v2/01-core-delivery/README.md#4-pe-10--inference-protection-architecture-threat-model--delivery-2026-12-18) · [Preference Experience V2](../preference-experience-v2/README.md)
 
 ## 1. Context & Settled Architecture (Do Not Reopen)
 

@@ -209,7 +209,7 @@ class AgentUnavailable(Exception):
 class SafeContext:
     """能交给模型的全部东西。
 
-    注意这里没有 membership_id、没有姓名、没有偏好原话 ——
+    注意这里没有 membership_id、没有姓名、没有偏好原话、没有私有成员计数 ——
     类型上就装不下, 所以任何 agent 都不可能不小心把它们塞进 prompt。
     """
 
@@ -218,14 +218,14 @@ class SafeContext:
     detail: str
     blocked_by: tuple[str, ...]
     findings: tuple[str, ...]
-    affected_counts: tuple[int, ...]
+    finding_codes: tuple[str, ...] = ()
 
     def as_prompt_block(self) -> str:
         lines = [f"Verdict: {self.path}", self.headline, self.detail]
         if self.blocked_by:
             lines.append("Blocked by: " + "; ".join(self.blocked_by))
-        for text, count in zip(self.findings, self.affected_counts):
-            lines.append(f"- {text} (affects {count} member(s))")
+        for text in self.findings:
+            lines.append(f"- {text}")
         return "\n".join(lines)
 
 
@@ -233,7 +233,7 @@ def safe_context(classification: Classification) -> SafeContext:
     """把判定结果变成"可以给模型看"的东西。
 
     **这是 agent 拿到判定信息的唯一入口。** 别绕过它直接读 Constraint 或数据库,
-    那样私密原话就有路径进 prompt 了。
+    那样私密原话或私有成员计数就有路径进 prompt 了。
     """
     return SafeContext(
         path=classification.path.value,
@@ -241,7 +241,7 @@ def safe_context(classification: Classification) -> SafeContext:
         detail=classification.detail,
         blocked_by=tuple(c.label for c in classification.checks if c.hit),
         findings=tuple(f.safe_text for f in classification.findings),
-        affected_counts=tuple(f.affected_count for f in classification.findings),
+        finding_codes=tuple(f.code for f in classification.findings),
     )
 
 
@@ -406,6 +406,12 @@ def _redact_agent_trace(value: Any) -> Any:
                 "private_note",
                 "preference_text",
                 "raw_preference",
+                "original_text",
+                "affected_count",
+                "affected_counts",
+                "affected_member_count",
+                "maximum_budget",
+                "ideal_budget",
             }:
                 cleaned[key] = "[redacted]"
             else:

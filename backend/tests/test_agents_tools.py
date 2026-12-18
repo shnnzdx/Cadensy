@@ -94,7 +94,10 @@ def test_read_only_trip_tools_return_normal_results(db, full_trip):
     assert facts["destination"] == "Chicago"
     assert facts["member_count"] == 6
     assert classification["classification"]["path"] == "confirm"
-    assert classification["classification"]["findings"][0]["affected_count"] == 1
+    finding = classification["classification"]["findings"][0]
+    assert "affected_count" not in finding
+    assert finding["category"] == "time_window"
+    assert finding["suggested_alternative"]
 
 
 def test_tool_outputs_do_not_expose_member_identity_or_private_preference_text(db, full_trip):

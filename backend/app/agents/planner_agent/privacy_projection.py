@@ -1,21 +1,38 @@
 """Projection of internal validation and outcomes for shared consumers."""
 from dataclasses import replace
 
+from ...domain.trips.probing_defense import (
+    CATEGORY_LABELS,
+    feasible_alternative_for_category,
+    public_category_for_code,
+)
 from .contracts import ValidationFinding
 
 
 def project_validation(report):
     findings = []
+    seen_private: set[tuple[object, str | None]] = set()
     for finding in report.findings:
         code = finding.code
         private = ("CONSTRAINT" in code or "BUDGET" in code or
                    code == "CURRENCY_CONVERSION_MISSING")
         if private:
-            # Preserve error severity even if a warning was encountered first.
-            key = finding.severity
-            if key not in private_seen_set(findings):
-                findings.append(ValidationFinding("REQUIRED_CONSTRAINT_REVIEW", key,
-                                                  "A required constraint needs review."))
+            # Preserve error severity and category-level guidance without counts or thresholds.
+            category = public_category_for_code(code)
+            key = (finding.severity, category)
+            if key not in seen_private:
+                seen_private.add(key)
+                if category and category in CATEGORY_LABELS:
+                    msg = (
+                        f"A required {CATEGORY_LABELS[category]} constraint needs review. "
+                        f"{feasible_alternative_for_category(category)}"
+                    )
+                else:
+                    msg = (
+                        "A required constraint needs review. "
+                        f"{feasible_alternative_for_category(None)}"
+                    )
+                findings.append(ValidationFinding("REQUIRED_CONSTRAINT_REVIEW", finding.severity, msg))
         else:
             # Messages can contain interpolated facts. Codes are the shared contract.
             findings.append(replace(finding, message=f"Validation finding: {code}.",
