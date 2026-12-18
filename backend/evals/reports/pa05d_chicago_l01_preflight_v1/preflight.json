@@ -1,0 +1,49 @@
+{
+  "case": "L01",
+  "baseline_sha": "368c17f2f31eeb0a292176b0b9c7f1f31b631239",
+  "runtime_sha256": "e49002db035702c05acfc22392d58e2ecc6c259150cd4fb74ecdb7788a0b0c98",
+  "baseline_matches": true,
+  "dates": [
+    "2026-12-22",
+    "2026-12-23"
+  ],
+  "dates_valid": true,
+  "configuration_ready": true,
+  "configured_model": "deepseek-v4-flash",
+  "model": "deepseek-v4-flash",
+  "thinking": "disabled",
+  "temperature": 0.2,
+  "max_output_tokens": 2048,
+  "max_main": 12,
+  "max_summary": 3,
+  "deadline_seconds": 120,
+  "research_limits": {
+    "deepseek_search": 6,
+    "deepseek_fetch": 4,
+    "geoapify_places_and_details": 6,
+    "geoapify_routing": 8
+  },
+  "max_research_http": 30,
+  "http_bound_reason": "6 search + 4 fetch + 6 place operations x up to 2 HTTP + 8 routing",
+  "estimated_input_tokens": 480000,
+  "estimated_output_tokens": 30720,
+  "model_usd_100pct_cache_miss": {
+    "off_peak": 0.090432,
+    "peak": 0.180864
+  },
+  "search_fetch_usd_max_estimate": 0.0075,
+  "estimated_total_usd": {
+    "off_peak": 0.097932,
+    "peak": 0.188364
+  },
+  "pricing_source": "https://api-docs.deepseek.com/quick_start/pricing/",
+  "pricing_checked": "2026-12-18",
+  "cost_is_guaranteed_cap": false,
+  "geo_quota_evidence": "Owner confirmed 3000 available on 2026-12-18; subsequent consumption not independently measured",
+  "deepseek_quota_evidence": "Owner confirmed sufficient balance for the estimate on 2026-12-18; hard limits unspecified",
+  "exact_lookup_enabled": true,
+  "automatic_retries": false,
+  "key_rotation": false,
+  "output_exists": false,
+  "configuration_fingerprint": "f386895d59b8e38a5f716d9b4f18068f4c724479e82e53dcbba87a81437fb82d"
+}

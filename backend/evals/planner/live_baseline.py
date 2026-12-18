@@ -199,7 +199,7 @@ class _GeoapifyFailover:
         return self._sync("get_route", **kwargs)
 
 
-def compose_live(case_id: str, *, owner_authorized: bool = False) -> dict:
+def compose_live(case_id: str, *, owner_authorized: bool = False, frozen_exact: bool = False) -> dict:
     """Construct isolated dependencies only. Does not invoke a model or provider."""
     if not owner_authorized:
         raise PermissionError("Live evaluation requires separate Owner authorization")
@@ -207,7 +207,14 @@ def compose_live(case_id: str, *, owner_authorized: bool = False) -> dict:
     if case is None:
         raise ValueError("Unknown synthetic live case")
     config = provider_catalog()["deepseek"]
-    places_key, routing_key, backup_key = _geoapify_live_keys()
+    if frozen_exact:
+        import os
+        places_key, routing_key = (os.environ.get(f"GEOAPIFY_API_KEY{i}", "").strip() for i in (1, 2))
+        if not places_key or not routing_key or places_key == routing_key:
+            raise RuntimeError("Distinct KEY1 and KEY2 are required")
+        backup_key = None
+    else:
+        places_key, routing_key, backup_key = _geoapify_live_keys()
     if (not config.api_key or config.model not in APPROVED_DEEPSEEK_MODELS
             or (config.base_url or "").rstrip("/") != "https://api.deepseek.com"):
         raise RuntimeError("Approved DeepSeek and Geoapify configuration required")
