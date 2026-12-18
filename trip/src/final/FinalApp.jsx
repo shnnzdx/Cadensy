@@ -19,7 +19,7 @@ import { describeInviteJoinError } from './invite-join-flow.js'
 import { clearInviteLink, readInviteLink, rememberInviteLink } from './inviteLinkCache.js'
 import { wechatShareTemplate, writeClipboard } from './inviteShare.js'
 import { clearInviteJoinResume, inviteJoinResumeMatches, markInviteJoinResume } from './inviteJoinResume.js'
-import { preferenceBudgetError, parseOptionalBudget } from './preferenceBudget.js'
+import { budgetErrorMessage, parseBudgetInput, preferenceBudgetError } from './preferenceBudget.js'
 import { ExperienceIcon } from './ExperienceIcon.jsx'
 import {
   ADDITIONAL_CONSTRAINT_KINDS,
@@ -35,8 +35,9 @@ import {
   currencyOptionsForTrip,
   formatCurrencyAmount,
   hydratePreferenceForm,
+  isFxQuoteValidForPair,
   isSelectionActive,
-  preferenceConfirmationError,
+  preferenceSaveBlocker,
   preferenceSavedNotice,
   removeStructuredInterest,
   scaleBudgetGuide,
@@ -886,6 +887,22 @@ function ConstraintParams({ kind, params, onChange, allowedRange = null }) {
   </div>
 }
 
+function blankPreferenceDraft(tripCurrency = 'USD') {
+  return {
+    preferredRange: { start: null, end: null },
+    availableRange: { start: null, end: null },
+    idealBudget: '',
+    maxBudget: '',
+    currency: String(tripCurrency || 'USD').trim().toUpperCase() || 'USD',
+    budgetVisibility: 'planning_only',
+    pace: '',
+    interests: [],
+    interestSelections: [],
+    budgetConversion: null,
+    hardConstraintsConfirmation: '',
+  }
+}
+
 function PreferencesPage() {
   const app = useTripApp()
   const currentTrip = useCurrentTrip()
@@ -897,9 +914,12 @@ function PreferencesPage() {
     return notice
   })
 
-  // Separated state buckets (Task 2L):
-  // 1. Local Preference Draft
-  const [form, setForm] = useState(app.preferences)
+  const scopeKey = `${currentTrip?.id || ''}:${app.membershipId || ''}:${app.currentUser?.id || ''}`
+  const tripCurrency = String(currentTrip?.currency || 'USD').trim().toUpperCase() || 'USD'
+
+  // Separated state buckets (Task 2L / FE-02):
+  // 1. Local Preference Draft (isolated per Trip + Membership; never leaks previous trip)
+  const [form, setForm] = useState(() => blankPreferenceDraft(tripCurrency))
   const [availabilityMode, setAvailabilityMode] = useState('full')
   const [constraints, setConstraints] = useState([])
   const [conflicts, setConflicts] = useState([])
@@ -909,6 +929,7 @@ function PreferencesPage() {
   const [interestCapNotice, setInterestCapNotice] = useState('')
   const [budgetError, setBudgetError] = useState('')
   const [confirmationError, setConfirmationError] = useState('')
+  const [saveBlockError, setSaveBlockError] = useState('')
   const [pendingCurrencySwitch, setPendingCurrencySwitch] = useState(null)
   const [draggingSlider, setDraggingSlider] = useState(false)
   const [lockedSliderSpec, setLockedSliderSpec] = useState(null)
@@ -917,16 +938,17 @@ function PreferencesPage() {
   const [prefLoadState, setPrefLoadState] = useState({ status: 'loading', error: '' })
   const [prefReloadNonce, setPrefReloadNonce] = useState(0)
 
-  // 3. Public Destination Knowledge & FX State
-  const [knowledgeState, setKnowledgeState] = useState({ status: 'loading', data: null })
+  // 3. Public Destination Knowledge & FX State (tracks requestedCurrency for FE-03)
+  const [knowledgeState, setKnowledgeState] = useState({
+    status: 'loading',
+    data: null,
+    requestedCurrency: null,
+  })
 
   const dirtyPrefFormRef = useRef(false)
-  const scopeKeyRef = useRef('')
+  const scopeKeyRef = useRef(scopeKey)
   const prefReqSeqRef = useRef(0)
   const dkReqSeqRef = useRef(0)
-
-  const scopeKey = `${currentTrip?.id || ''}:${app.membershipId || ''}:${app.currentUser?.id || ''}`
-  const tripCurrency = String(currentTrip?.currency || 'USD').trim().toUpperCase() || 'USD'
 
   // A plan record can exist before the first generation attempt. Preferences
   // remain editable after generation; saving marks the current plan for refresh.
@@ -936,26 +958,31 @@ function PreferencesPage() {
     end: fromISODate(currentTrip?.preferredEndDate),
   }), [currentTrip?.preferredEndDate, currentTrip?.preferredStartDate])
 
-  // Reset local draft & fence refs cleanly when switching Trip or Membership identity.
+  // Reset local draft & fence refs cleanly when switching Trip or Membership identity (FE-02).
   useEffect(() => {
     if (scopeKeyRef.current !== scopeKey) {
       scopeKeyRef.current = scopeKey
       dirtyPrefFormRef.current = false
       prefReqSeqRef.current += 1
       dkReqSeqRef.current += 1
+      setForm(blankPreferenceDraft(tripCurrency))
+      setAvailabilityMode('full')
       setPendingCurrencySwitch(null)
       setBudgetError('')
       setConfirmationError('')
+      setSaveBlockError('')
       setInterestCapNotice('')
       setCustomInterestInput('')
       setConstraints([])
       setConflicts([])
       setDraft(null)
       setPicking(false)
+      setDraggingSlider(false)
+      setLockedSliderSpec(null)
       setPrefLoadState({ status: 'loading', error: '' })
-      setKnowledgeState({ status: 'loading', data: null })
+      setKnowledgeState({ status: 'loading', data: null, requestedCurrency: null })
     }
-  }, [scopeKey])
+  }, [scopeKey, tripCurrency])
 
   // Load Member Preference Server State (scope-fenced; retryable on error; never overwrites dirty draft).
   useEffect(() => {
@@ -1005,38 +1032,78 @@ function PreferencesPage() {
 
   const activeCurrency = String(form.currency || tripCurrency || 'USD').trim().toUpperCase() || 'USD'
 
-  // Load Public Destination Knowledge + Budget Guide + FX (scope-fenced; non-blocking; never mutates draft).
+  // Load Public Destination Knowledge + Budget Guide + FX (scope-fenced; tracks requestedCurrency for FE-03).
   useEffect(() => {
     if (!currentTrip) return undefined
     const reqSeq = ++dkReqSeqRef.current
     const reqScope = scopeKey
+    const reqCurrency = activeCurrency
     let cancelled = false
-    setKnowledgeState(prev => ({ status: 'loading', data: prev.data }))
-    app.loadDestinationKnowledge(activeCurrency)
+    setKnowledgeState(prev => ({
+      status: 'loading',
+      data: prev.data,
+      requestedCurrency: reqCurrency,
+    }))
+    app.loadDestinationKnowledge(reqCurrency)
       .then(data => {
         if (cancelled || reqScope !== scopeKeyRef.current || reqSeq !== dkReqSeqRef.current) return
-        setKnowledgeState({ status: 'ready', data })
+        setKnowledgeState({ status: 'ready', data, requestedCurrency: reqCurrency })
       })
       .catch(() => {
         if (cancelled || reqScope !== scopeKeyRef.current || reqSeq !== dkReqSeqRef.current) return
-        setKnowledgeState({ status: 'error', data: null })
+        setKnowledgeState({ status: 'error', data: null, requestedCurrency: reqCurrency })
       })
     return () => { cancelled = true }
   }, [activeCurrency, app.loadDestinationKnowledge, currentTrip, scopeKey])
 
-  const set = (key, value) => {
-    dirtyPrefFormRef.current = true
-    setForm(current => ({ ...current, [key]: value }))
-  }
-
+  // All derived values & hooks stay ABOVE any conditional return (FE-02 Rules of Hooks).
   const selections = useMemo(
     () => (Array.isArray(form.interestSelections) ? form.interestSelections : []),
     [form.interestSelections]
   )
   const interestsAtCap = selections.length >= 3
 
+  const dk = knowledgeState.data
+  const fxLoadingForCurrency =
+    knowledgeState.status === 'loading' && knowledgeState.requestedCurrency === activeCurrency
+
+  // FE-04: Incomplete limited availability shows per-day guide only (never falls back to full trip days).
+  const limitedDays = availabilityMode === 'limited'
+    ? calculateParticipationDays(form.availableRange?.start, form.availableRange?.end)
+    : null
+  const isLimitedIncomplete = availabilityMode === 'limited' && limitedDays === null
+  const participationDays = isLimitedIncomplete
+    ? null
+    : (limitedDays || calculateParticipationDays(tripRange.start, tripRange.end) || dk?.trip_duration_days || 1)
+  const guideMode = isLimitedIncomplete ? 'daily_only' : 'total'
+
+  const scaledGuide = useMemo(() => scaleBudgetGuide({
+    guide: dk?.budget_guide,
+    guideToMemberFx: fxLoadingForCurrency ? null : dk?.fx_quotes?.guide_to_member,
+    memberCurrency: activeCurrency,
+    participationDays,
+    guideMode,
+  }), [activeCurrency, dk?.budget_guide, dk?.fx_quotes?.guide_to_member, fxLoadingForCurrency, guideMode, participationDays])
+
+  const liveSliderSpec = useMemo(() => computeSliderSpec({
+    scaledGuide,
+    currency: activeCurrency,
+  }), [activeCurrency, scaledGuide])
+
+  const releaseSliderDrag = () => {
+    setDraggingSlider(false)
+    setLockedSliderSpec(null)
+  }
+
+  const set = (key, value) => {
+    dirtyPrefFormRef.current = true
+    setSaveBlockError('')
+    setForm(current => ({ ...current, [key]: value }))
+  }
+
   const applySelections = nextSelections => {
     dirtyPrefFormRef.current = true
+    setSaveBlockError('')
     setForm(current => ({
       ...current,
       interestSelections: nextSelections,
@@ -1073,6 +1140,7 @@ function PreferencesPage() {
   const handleCurrencySelect = nextCurrency => {
     const cleaned = String(nextCurrency || tripCurrency).trim().toUpperCase()
     if (cleaned === activeCurrency) return
+    setSaveBlockError('')
     if (shouldConfirmCurrencySwitch(form.idealBudget, form.maxBudget)) {
       setPendingCurrencySwitch(cleaned)
       return
@@ -1085,6 +1153,7 @@ function PreferencesPage() {
     if (!pendingCurrencySwitch) return
     dirtyPrefFormRef.current = true
     setBudgetError('')
+    setSaveBlockError('')
     setForm(current => ({
       ...current,
       currency: pendingCurrencySwitch,
@@ -1095,11 +1164,13 @@ function PreferencesPage() {
   }
 
   const cancelCurrencySwitch = () => {
+    setSaveBlockError('')
     setPendingCurrencySwitch(null)
   }
 
   const startDraft = kind => {
     setPicking(false)
+    setSaveBlockError('')
     setDraft({ kind, params: defaultParams(kind), importance: 'required', original_text: '', visibility: 'planning_only' })
   }
 
@@ -1110,50 +1181,65 @@ function PreferencesPage() {
       app.notify(problem)
       return
     }
+    const actionScope = scopeKey
     try {
       const result = await app.addConstraint(draft)
+      if (actionScope !== scopeKeyRef.current) return
       setConstraints(current => [...current, { id: result.id, ...draft }])
       setConflicts(result.conflicts || [])
       setDraft(null)
       setConfirmationError('')
+      setSaveBlockError('')
       app.notify(result.conflicts?.length ? 'Saved — it clashes with parts of the plan' : 'Saved')
     } catch { /* the provider already surfaced it */ }
   }
 
   const drop = async id => {
+    const actionScope = scopeKey
     try {
       await app.deleteConstraint(id)
+      if (actionScope !== scopeKeyRef.current) return
       setConstraints(current => current.filter(entry => entry.id !== id))
       setConflicts(current => current.filter(entry => entry.constraint_id !== id))
     } catch { /* handled upstream */ }
   }
 
   const save = async () => {
-    if (prefLoadState.status === 'error') {
-      app.notify('Retry loading your saved preferences before saving.')
+    if (!currentTrip) return
+    setBudgetError('')
+    setConfirmationError('')
+    setSaveBlockError('')
+
+    const blocker = preferenceSaveBlocker({
+      prefLoadStatus: prefLoadState.status,
+      pendingCurrencySwitch,
+      constraintDraft: draft,
+      idealBudget: form.idealBudget,
+      maxBudget: form.maxBudget,
+      hardConstraintsConfirmation: form.hardConstraintsConfirmation,
+      constraints,
+    })
+    if (blocker) {
+      if (blocker.field === 'budget') {
+        setBudgetError(blocker.message)
+      } else if (blocker.field === 'confirmation') {
+        setConfirmationError(blocker.message)
+      } else {
+        setSaveBlockError(blocker.message)
+        app.notify(blocker.message)
+      }
       return
     }
+
     const availability = availabilityMode === 'full' ? tripRange : form.availableRange
     if (!tripRange.start || !tripRange.end || !availability.start || !availability.end) {
       app.notify('Choose your availability within the Trip Dates')
       return
     }
-    const budgetProblem = preferenceBudgetError(form.idealBudget, form.maxBudget)
-    if (budgetProblem) {
-      setBudgetError(
-        budgetProblem === 'budget_negative'
-          ? 'Budget amounts must be 0 or greater.'
-          : 'Ideal budget must be less than or equal to the maximum budget.'
-      )
-      return
-    }
-    setBudgetError('')
-    const confirmProblem = preferenceConfirmationError(form.hardConstraintsConfirmation, constraints)
-    if (confirmProblem) {
-      setConfirmationError(confirmProblem)
-      return
-    }
-    setConfirmationError('')
+
+    const saveScope = scopeKey
+    const saveTripId = currentTrip.id
+    const savedVisibility = form.budgetVisibility
     try {
       await app.saveMyPreferences(buildPreferenceSavePayload({
         form,
@@ -1162,46 +1248,36 @@ function PreferencesPage() {
         tripCurrency,
         toISODate,
       }))
+      // FE-02: Fence async post-save state & navigation to the originating Trip + Membership scope.
+      if (saveScope !== scopeKeyRef.current) return
       dirtyPrefFormRef.current = false
-      app.submitPreferencesFor(currentTrip.id)
-      app.notify(preferenceSavedNotice(form.budgetVisibility))
-      navigate(tripHref(currentTrip.id, 'plan'), { replace: true })
+      app.submitPreferencesFor(saveTripId)
+      app.notify(preferenceSavedNotice(savedVisibility))
+      navigate(tripHref(saveTripId, 'plan'), { replace: true })
     } catch { /* handled upstream */ }
   }
 
   if (!currentTrip) return <TripShell />
 
-  const dk = knowledgeState.data
   const catalog = dk?.experience_catalog
   const catalogItems = Array.isArray(catalog?.items) ? catalog.items : []
   const destinationLabel = dk?.destination?.canonical_name || currentTrip.destination || 'your destination'
 
-  const effectiveAvailability = availabilityMode === 'full' ? tripRange : form.availableRange
-  const participationDays =
-    calculateParticipationDays(effectiveAvailability?.start, effectiveAvailability?.end) ||
-    calculateParticipationDays(tripRange.start, tripRange.end) ||
-    dk?.trip_duration_days ||
-    1
-
-  const scaledGuide = useMemo(() => scaleBudgetGuide({
-    guide: dk?.budget_guide,
-    guideToMemberFx: dk?.fx_quotes?.guide_to_member,
-    memberCurrency: activeCurrency,
-    participationDays,
-  }), [activeCurrency, dk?.budget_guide, dk?.fx_quotes?.guide_to_member, participationDays])
-
-  const liveSliderSpec = useMemo(() => computeSliderSpec({
-    scaledGuide,
-    currency: activeCurrency,
-  }), [activeCurrency, scaledGuide])
-
   const activeSliderSpec = draggingSlider && lockedSliderSpec ? lockedSliderSpec : liveSliderSpec
   const currencyOptions = currencyOptionsForTrip(tripCurrency, activeCurrency)
-  const memberToTripFx = dk?.fx_quotes?.member_to_trip
+  const rawMemberToTripFx = dk?.fx_quotes?.member_to_trip
+  const memberToTripFxValid =
+    !fxLoadingForCurrency && isFxQuoteValidForPair(rawMemberToTripFx, activeCurrency, tripCurrency)
   const isCrossCurrency = activeCurrency !== tripCurrency
 
-  const idealParsed = parseOptionalBudget(form.idealBudget)
-  const maxParsed = parseOptionalBudget(form.maxBudget)
+  const idealCheck = parseBudgetInput(form.idealBudget)
+  const maxCheck = parseBudgetInput(form.maxBudget)
+  const idealParsed = idealCheck.status === 'valid' ? idealCheck.value : null
+  const maxParsed = maxCheck.status === 'valid' ? maxCheck.value : null
+  const idealAboveSlider =
+    activeSliderSpec.available && idealParsed !== null && idealParsed > activeSliderSpec.max
+  const maxAboveSlider =
+    activeSliderSpec.available && maxParsed !== null && maxParsed > activeSliderSpec.max
 
   const showNeedsPanel =
     form.hardConstraintsConfirmation === 'specific' ||
@@ -1384,7 +1460,12 @@ function PreferencesPage() {
           <div className="tripDatesCard">
             <span>Trip Dates</span>
             <strong>{formatDateRange(tripRange)}</strong>
-            <small>Set by trip organizer · {participationDays} {participationDays === 1 ? 'day' : 'days'} selected</small>
+            <small>
+              Set by trip organizer ·{' '}
+              {isLimitedIncomplete
+                ? 'Choose your limited dates below'
+                : `${participationDays} ${participationDays === 1 ? 'day' : 'days'} selected`}
+            </small>
           </div>
           <fieldset className="availabilityChoice">
             <legend>Are you available for the full trip?</legend>
@@ -1432,7 +1513,11 @@ function PreferencesPage() {
             <div>
               <span className="pe2StepLabel">5 · Local spending</span>
               <h2>Your travel budget</h2>
-              <p className="pe2Subcopy">Approximate total local spending per person for your {participationDays} {participationDays === 1 ? 'day' : 'days'} (excludes flights, accommodation, and personal shopping).</p>
+              <p className="pe2Subcopy">
+                {isLimitedIncomplete
+                  ? 'Approximate local spending per person (select your limited dates above to scale by your days; excludes flights, accommodation, and personal shopping).'
+                  : `Approximate total local spending per person for your ${participationDays} ${participationDays === 1 ? 'day' : 'days'} (excludes flights, accommodation, and personal shopping).`}
+              </p>
             </div>
             <label className="pe2CurrencySelect">
               <span>Currency</span>
@@ -1460,21 +1545,34 @@ function PreferencesPage() {
             </div>
           )}
 
-          {/* Budget Guide Card */}
-          <div className="pe2GuideCard" data-guide-status={scaledGuide.status}>
+          {/* Budget Guide Card (FE-03 FX loading & provenance, FE-04 daily-only fallback) */}
+          <div className="pe2GuideCard" data-guide-status={fxLoadingForCurrency ? 'loading' : scaledGuide.status} data-guide-mode={guideMode}>
             <div className="pe2GuideHeader">
-              <strong>Local spending guide · {participationDays} {participationDays === 1 ? 'day' : 'days'}</strong>
+              <strong>
+                {isLimitedIncomplete
+                  ? 'Daily local spending guide · per day'
+                  : `Local spending guide · ${participationDays} ${participationDays === 1 ? 'day' : 'days'}`}
+              </strong>
               <span className="pe2GuideTag">Estimate, not a guarantee</span>
             </div>
 
-            {(scaledGuide.status === 'available' || scaledGuide.status === 'stale') ? (
+            {fxLoadingForCurrency ? (
+              <p className="pe2MutedNote" data-testid="fx-loading-note">
+                Loading spending guide and reference exchange rates for {activeCurrency}…
+              </p>
+            ) : (scaledGuide.status === 'available' || scaledGuide.status === 'stale') ? (
               <>
                 <div className="pe2GuideHeadline">
                   {formatCurrencyAmount(scaledGuide.totalMin, scaledGuide.currency)} – {formatCurrencyAmount(scaledGuide.totalMax, scaledGuide.currency)}
-                  <small> per person ({scaledGuide.currency})</small>
+                  <small>{isLimitedIncomplete ? ` per person per day (${scaledGuide.currency})` : ` per person (${scaledGuide.currency})`}</small>
                 </div>
+                {isLimitedIncomplete && (
+                  <p className="pe2MutedNote" data-testid="daily-only-guide-note">
+                    Select your start and end dates under “When can you join?” to scale this estimate to your full stay.
+                  </p>
+                )}
                 {scaledGuide.status === 'stale' && (
-                  <p className="pe2WarnNote">Guide reference data is past its freshness window and shown for rough orientation only.</p>
+                  <p className="pe2WarnNote">Guide reference data is past its freshness window and shown for rough orientation only. Enter exact amounts manually below.</p>
                 )}
                 <div className="pe2GuideBreakdown">
                   <div>
@@ -1493,7 +1591,21 @@ function PreferencesPage() {
                 <p className="pe2GuideMeta">
                   Excludes flights, accommodation, and personal shopping.
                   {scaledGuide.provenance?.as_of_date ? ` As of ${scaledGuide.provenance.as_of_date}.` : ''}
-                  {scaledGuide.fxRate ? ` Converted from ${scaledGuide.guideCurrency} at reference rate 1 ${scaledGuide.guideCurrency} = ${Number(scaledGuide.fxRate).toFixed(4)} ${scaledGuide.currency}.` : ''}
+                  {scaledGuide.fxRate ? (
+                    <>
+                      {' '}Converted from {scaledGuide.guideCurrency} at reference rate 1 {scaledGuide.guideCurrency} = {Number(scaledGuide.fxRate).toFixed(4)} {scaledGuide.currency}
+                      {scaledGuide.fxQuote?.as_of_date ? ` (as of ${scaledGuide.fxQuote.as_of_date}` : ''}
+                      {scaledGuide.fxQuote?.source_name ? (
+                        <>
+                          {scaledGuide.fxQuote?.as_of_date ? ', ' : ' ('}
+                          {scaledGuide.fxQuote.source_url ? (
+                            <a href={scaledGuide.fxQuote.source_url} target="_blank" rel="noreferrer">{scaledGuide.fxQuote.source_name}</a>
+                          ) : scaledGuide.fxQuote.source_name}
+                        </>
+                      ) : null}
+                      {(scaledGuide.fxQuote?.as_of_date || scaledGuide.fxQuote?.source_name) ? ').' : '.'}
+                    </>
+                  ) : null}
                 </p>
                 {scaledGuide.provenance?.sources?.length > 0 && (
                   <div className="pe2GuideSources">
@@ -1516,31 +1628,44 @@ function PreferencesPage() {
             )}
           </div>
 
-          {/* Independent Ideal & Maximum Budget Sliders + Exact Input */}
+          {/* Independent Ideal & Maximum Budget Sliders + Exact Input (FE-05) */}
           <div className="pe2BudgetControls">
             <div className="pe2BudgetField">
               <div className="pe2BudgetFieldHead">
                 <label htmlFor="pe2-ideal-budget">Ideal total budget ({activeCurrency})</label>
-                {form.idealBudget !== '' && (
-                  <button
-                    type="button"
-                    className="pe2ClearBtn"
-                    onClick={() => { setBudgetError(''); set('idealBudget', '') }}
-                  >Clear</button>
-                )}
+                <div className="pe2BudgetFieldMeta">
+                  <span className="pe2BudgetValueState" data-testid="ideal-budget-state">
+                    {idealCheck.status === 'blank'
+                      ? 'Not set'
+                      : idealCheck.status === 'invalid'
+                        ? 'Invalid'
+                        : formatCurrencyAmount(idealParsed, activeCurrency)}
+                  </span>
+                  {form.idealBudget !== '' && (
+                    <button
+                      type="button"
+                      className="pe2ClearBtn"
+                      onClick={() => { setBudgetError(''); set('idealBudget', '') }}
+                    >Clear</button>
+                  )}
+                </div>
               </div>
               {activeSliderSpec.available && (
                 <input
                   type="range"
-                  className="pe2Slider"
+                  className={cx('pe2Slider', idealParsed === null && 'unset')}
+                  data-unset={idealParsed === null ? 'true' : 'false'}
                   aria-label={`Ideal total budget slider (${activeCurrency})`}
+                  aria-valuetext={idealParsed === null ? 'Not set' : formatCurrencyAmount(idealParsed, activeCurrency)}
                   min={activeSliderSpec.min}
                   max={activeSliderSpec.max}
                   step={activeSliderSpec.step}
                   value={idealParsed === null ? 0 : Math.min(activeSliderSpec.max, Math.max(0, idealParsed))}
                   onPointerDown={() => { setDraggingSlider(true); setLockedSliderSpec(liveSliderSpec) }}
-                  onPointerUp={() => { setDraggingSlider(false); setLockedSliderSpec(null) }}
-                  onBlur={() => { setDraggingSlider(false); setLockedSliderSpec(null) }}
+                  onPointerUp={releaseSliderDrag}
+                  onPointerCancel={releaseSliderDrag}
+                  onKeyUp={releaseSliderDrag}
+                  onBlur={releaseSliderDrag}
                   onChange={e => {
                     setBudgetError('')
                     set('idealBudget', e.target.value)
@@ -1558,31 +1683,49 @@ function PreferencesPage() {
                   set('idealBudget', e.target.value)
                 }}
               />
+              {idealAboveSlider && (
+                <small className="pe2MutedNote" data-testid="ideal-above-slider">
+                  Above slider range ({formatCurrencyAmount(activeSliderSpec.max, activeCurrency)}) — exact amount preserved.
+                </small>
+              )}
             </div>
 
             <div className="pe2BudgetField">
               <div className="pe2BudgetFieldHead">
                 <label htmlFor="pe2-max-budget">Maximum acceptable budget ({activeCurrency})</label>
-                {form.maxBudget !== '' && (
-                  <button
-                    type="button"
-                    className="pe2ClearBtn"
-                    onClick={() => { setBudgetError(''); set('maxBudget', '') }}
-                  >Clear</button>
-                )}
+                <div className="pe2BudgetFieldMeta">
+                  <span className="pe2BudgetValueState" data-testid="max-budget-state">
+                    {maxCheck.status === 'blank'
+                      ? 'Not set'
+                      : maxCheck.status === 'invalid'
+                        ? 'Invalid'
+                        : formatCurrencyAmount(maxParsed, activeCurrency)}
+                  </span>
+                  {form.maxBudget !== '' && (
+                    <button
+                      type="button"
+                      className="pe2ClearBtn"
+                      onClick={() => { setBudgetError(''); set('maxBudget', '') }}
+                    >Clear</button>
+                  )}
+                </div>
               </div>
               {activeSliderSpec.available && (
                 <input
                   type="range"
-                  className="pe2Slider"
+                  className={cx('pe2Slider', maxParsed === null && 'unset')}
+                  data-unset={maxParsed === null ? 'true' : 'false'}
                   aria-label={`Maximum acceptable budget slider (${activeCurrency})`}
+                  aria-valuetext={maxParsed === null ? 'Not set' : formatCurrencyAmount(maxParsed, activeCurrency)}
                   min={activeSliderSpec.min}
                   max={activeSliderSpec.max}
                   step={activeSliderSpec.step}
                   value={maxParsed === null ? 0 : Math.min(activeSliderSpec.max, Math.max(0, maxParsed))}
                   onPointerDown={() => { setDraggingSlider(true); setLockedSliderSpec(liveSliderSpec) }}
-                  onPointerUp={() => { setDraggingSlider(false); setLockedSliderSpec(null) }}
-                  onBlur={() => { setDraggingSlider(false); setLockedSliderSpec(null) }}
+                  onPointerUp={releaseSliderDrag}
+                  onPointerCancel={releaseSliderDrag}
+                  onKeyUp={releaseSliderDrag}
+                  onBlur={releaseSliderDrag}
                   onChange={e => {
                     setBudgetError('')
                     set('maxBudget', e.target.value)
@@ -1600,16 +1743,33 @@ function PreferencesPage() {
                   set('maxBudget', e.target.value)
                 }}
               />
+              {maxAboveSlider && (
+                <small className="pe2MutedNote" data-testid="max-above-slider">
+                  Above slider range ({formatCurrencyAmount(activeSliderSpec.max, activeCurrency)}) — exact amount preserved.
+                </small>
+              )}
             </div>
           </div>
 
           {budgetError && <p className="formError" role="alert">{budgetError}</p>}
 
           {isCrossCurrency && (
-            <div className="pe2FxStatus" data-fx-status={memberToTripFx?.status || 'unknown'}>
-              {memberToTripFx?.status === 'available' ? (
+            <div className="pe2FxStatus" data-fx-status={fxLoadingForCurrency ? 'loading' : (memberToTripFxValid ? 'available' : (rawMemberToTripFx?.status || 'unavailable'))}>
+              {fxLoadingForCurrency ? (
+                <p>Loading reference exchange rate from {activeCurrency} to {tripCurrency}…</p>
+              ) : memberToTripFxValid ? (
                 <p>
-                  Trip currency is <strong>{tripCurrency}</strong>. Your {activeCurrency} budget will be saved in {activeCurrency} and converted using the reference rate (1 {activeCurrency} = {Number(memberToTripFx.rate).toFixed(4)} {tripCurrency}, as of {memberToTripFx.as_of_date}).
+                  Trip currency is <strong>{tripCurrency}</strong>. Your {activeCurrency} budget will be saved in {activeCurrency} and converted using the reference rate 1 {activeCurrency} = {Number(rawMemberToTripFx.rate).toFixed(4)} {tripCurrency}
+                  {rawMemberToTripFx.as_of_date ? ` (as of ${rawMemberToTripFx.as_of_date}` : ''}
+                  {rawMemberToTripFx.source_name ? (
+                    <>
+                      {rawMemberToTripFx.as_of_date ? ', ' : ' ('}
+                      {rawMemberToTripFx.source_url ? (
+                        <a href={rawMemberToTripFx.source_url} target="_blank" rel="noreferrer">{rawMemberToTripFx.source_name}</a>
+                      ) : rawMemberToTripFx.source_name}
+                    </>
+                  ) : null}
+                  {(rawMemberToTripFx.as_of_date || rawMemberToTripFx.source_name) ? ').' : '.'}
                 </p>
               ) : (
                 <p className="pe2WarnNote">
@@ -1697,6 +1857,8 @@ function PreferencesPage() {
           </li>)}</ul>
         </div>}
 
+        {saveBlockError && <p className="wide formError" role="alert">{saveBlockError}</p>}
+
         {/* 7. Save preferences */}
         <div className="formFooter">
           <span>
@@ -1707,7 +1869,7 @@ function PreferencesPage() {
                 : 'Loading your preferences...'}
           </span>
           <Button
-            disabled={app.loading.action || prefLoadState.status === 'error'}
+            disabled={app.loading.action || prefLoadState.status !== 'ready'}
             onClick={save}
           >{app.loading.action ? 'Saving...' : 'Save preferences'}</Button>
         </div>

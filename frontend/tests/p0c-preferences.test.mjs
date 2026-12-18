@@ -16,7 +16,7 @@ test("the preference form keeps dates and budget visible and stays editable afte
   const source = await readFile(new URL("../../trip/src/final/FinalApp.jsx", import.meta.url), "utf8");
   assert.match(source, /Discover \{destinationLabel\}/);
   assert.match(source, /Your travel budget/);
-  assert.match(source, /preferenceBudgetError\(form\.idealBudget, form\.maxBudget\)/);
+  assert.match(source, /preferenceSaveBlocker\(/);
   assert.match(source, /The current plan stays in place and is marked to refresh/);
   assert.doesNotMatch(source, /preferenceReadOnly/);
   assert.doesNotMatch(source, /Read-only: these preferences were used to generate the current plan/);

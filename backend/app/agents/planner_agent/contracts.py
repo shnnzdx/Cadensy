@@ -248,7 +248,6 @@ class AnonymousMemberPreference:
 
     member_slot: str
     interests: tuple[str, ...] = ()
-    interest_selections: tuple[dict[str, Any], ...] = ()
     travel_style: str | None = None
     ideal_budget_per_person: float | None = None
     submitted: bool = True
@@ -256,6 +255,7 @@ class AnonymousMemberPreference:
     budget_visibility: str = "planning_only"
     flexible_constraints: tuple[FlexibleConstraintSpec, ...] = ()
     required_constraints: tuple[HardConstraintSpec, ...] = ()
+    interest_selections: tuple[dict[str, Any], ...] = ()
 
 
 def pace_planning_considerations(

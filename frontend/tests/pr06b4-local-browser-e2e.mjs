@@ -1869,35 +1869,60 @@ async function exerciseProductWideAcceptance(browser) {
   await expCards.nth(2).click();
   assert.equal(await expCards.nth(3).isDisabled(), false, 'Removing one interest must re-enable unselected cards');
   await expCards.nth(3).click();
-  // Budget validation (ideal > max rejected) + currency switch cancel preserves amounts
+  // FE-04: Incomplete limited availability shows daily-only guide (never falls back to full trip days)
+  await desktop.frame.getByText('Yes, all dates', { exact: true }).click();
+  await desktop.frame.getByText('No, I have limited availability', { exact: true }).click();
+  await desktop.frame.locator('.pe2GuideCard[data-guide-mode="daily_only"]').waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.getByText('Yes, all dates', { exact: true }).click();
+  await desktop.frame.locator('.pe2GuideCard[data-guide-mode="total"]').waitFor({ state: 'visible', timeout: 5_000 });
+  // FE-01 & FE-05: Invalid budget text blocks save; out-of-range exact amount is preserved; ideal > max rejected
   const idealInput = desktop.frame.locator('#pe2-ideal-budget');
   const maxInput = desktop.frame.locator('#pe2-max-budget');
+  await idealInput.fill('12abc');
+  await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await desktop.frame.getByText(/valid non-negative budget/i).waitFor({ state: 'visible', timeout: 5_000 });
   await idealInput.fill('900');
+  await maxInput.fill('9999');
+  await desktop.frame.locator('[data-testid="max-above-slider"]').waitFor({ state: 'visible', timeout: 5_000 });
+  assert.equal(await maxInput.inputValue(), '9999', 'Out-of-range exact amount must be preserved');
   await maxInput.fill('500');
   await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
   await desktop.frame.getByText('Ideal budget must be less than or equal to the maximum budget.', { exact: true }).waitFor({ state: 'visible', timeout: 5_000 });
-  // Switch currency with amounts triggers confirmation; cancel preserves amounts
+  // FE-06: Unresolved currency switch confirmation blocks save; cancel preserves amounts
   await desktop.frame.getByLabel('Budget currency').selectOption('CAD');
   await desktop.frame.locator('.pe2CurrencyConfirm').waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await desktop.frame.getByRole('alert').filter({ hasText: /Confirm or cancel switching your budget currency/i }).waitFor({ state: 'visible', timeout: 5_000 });
   await desktop.frame.getByRole('button', { name: /^Keep / }).click();
   assert.equal(await idealInput.inputValue(), '900', 'Cancelling currency switch must preserve ideal budget');
-  // Confirming switch clears amounts; then switch back to USD and enter valid values
+  // Confirming switch clears amounts; then switch back to USD and enter valid decimal amount (FE-01)
   await desktop.frame.getByLabel('Budget currency').selectOption('CAD');
   await desktop.frame.getByRole('button', { name: 'Switch & clear amounts', exact: true }).click();
   assert.equal(await idealInput.inputValue(), '', 'Confirmed currency switch must clear ideal budget');
   await desktop.frame.getByLabel('Budget currency').selectOption('USD');
   await desktop.frame.getByText('Yes, all dates', { exact: true }).click();
-  await idealInput.fill('450');
+  await idealInput.fill('450.5');
   await maxInput.fill('750');
-  // Mandatory hard-constraint confirmation: verify 'specific' reveals privacy notice, then confirm 'none'
+  // FE-06: Unresolved constraint draft blocks save; cancelling draft unblocks save
   await desktop.frame.getByText('I have specific requirements', { exact: true }).click();
   await desktop.frame.getByText('Private by default', { exact: true }).waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.locator('.needAdd').click();
+  await desktop.frame.locator('.needPicker button').first().click();
+  await desktop.frame.locator('.needDraft').waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await desktop.frame.getByRole('alert').filter({ hasText: /Finish adding or cancel your in-progress requirement draft/i }).waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.locator('.needDraftActions').getByRole('button', { name: 'Cancel', exact: true }).click();
   await desktop.frame.getByText('No additional requirements', { exact: true }).click();
   await capture(desktop.page, 'preferences-1440.png');
   await desktop.page.setViewportSize({ width: 1280, height: 800 });
   await sleep(120);
   await verifyShell(desktop, 'Preferences 1280', '.tripUnifiedHeader');
   await capture(desktop.page, 'preferences-1280.png');
+  // 390px mobile responsive & overflow check on Preferences V2
+  await desktop.page.setViewportSize({ width: 390, height: 844 });
+  await sleep(150);
+  await verifyShell(desktop, 'Preferences 390', '.tripUnifiedHeader');
+  await capture(desktop.page, 'preferences-390.png');
   await desktop.page.setViewportSize({ width: 1440, height: 900 });
   const prefSaveResponse = desktop.page.waitForResponse(r => ['PUT', 'POST'].includes(r.request().method()) && r.url().includes('/preferences'));
   await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
@@ -1906,7 +1931,7 @@ async function exerciseProductWideAcceptance(browser) {
   await desktop.frame.getByRole('link', { name: 'Preferences', exact: true }).click();
   await desktop.frame.locator('.preferenceWrap').waitFor({ state: 'visible', timeout: 15_000 });
   await sleep(400);
-  assert.equal(await desktop.frame.locator('#pe2-ideal-budget').inputValue(), '450', 'Saved ideal budget must persist after reload/re-entry');
+  assert.equal(await desktop.frame.locator('#pe2-ideal-budget').inputValue(), '450.5', 'Saved decimal ideal budget must persist after reload/re-entry');
   assert.equal(await desktop.frame.locator('#pe2-max-budget').inputValue(), '750', 'Saved max budget must persist after reload/re-entry');
   assert.equal(await desktop.frame.locator('.pe2SelectedPill').count(), 3, 'Saved 3 structured interests must persist after reload/re-entry');
 

@@ -1,6 +1,6 @@
 /** Pure frontend contract helpers for Preference Experience V2 (Slices 1 & 2). */
 
-import { parseOptionalBudget } from './preferenceBudget.js'
+import { budgetErrorMessage, parseBudgetInput, parseOptionalBudget, preferenceBudgetError } from './preferenceBudget.js'
 
 export const SUPPORTED_BUDGET_CURRENCIES = ['USD', 'CAD', 'CNY', 'EUR', 'GBP', 'JPY']
 
@@ -274,32 +274,61 @@ function roundGuideAmount(value, currency) {
   return Math.round(value)
 }
 
-export function scaleBudgetGuide({ guide, guideToMemberFx, memberCurrency, participationDays }) {
+export function isFxQuoteValidForPair(quote, expectedBase, expectedQuote) {
+  const base = String(expectedBase || '').trim().toUpperCase()
+  const target = String(expectedQuote || '').trim().toUpperCase()
+  if (!base || !target) return false
+  if (base === target) {
+    return !quote || (quote.status === 'same_currency' && (!quote.base_currency || String(quote.base_currency).toUpperCase() === base))
+  }
+  if (!quote || typeof quote !== 'object') return false
+  const qBase = String(quote.base_currency || '').trim().toUpperCase()
+  const qTarget = String(quote.quote_currency || '').trim().toUpperCase()
+  if (qBase !== base || qTarget !== target) return false
+  if (quote.status !== 'available') return false
+  const rate = Number(quote.rate)
+  return Number.isFinite(rate) && rate > 0
+}
+
+export function scaleBudgetGuide({
+  guide,
+  guideToMemberFx,
+  memberCurrency,
+  participationDays,
+  guideMode = 'total',
+}) {
   if (!guide || guide.availability_status === 'missing' || guide.availability_status === 'unavailable') {
     return {
       status: guide?.availability_status || 'missing',
+      mode: guideMode,
       currency: memberCurrency,
-      days: participationDays,
+      days: guideMode === 'daily_only' ? 1 : participationDays,
       totalMin: null,
       totalMax: null,
       breakdown: null,
       fxRate: null,
       fxStatus: guideToMemberFx?.status || 'missing',
+      fxQuote: null,
       provenance: guide?.provenance || null,
     }
   }
-  const days = participationDays && participationDays >= 1 ? participationDays : 1
+  const isDailyOnly = guideMode === 'daily_only'
+  const days = isDailyOnly ? 1 : (participationDays && participationDays >= 1 ? participationDays : 1)
   const guideCurrency = String(guide.currency || '').toUpperCase()
   const targetCurrency = String(memberCurrency || guideCurrency).toUpperCase()
 
   let rate = 1
   let fxStatus = 'same_currency'
   if (guideCurrency !== targetCurrency) {
-    fxStatus = guideToMemberFx?.status || 'missing'
-    const parsedRate = Number(guideToMemberFx?.rate)
-    if (fxStatus !== 'available' || !Number.isFinite(parsedRate) || parsedRate <= 0) {
+    const pairMatches =
+      guideToMemberFx &&
+      String(guideToMemberFx.base_currency || '').trim().toUpperCase() === guideCurrency &&
+      String(guideToMemberFx.quote_currency || '').trim().toUpperCase() === targetCurrency
+    fxStatus = pairMatches ? (guideToMemberFx.status || 'missing') : 'currency_mismatch'
+    if (!isFxQuoteValidForPair(guideToMemberFx, guideCurrency, targetCurrency)) {
       return {
         status: 'fx_unavailable',
+        mode: guideMode,
         currency: targetCurrency,
         guideCurrency,
         days,
@@ -308,10 +337,11 @@ export function scaleBudgetGuide({ guide, guideToMemberFx, memberCurrency, parti
         breakdown: null,
         fxRate: null,
         fxStatus,
+        fxQuote: pairMatches ? guideToMemberFx : null,
         provenance: guide.provenance || null,
       }
     }
-    rate = parsedRate
+    rate = Number(guideToMemberFx.rate)
   }
 
   const daily = guide.daily_per_person || {}
@@ -321,6 +351,7 @@ export function scaleBudgetGuide({ guide, guideToMemberFx, memberCurrency, parti
 
   return {
     status: guide.availability_status === 'stale' ? 'stale' : 'available',
+    mode: guideMode,
     currency: targetCurrency,
     guideCurrency,
     days,
@@ -348,9 +379,12 @@ export function scaleBudgetGuide({ guide, guideToMemberFx, memberCurrency, parti
 }
 
 export function computeSliderSpec({ scaledGuide, currency }) {
+  // FE-04 / FE-05: Only bind total-trip sliders when guide is fresh ('available') and scoped to total days.
+  // Stale guides, missing/unavailable FX, and incomplete limited-availability ('daily_only') fall back to manual input.
   if (
     !scaledGuide ||
-    (scaledGuide.status !== 'available' && scaledGuide.status !== 'stale') ||
+    scaledGuide.status !== 'available' ||
+    scaledGuide.mode === 'daily_only' ||
     !Number.isFinite(scaledGuide.totalMax) ||
     scaledGuide.totalMax <= 0
   ) {
@@ -373,6 +407,44 @@ export function computeSliderSpec({ scaledGuide, currency }) {
     max: roundedMax,
     step,
   }
+}
+
+export function preferenceSaveBlocker({
+  prefLoadStatus,
+  pendingCurrencySwitch,
+  constraintDraft,
+  idealBudget,
+  maxBudget,
+  hardConstraintsConfirmation,
+  constraints = [],
+}) {
+  if (prefLoadStatus === 'error') {
+    return { field: 'load', message: 'Retry loading your saved preferences before saving.' }
+  }
+  if (prefLoadStatus === 'loading') {
+    return { field: 'load', message: 'Wait for your saved preferences to finish loading before saving.' }
+  }
+  if (pendingCurrencySwitch) {
+    return {
+      field: 'currency',
+      message: `Confirm or cancel switching your budget currency to ${pendingCurrencySwitch} before saving.`,
+    }
+  }
+  if (constraintDraft) {
+    return {
+      field: 'constraint_draft',
+      message: 'Finish adding or cancel your in-progress requirement draft before saving.',
+    }
+  }
+  const budgetCode = preferenceBudgetError(idealBudget, maxBudget)
+  if (budgetCode) {
+    return { field: 'budget', message: budgetErrorMessage(budgetCode), code: budgetCode }
+  }
+  const confirmMessage = preferenceConfirmationError(hardConstraintsConfirmation, constraints)
+  if (confirmMessage) {
+    return { field: 'confirmation', message: confirmMessage }
+  }
+  return null
 }
 
 export function formatCurrencyAmount(value, currency) {
