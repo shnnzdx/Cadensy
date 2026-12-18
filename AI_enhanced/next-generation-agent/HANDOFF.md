@@ -90,3 +90,7 @@ PR #136 merged at `1e5cedebc6fa6ad47a371ddb651d8ac13f8b3e22` and [Main CI](https
 ## PA-05 — L01 dual-key preflight
 
 L01's isolated configuration now supports separate Geoapify place and routing keys. The [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--l01-geoapify-key-configuration) records zero-paid checks and the remaining account-quota blocker. No live evaluation was executed.
+
+## PA-05 — L01 live evaluation complete
+
+[L01](../../backend/evals/reports/pa05_live_l01_chicago_v1/) ran once and returned incomplete without a draft. Independent factual accuracy and budget compliance remain unknown. The [case review](../../backend/evals/reports/pa05_live_l01_chicago_v1/failure_analysis.md) records source checks, usage and limitations. No additional live trial, merge or deployment occurred. Await Architect review.

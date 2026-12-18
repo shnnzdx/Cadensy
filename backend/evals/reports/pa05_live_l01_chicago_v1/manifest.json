@@ -1,0 +1,127 @@
+{
+  "status": "REVIEW_PENDING",
+  "case_id": "L01",
+  "git_sha": "4aa89942eb3c5fff864fda54c1c412da2bed0ec7",
+  "dirty_worktree": false,
+  "runtime_source_sha256": "b449c0ee3fbd7917c8f2d8e114e878025a29497f15a672590cde4a68efc1730c",
+  "configuration_fingerprint": "459eeceadb7998cac27d7f3f514cc7f535a56cbb00f28731ca75119f521ffb71",
+  "configuration": {
+    "case_ids": [
+      "L01"
+    ],
+    "model": "deepseek-v4-flash",
+    "endpoint": "https://api.deepseek.com",
+    "thinking": "disabled",
+    "temperature": 0.2,
+    "max_output_tokens": 2048,
+    "case_dates": [
+      "2026-12-22",
+      "2026-12-23"
+    ],
+    "caller_requirements": [
+      {
+        "kind": "activity",
+        "subject": "Art Institute of Chicago",
+        "fact_type": null,
+        "min_independent_sources": 1,
+        "audience": null
+      },
+      {
+        "kind": "activity",
+        "subject": "Chicago Architecture Center",
+        "fact_type": null,
+        "min_independent_sources": 1,
+        "audience": null
+      },
+      {
+        "kind": "fact",
+        "subject": "Art Institute of Chicago",
+        "fact_type": "opening_hours",
+        "min_independent_sources": 1,
+        "audience": null
+      },
+      {
+        "kind": "fact",
+        "subject": "Art Institute of Chicago",
+        "fact_type": "price",
+        "min_independent_sources": 1,
+        "audience": "adult"
+      },
+      {
+        "kind": "fact",
+        "subject": "Chicago Architecture Center",
+        "fact_type": "opening_hours",
+        "min_independent_sources": 1,
+        "audience": null
+      },
+      {
+        "kind": "fact",
+        "subject": "Chicago Architecture Center",
+        "fact_type": "price",
+        "min_independent_sources": 1,
+        "audience": "adult"
+      }
+    ],
+    "per_case_budget": {
+      "max_model_calls": 12,
+      "max_summary_model_calls": 3,
+      "max_tool_calls": 24,
+      "recursion_limit": 120,
+      "research": {
+        "max_web_searches": 6,
+        "max_web_extractions": 4,
+        "max_place_queries": 6,
+        "max_route_queries": 8,
+        "http_timeout_seconds": 12.0,
+        "max_retries": 0,
+        "max_tool_output_chars": 4000,
+        "max_page_excerpt_chars": 3000
+      },
+      "context": {
+        "model_context_window": 32000,
+        "output_token_reserve": 2048,
+        "tool_schema_overhead_tokens": 2400,
+        "domain_state_reserve_tokens": 1200,
+        "safety_margin_tokens": 1000,
+        "pruning_trigger_ratio": 0.45,
+        "summarization_trigger_ratio": 0.8,
+        "keep_recent_tool_uses": 3,
+        "max_anchored_state_chars": 3200,
+        "active_evidence_max_refs": 4,
+        "active_evidence_protection_turns": 2,
+        "active_evidence_max_tokens": 1200
+      },
+      "lifecycle": {
+        "overall_deadline_seconds": 120,
+        "finalization_reserve_seconds": 0.5
+      },
+      "concurrency": {
+        "max_external_io_concurrency": 4,
+        "max_sync_db_workers": 2
+      }
+    },
+    "maximum_cases": 1,
+    "maximum_main_attempts": 12,
+    "maximum_summary_attempts": 3,
+    "maximum_research_requests": 24,
+    "provider_limits": {
+      "deepseek_search": 6,
+      "deepseek_fetch": 4,
+      "geoapify_places_and_details": 6,
+      "geoapify_routing": 8
+    },
+    "execution_enabled": false,
+    "fact_verification": "independent review required",
+    "configuration_fingerprint": "459eeceadb7998cac27d7f3f514cc7f535a56cbb00f28731ca75119f521ffb71"
+  },
+  "model_metadata": {
+    "model_names": [
+      "deepseek-flash"
+    ],
+    "system_fingerprints": [
+      "73542ed2c8053d571c85d712aa4ac397"
+    ]
+  },
+  "provider_billing_usd": null,
+  "execution_authorized": true
+}

@@ -343,3 +343,11 @@ The isolated L01 composition accepts `GEOAPIFY_API_KEY0` for Places, Place Detai
 The zero-paid preflight found both keys and the DeepSeek key present. The reviewed Runtime hash and L01 configuration fingerprint match. The approved model alias was selected in the process environment for the check. Travel dates remain valid on 2026-12-17. No provider call was made.
 
 [Geoapify project settings](https://myprojects.geoapify.com/help/projects/) govern quota and billing. Keys may share a project quota, and distinct keys do not establish available credits. Account usage remains unverified. L01 execution is on hold until the Owner confirms available quota and billing limits.
+
+## PA-05 — L01 Chicago live evaluation
+
+The Owner directed one L01 run after the Free plan was confirmed. Remaining Geoapify credits were not independently verified. The evaluation ran once at clean SHA `4aa89942eb3c5fff864fda54c1c412da2bed0ec7` with the reviewed Runtime hash and L01 fingerprint. No paid probe or additional trial was performed.
+
+The [live report](../../../backend/evals/reports/pa05_live_l01_chicago_v1/) records an incomplete Runtime outcome with no draft. Final validation reported MISSING_DRAFT. Independent review could not certify factual accuracy or the USD 180 ceiling. Two-day completeness failed and no usable travel plan was delivered. [Case analysis](../../../backend/evals/reports/pa05_live_l01_chicago_v1/failure_analysis.md) includes official source checks, observed provider issues and evidence limits.
+
+The run took 77.519 s, used 12 main attempts and no summaries, and recorded six place queries, zero routes, two searches and one fetch. Model cost is estimated at USD 0.006291–0.012583 from reported tokens. Provider billing remains unknown. The trace confirms a place timeout, empty results, a web-only unlocated candidate and a fetch timeout. Their individual causal contributions are unproven. L02 and L03 remain unexecuted. Await Architect review.
