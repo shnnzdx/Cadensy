@@ -2,15 +2,41 @@
 
 *Design the travel intelligence first. Choose tools and frameworks to serve it.*
 
-**Current direction** · PA-05E hybrid planning. [Phase records](README.md) · [Architect continuation](HANDOFF.md). Earlier sections retain their original rationale. Production defaults remain unchanged.
+**Current direction** · [Draft first, refine later](#draft-first-refine-later) within PA-05E hybrid planning. [Phase records](README.md) · [Architect continuation](HANDOFF.md). Earlier sections retain their original rationale. Production defaults remain unchanged.
 
 *Original architecture source: [lines 49–177](https://github.com/shnnzdx/Cadensy/blob/40e83f95ad8fa8a86495b6c3ac25cfb6cc3f7b85/AI_enhanced/next-generation-agent/PLANNER_AGENT_DESIGN.md#L49-L177).*
 
 ## PA-05E hybrid planning contract
 
-**Owner-approved direction · 2026-12-18 · implementation pending**
+**Owner-approved direction · 2026-12-18** · Experimental work remains on unmerged [#139](https://github.com/shnnzdx/Cadensy/pull/139).
 
-The model designs the travel experience. The application moves work forward, checks evidence and schedules activities. Travelers decide consequential compromises and approve changes. This section governs PA-05E where earlier design notes differ, especially the open-ended loop in section 5. See [evidence](EVALUATION_EVIDENCE.md) and the [first controlled experiment](tasks/pa05e1-controlled-draft-progression.md).
+The model designs the travel experience. The application moves work forward, checks evidence and schedules activities. Travelers decide consequential compromises and approve changes. This section governs PA-05E where earlier design notes differ, especially the open-ended loop in section 5. See [evidence](EVALUATION_EVIDENCE.md) and the [next proposed experiment](tasks/pa05e42-duration-decision-ablation.md).
+
+### Draft first, refine later
+
+**Give travelers a useful itinerary they can edit together.** The first draft should answer “What would we do each day, why would we enjoy it, and what can we change?” Travelers can move a stop, shorten a visit, leave lunch open or replace an activity after discussing it. Aim to reduce the work of getting started. How much people will edit remains a hypothesis. We have no measured edit rate.
+
+A useful draft names eligible places, suggests a day and a workable order, explains the main choices, and makes assumptions visible where they matter. Show a time block only when its placement and length have a defensible basis. If a stop cannot be placed, keep it as an open item with the reason. An outline with no schedulable stops remains an outline.
+
+#### Three meanings of duration
+
+| Question | Source | How to use it |
+| --- | --- | --- |
+| How long does this booked tour run? | Reservation or verified session details | Preserve fixed times. If the length is missing, flag the gap before relying on it. |
+| How long might this group enjoy the museum? | Model recommendation informed by interests, pace and the kind of visit | Offer an editable estimate with uncertainty. A self-paced visit can have a recommendation even when no official length is published. |
+| How much time fits in the day? | Scheduler using the recommendation, travel, known hours and protected commitments | Show the proposed allocation. Explain meaningful reductions and let travelers decide material compromises. |
+
+For example, a group interested in art might see “Museum · about two hours suggested · hours and admission still to check.” If a booking leaves only 90 minutes, offer a shorter visit or a different slot. Keep the booking intact. These numbers illustrate a choice, never a default for all museums.
+
+#### What can wait
+
+Unknown admission, hours or travel times can remain visible on a reviewable draft when no known hard conflict prevents placement. Unknown admission is never free. An unpriced stop leaves budget compliance open. A missing route leaves the transfer unverified. Keep required checks outstanding and prioritize evidence that could change the plan.
+
+Check identity, authorization, privacy, current revisions, protected commitments and known hard constraints from the start. Preserve traveler edits when new evidence arrives. Recheck affected assumptions and surface conflicts before applying changes. A provisional draft may be `incomplete`. Only existing completion checks and authorized application services can advance a candidate to the authoritative Plan with user approval. Editing a proposal grants no write authority.
+
+#### How to judge the first draft
+
+Measure time to the first useful draft separately from time to verification. Review how well it reflects the original preferences, how much the group can keep, and whether uncertainties and compromises are understandable. Later, with real usage, examine activity retention, time to an accepted plan and traveler feedback together. A changed start time can be ordinary personalization. Rebuilding every day may signal poor fit. Edit count alone cannot tell the difference.
 
 ### Four product decisions
 
@@ -33,17 +59,19 @@ flowchart TD
     E -->|Insufficient inputs| F["Safe partial result"]
     E -->|Candidate| G["Independent validation"]
     G -.->|Bounded repair| D
-    G -->|Unresolved| F
+    G -->|Usable with open checks| I["Review and adjust provisional draft"]
+    I -->|Traveler edits| D
+    G -->|Cannot place safely| F
     G -->|All completion gates pass| H["Human review"]
     classDef model fill:#254963,stroke:#254963,color:#FFFFFF
     classDef program fill:#E8F0F3,stroke:#8FAFB9,color:#254963
     classDef review fill:#FBF1EC,stroke:#C98870,color:#8A4F3D
     class B,D model
     class A,C,E,G program
-    class F,H review
+    class F,H,I review
 ```
 
-*Decision ownership. Independent work may start early. Every return path consumes the existing run budget.*
+*Decision ownership. Independent work may start early. Model and research loops share the run budget. Traveler edits start a new revision subject to current authorization.*
 
 1. Start with authorized trip facts and public requirements. The initial intent can be sparse. Resolve explicit public activities without waiting for model discovery.
 2. Code owns required research, including applicable dates, prices and routes. Reuse scoped templates, the research router and evidence checks. The model prioritizes exploration, interprets exceptions and suggests alternatives. A search hit alone proves no fact. Preserve privacy, URL checks and budget accounting.

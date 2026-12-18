@@ -2,7 +2,15 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
-## PA-05E · 2026-12-18
+## Current handoff · 2026-12-18
+
+Start with [Draft first, refine later](PLANNER_AGENT_DESIGN.md#draft-first-refine-later) and the [evidence index](EVALUATION_EVIDENCE.md). The immediate product question is whether travelers get a workable proposal they can adjust. Track independent verification and user approval separately.
+
+[Draft #139 at the reviewed revision](https://github.com/shnnzdx/Cadensy/tree/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b) contains experimental work through PA-05E.4.1 V2. The full Chicago run stalled before construction. The isolated probe produced dates but no usable durations. Those observations concern different runs.
+
+Next, inspect the six existing abstention reasons locally if available. Prepare [PA-05E.4.2](tasks/pa05e42-duration-decision-ablation.md) offline to separate the effect of wording from the way unknown facts are represented. Preserve the previous runs. No new model calls, full L01, merge, deployment or runtime redesign are authorized by this handoff.
+
+## Historical PA-05E planning checkpoint · 2026-12-18
 
 Read the [decision contract](PLANNER_AGENT_DESIGN.md#pa-05e-hybrid-planning-contract), [experiment evidence](EVALUATION_EVIDENCE.md) and [PA-05E.1 acceptance criteria](tasks/pa05e1-controlled-draft-progression.md) in that order. The first question is whether a run can produce a checked candidate without waiting for a voluntary draft action.
 
