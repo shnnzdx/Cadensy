@@ -7,7 +7,7 @@
       "entrypoints": [
         {
           "path": ".github/workflows/release-ec2.yml",
-          "needle": "Release — Cadensy V040 Daily",
+          "needle": "Release — Cadensy EC2",
           "role": "single protected daily release entry point"
         },
         {
