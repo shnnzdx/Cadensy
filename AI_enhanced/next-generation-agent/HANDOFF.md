@@ -2,7 +2,15 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
-**Latest handoff — 2026-12-17:** Start with the [PA-05 session closeout](phases/PA-05_SESSION_HANDOFF_2026-12-17.md). #136 merged; Draft #139 advanced during archive preparation: V1 named Places timed out; V2 passed four bounded HTTP requests, including KEY2 routing, and the exact public fact-template tests. The V1 timeout cause remains unknown. Full L01 is paused; no new spend or release authorized. The earlier cuts below are historical evidence, not current delivery state.
+## PA-05E · 2026-12-18
+
+Read the [decision contract](PLANNER_AGENT_DESIGN.md#pa-05e-hybrid-planning-contract), [experiment evidence](EVALUATION_EVIDENCE.md) and [PA-05E.1 acceptance criteria](tasks/pa05e1-controlled-draft-progression.md) in that order. The first question is whether a run can produce a checked candidate without waiting for a voluntary draft action.
+
+Use [codex/pa05-holdout-live at the reviewed commit](https://github.com/shnnzdx/Cadensy/tree/4c19cd80eb187e11cd05d58ec9fe01a80af2371b) as the implementation baseline for [Draft #139](https://github.com/shnnzdx/Cadensy/pull/139). Main holds the documentation track. PA-05E.1 is pending. Run only offline fixtures. Keep production defaults unchanged and stop for review before any new live trial, merge or deployment.
+
+## Prior checkpoints
+
+**Historical handoff — 2026-12-17:** Start with the [PA-05 session closeout](phases/PA-05_SESSION_HANDOFF_2026-12-17.md). #136 merged; Draft #139 advanced during archive preparation: V1 named Places timed out; V2 passed four bounded HTTP requests, including KEY2 routing, and the exact public fact-template tests. The V1 timeout cause remains unknown. Full L01 is paused; no new spend or release authorized. The earlier cuts below are historical evidence, not current delivery state.
 
 **Cut:** 2026-12-16, Main `40e83f95ad8fa8a86495b6c3ac25cfb6cc3f7b85`. PA-03C [PR #127](https://github.com/shnnzdx/Cadensy/pull/127) merged; [phase record](phases/PA-03C_GROUP_INTELLIGENCE.md) and [canonical integrity closeout](tasks/pa03c-integrity-closeout.md).
 

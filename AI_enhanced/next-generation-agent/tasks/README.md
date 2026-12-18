@@ -1,6 +1,12 @@
 # Planner engineering task records
 
-[Planner archive](../README.md) · [Design](../PLANNER_AGENT_DESIGN.md) · [Latest Architect handoff](../phases/PA-05_SESSION_HANDOFF_2026-12-17.md)
+[Planner archive](../README.md) · [Design](../PLANNER_AGENT_DESIGN.md) · [Architect handoff](../HANDOFF.md)
+
+## Current experiment
+
+[PA-05E.1 — Controlled draft progression](pa05e1-controlled-draft-progression.md) · Offline only, implementation pending on Draft #139.
+
+## Historical tasks
 
 These are the original Planner-specific engineering tasks relocated from `application_docs/tasks/` to their canonical AI engineering home. Phase records retain the chronological closeouts. Relative links were rebased; historical status statements, code pins, and evidence are preserved.
 
