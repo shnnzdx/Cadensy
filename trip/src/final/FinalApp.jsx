@@ -1008,8 +1008,8 @@ function PreferencesPage() {
         if (cancelled || reqScope !== scopeKeyRef.current || reqSeq !== prefReqSeqRef.current) return
         setConstraints(data.constraints || [])
         setPrefLoadState({ status: 'ready', error: '' })
+        if (dirtyPrefFormRef.current) return
         const isFirstHydration = !initialHydratedRef.current
-        if (!isFirstHydration && dirtyPrefFormRef.current) return
         const pref = data.preference
         const savedAvailability = {
           start: fromISODate(pref?.available_start_date) || tripRange.start,
