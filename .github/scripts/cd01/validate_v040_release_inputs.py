@@ -168,8 +168,17 @@ def validate_ci_provenance(
     if component in {"frontend", "full"}:
         required.update(REQUIRED_FRONTEND_CI_JOBS)
 
+    sharded_backend_ok = all(
+        job_conclusions.get(f"Backend — Full Regression ({i})") == "success"
+        for i in (1, 2, 3, 4)
+    )
     missing_or_unsuccessful = sorted(
-        name for name in required if job_conclusions.get(name) != "success"
+        name
+        for name in required
+        if not (
+            job_conclusions.get(name) == "success"
+            or (name == "Backend — Full Regression" and sharded_backend_ok)
+        )
     )
     if missing_or_unsuccessful:
         _fail(

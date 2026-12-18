@@ -111,7 +111,7 @@ flowchart TD
 | CI | [build-validation](../.github/workflows/build-validation.yml) | Validate source; documentation-only changes use the relative-link job |
 | Artifact | [backend images](../.github/workflows/artifact-backend-images.yml) | Publish runtime and migration images |
 | Artifact | [frontend images](../.github/workflows/artifact-frontend-images.yml) | Publish frontend image |
-| Release | [release-daily-v040](../.github/workflows/release-daily-v040.yml) | Single protected release entry point |
+| Release | [release-ec2](../.github/workflows/release-ec2.yml) | Single protected EC2 release entry point via SSM |
 | Acceptance | [public production E2E](../.github/workflows/operation-public-production-e2e.yml) | Separate public browser verification, not a deployment |
 
 All AWS mutation workflows must use `main` and the protected `Main` environment where specified. Artifact publication requires matching successful, non-skipped application CI, exact source SHA and main ancestry. Use digest-addressed artifacts; do not edit ECS task definitions manually. The [workflow inventory](../.github/workflows/README.md) owns the exact active contract.
@@ -191,7 +191,7 @@ ECR lifecycle protection is bounded: `keep-*` count 20, other tagged count 10, u
 | Operation | Approved entry point / reference |
 | --- | --- |
 | Start / stop / deploy EC2 host | [EC2 + Caddy migration runbook](EC2_CADDY_MIGRATION_2026-12-17.md) |
-| Release (legacy ECS V040) | [V040 release workflow](../.github/workflows/release-daily-v040.yml) |
+| Release (EC2 via SSM) | [EC2 release workflow](../.github/workflows/release-ec2.yml) |
 | Fixed cloud accounts | [Runbook](CLOUD_FIXED_ACCOUNTS_RUNBOOK.md) · [protected upsert workflow](../.github/workflows/cloud-fixed-accounts-upsert.yml) |
 | Obsolete demo data | [Protected demo purge workflow](../.github/workflows/cloud-demo-purge.yml) |
 | Historical ALB / ACM HTTPS | [Aliyun / ACM setup record (archived)](archive/CUSTOM_DOMAIN_HTTPS_RESULT.md) |

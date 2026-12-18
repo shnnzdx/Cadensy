@@ -3,6 +3,8 @@ name: CI Regression Gates
 on:
   pull_request:
   push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -204,6 +206,10 @@ jobs:
     if: ${{ always() && needs.classify-change-scope.outputs.code_changed != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       # The runtime-looking URL is deliberately different from the disposable
       # database. pytest replaces DATABASE_URL with TEST_DATABASE_URL internally.
@@ -273,9 +279,26 @@ jobs:
 
       - name: Run full regression in the canonical environment
         working-directory: backend
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: "4"
         run: |
           mkdir -p "$(dirname "$BACKEND_JUNIT_XML")"
-          python -m pytest -q --junitxml="$BACKEND_JUNIT_XML"
+          mapfile -t shard_files < <(python - <<'PY'
+          import os
+          from pathlib import Path
+
+          shard_idx = int(os.environ["SHARD_INDEX"]) - 1
+          shard_total = int(os.environ["SHARD_TOTAL"])
+          files = sorted(str(p) for p in Path("tests").rglob("test_*.py"))
+          selected = files[shard_idx::shard_total]
+          assert selected, f"No test files assigned to shard {shard_idx + 1}/{shard_total}"
+          for item in selected:
+              print(item)
+          PY
+          )
+          echo "Running shard ${SHARD_INDEX}/${SHARD_TOTAL} (${#shard_files[@]} test files)"
+          python -m pytest -q --junitxml="$BACKEND_JUNIT_XML" "${shard_files[@]}"
 
       - name: Validate full-suite JUnit skip contract
         working-directory: backend
@@ -294,11 +317,13 @@ jobs:
           PY
 
       - name: Generate frozen Golden Dataset report
+        if: ${{ matrix.shard == 1 }}
         working-directory: backend
         run: python -m evals.runner --output "$EVALUATION_OUTPUT"
 
       - name: Validate evaluation report is traceable and privacy-safe
         id: validate_evaluation_artifact
+        if: ${{ matrix.shard == 1 }}
         working-directory: backend
         run: |
           python - <<'PY'

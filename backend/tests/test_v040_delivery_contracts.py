@@ -419,15 +419,13 @@ def test_release_v040_schema_delegates_apply_to_advisory_locked_runner(monkeypat
 
 
 def test_release_workflow_static_safety_invariants():
-    text = (WORKFLOWS / "release-daily-v040.yml").read_text(encoding="utf-8")
+    assert not (WORKFLOWS / "release-daily-v040.yml").exists()
+    text = (WORKFLOWS / "release-ec2.yml").read_text(encoding="utf-8")
     parsed = yaml.safe_load(text)
     jobs = parsed["jobs"]
 
-    # Frontend release must never use always() and must gate on preflight == success.
-    fe_if = str(jobs["frontend-release"]["if"])
-    assert "always()" not in fe_if
-    assert "needs.preflight.result == 'success'" in fe_if
-    assert "!cancelled()" in fe_if
+    # Protected Main environment approval gate on EC2 deploy job.
+    assert jobs["deploy-ec2"]["environment"] == "Main"
 
     # No raw ${{ inputs.* }} inside any executable run: block.
     for job_name, job in jobs.items():
@@ -437,29 +435,10 @@ def test_release_workflow_static_safety_invariants():
                 f"Job {job_name} interpolates raw inputs.* into shell run block"
             )
 
-    # Referenced helper scripts must all exist on disk.
-    for script_name in (
-        "validate_v040_release_inputs.py",
-        "validate_v040_ecr_protection.py",
-        "prepare_ecs_task_definition.py",
-        "prepare_v040_backend_task_definition.py",
-        "prepare_frontend_task_definition.py",
-    ):
-        assert script_name in text
-        assert (CD01_SCRIPTS / script_name).is_file()
-    assert "prepare_frontend_release_task_definition.py" not in text
-
-    # Cross-schema transition disables rollback, holds maintenance on both services,
-    # verifies ALB target health, and NEVER falls back to an empty ECR preview.
-    assert "rollback=false" in text
-    assert "hold_maintenance" in text
-    assert "rollback_same_schema" in text
-    assert "--desired-count 0" in text
-    assert "start-lifecycle-policy-preview" in text
-    assert "get-lifecycle-policy-preview" in text
-    assert "describe-target-health" in text
-    assert 'echo \'{"previewResults":[]}\'' not in text
-
+    assert "aws ssm send-command" in text
+    assert "alembic -c alembic.ini upgrade head" in text
+    assert "/opt/cadensy/deploy.sh" in text
+    assert "/api/health" in text
 
 # ---------------------------------------------------------------------------
 # P1: Consolidated CI Workflow Contract
@@ -653,13 +632,8 @@ def test_migration_runner_dockerfile_and_ci_proof_include_release_v040_schema():
 
 
 def test_release_workflow_migration_observability_and_jq_safety():
-    wf = (REPO_ROOT / ".github" / "workflows" / "release-daily-v040.yml").read_text(encoding="utf-8")
-    # Never index .imageDetails[0] after piping .imageDetails.
-    assert ".imageDetails | length == 1 and (.imageDetails[0]" not in wf
-    # Migration task observability records task ARN, TD ARN, stop/container reasons, and CloudWatch logs on failure.
-    assert "Launched migration task:" in wf
-    assert "stop_code=" in wf
-    assert "stopped_reason=" in wf
-    assert "container_reason=" in wf
-    assert "aws logs get-log-events" in wf
-    assert "exit 1" in wf
+    wf = (REPO_ROOT / ".github" / "workflows" / "release-ec2.yml").read_text(encoding="utf-8")
+    assert "aws ssm get-command-invocation" in wf
+    assert "StandardOutputContent" in wf
+    assert "StandardErrorContent" in wf
+    assert "raise SystemExit(1)" in wf
