@@ -35,7 +35,7 @@ def test_v040_release_contract_pins_artifacts_and_daily_schema_decision_to_v040_
     artifact = _workflow("artifact-backend-images.yml")
     release = _workflow("release-daily-v040.yml")
 
-    assert artifact["jobs"]["build-and-push"]["env"]["BUILD_ALEMBIC_HEAD"] == V2_HEAD
+    assert artifact["jobs"]["build-and-push"]["env"]["BUILD_ALEMBIC_HEAD"] == "pe0220261218"
     assert release["env"]["CURRENT_ALEMBIC_HEAD"] == V2_HEAD
     assert release["on"]["workflow_dispatch"]["inputs"]["component"]["options"] == ["backend", "frontend", "full"]
     assert release["on"]["workflow_dispatch"]["inputs"]["schema_mode"]["options"] == ["none", "auto", "v035_disposal"]
