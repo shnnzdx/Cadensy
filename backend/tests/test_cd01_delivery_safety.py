@@ -528,7 +528,7 @@ def test_pr06b_build_artifacts_require_the_reviewed_head_without_authorizing_rel
     build_job = build["jobs"]["build-and-push"]
     build_script = _workflow_script(build)
 
-    assert build_job["env"]["BUILD_ALEMBIC_HEAD"] == "d31f07b4c82a"
+    assert build_job["env"]["BUILD_ALEMBIC_HEAD"] == "pe0220261218"
     assert 'backend/alembic/versions/b7d3a1e9c642_pr06b1b_conversation_schema.py' in build_script
     assert "c0a1e8d4b5f2_option_c_invite_schema.py" in build_script
     assert "c0b2f9e5a6d3_option_c_invite_cleanup.py" in build_script
