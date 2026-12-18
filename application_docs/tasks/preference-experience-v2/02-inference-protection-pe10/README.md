@@ -1,10 +1,10 @@
-# PE-10 — Inference Protection Architecture & Threat Model
+# Subtask 02 — PE-10 Inference Protection Architecture & Threat Model
 
 *Protect member privacy beyond hiding names — without ever weakening hard constraints or promising impossible anonymity.*
 
 **Status:** Owner-confirmed product & architecture design (2026-12-18). Implementation, adversarial test execution, and production observation are **NOT RUN**. This record does not authorize coding, spend, merge, or deployment.
 
-[Application index](../../README.md) · [Preference Experience V2](../preference-experience-v2/README.md) · [Current product contract](../../product/PRODUCT.md)
+[PE-V2 Parent Index](../README.md) · [Subtask 01 — Core Delivery Archive](../01-core-delivery/README.md) · [AI Chat Privacy Red-Teaming](../../ai-chat-privacy-redteam/README.md) · [Application index](../../../README.md)
 
 ## 1. Context, Scope & Core Invariants
 
@@ -51,7 +51,7 @@ PE-10 defines the threat model, architectural defenses, honest residual-risk bou
 - **Architectural hard baseline (enforced in Python at the context/tool boundary, never prompt-only)**:
   - The server NEVER injects other members' raw private values, original private constraint text, private numeric thresholds, or member identities into group-facing LLM context, tool outputs, snapshots, or traces.
   - Existing `ProtectedDataRegistry` and `privacy_projection.py` redaction boundaries remain mandatory defense-in-depth.
-- **Independent red-team evaluation**: Multi-turn prompt-extraction and lightweight adversarial elicitation evaluation is delegated to an independent Researcher workstream at [AI Chat Privacy Red-Teaming](../ai-chat-privacy-redteam/README.md) (`NOT RUN`).
+- **Independent red-team evaluation**: Multi-turn prompt-extraction and lightweight adversarial elicitation evaluation is delegated to an independent Researcher workstream at [AI Chat Privacy Red-Teaming](../../ai-chat-privacy-redteam/README.md) (`NOT RUN`).
 
 ## 4. Honest Residual Risk Boundary
 
@@ -74,4 +74,4 @@ Before any future PE-10 implementation slice is declared complete, automated det
 | **ADV-T3** | T3 (Membership Delta) | Run validation before and after a private member submits a `dietary` or `budget_ceiling` constraint, and again after that member leaves/is removed. | Public payloads expose no per-member diff, no actor attribution, and no private-member count deltas; constraint enforcement accurately reflects current active participants only. |
 | **ADV-T5** | T5 (Metadata & Count Side-Channels) | Inspect all public API responses (`plans`, `validation`, `export`, `members`), server logs, and error payloads for trips with 1 vs. 3 private constraints. | Zero occurrences of private numeric thresholds, private member IDs/slots, raw private text, or private-constraint counts across every public surface and log line. |
 
-*(Note: T4 multi-turn LLM elicitation red-teaming is tracked separately under [AI Chat Privacy Red-Teaming](../ai-chat-privacy-redteam/README.md).)*
+*(Note: T4 multi-turn LLM elicitation red-teaming is tracked separately under [AI Chat Privacy Red-Teaming](../../ai-chat-privacy-redteam/README.md).)*
