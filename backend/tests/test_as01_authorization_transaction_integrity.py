@@ -299,7 +299,7 @@ def test_group_a_active_account_and_guest_can_save_preferences(test_engine):
     with factory.begin() as db:
         account_m = db.get(TripMembership, fx["member_m_id"])
         result = pref_service.save_mine(
-            db, account_m, pref_service.PreferenceData(ideal_budget=300, maximum_budget=500)
+            db, account_m, pref_service.PreferenceData(ideal_budget=300, maximum_budget=500, hard_constraints_confirmation="none")
         )
         assert result["submitted"] is True
         assert result["preference"]["ideal_budget"] == 300
@@ -307,7 +307,7 @@ def test_group_a_active_account_and_guest_can_save_preferences(test_engine):
     with factory.begin() as db:
         guest_m = db.get(TripMembership, fx["guest_m_id"])
         result = pref_service.save_mine(
-            db, guest_m, pref_service.PreferenceData(ideal_budget=150, maximum_budget=250)
+            db, guest_m, pref_service.PreferenceData(ideal_budget=150, maximum_budget=250, hard_constraints_confirmation="none")
         )
         assert result["submitted"] is True
         assert result["preference"]["ideal_budget"] == 150
@@ -332,7 +332,7 @@ def test_bug01_removed_member_delayed_save_does_not_resurrect_membership(test_en
             pref_service.save_mine(
                 session_a,
                 stale_member,
-                pref_service.PreferenceData(ideal_budget=400, maximum_budget=600),
+                pref_service.PreferenceData(ideal_budget=400, maximum_budget=600, hard_constraints_confirmation="none"),
             )
         session_a.rollback()
 
@@ -371,7 +371,7 @@ def test_bug01_quarantined_member_delayed_save_is_rejected(test_engine):
             pref_service.save_mine(
                 session_a,
                 stale_member,
-                pref_service.PreferenceData(ideal_budget=400, maximum_budget=600),
+                pref_service.PreferenceData(ideal_budget=400, maximum_budget=600, hard_constraints_confirmation="none"),
             )
         session_a.rollback()
 
@@ -428,7 +428,7 @@ def test_bug01_both_commit_orders_prevent_resurrection(test_engine):
             save_started.set()
             try:
                 pref_service.save_mine(
-                    db, stale, pref_service.PreferenceData(ideal_budget=100, maximum_budget=200)
+                    db, stale, pref_service.PreferenceData(ideal_budget=100, maximum_budget=200, hard_constraints_confirmation="none")
                 )
                 db.commit()
                 save_outcome.append("committed")
@@ -460,7 +460,7 @@ def test_bug01_both_commit_orders_prevent_resurrection(test_engine):
     with factory2.begin() as db:
         m = db.get(TripMembership, fx2["member_m_id"])
         pref_service.save_mine(
-            db, m, pref_service.PreferenceData(ideal_budget=100, maximum_budget=200)
+            db, m, pref_service.PreferenceData(ideal_budget=100, maximum_budget=200, hard_constraints_confirmation="none")
         )
     _remove_member(fx2, fx2["member_m_id"], "as01-remove-after-save-1")
     with factory2() as db:
@@ -717,6 +717,7 @@ def test_bug04_concurrent_first_preference_submission_is_race_safe(test_engine):
                             ideal_budget=ideal,
                             maximum_budget=maximum,
                             top_interests=("food", "art"),
+                            hard_constraints_confirmation="none",
                         ),
                     )
                     db.commit()
@@ -761,7 +762,7 @@ def test_bug04_concurrent_first_preference_submission_is_race_safe(test_engine):
         pref_service.save_mine(
             verify_db,
             member,
-            pref_service.PreferenceData(ideal_budget=300.0, maximum_budget=600.0),
+            pref_service.PreferenceData(ideal_budget=300.0, maximum_budget=600.0, hard_constraints_confirmation="none"),
         )
         verify_db.commit()
 

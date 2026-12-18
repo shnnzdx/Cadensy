@@ -42,6 +42,7 @@ from ...domain.membership_policy import (
     current_participant_membership_clause,
     is_current_participant,
 )
+from ...domain.preferences.service import normalize_visibility
 from ...domain.places import service as place_service
 from .contracts import (
     AnonymousMemberPreference,
@@ -215,8 +216,10 @@ class SqlAlchemyTripFactsReader:
             raw_constraints=[row for row in raw_constraints if row.importance == "required"],
             prefs=submitted_prefs, trip_currency=trip.currency or "USD",
         )
+        trip_currency = (trip.currency or "USD").strip().upper()
         if any(p.maximum_budget is not None and p.maximum_budget >= 0
-               and p.currency != trip.currency for p in submitted_prefs):
+               and (p.currency or trip_currency).strip().upper() != trip_currency
+               for p in submitted_prefs):
             hard_constraints += (HardConstraintSpec(
                 "hc-budget-currency", "budget_ceiling",
                 {"currency_unverified": True}, "Required budget currency needs conversion.",
@@ -226,10 +229,14 @@ class SqlAlchemyTripFactsReader:
         )
         soft_prefs = _aggregate_soft_preferences(submitted_prefs)
         # Read visibility metadata only. Private wording never enters this reader.
-        visibility = dict(session.execute(
-            select(MemberConstraintPrivate.constraint_id, MemberConstraintPrivate.visibility)
-            .where(MemberConstraintPrivate.constraint_id.in_([r.id for r in raw_constraints]))
-        ).all())
+        # Legacy 'organizer' rows are conservatively normalized to 'planning_only'.
+        visibility = {
+            cid: normalize_visibility(vis)
+            for cid, vis in session.execute(
+                select(MemberConstraintPrivate.constraint_id, MemberConstraintPrivate.visibility)
+                .where(MemberConstraintPrivate.constraint_id.in_([r.id for r in raw_constraints]))
+            ).all()
+        }
         member_prefs = _member_profiles(active_members, submitted_prefs, raw_constraints, visibility)
 
         unknown_facts: list[str] = []
@@ -612,14 +619,14 @@ def _member_profiles(members, prefs, constraints, visibility) -> tuple[Anonymous
         result.append(AnonymousMemberPreference(
             member_slot="member_" + hashlib.sha256(member.id.encode()).hexdigest()[:20],
             interests=tuple(str(x).strip() for x in (pref.top_interests or ()) if str(x).strip()) if submitted else (),
-            travel_style=pref.travel_style if submitted else None,
+            travel_style=(pref.travel_style.strip() or None) if (submitted and pref.travel_style) else None,
             ideal_budget_per_person=(
                 float(pref.ideal_budget) if submitted and pref.ideal_budget is not None
                 and pref.ideal_budget >= 0 else None
             ),
             submitted=submitted,
-            budget_currency=pref.currency if submitted else None,
-            budget_visibility=pref.budget_visibility if pref else "planning_only",
+            budget_currency=(pref.currency.strip().upper() if pref.currency else None) if submitted else None,
+            budget_visibility=normalize_visibility(pref.budget_visibility if pref else None),
             flexible_constraints=flexible,
             required_constraints=required,
         ))

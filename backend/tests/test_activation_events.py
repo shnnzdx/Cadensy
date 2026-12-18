@@ -405,7 +405,7 @@ def test_phase_c_activation_controlled_account_flow_records_deduped_private_safe
     preferences = client.put(
         f"/api/trips/{trip_id}/preferences/me",
         headers=participant_headers,
-        json={"ideal_budget": 125, "maximum_budget": 200},
+        json={"ideal_budget": 125, "maximum_budget": 200, "hard_constraints_confirmation": "none"},
     )
     assert preferences.status_code == 200
 
@@ -430,7 +430,7 @@ def test_preferences_submitted_once_and_first_submitted_at_preserved(db: Session
     first = pref_service.save_mine(
         db,
         created.membership,
-        pref_service.PreferenceData(ideal_budget=100, maximum_budget=200),
+        pref_service.PreferenceData(ideal_budget=100, maximum_budget=200, hard_constraints_confirmation="none"),
     )
     pref = db.scalar(
         select(Preference).where(Preference.trip_membership_id == created.membership.id)
@@ -446,7 +446,7 @@ def test_preferences_submitted_once_and_first_submitted_at_preserved(db: Session
     pref_service.save_mine(
         db,
         created.membership,
-        pref_service.PreferenceData(ideal_budget=120, maximum_budget=220),
+        pref_service.PreferenceData(ideal_budget=120, maximum_budget=220, hard_constraints_confirmation="none"),
     )
     db.refresh(pref)
     assert pref.first_submitted_at == first_at

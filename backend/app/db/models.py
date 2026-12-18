@@ -403,6 +403,13 @@ class Preference(Base):
     """三层偏好。Preferred/Available、Ideal/Maximum 必须分开存,不能合并。"""
 
     __tablename__ = "preference"
+    __table_args__ = (
+        CheckConstraint(
+            "hard_constraints_confirmation IS NULL OR "
+            "hard_constraints_confirmation IN ('none', 'specific')",
+            name="ck_preference_hard_constraints_confirmation",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     trip_membership_id: Mapped[str] = mapped_column(
@@ -418,6 +425,14 @@ class Preference(Base):
     budget_visibility: Mapped[str] = mapped_column(String(20), default="planning_only")
     travel_style: Mapped[str | None] = mapped_column(String(40))
     top_interests: Mapped[list] = mapped_column(JSON, default=list)  # 最多 3 个
+    # Explicit additional hard-constraint confirmation: 'none' | 'specific'.
+    # Historical rows remain NULL (unconfirmed/unknown; never backfilled as 'none').
+    hard_constraints_confirmation: Mapped[str | None] = mapped_column(
+        String(20), nullable=True
+    )
+    hard_constraints_confirmed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Set on the first successful save and never overwritten. submitted_at
     # remains the latest save time.

@@ -20,6 +20,18 @@ import { clearInviteLink, readInviteLink, rememberInviteLink } from './inviteLin
 import { wechatShareTemplate, writeClipboard } from './inviteShare.js'
 import { clearInviteJoinResume, inviteJoinResumeMatches, markInviteJoinResume } from './inviteJoinResume.js'
 import { preferenceBudgetError } from './preferenceBudget.js'
+import {
+  ADDITIONAL_CONSTRAINT_KINDS,
+  ALL_CONSTRAINT_KINDS,
+  PREFERENCE_VISIBILITY_OPTIONS,
+  PRIVACY_NOTICE_BODY,
+  buildPreferenceSavePayload,
+  hydratePreferenceForm,
+  preferenceConfirmationError,
+  preferenceSavedNotice,
+  toggleInterestSelection,
+  visibilityLabel,
+} from './preferenceContract.js'
 import { invitePageRenderModel, visibleInviteForRoute } from './invitePageDisplay.js'
 import { membershipAdoptionForRouteTrip, selectDisplayedTrip } from './route-trip-selection.js'
 
@@ -774,24 +786,8 @@ function UpdatesPage() {
   </TripShell>
 }
 
-// Six constraint kinds, but users see natural wording; nobody needs to know what "time_window" means.
-// Keep these entry points after AI is ready; add a free-text input that lets AI prefill parameters.
-const CONSTRAINT_KINDS = [
-  { kind: 'time_window', label: "I can't do early mornings", hint: 'Or late nights' },
-  { kind: 'budget_ceiling', label: 'I have a spending limit', hint: 'A ceiling, not a target' },
-  { kind: 'walk_limit', label: "I can't walk far", hint: 'Per day' },
-  { kind: 'dietary', label: 'I have a dietary requirement', hint: 'Meals must work for me' },
-  { kind: 'date_range', label: "I'm only free on certain days", hint: 'Outside this I cannot come' },
-  { kind: 'avoid_tag', label: 'There is something I want to avoid', hint: 'Not just a dislike' },
-]
-
 const DIET_TAGS = ['vegetarian', 'vegan', 'halal', 'gluten_free']
 const AVOID_TAGS = ['museum', 'nightlife', 'outdoor', 'shopping', 'family', 'music', 'seafood']
-const VISIBILITY_OPTIONS = [
-  { value: 'planning_only', label: 'Only Cadensy' },
-  { value: 'organizer', label: 'Organizer too' },
-  { value: 'everyone', label: 'Whole group' },
-]
 
 const defaultParams = kind => ({
   time_window: { earliest_hour: 9 },
@@ -802,8 +798,7 @@ const defaultParams = kind => ({
   avoid_tag: { tags: [] },
 }[kind] || {})
 
-const labelFor = kind => CONSTRAINT_KINDS.find(entry => entry.kind === kind)?.label || kind
-const visibilityLabel = value => VISIBILITY_OPTIONS.find(option => option.value === value)?.label || 'Only Cadensy'
+const labelFor = kind => ALL_CONSTRAINT_KINDS.find(entry => entry.kind === kind)?.label || kind
 const hourText = value => {
   if (value === null || value === undefined || value === '') return null
   const hour = Number(value)
@@ -896,6 +891,8 @@ function PreferencesPage() {
   const [loaded, setLoaded] = useState(false)
   const [laterOpen, setLaterOpen] = useState(false)
   const [budgetError, setBudgetError] = useState('')
+  const [confirmationError, setConfirmationError] = useState('')
+  const [interestCapNotice, setInterestCapNotice] = useState('')
   const dirtyPrefFormRef = useRef(false)
   const loadedPrefTripIdRef = useRef(null)
   // A plan record can exist before the first generation attempt. Preferences
@@ -925,7 +922,7 @@ function PreferencesPage() {
         setConstraints(data.constraints || [])
         if (dirtyPrefFormRef.current) return
         const pref = data.preference
-        if ((pref?.top_interests || []).length || (data.constraints || []).length) setLaterOpen(true)
+        if ((pref?.top_interests || []).length || pref?.travel_style) setLaterOpen(true)
         const savedAvailability = {
           start: fromISODate(pref?.available_start_date) || tripRange.start,
           end: fromISODate(pref?.available_end_date) || tripRange.end,
@@ -937,15 +934,11 @@ function PreferencesPage() {
             ? 'full'
             : 'limited'
         )
-        setForm(current => ({
-          ...current,
-          preferredRange: tripRange,
-          availableRange: savedAvailability,
-          idealBudget: pref?.ideal_budget ?? current.idealBudget,
-          maxBudget: pref?.maximum_budget ?? current.maxBudget,
-          budgetVisibility: pref?.budget_visibility || current.budgetVisibility,
-          pace: pref?.travel_style || current.pace,
-          interests: pref?.top_interests?.length ? pref.top_interests : current.interests,
+        setForm(current => hydratePreferenceForm({
+          current,
+          preference: pref,
+          savedAvailability,
+          tripRange,
         }))
       })
       .catch(() => {})
@@ -960,10 +953,9 @@ function PreferencesPage() {
   const toggleStyle = style => {
     dirtyPrefFormRef.current = true
     setForm(current => {
-      const selected = current.interests || []
-      if (selected.includes(style)) return { ...current, interests: selected.filter(item => item !== style) }
-      if (selected.length >= 3) return { ...current, interests: [...selected.slice(1), style] }
-      return { ...current, interests: [...selected, style] }
+      const next = toggleInterestSelection(current.interests, style, 3)
+      setInterestCapNotice(next.capped ? 'You can choose up to 3 interests. Deselect one to pick another.' : '')
+      return { ...current, interests: next.interests }
     })
   }
 
@@ -984,6 +976,7 @@ function PreferencesPage() {
       setConstraints(current => [...current, { id: result.id, ...draft }])
       setConflicts(result.conflicts || [])
       setDraft(null)
+      setConfirmationError('')
       app.notify(result.conflicts?.length ? 'Saved — it clashes with parts of the plan' : 'Saved')
     } catch { /* the provider already surfaced it */ }
   }
@@ -1004,30 +997,39 @@ function PreferencesPage() {
     }
     const budgetProblem = preferenceBudgetError(form.idealBudget, form.maxBudget)
     if (budgetProblem) {
-      setBudgetError('Ideal budget must be less than or equal to the maximum budget.')
+      setBudgetError(
+        budgetProblem === 'budget_negative'
+          ? 'Budget amounts must be 0 or greater.'
+          : 'Ideal budget must be less than or equal to the maximum budget.'
+      )
       return
     }
     setBudgetError('')
+    const confirmProblem = preferenceConfirmationError(form.hardConstraintsConfirmation, constraints)
+    if (confirmProblem) {
+      setConfirmationError(confirmProblem)
+      return
+    }
+    setConfirmationError('')
     try {
-      await app.saveMyPreferences({
-        preferred_start_date: toISODate(tripRange.start),
-        preferred_end_date: toISODate(tripRange.end),
-        available_start_date: toISODate(availability.start),
-        available_end_date: toISODate(availability.end),
-        ideal_budget: Number(String(form.idealBudget).replace(/[^0-9.]/g, '')) || null,
-        maximum_budget: Number(String(form.maxBudget).replace(/[^0-9.]/g, '')) || null,
-        budget_visibility: form.budgetVisibility === 'planning' ? 'planning_only' : form.budgetVisibility,
-        travel_style: form.pace,
-        top_interests: form.interests || [],
-      })
+      await app.saveMyPreferences(buildPreferenceSavePayload({
+        form,
+        availability,
+        tripRange,
+        tripCurrency: currentTrip.currency,
+        toISODate,
+      }))
       dirtyPrefFormRef.current = false
       app.submitPreferencesFor(currentTrip.id)
-      app.notify('Preferences saved · shared anonymously')
+      app.notify(preferenceSavedNotice(form.budgetVisibility))
       navigate(tripHref(currentTrip.id, 'plan'), { replace: true })
     } catch { /* handled upstream */ }
   }
 
   if (!currentTrip) return <TripShell />
+  const currencyCode = currentTrip.currency || 'USD'
+  const interestsAtCap = (form.interests || []).length >= 3
+  const showNeedsPanel = form.hardConstraintsConfirmation === 'specific' || constraints.length > 0 || Boolean(draft) || picking
 
   return <TripShell>
     <div className={cx('preferenceWrap', 'editorialForm')}>
@@ -1040,21 +1042,49 @@ function PreferencesPage() {
         </fieldset>
         {availabilityMode === 'limited' && <div className="wide"><AvailabilityPicker tripRange={tripRange} value={form.availableRange} onChange={range => set('availableRange', range)}/></div>}
         <div className="wide fieldPair">
-          <label>Ideal total budget<input value={form.idealBudget} onChange={e => { setBudgetError(''); set('idealBudget', e.target.value) }}/></label>
-          <label>Maximum acceptable budget<input value={form.maxBudget} onChange={e => { setBudgetError(''); set('maxBudget', e.target.value) }}/></label>
+          <label>Ideal total budget ({currencyCode})<input value={form.idealBudget} placeholder="Optional" onChange={e => { setBudgetError(''); set('idealBudget', e.target.value) }}/></label>
+          <label>Maximum acceptable budget ({currencyCode})<input value={form.maxBudget} placeholder="Optional" onChange={e => { setBudgetError(''); set('maxBudget', e.target.value) }}/></label>
         </div>
         {budgetError && <p className="formError">{budgetError}</p>}
         <details className="wide laterFields" open={laterOpen} onToggle={event => setLaterOpen(event.currentTarget.open)}>
           <summary>稍后补充</summary>
-        <CustomSelect className="wide" label="Who can see my budget" value={form.budgetVisibility} onChange={value => set('budgetVisibility', value)} options={[{ value: 'planning', label: 'Only Cadensy' }, { value: 'organizer', label: 'Organizer too' }, { value: 'everyone', label: 'Whole group' }]}/>
-        <CustomSelect className="wide" label="Preferred pace" value={form.pace} onChange={value => set('pace', value)} options={['Relaxed', 'Balanced', 'Full schedule'].map(option => ({ value: option, label: option }))}/>
-        <div className="wide"><label>Top interests — up to 3</label><div className="styleGrid">{tripStyles.map(style => <button type="button" key={style} className={cx('styleTile', form.interests?.includes(style) && 'selected')} onClick={() => toggleStyle(style)}><span>{style}</span><small>{style === 'Food' ? 'better meals' : style === 'Nature' ? 'parks and views' : style === 'Relaxed' ? 'slower days' : style === 'Culture' ? 'museums and neighborhoods' : 'more active plans'}</small><b className="styleTileCheck" aria-hidden="true">✓</b></button>)}</div></div>
+        <CustomSelect className="wide" label="Who can see my budget" value={form.budgetVisibility} onChange={value => set('budgetVisibility', value)} options={PREFERENCE_VISIBILITY_OPTIONS}/>
+        <CustomSelect className="wide" label="Preferred pace" value={form.pace} onChange={value => set('pace', value)} options={[{ value: '', label: 'No preference' }, ...['Relaxed', 'Balanced', 'Full schedule'].map(option => ({ value: option, label: option }))]}/>
+        <div className="wide"><label>Top interests — up to 3 (optional)</label><div className="styleGrid">{tripStyles.map(style => {
+          const isSelected = form.interests?.includes(style)
+          return <button type="button" key={style} disabled={interestsAtCap && !isSelected} className={cx('styleTile', isSelected && 'selected')} onClick={() => toggleStyle(style)}><span>{style}</span><small>{style === 'Food' ? 'better meals' : style === 'Nature' ? 'parks and views' : style === 'Relaxed' ? 'slower days' : style === 'Culture' ? 'museums and neighborhoods' : 'more active plans'}</small><b className="styleTileCheck" aria-hidden="true">✓</b></button>
+        })}</div>{interestCapNotice && <p className="needsHint">{interestCapNotice}</p>}</div>
+        </details>
 
-        <div className="wide needsPanel">
-          <label>Things that are not negotiable</label>
-          <p className="needsHint">Only these structured selections are checked against the plan. Anything else, say it to the group.</p>
-          {/* State the privacy promise once, directly above the most private inputs. Repeating it sounds defensive; call out the budget exception explicitly. */}
-          <div className="privacyBox"><div><strong>Private by default</strong><p>Nobody sees this — not even the organizer.</p></div><Badge tone="green">Protected</Badge></div>
+        <fieldset className="wide availabilityChoice">
+          <legend>Do you have any additional non-negotiable requirements?</legend>
+          <label>
+            <input
+              type="radio"
+              name="hardConstraintsConfirmation"
+              value="none"
+              checked={form.hardConstraintsConfirmation === 'none'}
+              onChange={() => { setConfirmationError(''); set('hardConstraintsConfirmation', 'none') }}
+            />
+            <span><strong>No additional requirements</strong><small>I have no extra hard constraints beyond my dates and budget above.</small></span>
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="hardConstraintsConfirmation"
+              value="specific"
+              checked={form.hardConstraintsConfirmation === 'specific'}
+              onChange={() => { setConfirmationError(''); set('hardConstraintsConfirmation', 'specific') }}
+            />
+            <span><strong>I have specific requirements</strong><small>Add at least one structured non-negotiable requirement below.</small></span>
+          </label>
+        </fieldset>
+        {confirmationError && <p className="formError">{confirmationError}</p>}
+
+        {showNeedsPanel && <div className="wide needsPanel">
+          <label>Additional non-negotiable requirements</label>
+          <p className="needsHint">Only these structured selections are checked against the plan. Dates and budget are already captured above.</p>
+          <div className="privacyBox"><div><strong>Private by default</strong><p>{PRIVACY_NOTICE_BODY}</p></div><Badge tone="green">Protected</Badge></div>
           {constraints.map(entry => <div className="needRow savedNeed" key={entry.id}>
             <div><strong>{labelFor(entry.kind)}</strong><small>{constraintSummary(entry)}</small><small className="needVisibility">Visible to: {visibilityLabel(entry.visibility)}</small></div>
             <Badge tone={entry.importance === 'required' ? 'orange' : 'blue'}>{entry.importance}</Badge>
@@ -1068,19 +1098,18 @@ function PreferencesPage() {
               <input value={draft.original_text} placeholder="Optional" onChange={e => setDraft(current => ({ ...current, original_text: e.target.value }))}/>
             </label>
             <CustomSelect label="How strict is this?" value={draft.importance} onChange={value => setDraft(current => ({ ...current, importance: value }))} options={[{ value: 'required', label: 'Not negotiable' }, { value: 'flexible', label: 'Prefer, but flexible' }]}/>
-            <CustomSelect label="Who can see this?" value={draft.visibility} onChange={value => setDraft(current => ({ ...current, visibility: value }))} options={VISIBILITY_OPTIONS}/>
+            <CustomSelect label="Who can see this?" value={draft.visibility} onChange={value => setDraft(current => ({ ...current, visibility: value }))} options={PREFERENCE_VISIBILITY_OPTIONS}/>
             <div className="needDraftActions"><Button disabled={Boolean(constraintDraftProblem(draft))} onClick={commitDraft}>Add</Button><Button ghost onClick={() => setDraft(null)}>Cancel</Button></div>
           </div>}
 
           {picking && !draft && <div className="needPicker">
-            {CONSTRAINT_KINDS.map(entry => <button type="button" key={entry.kind} onClick={() => startDraft(entry.kind)}>
+            {ADDITIONAL_CONSTRAINT_KINDS.map(entry => <button type="button" key={entry.kind} onClick={() => startDraft(entry.kind)}>
               <strong>{entry.label}</strong><small>{entry.hint}</small>
             </button>)}
           </div>}
 
           {!draft && <button type="button" className="needAdd" onClick={() => setPicking(current => !current)}>{picking ? 'Close' : '＋ Add something that is not negotiable'}</button>}
-        </div>
-        </details>
+        </div>}
 
         {conflicts.length > 0 && <div className="wide conflictPanel">
           <strong>This clashes with {conflicts.length} {conflicts.length === 1 ? 'part' : 'parts'} of the plan</strong>

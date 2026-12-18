@@ -132,6 +132,7 @@ def _make_trip(
                 ideal_budget=min(budget_ceiling, 100.0),
                 maximum_budget=budget_ceiling,
                 top_interests=("culture", "food"),
+                hard_constraints_confirmation="none",
             ),
         )
 
@@ -858,6 +859,7 @@ def test_partial_availability_preserves_dates_and_blocks_generation(
             preferred_end_date=setup["trip"].preferred_end_date,
             available_start_date=setup["trip"].preferred_start_date + timedelta(days=1),
             available_end_date=setup["trip"].preferred_end_date,
+            hard_constraints_confirmation="none",
         ),
     )
     monkeypatch.setattr(
@@ -891,6 +893,7 @@ def test_disjoint_limited_availability_blocks_generation(
             ideal_budget=100.0,
             maximum_budget=800.0,
             top_interests=("culture", "food"),
+            hard_constraints_confirmation="none",
         ),
     )
     pref.save_mine(
@@ -901,6 +904,7 @@ def test_disjoint_limited_availability_blocks_generation(
             preferred_end_date=setup["trip"].preferred_end_date,
             available_start_date=setup["trip"].preferred_end_date,
             available_end_date=setup["trip"].preferred_end_date,
+            hard_constraints_confirmation="none",
         ),
     )
     monkeypatch.setattr(
