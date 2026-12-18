@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import datetime, timezone
 
 import pytest
 
@@ -8,11 +9,27 @@ from evals.planner.pa05d1_offline import fixture
 from app.agents.planner_agent.http_diagnostics import capture_http_diagnostics
 
 
-def test_frozen_preflight():
+def test_frozen_preflight(monkeypatch):
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 18, tzinfo=timezone.utc)
+
+    monkeypatch.setattr(retest.previous, "datetime", FixedDatetime, raising=False)
+    monkeypatch.setattr(retest, "_runtime_source_sha256", lambda: retest.RUNTIME_SHA256)
     p = retest.preflight()
     assert p["baseline_matches"] and p["dates_valid"]
     assert (p["max_main"], p["max_summary"], p["max_research_http"]) == (12, 3, 30)
     assert p["planning_reliability_enabled"] and p["exact_lookup_enabled"]
+
+
+def test_changed_runtime_cannot_execute(monkeypatch, tmp_path):
+    monkeypatch.setattr(retest, "OUTPUT", tmp_path / "live")
+    monkeypatch.setattr(retest, "_runtime_source_sha256", lambda: "different")
+    assert retest.preflight()["baseline_matches"] is False
+    with pytest.raises(RuntimeError, match="Frozen runtime"):
+        asyncio.run(retest.run_chicago(owner_authorized=True))
+    assert not retest.OUTPUT.exists()
 
 
 def test_authorization_required():
