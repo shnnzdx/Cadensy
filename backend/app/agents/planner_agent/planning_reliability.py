@@ -1,5 +1,6 @@
 """Opt-in required-entity resolution and bounded research guidance for evaluation."""
 from collections import Counter
+from contextlib import nullcontext
 from dataclasses import replace
 from functools import wraps
 import hashlib
@@ -9,7 +10,7 @@ import os
 import re
 import threading
 
-from .http_diagnostics import capture_http_diagnostics
+from .http_diagnostics import capture_http_diagnostics, current_http_diagnostics
 
 
 def _normalize(value):
@@ -303,15 +304,19 @@ def observe_reliability_http(fn):
         async def async_wrapper(*args, **kwargs):
             if not kwargs.get("planning_reliability_enabled", False):
                 return await fn(*args, **kwargs)
-            with capture_http_diagnostics() as events:
+            active = current_http_diagnostics()
+            with (nullcontext(active) if active is not None else capture_http_diagnostics()) as events:
+                start = len(events)
                 result = await fn(*args, **kwargs)
-            return finish(result, events)
+            return finish(result, events[start:])
         return async_wrapper
     @wraps(fn)
     def wrapper(*args, **kwargs):
         if not kwargs.get("planning_reliability_enabled", False):
             return fn(*args, **kwargs)
-        with capture_http_diagnostics() as events:
+        active = current_http_diagnostics()
+        with (nullcontext(active) if active is not None else capture_http_diagnostics()) as events:
+            start = len(events)
             result = fn(*args, **kwargs)
-        return finish(result, events)
+        return finish(result, events[start:])
     return wrapper

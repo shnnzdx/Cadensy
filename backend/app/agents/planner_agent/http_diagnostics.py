@@ -33,6 +33,11 @@ def diagnostics_active():
     return _events.get() is not None
 
 
+def current_http_diagnostics():
+    """Return the active opt-in collector for a nested evaluation boundary."""
+    return _events.get()
+
+
 def _request_shape(request):
     """Describe only the structure of URL parameters. Never retain their text."""
     params = request.url.params
