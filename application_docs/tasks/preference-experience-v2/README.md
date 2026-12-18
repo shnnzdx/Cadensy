@@ -2,7 +2,7 @@
 
 *Discover the destination. Understand the traveler. Respect every voice.*
 
-**Status:** Owner-confirmed product design (Design 01–06), 2026-12-17. Slice 1 (PR #149) and Slice 2 (PR #150) merged on `main`; Slice 3 (PE-11 structured Planner experience semantics) implemented and locally verified on `feat/pe-v2-slice3-planner-experience-semantics` (2026-12-18). Live LLM/online research runs, release, and production observation are NOT RUN. This record does not authorize spending, merge, or deployment.
+**Status:** Current delivery scope (**PE-01–09 & PE-11**) implemented across Slice 1 (PR #149), Slice 2 (PR #150), and Slice 3 (PR #151, merged to `main` at `f9486d2` with 12/12 CI checks passed on 2026-12-18). **Production deployment, live paid online research/FX providers, and live user observation remain NOT RUN.** This record does not authorize deployment or spend.
 
 [Application index](../../README.md) · [Product strategy](../../product/PRODUCT_STRATEGY.md) · [Current product contract](../../product/PRODUCT.md) · [Planner engineering](../../../AI_enhanced/next-generation-agent/README.md) · [CW V2](../collaborative-workspace-v2/README.md)
 
@@ -195,3 +195,62 @@ Open engineering decisions: bounded live-research provider policy for unseeded c
 - **NOT RUN**:
   - Live paid LLM / online destination research / external provider pilot runs (out of scope; zero paid API calls made).
   - Production deployment and live user observation.
+
+## 13. Milestone Closeout, Retrospective & Handoff (2026-12-18)
+
+### 13.1 Delivery Ledger & Pinned Evidence (Mainline Status)
+
+| Slice | Scope | PR / Commit Pin | Alembic Revision | Mainline Delivery Summary |
+| --- | --- | --- | --- | --- |
+| Slice 1 | PE-04 neutrality, PE-07, PE-08, PE-09, C1–C5 | PR #149 (`e8cd521`) | `pe0120261217` | Merged to `main`. Fixed non-USD currency propagation into Planner, empty-interest & blank-pace neutrality, no silent 3-interest FIFO replacement, mandatory hard-constraint confirmation (`none` preserves existing constraints), deduplicated date/budget inputs, two-level equal privacy (`planning_only` / `everyone`) with conservative read handling of legacy `organizer`, and truthful privacy copy. |
+| Slice 2 | PE-01, PE-02, PE-03, PE-05, PE-06 | PR #150 (`ef7ee69`) | `pe0220261218` | Merged to `main`. Added shared public `destination_knowledge` (6 seeded cities, zero PII, zero paid calls) & `fx_rate` (2026-12-17 ECB reference rates), Budget Guide provenance, experience-first 7-section single-page UI with lightweight SVG icons (no photos), Decision 01 (confirm-and-clear on currency switch), Decision 02 (unresolved FX saved raw, conservative `ROUND_FLOOR` on max cap, blocked from claiming hard-budget satisfaction in `capabilities.py` / `generator.py` / `final_validation.py`), structured `interest_selections` persistence, and real Chromium browser acceptance (`frontend.product-browser-acceptance` & `planner.product-acceptance`). |
+| Slice 3 | PE-11 | PR #151 (`7f557e0` + keyword-tightening fix `970a179`, merged at `f9486d2`) | None (reuses Slice 2 schema) | Merged to `main` with 12/12 CI green (`CI Regression Gates` #884 & #885). Added `experience_semantics.py`, strict tiered matching (`verified_specific` / `verified_general` / `broad_recall_only` / `unverified`), broad parent-category non-certification, verbatim custom interest handling, `ProtectedDataRegistry` coverage for `interest_selections` labels, zero DB migration, zero edits to PA-05 frozen evaluation assets, and zero paid API calls. |
+
+**Verification Boundary:**
+- **VERIFIED**: Merged `main` @ `f9486d2`, GitHub Actions CI 12/12 passing, local PostgreSQL 18 unit/integration/Alembic replay tests, Harness validation, and Slice 2 real Chromium disposable-DB browser acceptance.
+- **NOT RUN**: Production RDS migration / release promotion (`release_v040_schema.py` remains gated on separate release authorization), live paid LLM/online destination/FX providers, and real-user production observation.
+
+### 13.2 Role Attribution (Honest Boundary)
+
+- **Owner (Solutions Architect)**: Confirmed Design 01–06; settled all A/B product & architecture decisions (Option A seeded catalog before paid providers, per-member currency with Decision 01 confirm-and-clear, Decision 02 unresolved-FX safety, deferring teammate public preference view, authorizing PR merges & keyword tightening); coordinated cross-agent workflow.
+- **Overall Technical Lead (Architect / Backend Lead)**: Conducted `main` (`ef455aa`) source investigation confirming all 5 design-pin issues; triaged A/B/C decisions and 3-slice roadmap; aligned Backend Contracts BC-01–BC-04; performed independent PR/CI reviews across #149/#150/#151 (including catching overly broad `ramen_culture` & `japanese_gardens` keywords in #151); authored closeout & handoff.
+- **Frontend Engineering Lead**: Designed Slice 2 UI/UX, progressive disclosure flow, component specs, currency-switch confirmation flow, and edge-case state matrix.
+- **Antigravity (Implementation Agent)**: Executed backend/frontend code, Alembic migrations (`pe0120261217`, `pe0220261218`), local PostgreSQL 18 pytest suites, real Chromium browser acceptance runs, embedded Trip preview rebuilds, and PR delivery.
+
+### 13.3 Architectural & Engineering Retrospective (Reusable Case Archive)
+
+1. **Unstated vs Explicit Semantics (`null/unknown` vs `0/none/Balanced`)**
+   - *Context/Problem*: Source audit at `ef455aa` revealed 5 latent semantic bugs (non-USD currency dropped so Planner skipped budgets; forced default `Balanced` pace; silent FIFO interest replacement at the 3-item cap; empty-interest `[]` not clearing stale client state; no explicit hard-constraint confirmation state).
+   - *Alternatives & Trade-offs*: Defer fixes into a full UI rewrite vs. establish a deterministic backend/frontend semantic baseline first. Fixing semantics first avoided conflating UX changes with correctness bugs.
+   - *Decision & Mechanism*: Delivered deterministically in Slice 1 (`pe0120261217`, `hard_constraints_confirmation`, `ideal <= maximum`, blank != `0`, blank pace = neutral, empty interests = zero weight) without speculative redesign.
+   - *Obstacle/Review Catch & Fix*: Existing E2E fixtures assumed optional confirmation and legacy visibility defaults; Slice 1/2 aligned fixtures cleanly while preserving historical `NULL` rows as unknown.
+   - *Outcome & Lesson*: Distinguishing `unknown`, `neutral/blank`, `explicit zero`, and `explicit none` at the schema and API boundary eliminates silent bias in group planning.
+
+2. **Two-Level Equal Privacy Without Breaking Legacy Data**
+   - *Context/Problem*: Legacy 3-tier visibility (`planning_only` / `organizer` / `everyone`) gave Organizer asymmetric access to private member inputs and contained a client-side `'planning'` vs `'planning_only'` mapping bug plus misleading anonymity copy.
+   - *Alternatives & Trade-offs*: Destructively migrate legacy `organizer` rows vs. automatically expand them to `everyone` vs. block new writes while normalizing legacy reads conservatively.
+   - *Decision & Mechanism*: Restricted all new writes and UI choices to **Only Cadensy** (`planning_only`, default) and **Whole group** (`everyone`); kept legacy `organizer` rows auditable in DB and normalized them conservatively to `planning_only` across every read, projection, AI, and log boundary.
+   - *Obstacle/Review Catch & Fix*: Replaced misleading unconditional privacy copy with truthful visibility explanations and fixed bidirectional client mapping.
+   - *Outcome & Lesson*: Conservative read normalization preserves auditability and prevents accidental disclosure expansion during privacy-model simplification.
+
+3. **Cross-Currency Hard Budget Safety Under Missing/Stale FX**
+   - *Context/Problem*: Allowing each member to enter budgets in their own currency creates hard-constraint risk when FX rates are missing, stale, or unavailable, or when users switch currencies with existing amounts entered.
+   - *Alternatives & Trade-offs*: Force all members into Trip Currency vs. block saving when FX is unavailable vs. convert client-side with approximate rates.
+   - *Decision & Mechanism*: Persisted raw member amount + currency alongside an authoritative server-side `Decimal` `budget_conversion_snapshot` using conservative `ROUND_FLOOR` on `maximum_budget`; required explicit confirm-and-clear when switching currencies with existing amounts (Decision 01); allowed saving raw budgets when FX is unresolved while emitting blocking/unverified flags (`hc-budget-currency` / `BUDGET_UNVERIFIED` / `required_budget_currency_unverified`) across Planner, Generator, and Final Validation (Decision 02).
+   - *Obstacle/Review Catch & Fix*: Review caught stale FX quote reuse during currency switches (FE-03), initial hydration race overwriting saved budgets (FE-02), and SQLite unit tests lacking the `fx_rate` table; each received targeted regression tests.
+   - *Outcome & Lesson*: Never fabricate converted ceilings or certify an unverified hard budget; fail closed on constraint certification while keeping user input non-blocking.
+
+4. **Decoupling Broad Search Recall from Specific Experience Certification**
+   - *Context/Problem*: Structured `destination_experience` selections (e.g., `Tea Culture`) share broad `parent_categories` (e.g., `culture`) with unrelated venues (e.g., an ordinary art museum). Naïve tag/family matching would falsely certify specific experiences.
+   - *Alternatives & Trade-offs*: Drop `parent_categories` entirely (hurts candidate discovery) vs. treat parent categories as weak partial scores (still falsely certifies coverage) vs. separate search recall from verified certification.
+   - *Decision & Mechanism*: Implemented `experience_semantics.py` with `CandidateSearchHint` (`certifies_coverage_from_recall_categories=False`) and 4-tier `InterestMatchClassification` (`verified_specific`, `verified_general`, `broad_recall_only` with `score=0`, `unverified`), preserving custom interests verbatim and guarding unique labels in `ProtectedDataRegistry`.
+   - *Obstacle/Review Catch & Fix*: Independent PR #151 code review caught overly broad keywords (`noodle`/`noodles`/`izakaya` under `ramen_culture`, and generic `garden`/`gardens`/`botanical garden` under `japanese_gardens`), which were tightened in `970a179` with explicit negative regression tests.
+   - *Outcome & Lesson*: Recall aids and coverage proof are separate concerns; independent keyword-precision review is essential to keep deterministic matchers honest.
+
+### 13.4 Handoff & Next Workstreams (Ready Entry Points)
+
+1. **PE-10 — Inference Protection (Owner-priority ongoing research)**: Threat modeling and adversarial test design for small-group and repeated-edit threshold inference without weakening hard-constraint enforcement.
+2. **Live Destination Knowledge & FX Provider Upgrade (Future, requires spend authorization)**: Plug bounded online research with single-flight deduplication and live dated FX refresh into the existing `destination_knowledge` and `fx_rate` seams without breaking the API contract.
+3. **Teammate Public Preference Display (Deferred UX slice)**: Design and build a group-facing display for `Whole group` (`everyone`) preferences while preserving `Only Cadensy` isolation and PE-10 inference guardrails.
+4. **Deferred / Parallel Future Capabilities**: **PE-12 — Personal Travel Profile (L1/L2/L3 parallel research)**, **PE-13 — Incremental Planner Integration**, **PE-14 — Seasonal Context**, and **PE-15 — Must-do Experience** all remain out of current delivery scope until separately opened.
+5. **Release Promotion (Separate Authorization)**: When ready to release to AWS, promote `release_v040_schema.py` / migration workflow through `pe0120261217` → `pe0220261218` with verified backup and smoke checks per `AGENTS.md`.
