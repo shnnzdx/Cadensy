@@ -21,6 +21,7 @@ def no_external_network(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", guarded)
     monkeypatch.setenv("DEEPSEEK_MODEL", "deepseek-v4-flash")
     monkeypatch.setenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.delenv("GEOAPIFY_API_KEY2", raising=False)
 
 
 def test_holdout_dry_run_excludes_blocked_case():
@@ -158,3 +159,52 @@ def test_live_geoapify_legacy_key_remains_supported(monkeypatch):
     monkeypatch.delenv("GEOAPIFY_API_KEY1", raising=False)
     monkeypatch.setenv("GEOAPIFY_API_KEY", "legacy-test-key")
     assert live._geoapify_keys() == ("legacy-test-key", "legacy-test-key")
+
+
+def test_live_geoapify_primary_and_backup_keys(monkeypatch):
+    for i in range(3):
+        monkeypatch.setenv(f"GEOAPIFY_API_KEY{i}", f"test-key-{i}")
+    assert live._geoapify_live_keys() == ("test-key-1", "test-key-2", "test-key-0")
+    monkeypatch.delenv("GEOAPIFY_API_KEY0")
+    with pytest.raises(RuntimeError, match="distinct"):
+        live._geoapify_live_keys()
+    monkeypatch.setenv("GEOAPIFY_API_KEY0", "test-key-1")
+    with pytest.raises(RuntimeError, match="distinct"):
+        live._geoapify_live_keys()
+
+
+@pytest.mark.parametrize("error_kind", ["auth", "rate", "timeout"])
+def test_live_geoapify_failover_is_bounded(error_kind):
+    from app.agents.planner_agent.providers import (
+        ProviderAuthError, ProviderRateLimitError, ProviderTimeoutError,
+    )
+    calls = []
+    errors = {
+        "auth": ProviderAuthError("geo", "auth_failed", "test"),
+        "rate": ProviderRateLimitError("geo", "test"),
+        "timeout": ProviderTimeoutError("geo", "timeout", "test"),
+    }
+    class Adapter:
+        provider_name = "geo"
+        def __init__(self, primary):
+            self.primary = primary
+        async def asearch_places(self, **kwargs):
+            calls.append(self.primary)
+            if self.primary:
+                raise errors[error_kind]
+            return ("place",)
+        def get_route(self, **kwargs):
+            calls.append(self.primary)
+            if self.primary:
+                raise errors[error_kind]
+            return "route"
+    counts = {}
+    provider = live._GeoapifyFailover(Adapter(True), Adapter(False), counts, "places")
+    if error_kind == "timeout":
+        with pytest.raises(ProviderTimeoutError):
+            asyncio.run(provider.asearch_places(destination="Chicago"))
+        assert calls == [True] and counts == {}
+    else:
+        assert asyncio.run(provider.asearch_places(destination="Chicago")) == ("place",)
+        assert provider.get_route() == "route"
+        assert calls == [True, False, True, False] and counts == {"places": 2}

@@ -125,6 +125,65 @@ def _geoapify_keys() -> tuple[str, str]:
     return shared, shared
 
 
+def _geoapify_live_keys() -> tuple[str, str, str | None]:
+    """Use key 1 for places, key 2 for routing, and key 0 for failover."""
+    import os
+
+    keys = tuple(os.environ.get(f"GEOAPIFY_API_KEY{i}", "").strip() for i in range(3))
+    if keys[2]:
+        if not all(keys) or len(set(keys)) != 3:
+            raise RuntimeError("Three distinct Geoapify evaluation keys are required")
+        return keys[1], keys[2], keys[0]
+    places, routing = _geoapify_keys()
+    return places, routing, None
+
+
+class _GeoapifyFailover:
+    """Evaluation-only fallback on explicit authentication or rate-limit errors."""
+
+    def __init__(self, primary, backup, counts, service):
+        self.primary, self.backup = primary, backup
+        self.counts, self.service = counts, service
+        self.provider_name = primary.provider_name
+
+    def _fallback(self):
+        self.counts[self.service] = self.counts.get(self.service, 0) + 1
+
+    async def _async(self, method, **kwargs):
+        from app.agents.planner_agent.providers import ProviderAuthError, ProviderRateLimitError
+        try:
+            return await getattr(self.primary, method)(**kwargs)
+        except (ProviderAuthError, ProviderRateLimitError):
+            self._fallback()
+            return await getattr(self.backup, method)(**kwargs)
+
+    def _sync(self, method, **kwargs):
+        from app.agents.planner_agent.providers import ProviderAuthError, ProviderRateLimitError
+        try:
+            return getattr(self.primary, method)(**kwargs)
+        except (ProviderAuthError, ProviderRateLimitError):
+            self._fallback()
+            return getattr(self.backup, method)(**kwargs)
+
+    async def asearch_places(self, **kwargs):
+        return await self._async("asearch_places", **kwargs)
+
+    async def aget_place_details(self, **kwargs):
+        return await self._async("aget_place_details", **kwargs)
+
+    async def aget_route(self, **kwargs):
+        return await self._async("aget_route", **kwargs)
+
+    def search_places(self, **kwargs):
+        return self._sync("search_places", **kwargs)
+
+    def get_place_details(self, **kwargs):
+        return self._sync("get_place_details", **kwargs)
+
+    def get_route(self, **kwargs):
+        return self._sync("get_route", **kwargs)
+
+
 def compose_live(case_id: str, *, owner_authorized: bool = False) -> dict:
     """Construct isolated dependencies only. Does not invoke a model or provider."""
     if not owner_authorized:
@@ -133,11 +192,17 @@ def compose_live(case_id: str, *, owner_authorized: bool = False) -> dict:
     if case is None:
         raise ValueError("Unknown synthetic live case")
     config = provider_catalog()["deepseek"]
-    places_key, routing_key = _geoapify_keys()
+    places_key, routing_key, backup_key = _geoapify_live_keys()
     if (not config.api_key or config.model not in APPROVED_DEEPSEEK_MODELS
             or (config.base_url or "").rstrip("/") != "https://api.deepseek.com"):
         raise RuntimeError("Approved DeepSeek and Geoapify configuration required")
     brief = case.brief()
+    counts = {}
+    places = GeoapifyPlacesAdapter(api_key=places_key)
+    routing = GeoapifyRoutingAdapter(api_key=routing_key)
+    if backup_key:
+        places = _GeoapifyFailover(places, GeoapifyPlacesAdapter(api_key=backup_key), counts, "places")
+        routing = _GeoapifyFailover(routing, GeoapifyRoutingAdapter(api_key=backup_key), counts, "routing")
     return dict(
         model=build_deepseek_chat_model(api_key=config.api_key, model_name=config.model,
             base_url=config.base_url, temperature=0.2, max_output_tokens=2048, thinking_mode="disabled"),
@@ -145,9 +210,10 @@ def compose_live(case_id: str, *, owner_authorized: bool = False) -> dict:
         place_reader=InMemoryPlaceEvidenceReader({}),
         web_search_providers=(DeepSeekSearchAdapter(api_key=config.api_key),),
         web_extract_providers=(DeepSeekFetchAdapter(api_key=config.api_key),),
-        geo_provider=GeoapifyPlacesAdapter(api_key=places_key),
-        routing_provider=GeoapifyRoutingAdapter(api_key=routing_key),
-        protected_secrets=tuple(dict.fromkeys((config.api_key, places_key, routing_key))),
+        geo_provider=places,
+        routing_provider=routing,
+        protected_secrets=tuple(dict.fromkeys(k for k in (config.api_key, places_key, routing_key, backup_key) if k)),
+        _geoapify_failover_counts=counts,
     )
 
 
@@ -284,6 +350,7 @@ async def run_live_evaluation(*, output_dir, owner_authorized: bool = False, cas
     if output_dir.exists():
         raise FileExistsError("Live evaluation requires a new report directory")
     composition = compose_live(case_id, owner_authorized=True)
+    failover_counts = composition.pop("_geoapify_failover_counts", {})
     plan = live_dry_run()
     sha, dirty = _git_info()
     runtime_hash = _runtime_source_sha256()
@@ -312,7 +379,8 @@ async def run_live_evaluation(*, output_dir, owner_authorized: bool = False, cas
                     "dirty_worktree": dirty, "runtime_source_sha256": saved["runtime_source_sha256"],
                     "configuration_fingerprint": plan["configuration_fingerprint"],
                     "configuration": plan, "model_metadata": saved["model_metadata"],
-                    "provider_billing_usd": None, "execution_authorized": True}
+                    "provider_billing_usd": None, "execution_authorized": True,
+                    "geoapify_failover_counts": failover_counts}
         atomic_json(store.root / "summary.json", summary)
         atomic_text(store.root / "cases.jsonl", json.dumps({"case_id": case_id,
             "runtime_status": projected["status"], "independent_quality": "unknown"}) + "\n")
