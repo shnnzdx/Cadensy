@@ -19,17 +19,31 @@ import { describeInviteJoinError } from './invite-join-flow.js'
 import { clearInviteLink, readInviteLink, rememberInviteLink } from './inviteLinkCache.js'
 import { wechatShareTemplate, writeClipboard } from './inviteShare.js'
 import { clearInviteJoinResume, inviteJoinResumeMatches, markInviteJoinResume } from './inviteJoinResume.js'
-import { preferenceBudgetError } from './preferenceBudget.js'
+import { preferenceBudgetError, parseOptionalBudget } from './preferenceBudget.js'
+import { ExperienceIcon } from './ExperienceIcon.jsx'
 import {
   ADDITIONAL_CONSTRAINT_KINDS,
   ALL_CONSTRAINT_KINDS,
+  GENERAL_INTEREST_OPTIONS,
+  PACE_OPTIONS,
   PREFERENCE_VISIBILITY_OPTIONS,
   PRIVACY_NOTICE_BODY,
+  addCustomInterestSelection,
   buildPreferenceSavePayload,
+  calculateParticipationDays,
+  computeSliderSpec,
+  currencyOptionsForTrip,
+  formatCurrencyAmount,
   hydratePreferenceForm,
+  isSelectionActive,
   preferenceConfirmationError,
   preferenceSavedNotice,
-  toggleInterestSelection,
+  removeStructuredInterest,
+  scaleBudgetGuide,
+  selectionFromCatalogItem,
+  selectionFromGeneral,
+  shouldConfirmCurrencySwitch,
+  toggleStructuredInterest,
   visibilityLabel,
 } from './preferenceContract.js'
 import { invitePageRenderModel, visibleInviteForRoute } from './invitePageDisplay.js'
@@ -882,47 +896,84 @@ function PreferencesPage() {
     if (notice) window.sessionStorage.removeItem('cadensy.joinNotice')
     return notice
   })
+
+  // Separated state buckets (Task 2L):
+  // 1. Local Preference Draft
   const [form, setForm] = useState(app.preferences)
   const [availabilityMode, setAvailabilityMode] = useState('full')
   const [constraints, setConstraints] = useState([])
   const [conflicts, setConflicts] = useState([])
   const [picking, setPicking] = useState(false)
   const [draft, setDraft] = useState(null)
-  const [loaded, setLoaded] = useState(false)
-  const [laterOpen, setLaterOpen] = useState(false)
+  const [customInterestInput, setCustomInterestInput] = useState('')
+  const [interestCapNotice, setInterestCapNotice] = useState('')
   const [budgetError, setBudgetError] = useState('')
   const [confirmationError, setConfirmationError] = useState('')
-  const [interestCapNotice, setInterestCapNotice] = useState('')
+  const [pendingCurrencySwitch, setPendingCurrencySwitch] = useState(null)
+  const [draggingSlider, setDraggingSlider] = useState(false)
+  const [lockedSliderSpec, setLockedSliderSpec] = useState(null)
+
+  // 2. Member Preference Server State
+  const [prefLoadState, setPrefLoadState] = useState({ status: 'loading', error: '' })
+  const [prefReloadNonce, setPrefReloadNonce] = useState(0)
+
+  // 3. Public Destination Knowledge & FX State
+  const [knowledgeState, setKnowledgeState] = useState({ status: 'loading', data: null })
+
   const dirtyPrefFormRef = useRef(false)
-  const loadedPrefTripIdRef = useRef(null)
+  const scopeKeyRef = useRef('')
+  const prefReqSeqRef = useRef(0)
+  const dkReqSeqRef = useRef(0)
+
+  const scopeKey = `${currentTrip?.id || ''}:${app.membershipId || ''}:${app.currentUser?.id || ''}`
+  const tripCurrency = String(currentTrip?.currency || 'USD').trim().toUpperCase() || 'USD'
+
   // A plan record can exist before the first generation attempt. Preferences
-  // become read-only only once the current plan has actual itinerary items.
+  // remain editable after generation; saving marks the current plan for refresh.
   const planGenerated = Boolean(app.planId && (app.days || []).some(day => (day.items || []).length > 0))
   const tripRange = useMemo(() => ({
     start: fromISODate(currentTrip?.preferredStartDate),
     end: fromISODate(currentTrip?.preferredEndDate),
   }), [currentTrip?.preferredEndDate, currentTrip?.preferredStartDate])
 
+  // Reset local draft & fence refs cleanly when switching Trip or Membership identity.
   useEffect(() => {
-    if (loadedPrefTripIdRef.current !== currentTrip?.id) {
+    if (scopeKeyRef.current !== scopeKey) {
+      scopeKeyRef.current = scopeKey
       dirtyPrefFormRef.current = false
-      loadedPrefTripIdRef.current = currentTrip?.id || null
+      prefReqSeqRef.current += 1
+      dkReqSeqRef.current += 1
+      setPendingCurrencySwitch(null)
+      setBudgetError('')
+      setConfirmationError('')
+      setInterestCapNotice('')
+      setCustomInterestInput('')
+      setConstraints([])
+      setConflicts([])
+      setDraft(null)
+      setPicking(false)
+      setPrefLoadState({ status: 'loading', error: '' })
+      setKnowledgeState({ status: 'loading', data: null })
     }
-  }, [currentTrip?.id])
+  }, [scopeKey])
 
+  // Load Member Preference Server State (scope-fenced; retryable on error; never overwrites dirty draft).
   useEffect(() => {
     if (!currentTrip) {
-      setLoaded(true)
+      setPrefLoadState({ status: 'ready', error: '' })
       return undefined
     }
+    const reqSeq = ++prefReqSeqRef.current
+    const reqScope = scopeKey
     let cancelled = false
+    setPrefLoadState(prev => (prev.status === 'ready' ? prev : { status: 'loading', error: '' }))
     app.loadMyPreferences()
       .then(data => {
-        if (cancelled) return
+        if (cancelled || reqScope !== scopeKeyRef.current || reqSeq !== prefReqSeqRef.current) return
         setConstraints(data.constraints || [])
+        setPrefLoadState({ status: 'ready', error: '' })
         if (dirtyPrefFormRef.current) return
         const pref = data.preference
-        if ((pref?.top_interests || []).length || pref?.travel_style) setLaterOpen(true)
         const savedAvailability = {
           start: fromISODate(pref?.available_start_date) || tripRange.start,
           end: fromISODate(pref?.available_end_date) || tripRange.end,
@@ -939,24 +990,112 @@ function PreferencesPage() {
           preference: pref,
           savedAvailability,
           tripRange,
+          tripCurrency,
         }))
       })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setLoaded(true) })
+      .catch(err => {
+        if (cancelled || reqScope !== scopeKeyRef.current || reqSeq !== prefReqSeqRef.current) return
+        setPrefLoadState({
+          status: 'error',
+          error: err?.message || 'Could not load your saved preferences.',
+        })
+      })
     return () => { cancelled = true }
-  }, [app.collaborationSeq, app.loadMyPreferences, currentTrip, tripRange])
+  }, [app.collaborationSeq, app.loadMyPreferences, currentTrip, prefReloadNonce, scopeKey, tripCurrency, tripRange])
+
+  const activeCurrency = String(form.currency || tripCurrency || 'USD').trim().toUpperCase() || 'USD'
+
+  // Load Public Destination Knowledge + Budget Guide + FX (scope-fenced; non-blocking; never mutates draft).
+  useEffect(() => {
+    if (!currentTrip) return undefined
+    const reqSeq = ++dkReqSeqRef.current
+    const reqScope = scopeKey
+    let cancelled = false
+    setKnowledgeState(prev => ({ status: 'loading', data: prev.data }))
+    app.loadDestinationKnowledge(activeCurrency)
+      .then(data => {
+        if (cancelled || reqScope !== scopeKeyRef.current || reqSeq !== dkReqSeqRef.current) return
+        setKnowledgeState({ status: 'ready', data })
+      })
+      .catch(() => {
+        if (cancelled || reqScope !== scopeKeyRef.current || reqSeq !== dkReqSeqRef.current) return
+        setKnowledgeState({ status: 'error', data: null })
+      })
+    return () => { cancelled = true }
+  }, [activeCurrency, app.loadDestinationKnowledge, currentTrip, scopeKey])
 
   const set = (key, value) => {
     dirtyPrefFormRef.current = true
     setForm(current => ({ ...current, [key]: value }))
   }
-  const toggleStyle = style => {
+
+  const selections = useMemo(
+    () => (Array.isArray(form.interestSelections) ? form.interestSelections : []),
+    [form.interestSelections]
+  )
+  const interestsAtCap = selections.length >= 3
+
+  const applySelections = nextSelections => {
     dirtyPrefFormRef.current = true
-    setForm(current => {
-      const next = toggleInterestSelection(current.interests, style, 3)
-      setInterestCapNotice(next.capped ? 'You can choose up to 3 interests. Deselect one to pick another.' : '')
-      return { ...current, interests: next.interests }
-    })
+    setForm(current => ({
+      ...current,
+      interestSelections: nextSelections,
+      interests: nextSelections.map(item => item.label),
+    }))
+  }
+
+  const handleToggleCandidate = candidate => {
+    const result = toggleStructuredInterest(selections, candidate, 3)
+    if (result.capped) {
+      setInterestCapNotice('You can choose up to 3 interests. Remove one to pick another.')
+      return
+    }
+    setInterestCapNotice('')
+    applySelections(result.selections)
+  }
+
+  const handleAddCustomInterest = () => {
+    const result = addCustomInterestSelection(selections, customInterestInput, 3)
+    if (result.error) {
+      setInterestCapNotice(result.error)
+      return
+    }
+    setInterestCapNotice('')
+    setCustomInterestInput('')
+    applySelections(result.selections)
+  }
+
+  const handleRemoveSelection = index => {
+    setInterestCapNotice('')
+    applySelections(removeStructuredInterest(selections, index))
+  }
+
+  const handleCurrencySelect = nextCurrency => {
+    const cleaned = String(nextCurrency || tripCurrency).trim().toUpperCase()
+    if (cleaned === activeCurrency) return
+    if (shouldConfirmCurrencySwitch(form.idealBudget, form.maxBudget)) {
+      setPendingCurrencySwitch(cleaned)
+      return
+    }
+    setBudgetError('')
+    set('currency', cleaned)
+  }
+
+  const confirmCurrencySwitch = () => {
+    if (!pendingCurrencySwitch) return
+    dirtyPrefFormRef.current = true
+    setBudgetError('')
+    setForm(current => ({
+      ...current,
+      currency: pendingCurrencySwitch,
+      idealBudget: '',
+      maxBudget: '',
+    }))
+    setPendingCurrencySwitch(null)
+  }
+
+  const cancelCurrencySwitch = () => {
+    setPendingCurrencySwitch(null)
   }
 
   const startDraft = kind => {
@@ -990,6 +1129,10 @@ function PreferencesPage() {
   }
 
   const save = async () => {
+    if (prefLoadState.status === 'error') {
+      app.notify('Retry loading your saved preferences before saving.')
+      return
+    }
     const availability = availabilityMode === 'full' ? tripRange : form.availableRange
     if (!tripRange.start || !tripRange.end || !availability.start || !availability.end) {
       app.notify('Choose your availability within the Trip Dates')
@@ -1016,7 +1159,7 @@ function PreferencesPage() {
         form,
         availability,
         tripRange,
-        tripCurrency: currentTrip.currency,
+        tripCurrency,
         toISODate,
       }))
       dirtyPrefFormRef.current = false
@@ -1027,89 +1170,523 @@ function PreferencesPage() {
   }
 
   if (!currentTrip) return <TripShell />
-  const currencyCode = currentTrip.currency || 'USD'
-  const interestsAtCap = (form.interests || []).length >= 3
-  const showNeedsPanel = form.hardConstraintsConfirmation === 'specific' || constraints.length > 0 || Boolean(draft) || picking
+
+  const dk = knowledgeState.data
+  const catalog = dk?.experience_catalog
+  const catalogItems = Array.isArray(catalog?.items) ? catalog.items : []
+  const destinationLabel = dk?.destination?.canonical_name || currentTrip.destination || 'your destination'
+
+  const effectiveAvailability = availabilityMode === 'full' ? tripRange : form.availableRange
+  const participationDays =
+    calculateParticipationDays(effectiveAvailability?.start, effectiveAvailability?.end) ||
+    calculateParticipationDays(tripRange.start, tripRange.end) ||
+    dk?.trip_duration_days ||
+    1
+
+  const scaledGuide = useMemo(() => scaleBudgetGuide({
+    guide: dk?.budget_guide,
+    guideToMemberFx: dk?.fx_quotes?.guide_to_member,
+    memberCurrency: activeCurrency,
+    participationDays,
+  }), [activeCurrency, dk?.budget_guide, dk?.fx_quotes?.guide_to_member, participationDays])
+
+  const liveSliderSpec = useMemo(() => computeSliderSpec({
+    scaledGuide,
+    currency: activeCurrency,
+  }), [activeCurrency, scaledGuide])
+
+  const activeSliderSpec = draggingSlider && lockedSliderSpec ? lockedSliderSpec : liveSliderSpec
+  const currencyOptions = currencyOptionsForTrip(tripCurrency, activeCurrency)
+  const memberToTripFx = dk?.fx_quotes?.member_to_trip
+  const isCrossCurrency = activeCurrency !== tripCurrency
+
+  const idealParsed = parseOptionalBudget(form.idealBudget)
+  const maxParsed = parseOptionalBudget(form.maxBudget)
+
+  const showNeedsPanel =
+    form.hardConstraintsConfirmation === 'specific' ||
+    constraints.length > 0 ||
+    Boolean(draft) ||
+    picking
 
   return <TripShell>
-    <div className={cx('preferenceWrap', 'editorialForm')}>
-      <div className="pageHeading"><div><span className="eyebrow">{currentTrip.name || 'My preferences'}</span><h1>Share only what matters.</h1>{joinNotice && <p>{joinNotice}</p>}</div></div>
-      <section className="preferenceCard preferenceFlow">
-        <div className="wide tripDatesCard"><span>Trip Dates</span><strong>{formatDateRange(tripRange)}</strong><small>Set by trip organizer</small></div>
-        <fieldset className="wide availabilityChoice"><legend>Are you available for the full trip?</legend>
-          <label><input type="radio" name="availability" checked={availabilityMode === 'full'} onChange={() => { dirtyPrefFormRef.current = true; setAvailabilityMode('full'); set('availableRange', tripRange) }}/><span><strong>Yes, all dates</strong><small>I am available for the full Trip Dates.</small></span></label>
-          <label><input type="radio" name="availability" checked={availabilityMode === 'limited'} onChange={() => { dirtyPrefFormRef.current = true; setAvailabilityMode('limited'); set('availableRange', { start: null, end: null }) }}/><span><strong>No, I have limited availability</strong><small>I will choose a window inside the Trip Dates.</small></span></label>
-        </fieldset>
-        {availabilityMode === 'limited' && <div className="wide"><AvailabilityPicker tripRange={tripRange} value={form.availableRange} onChange={range => set('availableRange', range)}/></div>}
-        <div className="wide fieldPair">
-          <label>Ideal total budget ({currencyCode})<input value={form.idealBudget} placeholder="Optional" onChange={e => { setBudgetError(''); set('idealBudget', e.target.value) }}/></label>
-          <label>Maximum acceptable budget ({currencyCode})<input value={form.maxBudget} placeholder="Optional" onChange={e => { setBudgetError(''); set('maxBudget', e.target.value) }}/></label>
+    <div className={cx('preferenceWrap', 'editorialForm', 'pe2Wrap')}>
+      <div className="pageHeading">
+        <div>
+          <span className="eyebrow">{currentTrip.name || 'My preferences'}</span>
+          <h1>Share only what matters.</h1>
+          {joinNotice && <p>{joinNotice}</p>}
         </div>
-        {budgetError && <p className="formError">{budgetError}</p>}
-        <details className="wide laterFields" open={laterOpen} onToggle={event => setLaterOpen(event.currentTarget.open)}>
-          <summary>稍后补充</summary>
-        <CustomSelect className="wide" label="Who can see my budget" value={form.budgetVisibility} onChange={value => set('budgetVisibility', value)} options={PREFERENCE_VISIBILITY_OPTIONS}/>
-        <CustomSelect className="wide" label="Preferred pace" value={form.pace} onChange={value => set('pace', value)} options={[{ value: '', label: 'No preference' }, ...['Relaxed', 'Balanced', 'Full schedule'].map(option => ({ value: option, label: option }))]}/>
-        <div className="wide"><label>Top interests — up to 3 (optional)</label><div className="styleGrid">{tripStyles.map(style => {
-          const isSelected = form.interests?.includes(style)
-          return <button type="button" key={style} disabled={interestsAtCap && !isSelected} className={cx('styleTile', isSelected && 'selected')} onClick={() => toggleStyle(style)}><span>{style}</span><small>{style === 'Food' ? 'better meals' : style === 'Nature' ? 'parks and views' : style === 'Relaxed' ? 'slower days' : style === 'Culture' ? 'museums and neighborhoods' : 'more active plans'}</small><b className="styleTileCheck" aria-hidden="true">✓</b></button>
-        })}</div>{interestCapNotice && <p className="needsHint">{interestCapNotice}</p>}</div>
-        </details>
+      </div>
 
-        <fieldset className="wide availabilityChoice">
-          <legend>Do you have any additional non-negotiable requirements?</legend>
-          <label>
-            <input
-              type="radio"
-              name="hardConstraintsConfirmation"
-              value="none"
-              checked={form.hardConstraintsConfirmation === 'none'}
-              onChange={() => { setConfirmationError(''); set('hardConstraintsConfirmation', 'none') }}
-            />
-            <span><strong>No additional requirements</strong><small>I have no extra hard constraints beyond my dates and budget above.</small></span>
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="hardConstraintsConfirmation"
-              value="specific"
-              checked={form.hardConstraintsConfirmation === 'specific'}
-              onChange={() => { setConfirmationError(''); set('hardConstraintsConfirmation', 'specific') }}
-            />
-            <span><strong>I have specific requirements</strong><small>Add at least one structured non-negotiable requirement below.</small></span>
-          </label>
-        </fieldset>
-        {confirmationError && <p className="formError">{confirmationError}</p>}
+      {prefLoadState.status === 'error' && (
+        <div className="pe2RetryBanner" role="alert">
+          <div>
+            <strong>Could not load your saved preferences</strong>
+            <p>{prefLoadState.error} Retry so we do not overwrite any previously saved choices.</p>
+          </div>
+          <Button type="button" onClick={() => setPrefReloadNonce(n => n + 1)}>Retry</Button>
+        </div>
+      )}
 
-        {showNeedsPanel && <div className="wide needsPanel">
-          <label>Additional non-negotiable requirements</label>
-          <p className="needsHint">Only these structured selections are checked against the plan. Dates and budget are already captured above.</p>
-          <div className="privacyBox"><div><strong>Private by default</strong><p>{PRIVACY_NOTICE_BODY}</p></div><Badge tone="green">Protected</Badge></div>
-          {constraints.map(entry => <div className="needRow savedNeed" key={entry.id}>
-            <div><strong>{labelFor(entry.kind)}</strong><small>{constraintSummary(entry)}</small><small className="needVisibility">Visible to: {visibilityLabel(entry.visibility)}</small></div>
-            <Badge tone={entry.importance === 'required' ? 'orange' : 'blue'}>{entry.importance}</Badge>
-            <button type="button" className="needRemove" aria-label="Remove" onClick={() => drop(entry.id)}>×</button>
-          </div>)}
+      <section className="preferenceCard preferenceFlow pe2Flow">
+        {/* 1. Discover [Destination] */}
+        <div className="wide pe2Section" data-section="discover">
+          <div className="pe2SectionHeader">
+            <div>
+              <span className="pe2StepLabel">1 · Destination experiences</span>
+              <h2>Discover {destinationLabel}</h2>
+              <p className="pe2Subcopy">Pick local experience types that excite you. Choose up to 3 interests total across local cards, general chips, and custom entries.</p>
+            </div>
+            <span className="pe2Counter" aria-live="polite">Selected {selections.length} of 3</span>
+          </div>
 
-          {draft && <div className="needDraft">
-            <strong>{labelFor(draft.kind)}</strong>
-            <ConstraintParams kind={draft.kind} params={draft.params} allowedRange={tripRange} onChange={params => setDraft(current => ({ ...current, params }))}/>
-            <label>In your own words
-              <input value={draft.original_text} placeholder="Optional" onChange={e => setDraft(current => ({ ...current, original_text: e.target.value }))}/>
+          {selections.length > 0 && (
+            <div className="pe2SelectedBar" aria-label="Selected interests">
+              {selections.map((item, idx) => (
+                <span className="pe2SelectedPill" key={`${item.kind}-${item.experience_id || item.label}-${idx}`}>
+                  <span>{item.label}</span>
+                  <button
+                    type="button"
+                    className="pe2PillRemove"
+                    aria-label={`Remove ${item.label}`}
+                    onClick={() => handleRemoveSelection(idx)}
+                  >×</button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {knowledgeState.status === 'loading' && catalogItems.length === 0 && (
+            <p className="pe2MutedNote">Loading destination experiences for {destinationLabel}…</p>
+          )}
+
+          {catalogItems.length > 0 && (
+            <div className="pe2CardGrid">
+              {catalogItems.map(item => {
+                const candidate = selectionFromCatalogItem(item, catalog?.destination_key)
+                const selected = isSelectionActive(selections, candidate)
+                return (
+                  <button
+                    type="button"
+                    key={item.experience_id}
+                    disabled={interestsAtCap && !selected}
+                    aria-pressed={selected}
+                    className={cx('pe2ExpCard', selected && 'selected')}
+                    onClick={() => handleToggleCandidate(candidate)}
+                  >
+                    <span className="pe2ExpIcon"><ExperienceIcon iconKey={item.icon_key} /></span>
+                    <span className="pe2ExpText">
+                      <strong>{item.title}</strong>
+                      <small>{item.description}</small>
+                    </span>
+                    <b className="pe2ExpCheck" aria-hidden="true">✓</b>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {knowledgeState.status !== 'loading' && catalogItems.length === 0 && (
+            <p className="pe2MutedNote" data-testid="catalog-missing-note">
+              Destination-specific suggestions are not available for {destinationLabel} yet. You can still choose general interests or add your own below.
+            </p>
+          )}
+        </div>
+
+        {/* 2. What else do you enjoy? */}
+        <div className="wide pe2Section" data-section="general-interests">
+          <span className="pe2StepLabel">2 · General & custom interests</span>
+          <h2>What else do you enjoy?</h2>
+          <div className="pe2ChipRow">
+            {GENERAL_INTEREST_OPTIONS.map(option => {
+              const candidate = selectionFromGeneral(option.label)
+              const selected = isSelectionActive(selections, candidate)
+              return (
+                <button
+                  type="button"
+                  key={option.label}
+                  disabled={interestsAtCap && !selected}
+                  aria-pressed={selected}
+                  className={cx('pe2Chip', selected && 'selected')}
+                  onClick={() => handleToggleCandidate(candidate)}
+                >
+                  <span>{option.label}</span>
+                  {selected && <b aria-hidden="true">✓</b>}
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="pe2CustomRow">
+            <label className="pe2CustomLabel">
+              <span>Add a custom interest (optional)</span>
+              <div className="pe2CustomInputGroup">
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={customInterestInput}
+                  placeholder="e.g. Specialty coffee, indie bookstores"
+                  onChange={e => {
+                    setInterestCapNotice('')
+                    setCustomInterestInput(e.target.value)
+                  }}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      handleAddCustomInterest()
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  ghost
+                  disabled={interestsAtCap || !customInterestInput.trim()}
+                  onClick={handleAddCustomInterest}
+                >Add</Button>
+              </div>
             </label>
-            <CustomSelect label="How strict is this?" value={draft.importance} onChange={value => setDraft(current => ({ ...current, importance: value }))} options={[{ value: 'required', label: 'Not negotiable' }, { value: 'flexible', label: 'Prefer, but flexible' }]}/>
-            <CustomSelect label="Who can see this?" value={draft.visibility} onChange={value => setDraft(current => ({ ...current, visibility: value }))} options={PREFERENCE_VISIBILITY_OPTIONS}/>
-            <div className="needDraftActions"><Button disabled={Boolean(constraintDraftProblem(draft))} onClick={commitDraft}>Add</Button><Button ghost onClick={() => setDraft(null)}>Cancel</Button></div>
-          </div>}
+          </div>
+          {interestCapNotice && <p className="needsHint" role="status">{interestCapNotice}</p>}
+        </div>
 
-          {picking && !draft && <div className="needPicker">
-            {ADDITIONAL_CONSTRAINT_KINDS.map(entry => <button type="button" key={entry.kind} onClick={() => startDraft(entry.kind)}>
-              <strong>{entry.label}</strong><small>{entry.hint}</small>
-            </button>)}
-          </div>}
+        {/* 3. Your travel pace */}
+        <div className="wide pe2Section" data-section="pace">
+          <span className="pe2StepLabel">3 · Rhythm</span>
+          <h2>Your travel pace</h2>
+          <fieldset className="pe2PaceGrid">
+            <legend className="sr-only">Preferred travel pace</legend>
+            {PACE_OPTIONS.map(option => {
+              const checked = (form.pace || '') === option.value
+              return (
+                <label key={option.label} className={cx('pe2PaceCard', checked && 'selected')}>
+                  <input
+                    type="radio"
+                    name="travelPace"
+                    value={option.value}
+                    checked={checked}
+                    onChange={() => set('pace', option.value)}
+                  />
+                  <span>
+                    <strong>{option.label}</strong>
+                    <small>{option.description}</small>
+                  </span>
+                </label>
+              )
+            })}
+          </fieldset>
+        </div>
 
-          {!draft && <button type="button" className="needAdd" onClick={() => setPicking(current => !current)}>{picking ? 'Close' : '＋ Add something that is not negotiable'}</button>}
-        </div>}
+        {/* 4. When can you join? */}
+        <div className="wide pe2Section" data-section="availability">
+          <span className="pe2StepLabel">4 · Attendance</span>
+          <h2>When can you join?</h2>
+          <div className="tripDatesCard">
+            <span>Trip Dates</span>
+            <strong>{formatDateRange(tripRange)}</strong>
+            <small>Set by trip organizer · {participationDays} {participationDays === 1 ? 'day' : 'days'} selected</small>
+          </div>
+          <fieldset className="availabilityChoice">
+            <legend>Are you available for the full trip?</legend>
+            <label>
+              <input
+                type="radio"
+                name="availability"
+                checked={availabilityMode === 'full'}
+                onChange={() => {
+                  dirtyPrefFormRef.current = true
+                  setAvailabilityMode('full')
+                  set('availableRange', tripRange)
+                }}
+              />
+              <span><strong>Yes, all dates</strong><small>I am available for the full Trip Dates.</small></span>
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="availability"
+                checked={availabilityMode === 'limited'}
+                onChange={() => {
+                  dirtyPrefFormRef.current = true
+                  setAvailabilityMode('limited')
+                  set('availableRange', { start: null, end: null })
+                }}
+              />
+              <span><strong>No, I have limited availability</strong><small>I will choose a window inside the Trip Dates.</small></span>
+            </label>
+          </fieldset>
+          {availabilityMode === 'limited' && (
+            <div className="pe2AvailabilityPickerWrap">
+              <AvailabilityPicker
+                tripRange={tripRange}
+                value={form.availableRange}
+                onChange={range => set('availableRange', range)}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* 5. Your travel budget */}
+        <div className="wide pe2Section" data-section="budget">
+          <div className="pe2SectionHeader">
+            <div>
+              <span className="pe2StepLabel">5 · Local spending</span>
+              <h2>Your travel budget</h2>
+              <p className="pe2Subcopy">Approximate total local spending per person for your {participationDays} {participationDays === 1 ? 'day' : 'days'} (excludes flights, accommodation, and personal shopping).</p>
+            </div>
+            <label className="pe2CurrencySelect">
+              <span>Currency</span>
+              <select
+                aria-label="Budget currency"
+                value={activeCurrency}
+                onChange={e => handleCurrencySelect(e.target.value)}
+              >
+                {currencyOptions.map(code => (
+                  <option key={code} value={code}>{code}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {pendingCurrencySwitch && (
+            <div className="pe2CurrencyConfirm" role="alertdialog" aria-label="Confirm budget currency switch">
+              <p>
+                Switch budget currency from <strong>{activeCurrency}</strong> to <strong>{pendingCurrencySwitch}</strong>? Your current amounts will be cleared so you can re-enter them in {pendingCurrencySwitch}.
+              </p>
+              <div className="pe2CurrencyConfirmActions">
+                <Button type="button" onClick={confirmCurrencySwitch}>Switch &amp; clear amounts</Button>
+                <Button type="button" ghost onClick={cancelCurrencySwitch}>Keep {activeCurrency}</Button>
+              </div>
+            </div>
+          )}
+
+          {/* Budget Guide Card */}
+          <div className="pe2GuideCard" data-guide-status={scaledGuide.status}>
+            <div className="pe2GuideHeader">
+              <strong>Local spending guide · {participationDays} {participationDays === 1 ? 'day' : 'days'}</strong>
+              <span className="pe2GuideTag">Estimate, not a guarantee</span>
+            </div>
+
+            {(scaledGuide.status === 'available' || scaledGuide.status === 'stale') ? (
+              <>
+                <div className="pe2GuideHeadline">
+                  {formatCurrencyAmount(scaledGuide.totalMin, scaledGuide.currency)} – {formatCurrencyAmount(scaledGuide.totalMax, scaledGuide.currency)}
+                  <small> per person ({scaledGuide.currency})</small>
+                </div>
+                {scaledGuide.status === 'stale' && (
+                  <p className="pe2WarnNote">Guide reference data is past its freshness window and shown for rough orientation only.</p>
+                )}
+                <div className="pe2GuideBreakdown">
+                  <div>
+                    <span>Food &amp; drinks</span>
+                    <strong>{formatCurrencyAmount(scaledGuide.breakdown.food_drinks.min, scaledGuide.currency)} – {formatCurrencyAmount(scaledGuide.breakdown.food_drinks.max, scaledGuide.currency)}</strong>
+                  </div>
+                  <div>
+                    <span>Activities &amp; admission</span>
+                    <strong>{formatCurrencyAmount(scaledGuide.breakdown.activities_admission.min, scaledGuide.currency)} – {formatCurrencyAmount(scaledGuide.breakdown.activities_admission.max, scaledGuide.currency)}</strong>
+                  </div>
+                  <div>
+                    <span>Local transport</span>
+                    <strong>{formatCurrencyAmount(scaledGuide.breakdown.local_transport.min, scaledGuide.currency)} – {formatCurrencyAmount(scaledGuide.breakdown.local_transport.max, scaledGuide.currency)}</strong>
+                  </div>
+                </div>
+                <p className="pe2GuideMeta">
+                  Excludes flights, accommodation, and personal shopping.
+                  {scaledGuide.provenance?.as_of_date ? ` As of ${scaledGuide.provenance.as_of_date}.` : ''}
+                  {scaledGuide.fxRate ? ` Converted from ${scaledGuide.guideCurrency} at reference rate 1 ${scaledGuide.guideCurrency} = ${Number(scaledGuide.fxRate).toFixed(4)} ${scaledGuide.currency}.` : ''}
+                </p>
+                {scaledGuide.provenance?.sources?.length > 0 && (
+                  <div className="pe2GuideSources">
+                    <span>Sources: </span>
+                    {scaledGuide.provenance.sources.map((src, idx) => (
+                      <span key={src.url || idx}>
+                        {idx > 0 ? ' · ' : ''}
+                        <a href={src.url} target="_blank" rel="noreferrer">{src.label}</a>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="pe2MutedNote">
+                {scaledGuide.status === 'fx_unavailable'
+                  ? `A local spending guide is available in ${scaledGuide.guideCurrency}, but a current exchange rate to ${activeCurrency} is unavailable. Enter your own optional amounts below.`
+                  : `No source-backed local spending guide is available for ${destinationLabel} yet. Enter your own optional amounts below.`}
+              </p>
+            )}
+          </div>
+
+          {/* Independent Ideal & Maximum Budget Sliders + Exact Input */}
+          <div className="pe2BudgetControls">
+            <div className="pe2BudgetField">
+              <div className="pe2BudgetFieldHead">
+                <label htmlFor="pe2-ideal-budget">Ideal total budget ({activeCurrency})</label>
+                {form.idealBudget !== '' && (
+                  <button
+                    type="button"
+                    className="pe2ClearBtn"
+                    onClick={() => { setBudgetError(''); set('idealBudget', '') }}
+                  >Clear</button>
+                )}
+              </div>
+              {activeSliderSpec.available && (
+                <input
+                  type="range"
+                  className="pe2Slider"
+                  aria-label={`Ideal total budget slider (${activeCurrency})`}
+                  min={activeSliderSpec.min}
+                  max={activeSliderSpec.max}
+                  step={activeSliderSpec.step}
+                  value={idealParsed === null ? 0 : Math.min(activeSliderSpec.max, Math.max(0, idealParsed))}
+                  onPointerDown={() => { setDraggingSlider(true); setLockedSliderSpec(liveSliderSpec) }}
+                  onPointerUp={() => { setDraggingSlider(false); setLockedSliderSpec(null) }}
+                  onBlur={() => { setDraggingSlider(false); setLockedSliderSpec(null) }}
+                  onChange={e => {
+                    setBudgetError('')
+                    set('idealBudget', e.target.value)
+                  }}
+                />
+              )}
+              <input
+                id="pe2-ideal-budget"
+                type="text"
+                inputMode="decimal"
+                value={form.idealBudget}
+                placeholder="Optional (no preference)"
+                onChange={e => {
+                  setBudgetError('')
+                  set('idealBudget', e.target.value)
+                }}
+              />
+            </div>
+
+            <div className="pe2BudgetField">
+              <div className="pe2BudgetFieldHead">
+                <label htmlFor="pe2-max-budget">Maximum acceptable budget ({activeCurrency})</label>
+                {form.maxBudget !== '' && (
+                  <button
+                    type="button"
+                    className="pe2ClearBtn"
+                    onClick={() => { setBudgetError(''); set('maxBudget', '') }}
+                  >Clear</button>
+                )}
+              </div>
+              {activeSliderSpec.available && (
+                <input
+                  type="range"
+                  className="pe2Slider"
+                  aria-label={`Maximum acceptable budget slider (${activeCurrency})`}
+                  min={activeSliderSpec.min}
+                  max={activeSliderSpec.max}
+                  step={activeSliderSpec.step}
+                  value={maxParsed === null ? 0 : Math.min(activeSliderSpec.max, Math.max(0, maxParsed))}
+                  onPointerDown={() => { setDraggingSlider(true); setLockedSliderSpec(liveSliderSpec) }}
+                  onPointerUp={() => { setDraggingSlider(false); setLockedSliderSpec(null) }}
+                  onBlur={() => { setDraggingSlider(false); setLockedSliderSpec(null) }}
+                  onChange={e => {
+                    setBudgetError('')
+                    set('maxBudget', e.target.value)
+                  }}
+                />
+              )}
+              <input
+                id="pe2-max-budget"
+                type="text"
+                inputMode="decimal"
+                value={form.maxBudget}
+                placeholder="Optional hard ceiling"
+                onChange={e => {
+                  setBudgetError('')
+                  set('maxBudget', e.target.value)
+                }}
+              />
+            </div>
+          </div>
+
+          {budgetError && <p className="formError" role="alert">{budgetError}</p>}
+
+          {isCrossCurrency && (
+            <div className="pe2FxStatus" data-fx-status={memberToTripFx?.status || 'unknown'}>
+              {memberToTripFx?.status === 'available' ? (
+                <p>
+                  Trip currency is <strong>{tripCurrency}</strong>. Your {activeCurrency} budget will be saved in {activeCurrency} and converted using the reference rate (1 {activeCurrency} = {Number(memberToTripFx.rate).toFixed(4)} {tripCurrency}, as of {memberToTripFx.as_of_date}).
+                </p>
+              ) : (
+                <p className="pe2WarnNote">
+                  Trip currency is <strong>{tripCurrency}</strong>, and a current exchange rate from {activeCurrency} to {tripCurrency} is unavailable. You can still save your {activeCurrency} budget, but an unresolved maximum budget will stay unverified until exchange rates are available.
+                </p>
+              )}
+            </div>
+          )}
+
+          <CustomSelect
+            className="wide"
+            label="Who can see my budget"
+            value={form.budgetVisibility}
+            onChange={value => set('budgetVisibility', value)}
+            options={PREFERENCE_VISIBILITY_OPTIONS}
+          />
+        </div>
+
+        {/* 6. Additional requirements & privacy */}
+        <div className="wide pe2Section" data-section="requirements">
+          <span className="pe2StepLabel">6 · Hard constraints &amp; privacy</span>
+          <h2>Additional requirements &amp; privacy</h2>
+          <fieldset className="availabilityChoice">
+            <legend>Do you have any additional non-negotiable requirements?</legend>
+            <label>
+              <input
+                type="radio"
+                name="hardConstraintsConfirmation"
+                value="none"
+                checked={form.hardConstraintsConfirmation === 'none'}
+                onChange={() => { setConfirmationError(''); set('hardConstraintsConfirmation', 'none') }}
+              />
+              <span><strong>No additional requirements</strong><small>I have no extra hard constraints beyond my dates and budget above.</small></span>
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="hardConstraintsConfirmation"
+                value="specific"
+                checked={form.hardConstraintsConfirmation === 'specific'}
+                onChange={() => { setConfirmationError(''); set('hardConstraintsConfirmation', 'specific') }}
+              />
+              <span><strong>I have specific requirements</strong><small>Add at least one structured non-negotiable requirement below.</small></span>
+            </label>
+          </fieldset>
+          {confirmationError && <p className="formError" role="alert">{confirmationError}</p>}
+
+          {showNeedsPanel && <div className="needsPanel">
+            <label>Additional non-negotiable requirements</label>
+            <p className="needsHint">Only these structured selections are checked against the plan. Dates and budget are already captured above.</p>
+            <div className="privacyBox"><div><strong>Private by default</strong><p>{PRIVACY_NOTICE_BODY}</p></div><Badge tone="green">Protected</Badge></div>
+            {constraints.map(entry => <div className="needRow savedNeed" key={entry.id}>
+              <div><strong>{labelFor(entry.kind)}</strong><small>{constraintSummary(entry)}</small><small className="needVisibility">Visible to: {visibilityLabel(entry.visibility)}</small></div>
+              <Badge tone={entry.importance === 'required' ? 'orange' : 'blue'}>{entry.importance}</Badge>
+              <button type="button" className="needRemove" aria-label="Remove" onClick={() => drop(entry.id)}>×</button>
+            </div>)}
+
+            {draft && <div className="needDraft">
+              <strong>{labelFor(draft.kind)}</strong>
+              <ConstraintParams kind={draft.kind} params={draft.params} allowedRange={tripRange} onChange={params => setDraft(current => ({ ...current, params }))}/>
+              <label>In your own words
+                <input value={draft.original_text} placeholder="Optional" onChange={e => setDraft(current => ({ ...current, original_text: e.target.value }))}/>
+              </label>
+              <CustomSelect label="How strict is this?" value={draft.importance} onChange={value => setDraft(current => ({ ...current, importance: value }))} options={[{ value: 'required', label: 'Not negotiable' }, { value: 'flexible', label: 'Prefer, but flexible' }]}/>
+              <CustomSelect label="Who can see this?" value={draft.visibility} onChange={value => setDraft(current => ({ ...current, visibility: value }))} options={PREFERENCE_VISIBILITY_OPTIONS}/>
+              <div className="needDraftActions"><Button disabled={Boolean(constraintDraftProblem(draft))} onClick={commitDraft}>Add</Button><Button ghost onClick={() => setDraft(null)}>Cancel</Button></div>
+            </div>}
+
+            {picking && !draft && <div className="needPicker">
+              {ADDITIONAL_CONSTRAINT_KINDS.map(entry => <button type="button" key={entry.kind} onClick={() => startDraft(entry.kind)}>
+                <strong>{entry.label}</strong><small>{entry.hint}</small>
+              </button>)}
+            </div>}
+
+            {!draft && <button type="button" className="needAdd" onClick={() => setPicking(current => !current)}>{picking ? 'Close' : '＋ Add something that is not negotiable'}</button>}
+          </div>}
+        </div>
 
         {conflicts.length > 0 && <div className="wide conflictPanel">
           <strong>This clashes with {conflicts.length} {conflicts.length === 1 ? 'part' : 'parts'} of the plan</strong>
@@ -1120,7 +1697,20 @@ function PreferencesPage() {
           </li>)}</ul>
         </div>}
 
-        <div className="formFooter"><span>{loaded ? (planGenerated ? 'You can still update these. The current plan stays in place and is marked to refresh. Group-approved activities stay protected.' : '') : 'Loading your preferences...'}</span><Button disabled={app.loading.action} onClick={save}>{app.loading.action ? 'Saving...' : 'Save preferences'}</Button></div>
+        {/* 7. Save preferences */}
+        <div className="formFooter">
+          <span>
+            {prefLoadState.status === 'ready'
+              ? (planGenerated ? 'You can still update these. The current plan stays in place and is marked to refresh. Group-approved activities stay protected.' : '')
+              : prefLoadState.status === 'error'
+                ? 'Retry loading your preferences above before saving.'
+                : 'Loading your preferences...'}
+          </span>
+          <Button
+            disabled={app.loading.action || prefLoadState.status === 'error'}
+            onClick={save}
+          >{app.loading.action ? 'Saving...' : 'Save preferences'}</Button>
+        </div>
       </section>
     </div>
   </TripShell>

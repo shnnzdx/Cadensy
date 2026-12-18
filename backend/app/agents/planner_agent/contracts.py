@@ -248,6 +248,7 @@ class AnonymousMemberPreference:
 
     member_slot: str
     interests: tuple[str, ...] = ()
+    interest_selections: tuple[dict[str, Any], ...] = ()
     travel_style: str | None = None
     ideal_budget_per_person: float | None = None
     submitted: bool = True

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...db.models import Plan, PlanItem, TimeCard, Trip, Preference, TripMembership
+from ..destination_knowledge.fx import resolve_effective_budget_for_trip
 from ..membership_policy import current_participant_membership_clause
 from ..plans.published_evidence import published_cost_bounds, current_route, current_opening_status
 from ...agents.planner_agent.contracts import OpeningHoursStatus
@@ -43,6 +44,7 @@ ISSUE_TEXT = {
     "missing_duration_evidence": "An activity duration is unknown, so this schedule cannot be fully checked.",
     "walking_distance_unknown": "Required walking-distance evidence is not available for this trip.",
     "required_budget_exceeded": "The current itinerary exceeds a required budget.",
+    "required_budget_currency_unverified": "A required budget in another currency cannot be verified with current exchange rates.",
     "route_evidence_unavailable": "Current travel time between activities cannot be verified.",
     "place_closed": "An activity falls outside its verified opening hours.",
     "opening_hours_unverified": "Required opening hours cannot be verified for this activity.",
@@ -196,11 +198,18 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
             TripMembership.trip_id == trip.id, current_participant_membership_clause(),
             Preference.submitted_at.is_not(None), Preference.maximum_budget.is_not(None))))
         required_budget = required_budget or bool(prefs)
-        ceilings = [(p.maximum_budget, p.currency) for p in prefs] + [
-            (c.params.get("max_total_per_person"), plan.currency) for c in constraints
-            if c.kind is ConstraintKind.BUDGET_CEILING]
+        ceilings: list[tuple[float | None, str, bool]] = []
+        for p in prefs:
+            eff = resolve_effective_budget_for_trip(db, p, plan.currency)
+            if eff.conversion_status == "unresolved" or eff.maximum_budget is None:
+                add_issue("required_budget_currency_unverified", "blocking")
+            else:
+                ceilings.append((float(eff.maximum_budget), plan.currency, True))
+        for c in constraints:
+            if c.kind is ConstraintKind.BUDGET_CEILING:
+                ceilings.append((c.params.get("max_total_per_person"), plan.currency, True))
         unknown_budget = False
-        for ceiling, currency in ceilings:
+        for ceiling, currency, _verified in ceilings:
             if currency != plan.currency or ceiling is None:
                 unknown_budget = True
             elif lower is not None and lower > ceiling:
@@ -231,6 +240,19 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
                 elif walking is not None:
                     walking += distance / 1000
             walk_by_day[day] = walking
+    if not plan.planning_publication:
+        submitted_max_prefs = list(db.scalars(select(Preference).join(TripMembership,
+            TripMembership.id == Preference.trip_membership_id).where(
+            TripMembership.trip_id == trip.id, current_participant_membership_clause(),
+            Preference.submitted_at.is_not(None), Preference.maximum_budget.is_not(None))))
+        if submitted_max_prefs:
+            required_budget = True
+            for p in submitted_max_prefs:
+                eff = resolve_effective_budget_for_trip(db, p, plan.currency)
+                if eff.conversion_status == "unresolved" or eff.maximum_budget is None:
+                    add_issue("required_budget_currency_unverified", "blocking")
+                elif total is not None and total > float(eff.maximum_budget):
+                    add_issue("required_budget_exceeded", "blocking")
     if required_budget and total is None and not plan.planning_publication:
         add_issue(
             "trip_total_unknown",

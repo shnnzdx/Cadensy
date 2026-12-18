@@ -29,6 +29,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    Numeric,
     SmallInteger,
     String,
     Text,
@@ -425,6 +426,13 @@ class Preference(Base):
     budget_visibility: Mapped[str] = mapped_column(String(20), default="planning_only")
     travel_style: Mapped[str | None] = mapped_column(String(40))
     top_interests: Mapped[list] = mapped_column(JSON, default=list)  # 最多 3 个
+    # Authoritative structured interest selections (PE V2 Slice 2). Historical
+    # rows stay NULL and are projected from top_interests on read.
+    interest_selections: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Auditable server-side FX conversion snapshot for cross-currency budgets.
+    budget_conversion_snapshot: Mapped[dict | None] = mapped_column(
+        JSON, nullable=True
+    )
     # Explicit additional hard-constraint confirmation: 'none' | 'specific'.
     # Historical rows remain NULL (unconfirmed/unknown; never backfilled as 'none').
     hard_constraints_confirmation: Mapped[str | None] = mapped_column(
@@ -469,6 +477,50 @@ class MemberConstraintPrivate(Base):
     )
     original_text: Mapped[str] = mapped_column(Text)
     visibility: Mapped[str] = mapped_column(String(20), default="planning_only")
+
+
+class DestinationKnowledge(Base, TimestampMixin):
+    """Public, trip-independent destination experience catalog and budget guide.
+
+    Never stores trip-scoped or member-private data.
+    """
+
+    __tablename__ = "destination_knowledge"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    destination_key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    canonical_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    country_code: Mapped[str] = mapped_column(String(8), nullable=False)
+    catalog_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    experience_catalog: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    budget_guide: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    as_of_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class FxRate(Base, TimestampMixin):
+    """Public reference FX rates used for auditable budget guidance and conversion."""
+
+    __tablename__ = "fx_rate"
+    __table_args__ = (
+        UniqueConstraint("base_currency", "quote_currency", name="uq_fx_rate_pair"),
+        CheckConstraint("rate > 0", name="ck_fx_rate_positive"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    base_currency: Mapped[str] = mapped_column(String(8), nullable=False)
+    quote_currency: Mapped[str] = mapped_column(String(8), nullable=False)
+    rate: Mapped[object] = mapped_column(Numeric(18, 8), nullable=False)
+    source_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    source_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    as_of_date: Mapped[date] = mapped_column(Date, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 # ————————————————————— 行程 —————————————————————

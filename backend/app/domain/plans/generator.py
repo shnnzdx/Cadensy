@@ -32,6 +32,7 @@ from ..constraints.types import (
     ProposedChange,
     Settledness,
 )
+from ..destination_knowledge.fx import resolve_effective_budget_for_trip
 from ..membership_policy import (
     current_participant_membership_clause,
     is_current_participant,
@@ -199,17 +200,22 @@ def generate_plan(db: Session, trip_id: str, organizer: TripMembership) -> Gener
         TripMembership.id == Preference.trip_membership_id).where(
         TripMembership.trip_id == trip_id, current_participant_membership_clause(),
         Preference.submitted_at.is_not(None), Preference.maximum_budget.is_not(None))))
-    if any(p.currency != trip.currency for p in submitted):
-        plan.status = "blocked"
-        plan.blocked_reason = "A required budget cannot be verified in the trip currency."
-        plan.estimated_total_per_person = None
-        db.flush()
-        return GenerationResult(plan=plan, status="blocked", days=_days_out(_trip_dates(trip), ()),
-            blocked_reason=plan.blocked_reason, blocked_code="BUDGET_UNVERIFIED", generated_by="rules")
-    if submitted:
+    trip_currency = (trip.currency or "USD").strip().upper()
+    resolved_max_budgets: list[float] = []
+    for p in submitted:
+        eff = resolve_effective_budget_for_trip(db, p, trip_currency)
+        if eff.conversion_status == "unresolved" or eff.maximum_budget is None:
+            plan.status = "blocked"
+            plan.blocked_reason = "A required budget cannot be verified in the trip currency."
+            plan.estimated_total_per_person = None
+            db.flush()
+            return GenerationResult(plan=plan, status="blocked", days=_days_out(_trip_dates(trip), ()),
+                blocked_reason=plan.blocked_reason, blocked_code="BUDGET_UNVERIFIED", generated_by="rules")
+        resolved_max_budgets.append(float(eff.maximum_budget))
+    if resolved_max_budgets:
         constraints += (Constraint(id="preference-budget", membership_id=organizer.id,
             kind=ConstraintKind.BUDGET_CEILING, importance=Importance.REQUIRED,
-            params={"max_total_per_person": min(p.maximum_budget for p in submitted)}),)
+            params={"max_total_per_person": min(resolved_max_budgets)}),)
     interests = _load_interests(db, trip_id)
     meal_budget_cap = None  # No independent meal budget is supplied by the product.
     dates = _trip_dates(trip)
@@ -447,9 +453,11 @@ def _load_interests(db: Session, trip_id: str) -> tuple[str, ...]:
 
 
 def _load_meal_budget_cap(db: Session, trip_id: str) -> float | None:
-    """Use the tightest submitted maximum budget when candidate prices are known."""
-    caps = db.scalars(
-        select(Preference.maximum_budget)
+    """Use the tightest submitted maximum budget (converted to trip currency)."""
+    trip = db.get(Trip, trip_id)
+    trip_currency = (trip.currency or "USD").strip().upper() if trip else "USD"
+    prefs = db.scalars(
+        select(Preference)
         .join(TripMembership, TripMembership.id == Preference.trip_membership_id)
         .where(
             TripMembership.trip_id == trip_id,
@@ -458,7 +466,14 @@ def _load_meal_budget_cap(db: Session, trip_id: str) -> float | None:
             Preference.maximum_budget.is_not(None),
         )
     ).all()
-    numeric = [float(cap) for cap in caps if cap is not None]
+    numeric: list[float] = []
+    for pref in prefs:
+        eff = resolve_effective_budget_for_trip(db, pref, trip_currency)
+        if (
+            eff.conversion_status in ("same_currency", "resolved")
+            and eff.maximum_budget is not None
+        ):
+            numeric.append(float(eff.maximum_budget))
     return min(numeric) if numeric else None
 
 

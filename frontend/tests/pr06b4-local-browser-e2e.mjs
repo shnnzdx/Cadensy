@@ -1850,22 +1850,49 @@ async function exerciseProductWideAcceptance(browser) {
   await desktop.frame.getByRole('link', { name: 'View activity →', exact: true }).first().click();
   await desktop.frame.locator('.itineraryCanvas').waitFor({ state: 'visible', timeout: 15_000 });
 
-  // 5. Preferences (Validation error + valid save + reload persistence + Complete later + Privacy box)
+  // 5. Preferences V2 Slice 2 (Experience cards + 3-cap + Currency switch confirm/cancel + Budget Guide & Sliders + Mandatory confirmation + reload persistence)
   await desktop.frame.getByRole('link', { name: 'Preferences', exact: true }).click();
   await desktop.frame.locator('.preferenceWrap').waitFor({ state: 'visible', timeout: 15_000 });
   await verifyShell(desktop, 'Preferences 1440', '.tripUnifiedHeader');
-  const idealInput = desktop.frame.getByLabel('Ideal total budget');
-  const maxInput = desktop.frame.getByLabel('Maximum acceptable budget');
+  // Seeded city (Chicago) renders compact experience cards + source-backed Budget Guide
+  await desktop.frame.locator('.pe2ExpCard').first().waitFor({ state: 'visible', timeout: 10_000 });
+  await desktop.frame.locator('.pe2GuideCard[data-guide-status="available"]').waitFor({ state: 'visible', timeout: 10_000 });
+  // Clear any pre-seeded interests first, then exercise unified 3-interest cap & remove/re-pick
+  while ((await desktop.frame.locator('.pe2PillRemove').count()) > 0) {
+    await desktop.frame.locator('.pe2PillRemove').first().click();
+  }
+  const expCards = desktop.frame.locator('.pe2ExpCard');
+  await expCards.nth(0).click();
+  await expCards.nth(1).click();
+  await expCards.nth(2).click();
+  assert.equal(await expCards.nth(3).isDisabled(), true, '4th experience card must be disabled at 3-interest cap');
+  await expCards.nth(2).click();
+  assert.equal(await expCards.nth(3).isDisabled(), false, 'Removing one interest must re-enable unselected cards');
+  await expCards.nth(3).click();
+  // Budget validation (ideal > max rejected) + currency switch cancel preserves amounts
+  const idealInput = desktop.frame.locator('#pe2-ideal-budget');
+  const maxInput = desktop.frame.locator('#pe2-max-budget');
   await idealInput.fill('900');
   await maxInput.fill('500');
   await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
   await desktop.frame.getByText('Ideal budget must be less than or equal to the maximum budget.', { exact: true }).waitFor({ state: 'visible', timeout: 5_000 });
+  // Switch currency with amounts triggers confirmation; cancel preserves amounts
+  await desktop.frame.getByLabel('Budget currency').selectOption('CAD');
+  await desktop.frame.locator('.pe2CurrencyConfirm').waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.getByRole('button', { name: /^Keep / }).click();
+  assert.equal(await idealInput.inputValue(), '900', 'Cancelling currency switch must preserve ideal budget');
+  // Confirming switch clears amounts; then switch back to USD and enter valid values
+  await desktop.frame.getByLabel('Budget currency').selectOption('CAD');
+  await desktop.frame.getByRole('button', { name: 'Switch & clear amounts', exact: true }).click();
+  assert.equal(await idealInput.inputValue(), '', 'Confirmed currency switch must clear ideal budget');
+  await desktop.frame.getByLabel('Budget currency').selectOption('USD');
   await desktop.frame.getByText('Yes, all dates', { exact: true }).click();
   await idealInput.fill('450');
   await maxInput.fill('750');
-  const laterDetails = desktop.frame.locator('details.laterFields');
-  if (!(await laterDetails.evaluate(el => el.open))) await laterDetails.locator('summary').click();
+  // Mandatory hard-constraint confirmation: verify 'specific' reveals privacy notice, then confirm 'none'
+  await desktop.frame.getByText('I have specific requirements', { exact: true }).click();
   await desktop.frame.getByText('Private by default', { exact: true }).waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.getByText('No additional requirements', { exact: true }).click();
   await capture(desktop.page, 'preferences-1440.png');
   await desktop.page.setViewportSize({ width: 1280, height: 800 });
   await sleep(120);
@@ -1879,8 +1906,9 @@ async function exerciseProductWideAcceptance(browser) {
   await desktop.frame.getByRole('link', { name: 'Preferences', exact: true }).click();
   await desktop.frame.locator('.preferenceWrap').waitFor({ state: 'visible', timeout: 15_000 });
   await sleep(400);
-  assert.equal(await desktop.frame.getByLabel('Ideal total budget').inputValue(), '450', 'Saved ideal budget must persist after reload/re-entry');
-  assert.equal(await desktop.frame.getByLabel('Maximum acceptable budget').inputValue(), '750', 'Saved max budget must persist after reload/re-entry');
+  assert.equal(await desktop.frame.locator('#pe2-ideal-budget').inputValue(), '450', 'Saved ideal budget must persist after reload/re-entry');
+  assert.equal(await desktop.frame.locator('#pe2-max-budget').inputValue(), '750', 'Saved max budget must persist after reload/re-entry');
+  assert.equal(await desktop.frame.locator('.pe2SelectedPill').count(), 3, 'Saved 3 structured interests must persist after reload/re-entry');
 
   // 6. Members (Real roster + Remind + Organizer limits + 1440/1280)
   await desktop.frame.getByRole('link', { name: 'Members', exact: true }).click();

@@ -134,19 +134,19 @@ def test_non_usd_currency_propagates_to_brief_and_budget_deviation(
     saved = res.json()
     assert saved["preference"]["currency"] == currency
 
-    # Mismatched currency is rejected with typed 422.
+    # Invalid ISO 4217 currency code is rejected with typed 422.
     bad = client.put(
         f"/api/trips/{trip.id}/preferences/me",
         headers=headers,
         json={
             "ideal_budget": 400,
             "maximum_budget": 600,
-            "currency": "USD",
+            "currency": "US1",
             "hard_constraints_confirmation": "none",
         },
     )
     assert bad.status_code == 422
-    assert bad.json()["detail"]["code"] == "preference_currency_mismatch"
+    assert bad.json()["detail"]["code"] == "preference_currency_invalid"
 
     # Build Planner brief from DB and verify currency reaches budget_deviation().
     brief = planner_caps.SqlAlchemyTripFactsReader(lambda: db).read_in_session(db, trip_id=trip.id, actor_membership_id=org.id)
