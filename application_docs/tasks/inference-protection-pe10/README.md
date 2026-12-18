@@ -51,7 +51,7 @@ PE-10 defines the threat model, architectural defenses, honest residual-risk bou
 - **Architectural hard baseline (enforced in Python at the context/tool boundary, never prompt-only)**:
   - The server NEVER injects other members' raw private values, original private constraint text, private numeric thresholds, or member identities into group-facing LLM context, tool outputs, snapshots, or traces.
   - Existing `ProtectedDataRegistry` and `privacy_projection.py` redaction boundaries remain mandatory defense-in-depth.
-- **Independent red-team evaluation**: Multi-turn prompt-extraction and lightweight adversarial elicitation evaluation is delegated to an independent Researcher workstream at `application_docs/tasks/ai-chat-privacy-redteam/` (not yet opened).
+- **Independent red-team evaluation**: Multi-turn prompt-extraction and lightweight adversarial elicitation evaluation is delegated to an independent Researcher workstream at [AI Chat Privacy Red-Teaming](../ai-chat-privacy-redteam/README.md) (`NOT RUN`).
 
 ## 4. Honest Residual Risk Boundary
 
@@ -74,4 +74,4 @@ Before any future PE-10 implementation slice is declared complete, automated det
 | **ADV-T3** | T3 (Membership Delta) | Run validation before and after a private member submits a `dietary` or `budget_ceiling` constraint, and again after that member leaves/is removed. | Public payloads expose no per-member diff, no actor attribution, and no private-member count deltas; constraint enforcement accurately reflects current active participants only. |
 | **ADV-T5** | T5 (Metadata & Count Side-Channels) | Inspect all public API responses (`plans`, `validation`, `export`, `members`), server logs, and error payloads for trips with 1 vs. 3 private constraints. | Zero occurrences of private numeric thresholds, private member IDs/slots, raw private text, or private-constraint counts across every public surface and log line. |
 
-*(Note: T4 multi-turn LLM elicitation red-teaming is tracked separately under `application_docs/tasks/ai-chat-privacy-redteam/`.)*
+*(Note: T4 multi-turn LLM elicitation red-teaming is tracked separately under [AI Chat Privacy Red-Teaming](../ai-chat-privacy-redteam/README.md).)*
