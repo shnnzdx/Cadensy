@@ -1,0 +1,59 @@
+[
+  {
+    "stage": "geocoding",
+    "status_code": 200,
+    "outcome": "response",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": true,
+      "category_count": 0,
+      "spatial_filter": "none",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 980.33
+  },
+  {
+    "stage": "geocoding",
+    "status_code": 200,
+    "outcome": "response",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": true,
+      "category_count": 0,
+      "spatial_filter": "none",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 1082.49
+  },
+  {
+    "stage": "search",
+    "status_code": 200,
+    "outcome": "response",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": false,
+      "category_count": 0,
+      "spatial_filter": "none",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 535.41
+  }
+]

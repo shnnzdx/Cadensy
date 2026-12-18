@@ -2,7 +2,7 @@
 
 ## Status
 
-Offline implementation and verification are ready for Architect review. Production defaults remain unchanged. No live evaluation was authorized or run.
+Offline implementation and one Owner-authorized live L01 retest are ready for Architect review. The live run ended incomplete. Production defaults remain unchanged.
 
 ## Evidence
 
@@ -27,3 +27,12 @@ The previous PA-05D runner retains its frozen hash and will refuse the changed r
 Model compliance and live provider behavior remain unverified. The final three decisions protect drafting and validation from new research, which can leave facts unresolved. Existing validation and completion requirements still apply.
 
 After Architect acceptance, consider one separately authorized L01 run with unchanged model, budgets and deadline. Verify quotas and cost exposure before any live execution.
+
+## Authorized live retest
+
+The [live evidence](../../../backend/evals/reports/pa05d1_chicago_l01_live_v1/analysis.md)
+records one Chicago L01 run. Both required identities resolved, but the
+model exhausted its 12 main calls without a draft. Final validation reported
+`MISSING_DRAFT`. No retry, failover or production activation occurred.
+The [preflight](../../../backend/evals/reports/pa05d1_chicago_l01_preflight_v1/analysis.md)
+records the authorized limits and the uncertainty around actual billing.
