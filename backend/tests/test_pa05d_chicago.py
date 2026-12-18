@@ -13,7 +13,8 @@ def test_authorization_and_quota_required():
             asyncio.run(chicago.run_chicago(**kwargs))
 
 
-def test_preflight_frozen_limits():
+def test_preflight_frozen_limits(monkeypatch):
+    monkeypatch.setattr(chicago, "_runtime_source_sha256", lambda: chicago.RUNTIME_SHA256)
     p = chicago.preflight()
     assert p["baseline_matches"]
     assert (p["max_main"], p["max_summary"], p["max_research_http"]) == (12, 3, 30)
@@ -51,3 +52,12 @@ def test_forwarding_and_partial_preservation(tmp_path, monkeypatch):
     assert json.loads((output / "run_state.json").read_text())["automatic_restart"] is False
     with pytest.raises(FileExistsError):
         asyncio.run(chicago.run_chicago(owner_authorized=True, quota_confirmed=True))
+
+
+def test_changed_runtime_cannot_execute(monkeypatch, tmp_path):
+    monkeypatch.setattr(chicago, "OUTPUT", tmp_path / "live")
+    monkeypatch.setattr(chicago, "_runtime_source_sha256", lambda: "different")
+    assert chicago.preflight()["baseline_matches"] is False
+    with pytest.raises(RuntimeError, match="Frozen runtime"):
+        asyncio.run(chicago.run_chicago(owner_authorized=True, quota_confirmed=True))
+    assert not chicago.OUTPUT.exists()
