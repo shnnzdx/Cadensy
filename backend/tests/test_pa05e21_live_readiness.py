@@ -125,12 +125,13 @@ def test_l01_runner_wiring_offline(asynchronous):
 
 
 @pytest.fixture
-def frozen_clock():
+def frozen_clock(tmp_path):
     class FrozenClock(datetime):
         @classmethod
         def now(cls, tz=None):
             return datetime(2026, 12, 18, 12, tzinfo=tz)
-    with patch.object(runner, "datetime", FrozenClock):
+    # The historical live marker may already exist on an operator's machine.
+    with patch.object(runner, "datetime", FrozenClock), patch.object(runner, "OUTPUT", tmp_path / "unused"):
         yield
 
 

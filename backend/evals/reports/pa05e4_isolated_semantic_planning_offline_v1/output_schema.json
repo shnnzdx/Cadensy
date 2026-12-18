@@ -1,0 +1,262 @@
+{
+  "$defs": {
+    "ActivityProposal": {
+      "additionalProperties": false,
+      "properties": {
+        "place_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Place Id",
+          "type": "string"
+        },
+        "disposition": {
+          "enum": [
+            "scheduled",
+            "unresolved",
+            "requires_user_decision",
+            "infeasible_with_evidence"
+          ],
+          "title": "Disposition",
+          "type": "string"
+        },
+        "proposed_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Proposed Date"
+        },
+        "purpose": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Purpose"
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "maximum": 3,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Priority"
+        },
+        "duration": {
+          "$ref": "#/$defs/DurationDecision"
+        },
+        "soft_window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SoftWindow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "evidence_id": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Id"
+        },
+        "unresolved_needs": {
+          "default": [],
+          "items": {
+            "enum": [
+              "opening_hours",
+              "price",
+              "route",
+              "other"
+            ],
+            "type": "string"
+          },
+          "title": "Unresolved Needs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "place_id",
+        "disposition",
+        "proposed_date",
+        "purpose",
+        "priority",
+        "duration"
+      ],
+      "title": "ActivityProposal",
+      "type": "object"
+    },
+    "DurationDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "disposition": {
+          "enum": [
+            "verified",
+            "estimated",
+            "insufficient_basis",
+            "needs_clarification"
+          ],
+          "title": "Disposition",
+          "type": "string"
+        },
+        "minutes": {
+          "anyOf": [
+            {
+              "maximum": 480,
+              "minimum": 15,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minutes"
+        },
+        "uncertainty": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Uncertainty"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "enum": [
+                "verified_fact",
+                "planning_estimate"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source"
+        },
+        "evidence_id": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Id"
+        },
+        "missing_information": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Missing Information"
+        }
+      },
+      "required": [
+        "disposition",
+        "minutes",
+        "uncertainty",
+        "source"
+      ],
+      "title": "DurationDecision",
+      "type": "object"
+    },
+    "SoftWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "maximum": 24,
+          "minimum": 0,
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "maximum": 24,
+          "minimum": 0,
+          "title": "End",
+          "type": "number"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "SoftWindow",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "activity_intents": {
+      "items": {
+        "$ref": "#/$defs/ActivityProposal"
+      },
+      "title": "Activity Intents",
+      "type": "array"
+    }
+  },
+  "required": [
+    "activity_intents"
+  ],
+  "title": "Proposal",
+  "type": "object"
+}

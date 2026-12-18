@@ -107,14 +107,15 @@ def test_public_alias_requires_resolved_identity_binding():
     fixture(controlled=True, evidence_planning=True, driver=drive)
 
 
-def test_frozen_manifest_and_clean_worktree_gate():
+def test_frozen_manifest_and_clean_worktree_gate(tmp_path):
     from datetime import datetime
     from evals.planner import pa05e3_chicago as runner
     class Clock(datetime):
         @classmethod
         def now(cls, tz=None):
             return datetime(2026, 12, 18, tzinfo=tz)
-    with patch.object(runner, "datetime", Clock):
+    # Exercise the unused-output gate without touching any historical live marker.
+    with patch.object(runner, "datetime", Clock), patch.object(runner, "OUTPUT", tmp_path / "unused"):
         assert verify_frozen()["authorization"] == "NOT_AUTHORIZED"
         with patch.object(runner, "_git_info", return_value=("sha", True)):
             with pytest.raises(RuntimeError, match="clean"):

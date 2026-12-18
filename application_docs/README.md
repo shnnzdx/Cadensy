@@ -34,5 +34,6 @@ Start with [repository rules](../AGENTS.md), [documentation rules](AGENTS.md), [
 | [PA-05E.2 evidence-driven planning](tasks/pa05e2-evidence-driven-planning/README.md) | Offline engineering evidence; Architect review pending |
 | [PA-05E.2.1 live readiness](tasks/pa05e21-live-readiness/README.md) | Offline preflight; ready with known risks, Owner authorization pending |
 | [PA-05E.2.1a final preflight](tasks/pa05e21a-final-preflight/README.md) | Two-day offline preflight; Owner and quota confirmation required |
+| [PA-05E.4 isolated semantic planning](tasks/pa05e4-isolated-semantic-planning/README.md) | Offline evaluation and live evidence preservation; separate Owner authorization required |
 
 One task, one home. Keep decisions, design, investigations, QA and release evidence with the task. Split only when useful; preserve original pins and distinguish merge, release and live observation. Current contracts stay in their domain. Historical records do not override current source. [Release v0.4.1](https://github.com/shnnzdx/Cadensy/releases/tag/v0.4.1) is recorded evidence, not live inspection.
