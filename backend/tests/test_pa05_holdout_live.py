@@ -173,6 +173,21 @@ def test_live_geoapify_primary_and_backup_keys(monkeypatch):
         live._geoapify_live_keys()
 
 
+def test_live_composition_protects_all_three_keys(monkeypatch):
+    from types import SimpleNamespace
+    for i in range(3):
+        monkeypatch.setenv(f"GEOAPIFY_API_KEY{i}", f"test-key-{i}")
+    monkeypatch.setattr(live, "provider_catalog", lambda: {"deepseek": SimpleNamespace(
+        api_key="model-test-key", model="deepseek-v4-flash", base_url="https://api.deepseek.com")})
+    monkeypatch.setattr(live, "build_deepseek_chat_model", lambda **kwargs: object())
+    composition = live.compose_live("L01", owner_authorized=True)
+    assert composition["geo_provider"].primary._api_key == "test-key-1"
+    assert composition["routing_provider"].primary._api_key == "test-key-2"
+    assert composition["geo_provider"].backup._api_key == "test-key-0"
+    assert composition["routing_provider"].backup._api_key == "test-key-0"
+    assert set(composition["protected_secrets"]) == {"model-test-key", "test-key-0", "test-key-1", "test-key-2"}
+
+
 @pytest.mark.parametrize("error_kind", ["auth", "rate", "timeout"])
 def test_live_geoapify_failover_is_bounded(error_kind):
     from app.agents.planner_agent.providers import (

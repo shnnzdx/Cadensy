@@ -94,3 +94,7 @@ L01's isolated configuration now supports separate Geoapify place and routing ke
 ## PA-05 — L01 live evaluation complete
 
 [L01](../../backend/evals/reports/pa05_live_l01_chicago_v1/) ran once and returned incomplete without a draft. Independent factual accuracy and budget compliance remain unknown. The [case review](../../backend/evals/reports/pa05_live_l01_chicago_v1/failure_analysis.md) records source checks, usage and limitations. No additional live trial, merge or deployment occurred. Await Architect review.
+
+## PA-05 — L01 live retest
+
+The [authorized retest](../../backend/evals/reports/pa05_live_l01_chicago_v2/) returned incomplete with no draft. The isolated evaluation uses KEY1 for places, KEY2 for routing and KEY0 for bounded fallback. No routes or fallbacks occurred. See the [case review](../../backend/evals/reports/pa05_live_l01_chicago_v2/failure_analysis.md). No further trial was run.
