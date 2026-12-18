@@ -1782,3 +1782,17 @@ html, body {
   color: #254963;
   text-decoration: underline;
 }
+
+.pe2FormFieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.pe2FormFieldset:disabled {
+  opacity: 0.72;
+}

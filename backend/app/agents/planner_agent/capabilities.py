@@ -685,7 +685,8 @@ def _member_profiles(
             ideal_currency = None
 
         structured_selections: tuple[dict[str, Any], ...] = ()
-        if submitted and pref is not None and isinstance(pref.interest_selections, list):
+        raw_selections = getattr(pref, "interest_selections", None) if pref is not None else None
+        if submitted and isinstance(raw_selections, list):
             structured_selections = tuple(
                 {
                     "kind": str(item.get("kind") or ""),

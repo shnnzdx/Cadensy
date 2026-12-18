@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation, ROUND_FLOOR, ROUND_HALF_UP
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ...db.models import FxRate, Preference
@@ -84,12 +85,24 @@ def lookup_fx_quote(
             "expires_at": None,
         }
 
-    row = db.scalar(
-        select(FxRate).where(
-            FxRate.base_currency == base,
-            FxRate.quote_currency == quote,
+    try:
+        row = db.scalar(
+            select(FxRate).where(
+                FxRate.base_currency == base,
+                FxRate.quote_currency == quote,
+            )
         )
-    )
+    except SQLAlchemyError:
+        return {
+            "status": "unavailable",
+            "base_currency": base,
+            "quote_currency": quote,
+            "rate": None,
+            "source_name": None,
+            "source_url": None,
+            "as_of_date": None,
+            "expires_at": None,
+        }
     if row is None:
         return {
             "status": "missing",

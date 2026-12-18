@@ -934,7 +934,8 @@ function PreferencesPage() {
   const [draggingSlider, setDraggingSlider] = useState(false)
   const [lockedSliderSpec, setLockedSliderSpec] = useState(null)
 
-  // 2. Member Preference Server State
+  // 2. Member Preference Server State (FE-02: initialHydrated gates all mutations)
+  const [initialHydrated, setInitialHydrated] = useState(false)
   const [prefLoadState, setPrefLoadState] = useState({ status: 'loading', error: '' })
   const [prefReloadNonce, setPrefReloadNonce] = useState(0)
 
@@ -946,6 +947,7 @@ function PreferencesPage() {
   })
 
   const dirtyPrefFormRef = useRef(false)
+  const initialHydratedRef = useRef(false)
   const scopeKeyRef = useRef(scopeKey)
   const prefReqSeqRef = useRef(0)
   const dkReqSeqRef = useRef(0)
@@ -958,13 +960,15 @@ function PreferencesPage() {
     end: fromISODate(currentTrip?.preferredEndDate),
   }), [currentTrip?.preferredEndDate, currentTrip?.preferredStartDate])
 
-  // Reset local draft & fence refs cleanly when switching Trip or Membership identity (FE-02).
+  // Reset local draft, hydration readiness & fence refs cleanly when switching Trip or Membership (FE-02).
   useEffect(() => {
     if (scopeKeyRef.current !== scopeKey) {
       scopeKeyRef.current = scopeKey
       dirtyPrefFormRef.current = false
+      initialHydratedRef.current = false
       prefReqSeqRef.current += 1
       dkReqSeqRef.current += 1
+      setInitialHydrated(false)
       setForm(blankPreferenceDraft(tripCurrency))
       setAvailabilityMode('full')
       setPendingCurrencySwitch(null)
@@ -984,22 +988,28 @@ function PreferencesPage() {
     }
   }, [scopeKey, tripCurrency])
 
-  // Load Member Preference Server State (scope-fenced; retryable on error; never overwrites dirty draft).
+  // Load Member Preference Server State (scope-fenced; locks edits until initial hydration succeeds;
+  // preserves dirty-draft protection on subsequent background refreshes).
   useEffect(() => {
     if (!currentTrip) {
-      setPrefLoadState({ status: 'ready', error: '' })
+      initialHydratedRef.current = false
+      setInitialHydrated(false)
+      setPrefLoadState({ status: 'loading', error: '' })
       return undefined
     }
     const reqSeq = ++prefReqSeqRef.current
     const reqScope = scopeKey
     let cancelled = false
-    setPrefLoadState(prev => (prev.status === 'ready' ? prev : { status: 'loading', error: '' }))
+    if (!initialHydratedRef.current) {
+      setPrefLoadState({ status: 'loading', error: '' })
+    }
     app.loadMyPreferences()
       .then(data => {
         if (cancelled || reqScope !== scopeKeyRef.current || reqSeq !== prefReqSeqRef.current) return
         setConstraints(data.constraints || [])
         setPrefLoadState({ status: 'ready', error: '' })
-        if (dirtyPrefFormRef.current) return
+        const isFirstHydration = !initialHydratedRef.current
+        if (!isFirstHydration && dirtyPrefFormRef.current) return
         const pref = data.preference
         const savedAvailability = {
           start: fromISODate(pref?.available_start_date) || tripRange.start,
@@ -1019,6 +1029,10 @@ function PreferencesPage() {
           tripRange,
           tripCurrency,
         }))
+        if (isFirstHydration) {
+          initialHydratedRef.current = true
+          setInitialHydrated(true)
+        }
       })
       .catch(err => {
         if (cancelled || reqScope !== scopeKeyRef.current || reqSeq !== prefReqSeqRef.current) return
@@ -1095,13 +1109,17 @@ function PreferencesPage() {
     setLockedSliderSpec(null)
   }
 
+  const formLocked = !initialHydrated
+
   const set = (key, value) => {
+    if (!initialHydratedRef.current) return
     dirtyPrefFormRef.current = true
     setSaveBlockError('')
     setForm(current => ({ ...current, [key]: value }))
   }
 
   const applySelections = nextSelections => {
+    if (!initialHydratedRef.current) return
     dirtyPrefFormRef.current = true
     setSaveBlockError('')
     setForm(current => ({
@@ -1112,6 +1130,7 @@ function PreferencesPage() {
   }
 
   const handleToggleCandidate = candidate => {
+    if (!initialHydratedRef.current) return
     const result = toggleStructuredInterest(selections, candidate, 3)
     if (result.capped) {
       setInterestCapNotice('You can choose up to 3 interests. Remove one to pick another.')
@@ -1122,6 +1141,7 @@ function PreferencesPage() {
   }
 
   const handleAddCustomInterest = () => {
+    if (!initialHydratedRef.current) return
     const result = addCustomInterestSelection(selections, customInterestInput, 3)
     if (result.error) {
       setInterestCapNotice(result.error)
@@ -1133,11 +1153,13 @@ function PreferencesPage() {
   }
 
   const handleRemoveSelection = index => {
+    if (!initialHydratedRef.current) return
     setInterestCapNotice('')
     applySelections(removeStructuredInterest(selections, index))
   }
 
   const handleCurrencySelect = nextCurrency => {
+    if (!initialHydratedRef.current) return
     const cleaned = String(nextCurrency || tripCurrency).trim().toUpperCase()
     if (cleaned === activeCurrency) return
     setSaveBlockError('')
@@ -1150,7 +1172,7 @@ function PreferencesPage() {
   }
 
   const confirmCurrencySwitch = () => {
-    if (!pendingCurrencySwitch) return
+    if (!initialHydratedRef.current || !pendingCurrencySwitch) return
     dirtyPrefFormRef.current = true
     setBudgetError('')
     setSaveBlockError('')
@@ -1169,13 +1191,14 @@ function PreferencesPage() {
   }
 
   const startDraft = kind => {
+    if (!initialHydratedRef.current) return
     setPicking(false)
     setSaveBlockError('')
     setDraft({ kind, params: defaultParams(kind), importance: 'required', original_text: '', visibility: 'planning_only' })
   }
 
   const commitDraft = async () => {
-    if (!draft) return
+    if (!initialHydratedRef.current || !draft) return
     const problem = constraintDraftProblem(draft)
     if (problem) {
       app.notify(problem)
@@ -1195,6 +1218,7 @@ function PreferencesPage() {
   }
 
   const drop = async id => {
+    if (!initialHydratedRef.current) return
     const actionScope = scopeKey
     try {
       await app.deleteConstraint(id)
@@ -1205,7 +1229,7 @@ function PreferencesPage() {
   }
 
   const save = async () => {
-    if (!currentTrip) return
+    if (!currentTrip || !initialHydratedRef.current) return
     setBudgetError('')
     setConfirmationError('')
     setSaveBlockError('')
@@ -1306,6 +1330,12 @@ function PreferencesPage() {
       )}
 
       <section className="preferenceCard preferenceFlow pe2Flow">
+        <fieldset
+          className="pe2FormFieldset"
+          disabled={formLocked}
+          aria-busy={prefLoadState.status === 'loading'}
+          data-hydrated={initialHydrated ? 'true' : 'false'}
+        >
         {/* 1. Discover [Destination] */}
         <div className="wide pe2Section" data-section="discover">
           <div className="pe2SectionHeader">
@@ -1862,17 +1892,18 @@ function PreferencesPage() {
         {/* 7. Save preferences */}
         <div className="formFooter">
           <span>
-            {prefLoadState.status === 'ready'
+            {initialHydrated && prefLoadState.status === 'ready'
               ? (planGenerated ? 'You can still update these. The current plan stays in place and is marked to refresh. Group-approved activities stay protected.' : '')
               : prefLoadState.status === 'error'
-                ? 'Retry loading your preferences above before saving.'
-                : 'Loading your preferences...'}
+                ? 'Retry loading your preferences above before editing or saving.'
+                : 'Loading your saved preferences...'}
           </span>
           <Button
-            disabled={app.loading.action || prefLoadState.status !== 'ready'}
+            disabled={formLocked || app.loading.action || prefLoadState.status !== 'ready'}
             onClick={save}
           >{app.loading.action ? 'Saving...' : 'Save preferences'}</Button>
         </div>
+        </fieldset>
       </section>
     </div>
   </TripShell>

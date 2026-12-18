@@ -253,10 +253,17 @@ test('FE-02: PreferencesPage has zero hooks after conditional return and fences 
   const afterReturn = body.slice(earlyReturnIdx)
   assert.doesNotMatch(afterReturn, /\buse(?:State|Effect|Memo|Callback|Ref)\s*\(/)
 
-  // Scope reset resets form + availabilityMode; async save/commitDraft/drop fence on scopeKeyRef.
+  // Scope reset resets form + availabilityMode + initialHydrated; async save/commitDraft/drop fence on scopeKeyRef.
+  assert.match(body, /setInitialHydrated\(false\)/)
   assert.match(body, /setForm\(blankPreferenceDraft\(tripCurrency\)\)/)
   assert.match(body, /if \(saveScope !== scopeKeyRef\.current\) return/)
   assert.match(body, /if \(actionScope !== scopeKeyRef\.current\) return/)
+  // All interactive controls stay inside disabled fieldset until initial hydration completes; Retry stays outside.
+  const retryIdx = body.indexOf('pe2RetryBanner')
+  const fieldsetIdx = body.indexOf('pe2FormFieldset')
+  assert.ok(retryIdx > 0 && fieldsetIdx > retryIdx)
+  assert.match(body, /disabled=\{formLocked\}/)
+  assert.match(body, /if \(!initialHydratedRef\.current\) return/)
 
   // Loading state blocks save so unknown saved preferences cannot be overwritten.
   assert.equal(

@@ -1900,6 +1900,7 @@ async function exerciseProductWideAcceptance(browser) {
   await desktop.frame.getByRole('button', { name: 'Switch & clear amounts', exact: true }).click();
   assert.equal(await idealInput.inputValue(), '', 'Confirmed currency switch must clear ideal budget');
   await desktop.frame.getByLabel('Budget currency').selectOption('USD');
+  await desktop.frame.locator('input[name="travelPace"][value="Relaxed"]').check();
   await desktop.frame.getByText('Yes, all dates', { exact: true }).click();
   await idealInput.fill('450.5');
   await maxInput.fill('750');
@@ -1928,12 +1929,45 @@ async function exerciseProductWideAcceptance(browser) {
   await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
   assert.equal((await prefSaveResponse).status(), 200, 'Preferences save must return HTTP 200');
   await desktop.frame.locator('.itineraryCanvas').waitFor({ state: 'visible', timeout: 15_000 });
+
+  // FE-02 Regression: Delay initial GET /preferences/me; verify form is non-editable/non-saveable during load,
+  // hydrates saved budget + pace upon release, and editing only one interest preserves original budget & pace.
+  let releaseDelayedPrefGet = null;
+  const delayedPrefGate = new Promise(resolve => { releaseDelayedPrefGet = resolve; });
+  let delayedPrefIntercepted = false;
+  const delayRouteHandler = async route => {
+    if (route.request().method() === 'GET' && !delayedPrefIntercepted) {
+      delayedPrefIntercepted = true;
+      await delayedPrefGate;
+    }
+    await route.continue();
+  };
+  await desktop.page.route('**/preferences/me', delayRouteHandler);
   await desktop.frame.getByRole('link', { name: 'Preferences', exact: true }).click();
-  await desktop.frame.locator('.preferenceWrap').waitFor({ state: 'visible', timeout: 15_000 });
-  await sleep(400);
-  assert.equal(await desktop.frame.locator('#pe2-ideal-budget').inputValue(), '450.5', 'Saved decimal ideal budget must persist after reload/re-entry');
-  assert.equal(await desktop.frame.locator('#pe2-max-budget').inputValue(), '750', 'Saved max budget must persist after reload/re-entry');
-  assert.equal(await desktop.frame.locator('.pe2SelectedPill').count(), 3, 'Saved 3 structured interests must persist after reload/re-entry');
+  await desktop.frame.locator('.pe2FormFieldset[data-hydrated="false"]').waitFor({ state: 'visible', timeout: 10_000 });
+  assert.equal(await desktop.frame.locator('#pe2-ideal-budget').isDisabled(), true, 'Budget input must be disabled during initial hydration');
+  assert.equal(await desktop.frame.locator('.pe2ExpCard').first().isDisabled(), true, 'Experience cards must be disabled during initial hydration');
+  assert.equal(await desktop.frame.locator('input[name="travelPace"][value="Relaxed"]').isDisabled(), true, 'Pace radios must be disabled during initial hydration');
+  assert.equal(await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).isDisabled(), true, 'Save must be disabled during initial hydration');
+  releaseDelayedPrefGet();
+  await desktop.frame.locator('.pe2FormFieldset[data-hydrated="true"]').waitFor({ state: 'visible', timeout: 10_000 });
+  await desktop.page.unroute('**/preferences/me', delayRouteHandler);
+  assert.equal(await desktop.frame.locator('#pe2-ideal-budget').inputValue(), '450.5', 'Saved decimal ideal budget must hydrate after delayed load');
+  assert.equal(await desktop.frame.locator('#pe2-max-budget').inputValue(), '750', 'Saved max budget must hydrate after delayed load');
+  assert.equal(await desktop.frame.locator('input[name="travelPace"][value="Relaxed"]').isChecked(), true, 'Saved travel pace must hydrate after delayed load');
+  assert.equal(await desktop.frame.locator('.pe2SelectedPill').count(), 3, 'Saved 3 structured interests must hydrate after delayed load');
+  // Modify ONLY one interest and save; verify original budget and pace remain unchanged.
+  await desktop.frame.locator('.pe2PillRemove').first().click();
+  await desktop.frame.locator('.pe2ExpCard[aria-pressed="false"]').first().click();
+  const secondPrefSave = desktop.page.waitForResponse(r => r.request().method() === 'PUT' && r.url().includes('/preferences/me'));
+  await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  assert.equal((await secondPrefSave).status(), 200, 'Second preferences save after single-interest edit must return HTTP 200');
+  await desktop.frame.locator('.itineraryCanvas').waitFor({ state: 'visible', timeout: 15_000 });
+  await desktop.frame.getByRole('link', { name: 'Preferences', exact: true }).click();
+  await desktop.frame.locator('.pe2FormFieldset[data-hydrated="true"]').waitFor({ state: 'visible', timeout: 15_000 });
+  assert.equal(await desktop.frame.locator('#pe2-ideal-budget').inputValue(), '450.5', 'Original ideal budget must remain unchanged after single-interest edit');
+  assert.equal(await desktop.frame.locator('#pe2-max-budget').inputValue(), '750', 'Original max budget must remain unchanged after single-interest edit');
+  assert.equal(await desktop.frame.locator('input[name="travelPace"][value="Relaxed"]').isChecked(), true, 'Original travel pace must remain unchanged after single-interest edit');
 
   // 6. Members (Real roster + Remind + Organizer limits + 1440/1280)
   await desktop.frame.getByRole('link', { name: 'Members', exact: true }).click();
