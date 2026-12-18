@@ -538,3 +538,54 @@ test('FIX-02 Scenario D: unmount after drag cancel does not emit duplicate DELET
     assert.equal(fx.deleteCalls.length, 1, 'parent unmount after cancelCardDrag must not emit a duplicate DELETE')
   })
 })
+
+// ---------------------------------------------------------------------------
+// AS-04C — Remaining Presence Ownership Boundary (unowned unmount fallback)
+// ---------------------------------------------------------------------------
+
+test('AS-04C: unmounting canvas with a retained conflict TimeDraft does not clear another owner presence', async () => {
+  await withWindowStub(async () => {
+    const fx = makeStatefulPresenceFixture()
+    const hook1 = mountHook(props => useItineraryCanvas(props))
+    hook1.render({ app: fx.app, days: fx.days, openDays: ['day1'], setOpenDays: () => {}, selectPlanItem: () => {} })
+
+    // 1. Begin editing TimeCard A, submit, and receive a 409 conflict:
+    //    its presence ends (presenceOwnerRef becomes null), while the conflict TimeDraft stays mounted.
+    hook1.current.beginTimeEdit(fx.timeCard)
+    hook1.current.updateTimeInput(fx.timeCard.id, '10:15')
+    const commitPromise = hook1.current.commitTimeEdit(fx.timeCard.id)
+    fx.submittedBatches[0].gate.resolve({
+      outcome: 'conflicted',
+      failure: { message: 'This time card changed elsewhere.' },
+    })
+    await commitPromise
+    assert.equal(hook1.current.timeDraft(fx.timeCard.id)?.status, 'conflict', 'conflict draft remains in timeDraftsRef')
+    assert.equal(fx.getActivePresence(), null, 'TimeCard A presence ended on settlement')
+    const deletesAfterConflict = fx.deleteCalls.length
+
+    // 2. A newer interaction / mounted canvas now owns active presence in TripAppState.
+    const newerOwner = Symbol('newer-interaction')
+    await fx.app.startWorkspacePresence({
+      cardType: 'activity',
+      cardId: 'act-b',
+      activityKind: 'editing',
+      owner: newerOwner,
+    })
+    assert.equal(fx.getActivePresence()?.cardId, 'act-b')
+
+    // 3. Old canvas unmounts while still holding the conflict TimeDraft.
+    //    It no longer owns presence and MUST NOT call unowned endWorkspacePresence().
+    hook1.unmount()
+
+    assert.equal(
+      fx.getActivePresence()?.cardId,
+      'act-b',
+      'unmounting a canvas with a retained conflict TimeDraft must not clear a newer interaction presence',
+    )
+    assert.equal(
+      fx.deleteCalls.length,
+      deletesAfterConflict,
+      'unmounting a canvas that no longer owns presence must not emit an unowned DELETE',
+    )
+  })
+})

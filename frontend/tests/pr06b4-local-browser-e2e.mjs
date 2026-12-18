@@ -2141,12 +2141,22 @@ async function exerciseAs03TargetedBrowserAcceptance(browser) {
     await sameGesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: nx, y: ny, id: 1 }] })
     await sleep(35)
   }
-  await sleep(100)
-  // After FLIP preview swaps cards, sample elementFromPoint at the finger coordinate
-  const cardUnderFinger = await mobile.frame.locator('body').evaluate((_node, [lx, ly]) => (
-    document.elementFromPoint(lx, ly)?.closest?.('[data-cw-card-id]')?.dataset.cwCardId || null
-  ), [dropPoint.x - frameBox.x, dropPoint.y - frameBox.y])
+  // Wait (bounded) for FLIP preview to place the source card directly under the finger coordinate
+  let cardUnderFinger = null
+  const selfHitDeadline = Date.now() + 1_500
+  while (Date.now() < selfHitDeadline) {
+    cardUnderFinger = await mobile.frame.locator('body').evaluate((_node, [lx, ly]) => (
+      document.elementFromPoint(lx, ly)?.closest?.('[data-cw-card-id]')?.dataset.cwCardId || null
+    ), [dropPoint.x - frameBox.x, dropPoint.y - frameBox.y])
+    if (cardUnderFinger === sameSource.id) break
+    await sleep(25)
+  }
   previewMovedSourceUnderFinger = cardUnderFinger === sameSource.id
+  assert.equal(
+    previewMovedSourceUnderFinger,
+    true,
+    `BUG-08 self-hit verification requires FLIP preview to move source card ${sameSource.id} under finger (observed=${cardUnderFinger})`,
+  )
   // Dispatch one final touchMove at the exact same finger point (hitting the previewed source card) before touchEnd
   await sameGesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: dropPoint.x, y: dropPoint.y, id: 1 }] })
   await sleep(40)
@@ -2189,36 +2199,36 @@ async function exerciseAs03TargetedBrowserAcceptance(browser) {
   // (d) Cross-day touch drag -> submits move_time_card to target day -> persists after reload
   let crossDayVerified = false
   const otherDayEntry = dayEntries.find(([d]) => d !== sameLaneDate)
-  if (otherDayEntry) {
-    const [otherDate] = otherDayEntry
-    // Use a taller tablet-width touch viewport so Day 1 and Day 2 time lanes are both in-viewport simultaneously.
-    await mobile.page.setViewportSize({ width: 1024, height: 2100 })
-    await sleep(120)
-    const otherDayHead = mobile.frame.locator(`button.accordionHead[data-day-date="${otherDate}"]`)
-    if (await otherDayHead.getAttribute('aria-expanded') !== 'true') await otherDayHead.click()
-    await sleep(100)
-    // Pick the last TimeCard in Day 1 and drop at the end of Day 2 so booked earlier stops keep their projected time.
-    const crossSource = sortedSameLane.at(-1)
-    const crossSourceHandle = mobile.frame.locator(`[data-cw-card-id="${crossSource.id}"] [data-cw-draggable]`)
-    const otherLane = mobile.frame.locator(`.timeCardLane[data-cw-day="${otherDate}"]`)
-    await crossSourceHandle.scrollIntoViewIfNeeded()
-    await sleep(100)
-    const srcBox = await crossSourceHandle.boundingBox()
-    const otherLaneBox = await otherLane.boundingBox()
-    assert.ok(srcBox && otherLaneBox, `cross-day touch requires visible boxes: ${JSON.stringify({ srcBox, otherLaneBox })}`)
-    const crossDrop = { x: Math.round(otherLaneBox.x + otherLaneBox.width / 2), y: Math.round(otherLaneBox.y + otherLaneBox.height - 12) }
-    const crossRespPromise = mobile.page.waitForResponse(res => res.request().method() === 'POST' && res.url().includes('/card-operations'), { timeout: 8_000 }).catch(() => null)
-    await dispatchTouchDrag(mobile, crossSourceHandle, crossDrop)
-    const crossResp = await crossRespPromise
-    const crossBody = crossResp ? await crossResp.text().catch(() => '') : ''
-    assert.ok(crossResp && crossResp.status() === 200, `BUG-08 cross-day touch drag must commit with 200: ${JSON.stringify({ srcBox, otherLaneBox, crossDrop, status: crossResp?.status() || null, body: crossBody })}`)
-    await reloadWorkspace(mobile)
-    await openPlanCanvas(mobile)
-    const afterCrossReload = await browserApi(mobile, `/api/plans/${touchPlan.planId}/workspace`)
-    const movedCard = afterCrossReload.body.time_cards.find(c => c.id === crossSource.id)
-    assert.equal(movedCard?.day_date, otherDate, 'BUG-08 cross-day touch move must persist target day_date after reload')
-    crossDayVerified = true
-  }
+  assert.ok(otherDayEntry, 'BUG-08 cross-day touch verification requires a fixture with at least two days')
+  const [otherDate] = otherDayEntry
+  // Use a taller tablet-width touch viewport so Day 1 and Day 2 time lanes are both in-viewport simultaneously.
+  await mobile.page.setViewportSize({ width: 1024, height: 2100 })
+  await sleep(120)
+  const otherDayHead = mobile.frame.locator(`button.accordionHead[data-day-date="${otherDate}"]`)
+  if (await otherDayHead.getAttribute('aria-expanded') !== 'true') await otherDayHead.click()
+  await sleep(100)
+  // Pick the last TimeCard in Day 1 and drop at the end of Day 2 so booked earlier stops keep their projected time.
+  const crossSource = sortedSameLane.at(-1)
+  const crossSourceHandle = mobile.frame.locator(`[data-cw-card-id="${crossSource.id}"] [data-cw-draggable]`)
+  const otherLane = mobile.frame.locator(`.timeCardLane[data-cw-day="${otherDate}"]`)
+  await crossSourceHandle.scrollIntoViewIfNeeded()
+  await sleep(100)
+  const srcBox = await crossSourceHandle.boundingBox()
+  const otherLaneBox = await otherLane.boundingBox()
+  assert.ok(srcBox && otherLaneBox, `cross-day touch requires visible boxes: ${JSON.stringify({ srcBox, otherLaneBox })}`)
+  const crossDrop = { x: Math.round(otherLaneBox.x + otherLaneBox.width / 2), y: Math.round(otherLaneBox.y + otherLaneBox.height - 12) }
+  const crossRespPromise = mobile.page.waitForResponse(res => res.request().method() === 'POST' && res.url().includes('/card-operations'), { timeout: 8_000 }).catch(() => null)
+  await dispatchTouchDrag(mobile, crossSourceHandle, crossDrop)
+  const crossResp = await crossRespPromise
+  const crossBody = crossResp ? await crossResp.text().catch(() => '') : ''
+  assert.ok(crossResp && crossResp.status() === 200, `BUG-08 cross-day touch drag must commit with 200: ${JSON.stringify({ srcBox, otherLaneBox, crossDrop, status: crossResp?.status() || null, body: crossBody })}`)
+  await reloadWorkspace(mobile)
+  await openPlanCanvas(mobile)
+  const afterCrossReload = await browserApi(mobile, `/api/plans/${touchPlan.planId}/workspace`)
+  const movedCard = afterCrossReload.body.time_cards.find(c => c.id === crossSource.id)
+  assert.equal(movedCard?.day_date, otherDate, 'BUG-08 cross-day touch move must persist target day_date after reload')
+  crossDayVerified = true
+  assert.equal(crossDayVerified, true, 'BUG-08 cross-day touch drag must execute and persist')
   assert.deepEqual(mobile.pageErrors, [], 'BUG-08 Chromium Touch Emulation session must emit zero page errors')
   report('AS03-BUG08-TOUCH-EMULATION', 'PASS', JSON.stringify({
     environment: 'Chromium Touch Emulation (CDP Input.dispatchTouchEvent; distinct from physical mobile device)',
