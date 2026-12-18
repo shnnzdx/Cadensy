@@ -3,7 +3,7 @@
 Date: 2026-12-17  
 Region: `us-east-1`  
 Account: `448678332746`  
-Status: **Provisioned & verified over HTTP · Currently STOPPED (standby) awaiting Aliyun DNS cutover**
+Status: **Live & verified over HTTPS (`https://app.cadensy.top`) · DNS cutover completed on 2026-12-17**
 
 ## Summary of Changes
 
@@ -20,8 +20,16 @@ To reduce recurring pre-launch AWS spend without modifying or migrating the priv
 4. **Cleaned up RDS snapshots**:
    - Deleted manual snapshots `cadensy-prod-pre-v040-20261210` and `cadensy-v2-gatem-preflight-20261210-1710`.
    - Reduced automated backup retention on `tripsync-postgres-pr06b-prod-20261020-01` from `7` days to `1` day.
-5. **Placed compute in standby**:
-   - Stopped EC2 `i-09941dadfacc81c30` and RDS `tripsync-postgres-pr06b-prod-20261020-01` until Aliyun DNS cutover and next active use.
+5. **Completed Aliyun DNS cutover & live HTTPS verification (2026-12-17)**:
+   - Updated `app.cadensy.top` `A` record to `3.230.124.156` (verified via local DNS and `1.1.1.1`).
+   - Started EC2 `i-09941dadfacc81c30` (`running`) and RDS `tripsync-postgres-pr06b-prod-20261020-01` (`available`).
+   - Verified Caddy automatic **Let's Encrypt** TLS certificate issuance for `app.cadensy.top` (issuer `Let's Encrypt YE2`, valid until `2027-03-18`, auto-renewed by Caddy).
+   - Verified HTTP → HTTPS redirect (`http://app.cadensy.top/` → `308` → `https://app.cadensy.top/`).
+   - Verified live HTTPS routes:
+     - `https://app.cadensy.top/api/health` → `200 OK` (`{"ok":true}`)
+     - `https://app.cadensy.top/` → `200 OK`
+     - `https://app.cadensy.top/login` → `200 OK`
+     - `https://app.cadensy.top/trip-app/index.html` → `200 OK`
 
 ## Current Resource Inventory
 
@@ -54,16 +62,9 @@ To reduce recurring pre-launch AWS spend without modifying or migrating the priv
 
 ## Operational Runbook
 
-### 1. DNS Cutover (Aliyun DNS)
+### 1. DNS Cutover (Aliyun DNS — Completed 2026-12-17)
 
-Update `app.cadensy.top` in Aliyun DNS:
-
-- **Type**: `A` (replace legacy ALB `CNAME`)
-- **Host**: `app`
-- **Value**: `3.230.124.156`
-- **TTL**: `60` or `300`
-
-Once DNS resolves to `3.230.124.156` and the stack is started, Caddy automatically provisions and renews the Let's Encrypt certificate for `https://app.cadensy.top`.
+`app.cadensy.top` in Aliyun DNS now resolves via an `A` record to `3.230.124.156` (replacing the legacy ALB `CNAME`), and Caddy automatically manages the Let's Encrypt certificate for `https://app.cadensy.top`.
 
 ### 2. Start Stack
 
