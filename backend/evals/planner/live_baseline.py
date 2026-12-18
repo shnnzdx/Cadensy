@@ -4,7 +4,6 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 from urllib.parse import urlsplit
 
-from app.agents.base import APPROVED_DEEPSEEK_MODELS, provider_catalog
 from app.agents.planner_agent import (
     AnonymousMemberPreference, HardConstraintSpec, LifecycleConfig, PlannerBudget,
     PlannerRequest, SoftPreferenceSummary, TripPlanningBrief, build_deepseek_chat_model,
@@ -13,6 +12,12 @@ from app.agents.planner_agent.capabilities import InMemoryPlaceEvidenceReader, I
 from app.agents.planner_agent.contracts import GoalRequirement
 from app.agents.planner_agent.providers import DeepSeekFetchAdapter, DeepSeekSearchAdapter, GeoapifyPlacesAdapter
 from app.agents.planner_agent.routing import GeoapifyRoutingAdapter
+
+
+def provider_catalog():
+    """Load credential configuration only inside an authorized live path."""
+    from app.agents.base import provider_catalog as load_catalog
+    return load_catalog()
 
 
 @dataclass(frozen=True)
@@ -203,6 +208,7 @@ def compose_live(case_id: str, *, owner_authorized: bool = False, frozen_exact: 
     """Construct isolated dependencies only. Does not invoke a model or provider."""
     if not owner_authorized:
         raise PermissionError("Live evaluation requires separate Owner authorization")
+    from app.agents.base import APPROVED_DEEPSEEK_MODELS
     case = next((case for case in LIVE_CASES if case.case_id == case_id), None)
     if case is None:
         raise ValueError("Unknown synthetic live case")

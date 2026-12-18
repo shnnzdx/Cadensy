@@ -312,6 +312,13 @@ def build_domain_state_anchor(
             f"coverage={list(s.required_experiences)[:4]}, "
             f"pace={list(s.pace_considerations)}"
         )
+        if workspace.semantic_planning_enabled:
+            intents = [{"date": day.day_date.isoformat(), "place_id": i.place_id,
+                        "priority": i.priority, "window": [i.preferred_start_hour, i.preferred_end_hour],
+                        "estimate_min": i.estimated_duration_min, "uncertainty": i.uncertainty}
+                       for day in s.days for i in day.activity_intents
+                       if workspace.evidence_store.is_place_eligible(i.place_id)]
+            optional_lines.append("Planning intents (model proposals): " + json.dumps(intents[:20]))
     if brief is not None and brief.flexible_constraints:
         optional_lines.append("Coordinate flexible preferences across the whole trip.")
     if workspace.last_validation is not None:
@@ -349,6 +356,12 @@ def build_domain_state_anchor(
             f"cost_interval=[{d.cost_lower_bound}, {d.cost_upper_bound}] {d.currency}, "
             f"has_unknown_prices={d.has_unknown_prices}"
         )
+        if workspace.semantic_planning_enabled:
+            schedule = [{"date": day.day_date.isoformat(), "place_id": a.place_id,
+                         "start": a.start_hour, "minutes": a.duration_min, "source": a.duration_source}
+                        for day in d.days for a in day.activities
+                        if workspace.evidence_store.is_place_eligible(a.place_id)]
+            optional_lines.append("Draft schedule (review only): " + json.dumps(schedule[:20]))
         if d.effective_fact_evidence_ids:
             optional_lines.append(
                 "Active draft evidence refs: "

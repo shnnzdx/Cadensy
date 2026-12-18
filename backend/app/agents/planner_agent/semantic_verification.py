@@ -167,6 +167,50 @@ def verify_candidate_fact_semantics(
             f"Source text does not sufficiently identify target entity {canonical_names}."
         )
         return VerificationLevel.SOURCE_CITED, tuple(notes)
+    if ft in {"price", "opening_hours"} and canonical_names:
+        if re.search(r"\b(ignore previous|system prompt|assistant instructions|disregard)\b", source_l):
+            notes.append("Source contains untrusted instructions.")
+            return VerificationLevel.SOURCE_CITED, tuple(notes)
+        # A named branch is a different venue unless it is itself canonical.
+        cited_lines = [line for line in source_l.splitlines() if excerpt_l in line]
+        for line in cited_lines or [excerpt_l]:
+            for name in canonical_names:
+                branch = re.search(rf"\b{re.escape(name.casefold())}\s+"
+                                   r"(annex|branch|north|south|east|west|downtown)\b", line)
+                if branch and not any(n.casefold().startswith(name.casefold() + " " + branch.group(1))
+                                      for n in canonical_names):
+                    notes.append("The cited line identifies a different venue branch.")
+                    return VerificationLevel.SOURCE_CITED, tuple(notes)
+        if not (_source_mentions_entity(excerpt_l, canonical_names) or any(
+                excerpt_l in line and _source_mentions_entity(line, canonical_names)
+                for line in source_l.splitlines()[1:])):
+            notes.append("The cited line is not bound to the target venue.")
+            return VerificationLevel.SOURCE_CITED, tuple(notes)
+    if ft == "opening_hours" and re.search(
+        r"\b(last admission|last entry|except|holiday closure|closed on|seasonal hours)\b", source_l
+    ):
+        notes.append("Opening hours contain an unresolved exception or admission cutoff.")
+        return VerificationLevel.SOURCE_CITED, tuple(notes)
+    if ft == "opening_hours":
+        daily_ranges = set(re.findall(r"\b(?:daily|every day)\s+(\d{2}:\d{2})\s*[-–]\s*(\d{2}:\d{2})", source_l))
+        if len(daily_ranges) > 1:
+            notes.append("Source states conflicting daily opening hours.")
+            return VerificationLevel.SOURCE_CITED, tuple(notes)
+    if ft == "price":
+        if re.search(r"\b(prices? as of|historical prices?|formerly|previously)\b", source_l):
+            notes.append("Source contains unresolved historical price information.")
+            return VerificationLevel.SOURCE_CITED, tuple(notes)
+        adult_prices = set(re.findall(r"\badult admission\s+([a-z]{3})\s+(\d+(?:\.\d+)?)", source_l))
+        if len(adult_prices) > 1:
+            notes.append("Source states conflicting adult admission prices.")
+            return VerificationLevel.SOURCE_CITED, tuple(notes)
+    if ft == "price" and re.search(
+        r"\b(suggested donation|residents? only|members? only|with membership|"
+        r"additional surcharge|temporary exhibition|formerly|previously|"
+        r"for residents?|for members?|on (?:mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?))\b", excerpt_l
+    ):
+        notes.append("Price has unresolved eligibility or date conditions.")
+        return VerificationLevel.SOURCE_CITED, tuple(notes)
 
     # 2. Applicable date check: model-claimed applicable_date must appear in source text
     if applicable_date and applicable_date.strip():

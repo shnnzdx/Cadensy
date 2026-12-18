@@ -470,12 +470,13 @@ class UpdatePlanningSkeletonArgs(BaseModel):
 class ActivityIntentInput(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     place_id: str
-    purpose: str = Field(min_length=1, max_length=160)
-    priority: int = Field(default=1, ge=0, le=3, strict=True)
-    preferred_start_hour: float | None = Field(default=None, ge=0, le=24)
-    preferred_end_hour: float | None = Field(default=None, ge=0, le=24)
-    estimated_duration_min: int | None = Field(default=None, ge=15, le=480, strict=True)
-    uncertainty: Literal["low", "medium", "high"] = "high"
+    purpose: str = Field(min_length=1, max_length=160, description="Experience purpose for this proposal.")
+    priority: int = Field(default=1, ge=0, le=3, strict=True, description="Relative planning priority.")
+    preferred_start_hour: float | None = Field(default=None, ge=0, le=24, description="Optional soft intent window start, local hour.")
+    preferred_end_hour: float | None = Field(default=None, ge=0, le=24, description="Optional soft intent window end, local hour.")
+    estimated_duration_min: int | None = Field(default=None, ge=15, le=480, strict=True,
+        description="Proposed visit duration when no verified duration exists. Leave unknown if unsupported.")
+    uncertainty: Literal["low", "medium", "high"] = Field(default="high", description="Uncertainty of the duration estimate.")
 
     @model_validator(mode="after")
     def check_window(self):
@@ -487,7 +488,8 @@ class ActivityIntentInput(BaseModel):
 
 
 class SemanticDayInput(PlanningDayInput):
-    activity_intents: list[ActivityIntentInput] = Field(default_factory=list, max_length=30)
+    activity_intents: list[ActivityIntentInput] = Field(default_factory=list, max_length=30,
+        description="Proposed purposes, priorities, soft windows and uncertain durations for discovered IDs.")
 
 
 class SemanticSkeletonArgs(UpdatePlanningSkeletonArgs):
@@ -2373,7 +2375,20 @@ def build_planner_tools(
                 if note and isinstance(result, dict):
                     result = dict(result, planning_feedback=note)
                     progression.feedback = None
+                    progression._semantic_feedback_delivered = True
                 return result
+            def observe_intents(result):
+                if (t.name != "update_planning_skeleton" or not isinstance(result, dict)
+                        or result.get("status") != "skeleton_updated" or not workspace.semantic_planning_enabled):
+                    return
+                skeleton = workspace.planning_skeleton
+                intents = [i for d in skeleton.days for i in d.activity_intents] if skeleton else []
+                progression.event("semantic_intent_updated", intents=len(intents),
+                    estimates=sum(i.estimated_duration_min is not None for i in intents),
+                    uncertain=sum(i.uncertainty in {"low", "medium", "high"} for i in intents))
+                if getattr(progression, "_semantic_feedback_delivered", False):
+                    progression.event("semantic_repair_response")
+                    progression._semantic_feedback_delivered = False
             def after():
                 if t.name != "submit_planner_outcome":
                     progression.check()
@@ -2382,6 +2397,7 @@ def build_planner_tools(
                 if blocked:
                     return blocked
                 result = t.invoke(kwargs)
+                observe_intents(result)
                 after()
                 return feedback(result)
             async def async_call(**kwargs):
@@ -2389,6 +2405,7 @@ def build_planner_tools(
                 if blocked:
                     return blocked
                 result = await t.ainvoke(kwargs)
+                observe_intents(result)
                 await asyncio.to_thread(after)
                 return feedback(result)
             return StructuredTool.from_function(func=sync, coroutine=async_call, name=t.name,

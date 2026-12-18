@@ -1,0 +1,120 @@
+{
+  "state": "PREFLIGHT_ONLY",
+  "authorization": "NOT_AUTHORIZED",
+  "configuration": {
+    "experiment": "PA-05E.3 Chicago L01",
+    "case": "L01",
+    "model": "deepseek-v4-flash",
+    "thinking": "disabled",
+    "temperature": 0.2,
+    "max_output_tokens": 2048,
+    "model_timeout_seconds": 45,
+    "flags": {
+      "exact_lookup_enabled": true,
+      "planning_reliability_enabled": true,
+      "controlled_draft_enabled": true,
+      "evidence_planning_enabled": true,
+      "semantic_repair_enabled": true
+    },
+    "budget": {
+      "max_model_calls": 12,
+      "max_summary_model_calls": 3,
+      "max_tool_calls": 24,
+      "recursion_limit": 120,
+      "research": {
+        "max_web_searches": 6,
+        "max_web_extractions": 4,
+        "max_place_queries": 6,
+        "max_route_queries": 8,
+        "http_timeout_seconds": 12.0,
+        "max_retries": 0,
+        "max_tool_output_chars": 4000,
+        "max_page_excerpt_chars": 3000
+      },
+      "context": {
+        "model_context_window": 32000,
+        "output_token_reserve": 2048,
+        "tool_schema_overhead_tokens": 2400,
+        "domain_state_reserve_tokens": 1200,
+        "safety_margin_tokens": 1000,
+        "pruning_trigger_ratio": 0.45,
+        "summarization_trigger_ratio": 0.8,
+        "keep_recent_tool_uses": 3,
+        "max_anchored_state_chars": 3200,
+        "active_evidence_max_refs": 4,
+        "active_evidence_protection_turns": 2,
+        "active_evidence_max_tokens": 1200
+      },
+      "lifecycle": {
+        "overall_deadline_seconds": 120,
+        "finalization_reserve_seconds": 0.5
+      },
+      "concurrency": {
+        "max_external_io_concurrency": 4,
+        "max_sync_db_workers": 2
+      }
+    },
+    "key_rotation": false,
+    "automatic_retries": false,
+    "provider_selection": [
+      "deepseek_search",
+      "deepseek_fetch",
+      "geoapify_places_KEY1",
+      "geoapify_routing_KEY2"
+    ],
+    "requirements": [
+      {
+        "kind": "activity",
+        "subject": "Art Institute of Chicago",
+        "fact_type": null,
+        "min_independent_sources": 1,
+        "audience": null
+      },
+      {
+        "kind": "activity",
+        "subject": "Chicago Architecture Center",
+        "fact_type": null,
+        "min_independent_sources": 1,
+        "audience": null
+      },
+      {
+        "kind": "fact",
+        "subject": "Art Institute of Chicago",
+        "fact_type": "opening_hours",
+        "min_independent_sources": 1,
+        "audience": null
+      },
+      {
+        "kind": "fact",
+        "subject": "Art Institute of Chicago",
+        "fact_type": "price",
+        "min_independent_sources": 1,
+        "audience": "adult"
+      },
+      {
+        "kind": "fact",
+        "subject": "Chicago Architecture Center",
+        "fact_type": "opening_hours",
+        "min_independent_sources": 1,
+        "audience": null
+      },
+      {
+        "kind": "fact",
+        "subject": "Chicago Architecture Center",
+        "fact_type": "price",
+        "min_independent_sources": 1,
+        "audience": "adult"
+      }
+    ],
+    "dates": [
+      "2026-12-22",
+      "2026-12-23"
+    ]
+  },
+  "configuration_fingerprint": "758033f3bab6b802fb2ea4725c0cc726ca57e838dc2423e4ca63b245327a8768",
+  "runtime_sha256": "f16057db92459138871355df5e284c6bca848dc04b062ea6b538072c7645ed1c",
+  "runner_sha256": "352336c35c32fc03bf38c2b7110360402cb51b61f46088b154fd65ddc156e64f",
+  "output_exists": false,
+  "live_started": false,
+  "requires_separate_owner_authorization": true
+}

@@ -581,10 +581,28 @@ def create_planner_agent(
     if observer is not None:
         middleware.append(_ToolBoundaryObservationMiddleware(observer=observer))
 
+    prompt = PLANNER_SYSTEM_PROMPT
+    if workspace.semantic_planning_enabled:
+        prompt = prompt.replace(
+            "Research the decisions in that structure, revising it as evidence arrives.",
+            "Use dated activity_intents for purpose, priority, optional soft windows and uncertain "
+            "visit-duration estimates. These are proposals and cannot change user constraints. "
+            "Revise them when feedback identifies a useful trade-off.")
+        prompt = prompt.replace(
+            "Use ordered compact stops for update_draft_itinerary.",
+            "The application can construct a draft and research necessary public facts and routes. "
+            "Inspect the current draft and feedback before repeating research. Use ordered compact "
+            "stops for update_draft_itinerary only when a manual draft is useful.")
+        prompt = prompt.replace(
+            "It writes only a provisional Draft; research its missing route/fact list and",
+            "It writes only a provisional Draft; use the remaining unresolved gaps and")
+        prompt += ("\nTreat planning_feedback as a bounded request to revise soft intent only. "
+                   "Preserve hard constraints and protected commitments. Stop when requirements "
+                   "are satisfied or further progress needs user input.")
     agent = create_agent(
         model=effective_main_model,
         tools=domain_tools,
-        system_prompt=PLANNER_SYSTEM_PROMPT,
+        system_prompt=prompt,
         middleware=middleware,
         name="cadensy_planner_agent",
     )

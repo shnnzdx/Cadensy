@@ -5,7 +5,7 @@ from dataclasses import replace
 from .group_alternatives import _brief_state
 from .optimization import OptimizationProblem, optimize_itinerary
 from .validator import validate_draft_itinerary
-from .contracts import ValidationSeverity
+from . import candidate_quality
 
 
 class DraftProgression:
@@ -120,12 +120,9 @@ class DraftProgression:
                 current_brief=current, require_current_brief=True)
         report = validate(candidate)
         self.event("independent_validation", valid=report.is_valid)
-        def quality(draft, validation):
-            ids = {a.place_id for d in draft.days for a in d.activities} if draft else set()
-            errors = sum(f.severity == ValidationSeverity.ERROR for f in validation.findings)
-            return (len(ids & required), -errors, int(validation.is_valid), len(ids))
-        if original is not None and quality(candidate, report) <= quality(original, validate(original)):
-            self.event("preserved", reason="existing_candidate")
+        install, reason = candidate_quality.assess(w, problem, original, candidate, validate)
+        if not install:
+            self.event("preserved", reason=reason)
             return
         try:
             latest = life.run_sync_db_blocking(lambda: self.reader.read_trip_brief(
@@ -150,5 +147,5 @@ class DraftProgression:
             return True
         active, installed = w.commit_if_active(life, commit)
         if active and installed:
-            self.event("draft_installed", origin="program", valid=report.is_valid,
+            self.event("draft_installed", origin="program", valid=report.is_valid, reason=reason,
                        finding_codes=sorted({f.code for f in report.findings}))

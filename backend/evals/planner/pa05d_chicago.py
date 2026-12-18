@@ -9,7 +9,6 @@ import json
 import re
 from zoneinfo import ZoneInfo
 
-from app.agents.base import provider_catalog
 from app.agents.planner_agent import EvaluationObserver, run_planner_agent_async
 from app.agents.planner_agent.http_diagnostics import capture_http_diagnostics
 from . import live_baseline as live
@@ -22,6 +21,7 @@ OUTPUT = Path(__file__).resolve().parents[1] / "reports/pa05d_chicago_l01_live_v
 
 
 def preflight():
+    from app.agents.base import provider_catalog
     plan = live.live_dry_run()
     budget = live.live_run_budget()
     attempts = budget.max_model_calls + budget.max_summary_model_calls
