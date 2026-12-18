@@ -38,9 +38,16 @@ def test_probe_full_path_with_mock_http_only(tmp_path, monkeypatch):
         (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))])
     def respond(self, request):
         path = request.url.path
+        if path in ("/v1/geocode/search", "/v2/places"):
+            assert request.headers["x-api-key"] == "synthetic-GEOAPIFY_API_KEY1"
+            assert request.extensions["timeout"]["read"] == 12
         if path == "/v1/geocode/search":
+            assert request.url.params["type"] == "city"
             return httpx.Response(200, json={"results": [{"place_id": "city"}]})
         if path == "/v2/places":
+            assert request.url.params["filter"] == "place:city"
+            assert len(request.url.params["categories"].split(",")) == 14
+            assert request.url.params["limit"] == "10"
             name = request.url.params["name"]
             ident = "a" if name.startswith("Art Institute") else "b"
             return httpx.Response(200, json={"features": [{"properties": {

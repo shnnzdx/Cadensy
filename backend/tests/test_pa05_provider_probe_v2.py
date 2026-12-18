@@ -85,7 +85,8 @@ def test_entity_requires_identity_and_rejects_ambiguity():
     assert match_entity("Public Museum", "Harbor City", [row(), row(place_id="b")])[0]["status"] == "BLOCKED"
 
 
-def test_probe_is_bounded_and_routes_only_with_quota(tmp_path, monkeypatch):
+@pytest.mark.parametrize("same_id", [False, True])
+def test_probe_is_bounded_and_routes_only_with_quota(tmp_path, monkeypatch, same_id):
     monkeypatch.setenv("GEOAPIFY_API_KEY1", "synthetic-key-one")
     monkeypatch.setenv("GEOAPIFY_API_KEY2", "synthetic-key-two")
     monkeypatch.setattr(socket.socket, "connect", lambda *a: pytest.fail("Real network forbidden"))
@@ -93,16 +94,23 @@ def test_probe_is_bounded_and_routes_only_with_quota(tmp_path, monkeypatch):
 
     def respond(request):
         calls.append(request)
+        assert request.extensions["timeout"]["read"] == 12
+        if request.url.path != "/v1/routing":
+            assert request.headers["x-api-key"] == "synthetic-key-one"
         if request.url.path == "/v1/geocode/search":
+            assert set(request.url.params) == {"text", "limit", "format"}
+            assert request.url.params["limit"] == "5"
             name = request.url.params["text"].split(",")[0]
             i = len(calls)
             return httpx.Response(200, json={"results": [row(name=name, city="Chicago",
-                place_id=str(i), lat=41.8 + i / 100)]})
+                place_id="same" if same_id else str(i), lat=41.8 + i / 100)]})
         if request.url.path == "/v2/places":
             assert request.url.params["categories"] == "tourism.sights"
+            assert request.url.params["filter"].startswith("circle:")
+            assert "name" not in request.url.params
             assert request.url.params["filter"].endswith(",500")
             assert request.url.params["limit"] == "5"
-            return httpx.Response(200, json={"features": [{}]})
+            return httpx.Response(200, json={"features": [{"properties": {"place_id": "site"}}]})
         if request.url.path == "/v1/routing":
             assert request.headers["x-api-key"] == "synthetic-key-two"
             return httpx.Response(200, json={"features": [{"properties": {"distance": 100, "time": 80}}]})
@@ -113,6 +121,9 @@ def test_probe_is_bounded_and_routes_only_with_quota(tmp_path, monkeypatch):
         execute_probe(tmp_path / "unauthorized", transport=transport)
     result = execute_probe(tmp_path / "authorized", owner_authorized=True,
                            key2_quota_confirmed=True, transport=transport)
+    if same_id:
+        assert result["routing"]["status"] == "BLOCKED" and len(calls) == 3
+        return
     assert result["status"] == "PASS" and len(calls) == 4 and result["llm_calls"] == 0
     assert "synthetic-key" not in json.dumps(result)
     calls.clear()
@@ -129,3 +140,59 @@ def test_auth_stops_without_retry(tmp_path, monkeypatch):
     result = execute_probe(tmp_path / "stop", owner_authorized=True, transport=httpx.MockTransport(respond))
     assert result["status"] == "BLOCKED" and len(calls) == 1
     assert result["http_events"][0]["outcome"] == "rate_limited"
+
+
+def test_conflicting_rows_for_one_id_are_not_a_unique_match():
+    target = ("Public Museum", "Harbor City")
+    assert match_entity(*target, [row(), row()])[1] is not None
+    for change in ({"lat": 42}, {"formatted": "Another branch"}):
+        assert match_entity(*target, [row(), row(**change)])[1] is None
+
+
+@pytest.mark.parametrize("features", [None, [], "wrong", [{}], [{"properties": {}}]])
+def test_discovery_requires_returned_place_evidence(tmp_path, monkeypatch, features):
+    monkeypatch.setenv("GEOAPIFY_API_KEY1", "synthetic-key-one")
+
+    def respond(request):
+        if request.url.path == "/v1/geocode/search":
+            name = request.url.params["text"].split(",")[0]
+            return httpx.Response(200, json={"results": [row(name=name, city="Chicago")]})
+        assert request.url.path == "/v2/places"
+        return httpx.Response(200, json={"features": features})
+
+    result = execute_probe(tmp_path / "empty", owner_authorized=True,
+                           transport=httpx.MockTransport(respond))
+    assert result["places"]["status"] == "FAIL"
+    assert result["routing"]["status"] == "BLOCKED"
+    assert len(result["http_events"]) == 3
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_public_fact_permission_does_not_expand_to_suffixes_or_urls(asynchronous):
+    from app.agents.planner_agent import PlannerBudget
+    from app.agents.planner_agent.router import AdaptiveResearchRouter
+    from app.agents.planner_agent.tools import PlanningWorkspace
+
+    request = live_request("L01")
+    brief = LIVE_CASES[0].brief()
+    registry = ProtectedDataRegistry()
+    registry.register_group(brief)
+    model_visible_goal(request, brief, registry, ("synthetic-credential",))
+    router = AdaptiveResearchRouter(
+        budget=PlannerBudget().research, protected_registry=registry,
+        evidence_store=PlanningWorkspace("run", "trip", "member").evidence_store,
+    )
+
+    def search(query):
+        if asynchronous:
+            return asyncio.run(router.asearch_web(query=query))
+        return router.search_web(query=query)
+
+    public = "Chicago Architecture Center opening hours"
+    assert search(public).status != "blocked"
+    for suffix in (request.trip_id, request.actor_membership_id, "synthetic-credential", "architecture"):
+        assert search(f"{public} {suffix}").status == "blocked"
+    for url in ("http://localhost/", "file:///private", "https://user:pass@example.org/"):
+        result = (asyncio.run(router.aread_web_page(url=url, query=public)) if asynchronous
+                  else router.read_web_page(url=url, query=public))
+        assert result.status == "blocked"

@@ -33,22 +33,45 @@ def match_entity(name, city, rows):
         number = str(row.get("housenumber") or "")
         lat, lon = row.get("lat"), row.get("lon")
         if (_name(row.get("name")) != _name(name) or _name(row.get("city")) != _name(city)
-                or kind not in {"amenity", "building", "poi"}
+                or kind not in ("amenity", "building", "poi")
                 or not street or not number or not address
                 or type(lat) not in (int, float) or type(lon) not in (int, float)
                 or not -90 <= lat <= 90 or not -180 <= lon <= 180):
             continue
-        identity = row.get("place_id") or (address, lat, lon)
+        place_id = row.get("place_id")
+        if place_id is not None and (not isinstance(place_id, str) or not place_id.strip()):
+            continue
+        # Conflicting evidence for one provider ID must remain ambiguous.
+        identity = (place_id, address, lat, lon)
         rank = row.get("rank") or {}
         confidence = rank.get("confidence") if isinstance(rank, dict) else None
         if type(confidence) not in (int, float) or not 0 <= confidence <= 1:
             confidence = None
-        matches[identity] = {"name": row["name"], "city": row["city"], "address": address,
+        matches[identity] = {"place_id": place_id, "name": row["name"], "city": row["city"], "address": address,
                              "latitude": lat, "longitude": lon, "result_type": kind,
                              "confidence": confidence}
     if len(matches) != 1:
         return {"status": "BLOCKED", "matching_candidates": len(matches)}, None
-    return {"status": "PASS", "matching_candidates": 1, "entity": next(iter(matches.values()))}, next(iter(matches.values()))
+    entity = next(iter(matches.values()))
+    public = {k: v for k, v in entity.items() if k != "place_id"}
+    return {"status": "PASS", "matching_candidates": 1, "entity": public}, entity
+
+
+def _discovery_result(payload, error):
+    if error:
+        return {"status": "FAIL", "reason": error, "feature_count": None}
+    features = payload.get("features")
+    if not isinstance(features, list):
+        return {"status": "FAIL", "reason": "invalid_features", "feature_count": None}
+    usable = 0
+    for feature in features:
+        props = feature.get("properties") if isinstance(feature, dict) else None
+        identifier = props.get("place_id") if isinstance(props, dict) else None
+        if isinstance(identifier, str) and identifier.strip():
+            usable += 1
+    return {"status": "PASS" if usable else "FAIL",
+            "reason": None if usable else "no_place_ids",
+            "feature_count": len(features), "identified_count": usable}
 
 
 def execute_probe(output, *, owner_authorized=False, key2_quota_confirmed=False, transport=None):
@@ -115,12 +138,12 @@ def execute_probe(output, *, owner_authorized=False, key2_quota_confirmed=False,
                 payload, error = get(client, PLACES, key1, {
                     "categories": "tourism.sights", "filter": f"circle:{a['longitude']},{a['latitude']},500",
                     "limit": 5, "lang": "en"})
-                report["places"] = {"status": "FAIL" if error else "PASS",
-                                    "reason": error, "feature_count": None if error else len(payload.get("features") or [])}
+                report["places"] = _discovery_result(payload, error)
                 stopped = error == "stop"
             else:
                 report["places"] = {"status": "BLOCKED", "reason": "Verified first location required"}
             distinct = (len(found) == 2 and all(found) and
+                        not (found[0]["place_id"] and found[0]["place_id"] == found[1]["place_id"]) and
                         (found[0]["latitude"], found[0]["longitude"]) !=
                         (found[1]["latitude"], found[1]["longitude"]))
             if not stopped and distinct and key2_quota_confirmed:
