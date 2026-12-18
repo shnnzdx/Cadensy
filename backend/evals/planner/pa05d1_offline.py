@@ -22,15 +22,19 @@ NAMES = ("Civic Museum", "Harbor Library")
 def fixture(*, names=NAMES, public=None, budget=None, handler=None, asynchronous=False,
             variant="C", script=True, cancel_event=None, private_interests=(), driver=None, local_places=(),
             observer=None, controlled=False, activity_only=False, interests=(), travel_style=None,
-            goal="Plan a visit"):
+            goal="Plan a visit", evidence_planning=False, semantic_repair=False,
+            web_search_providers=(), web_extract_providers=(), routing_provider=None,
+            requirements_override=None, destination=DESTINATION, protected_secrets=()):
     from app.agents.planner_agent.contracts import AnonymousMemberPreference, PlannerBudget, SoftPreferenceSummary
     requirements = tuple(GoalRequirement("activity", n) for n in names)
     if not activity_only:
         requirements += tuple(GoalRequirement("fact", n, kind) for n in names
                               for kind in ("opening_hours", "price"))
+    if requirements_override is not None:
+        requirements = requirements_override
     public_requirements = requirements if public is None else tuple(requirements[i] for i in public)
     brief = TripPlanningBrief(trip_id="synthetic-trip", trip_name="Synthetic trip",
-        destination=DESTINATION, start_date=date(2027, 5, 1), end_date=date(2027, 5, 1),
+        destination=destination, start_date=date(2027, 5, 1), end_date=date(2027, 5, 1),
         currency="USD", participant_count=1,
         soft_preferences=SoftPreferenceSummary(interests=interests, travel_styles=(travel_style,) if travel_style else ()),
         member_preferences=(AnonymousMemberPreference(member_slot="member", interests=private_interests,
@@ -39,7 +43,7 @@ def fixture(*, names=NAMES, public=None, budget=None, handler=None, asynchronous
         goal=goal, budget=budget or PlannerBudget(),
         requirements=requirements, public_requirements=public_requirements)
     trips = InMemoryTripFactsReader({brief.trip_id: brief}, {brief.trip_id: {"actor"}})
-    reader = InMemoryPlaceEvidenceReader({DESTINATION: local_places})
+    reader = InMemoryPlaceEvidenceReader({destination: local_places})
     http = []
     def respond(req):
         http.append((req.url.path, req.url.params.get("type")))
@@ -57,8 +61,8 @@ def fixture(*, names=NAMES, public=None, budget=None, handler=None, asynchronous
                 return httpx.Response(200, json={"results": []})
             i = names.index(name) + 1
             return httpx.Response(200, json={"results": [{"place_id": str(i), "name": name,
-                "city": "Harbor City", "country": "Exampleland", "street": f"Road {i}",
-                "formatted": f"{i} Road {i}, Harbor City, Exampleland", "lat": 40+i/100,
+                "city": destination.split(", ")[0], "country": destination.split(", ")[-1], "street": f"Road {i}",
+                "formatted": f"{i} Road {i}, {destination}", "lat": 40+i/100,
                 "lon": -70, "result_type": "building"}]})
         raise AssertionError("Unexpected synthetic endpoint")
     transport = httpx.MockTransport(respond)
@@ -151,9 +155,16 @@ def fixture(*, names=NAMES, public=None, budget=None, handler=None, asynchronous
                     return {"messages": []}
         return Script(), ()
     kwargs = dict(model=None, trip_reader=trips, place_reader=reader, geo_provider=geo,
-        exact_lookup_enabled=True, planning_reliability_enabled=variant != "A")
+        exact_lookup_enabled=True, planning_reliability_enabled=variant != "A",
+        protected_secrets=protected_secrets)
     if controlled:
         kwargs["controlled_draft_enabled"] = True
+    if evidence_planning:
+        kwargs["evidence_planning_enabled"] = True
+        kwargs["semantic_repair_enabled"] = semantic_repair
+    if web_search_providers or web_extract_providers or routing_provider:
+        kwargs.update(web_search_providers=web_search_providers,
+                      web_extract_providers=web_extract_providers, routing_provider=routing_provider)
     if cancel_event is not None:
         kwargs["cancel_event"] = cancel_event
     if observer is not None:
@@ -180,6 +191,7 @@ def fixture(*, names=NAMES, public=None, budget=None, handler=None, asynchronous
         "validation_tool_calls": seen["validations"], "final_valid": result.validation.is_valid,
         "completion": result.status.value, "metrics": metrics, "workspace": ws,
         "results": seen["results"], "http": http, "result": result,
+        "controller": getattr(router, "draft_progression", None),
         "progression_events": list(getattr(router, "draft_progression", None).events)
             if getattr(router, "draft_progression", None) else []}
 

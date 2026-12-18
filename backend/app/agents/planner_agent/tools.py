@@ -2355,23 +2355,42 @@ def build_planner_tools(
     progression = getattr(router, "draft_progression", None)
     if progression is not None:
         def wrap_progression(t):
-            def before():
+            def before(kwargs):
                 if t.name in {"search_places", "search_web", "read_web_page", "get_place_details",
                               "submit_planner_outcome"}:
                     progression.check()
+                if (hasattr(progression, "charge")
+                        and len(workspace.tool_call_names) >= progression.budget.max_tool_calls):
+                    progression.event("tool_budget_blocked", request_kind=t.name)
+                    return {"status": "budget_exceeded", "reason_code": "TOOL_BUDGET_EXHAUSTED"}
+                if hasattr(progression, "model_request"):
+                    blocked = progression.model_request(t.name, kwargs)
+                    if blocked:
+                        workspace.tool_call_names.append(t.name)
+                        return blocked
+            def feedback(result):
+                note = getattr(progression, "feedback", None)
+                if note and isinstance(result, dict):
+                    result = dict(result, planning_feedback=note)
+                    progression.feedback = None
+                return result
             def after():
                 if t.name != "submit_planner_outcome":
                     progression.check()
             def sync(**kwargs):
-                before()
+                blocked = before(kwargs)
+                if blocked:
+                    return blocked
                 result = t.invoke(kwargs)
                 after()
-                return result
+                return feedback(result)
             async def async_call(**kwargs):
-                await asyncio.to_thread(before)
+                blocked = await asyncio.to_thread(before, kwargs)
+                if blocked:
+                    return blocked
                 result = await t.ainvoke(kwargs)
                 await asyncio.to_thread(after)
-                return result
+                return feedback(result)
             return StructuredTool.from_function(func=sync, coroutine=async_call, name=t.name,
                 description=t.description, args_schema=t.args_schema)
         raw_tools = [wrap_progression(t) for t in raw_tools]

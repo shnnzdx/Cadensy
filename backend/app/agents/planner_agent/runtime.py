@@ -741,6 +741,8 @@ async def run_planner_agent_async(
     exact_lookup_enabled: bool = False,
     planning_reliability_enabled: bool = False,
     controlled_draft_enabled: bool = False,
+    evidence_planning_enabled: bool = False,
+    semantic_repair_enabled: bool = False,
     routing_provider: RoutingProvider | None = None,
     protected_secrets: Iterable[str] = (),
     resolve_dns_on_extract: bool = False,
@@ -758,6 +760,8 @@ async def run_planner_agent_async(
         raise ValueError("Planning reliability requires exact lookup")
     if controlled_draft_enabled and not planning_reliability_enabled:
         raise ValueError("Controlled drafting requires planning reliability")
+    if evidence_planning_enabled and not controlled_draft_enabled or semantic_repair_enabled and not evidence_planning_enabled:
+        raise ValueError("Evidence planning requires controlled drafting; semantic repair requires evidence planning")
     if planning_reliability_enabled:
         observer = ReliabilityObserver(observer)
     run_id = uuid.uuid4().hex
@@ -859,8 +863,10 @@ async def run_planner_agent_async(
                    if planning_reliability_enabled else None)
     research_router.reliability = reliability
     from .draft_progression import DraftProgression
-    progression = (DraftProgression(workspace, lifecycle, trip_reader, request.budget)
-                   if controlled_draft_enabled else None)
+    from .evidence_planning import EvidencePlanning
+    progression = (EvidencePlanning(workspace, lifecycle, trip_reader, request.budget, research_router,
+                                   semantic_repair=semantic_repair_enabled) if evidence_planning_enabled else
+                   DraftProgression(workspace, lifecycle, trip_reader, request.budget) if controlled_draft_enabled else None)
     research_router.draft_progression = progression
 
     try:
@@ -1104,6 +1110,8 @@ def run_planner_agent(
     exact_lookup_enabled: bool = False,
     planning_reliability_enabled: bool = False,
     controlled_draft_enabled: bool = False,
+    evidence_planning_enabled: bool = False,
+    semantic_repair_enabled: bool = False,
     routing_provider: RoutingProvider | None = None,
     protected_secrets: Iterable[str] = (),
     resolve_dns_on_extract: bool = False,
@@ -1120,6 +1128,8 @@ def run_planner_agent(
         raise ValueError("Planning reliability requires exact lookup")
     if controlled_draft_enabled and not planning_reliability_enabled:
         raise ValueError("Controlled drafting requires planning reliability")
+    if evidence_planning_enabled and not controlled_draft_enabled or semantic_repair_enabled and not evidence_planning_enabled:
+        raise ValueError("Evidence planning requires controlled drafting; semantic repair requires evidence planning")
     if planning_reliability_enabled:
         observer = ReliabilityObserver(observer)
     run_id = uuid.uuid4().hex
@@ -1173,8 +1183,10 @@ def run_planner_agent(
                    if planning_reliability_enabled else None)
     research_router.reliability = reliability
     from .draft_progression import DraftProgression
-    progression = (DraftProgression(workspace, lifecycle, trip_reader, request.budget)
-                   if controlled_draft_enabled else None)
+    from .evidence_planning import EvidencePlanning
+    progression = (EvidencePlanning(workspace, lifecycle, trip_reader, request.budget, research_router,
+                                   semantic_repair=semantic_repair_enabled) if evidence_planning_enabled else
+                   DraftProgression(workspace, lifecycle, trip_reader, request.budget) if controlled_draft_enabled else None)
     research_router.draft_progression = progression
 
     agent, exposed_tool_names = create_planner_agent(

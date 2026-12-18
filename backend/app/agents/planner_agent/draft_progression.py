@@ -53,10 +53,9 @@ class DraftProgression:
                 allowed &= assigned
             if not allowed:
                 return
-            token = (problem.fingerprint, original)
+            token = problem.fingerprint
             if token in self._attempted or len(self._attempted) >= 8:
                 return
-            self._attempted.add(token)
         supported = {p for p in allowed if (
             type(problem.places[p].duration_min) is int and problem.places[p].duration_min > 0
         ) or any(i.place_id == p and i.duration_source == "model_estimate"
@@ -76,6 +75,11 @@ class DraftProgression:
         if current is None or _brief_state(current) != _brief_state(problem.brief):
             self.event("deferred", reason="stale_revision")
             return
+        with w._commit_lock:
+            if (token in self._attempted or len(self._attempted) >= 8
+                    or not life.can_commit_state() or self.problem().fingerprint != token):
+                return
+            self._attempted.add(token)
         # Restrict the search to supported explicit choices. The final fingerprint
         # and independent validation bind to the full current workspace.
         decisions = {p: s for p, s in problem.decisions.items() if p in supported}
@@ -146,6 +150,5 @@ class DraftProgression:
             return True
         active, installed = w.commit_if_active(life, commit)
         if active and installed:
-            self._attempted.add((problem.fingerprint, candidate))
             self.event("draft_installed", origin="program", valid=report.is_valid,
                        finding_codes=sorted({f.code for f in report.findings}))

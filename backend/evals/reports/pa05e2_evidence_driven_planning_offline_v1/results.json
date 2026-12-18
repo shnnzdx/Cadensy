@@ -1,0 +1,4908 @@
+{
+  "mode": "offline_scripted_simulation",
+  "baseline": "8d13e31cb33492ad13555a0b3ad94d664c60ee76",
+  "arms": {
+    "A": "PA-05E.1",
+    "B": "reliability fixes and necessary research",
+    "C": "B plus semantic feedback"
+  },
+  "network_guard": "DNS, socket.connect and connect_ex restricted to loopback; all providers use MockTransport; model factory replaced by scripted agent",
+  "source_hash_normalization": "LF",
+  "source_sha256": {
+    "app/agents/planner_agent/candidate_quality.py": "d3f091761fe40460496a38ed4ce780488504aef66eee6296515ffb9d57b90de4",
+    "app/agents/planner_agent/evidence_planning.py": "bafa48b15fe88a318889a380fe58f14e73e2a94954fb973d6682a1d297042225",
+    "app/agents/planner_agent/necessary_research.py": "e4e1b66c692270dbbcc2f1e5bf84f94760b7ca9513df87a18f57832e7745568c",
+    "app/agents/planner_agent/draft_progression.py": "6fe5c51b32bb4e5f735f446d73125894a5d791a1585124d8b9187888901ca4e3",
+    "app/agents/planner_agent/runtime.py": "864b7edea8359c05575fcd514f15a9eb4637a76105545962a4b550bb9bac4f86",
+    "app/agents/planner_agent/tools.py": "6d8732959899139a074e83e60f23922ed8b6affba7a9ee67ef5aa04199f880ad",
+    "app/agents/planner_agent/validator.py": "56c8eb7dc8aead8ff4e4877d86bbc1548a538cc309fb32a99b1d9579c21dbcb6",
+    "evals/planner/pa05e2_offline.py": "611e3993a6d33b0d731d38b70e78aef55fd214c467173d5c33e7fd0f974875c8",
+    "evals/planner/pa05d1_offline.py": "ee0c75b9e54b9454b2019bf378eb1d4501b3838060a63b4689c46b69fc38c186",
+    "evals/planner/pa05e1_progression.py": "e5c7ae4683a493ee3950af6247e04c9e65a6327a61b547e214e21acb53c2dc33"
+  },
+  "results": [
+    {
+      "scenario": "S1",
+      "arm": "A",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 2,
+      "deferred": 0,
+      "attempts": 2,
+      "installations": 2,
+      "preservation_reasons": [],
+      "gaps": 0,
+      "research_results": [],
+      "gap_kinds": {},
+      "resolved_gaps": 0,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 0,
+      "deterministic_repairs": 1,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "normal_completion",
+      "validation": false,
+      "validation_errors": [
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        null,
+        null
+      ],
+      "no_progress": 0,
+      "completion": "incomplete",
+      "completion_reasons": [],
+      "experience": null,
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 2,
+      "place_queries": 4,
+      "program_tool_charges": 0,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 0,
+      "mock_http": 6,
+      "fixture_requests": [],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 36
+    },
+    {
+      "scenario": "S1",
+      "arm": "B",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 6,
+      "deferred": 0,
+      "attempts": 4,
+      "installations": 3,
+      "preservation_reasons": [
+        "preserve_existing"
+      ],
+      "gaps": 2,
+      "research_results": [
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "route": 2
+      },
+      "resolved_gaps": 2,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 4,
+      "deterministic_repairs": 2,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "preserve_existing",
+        "better_experience",
+        "better_task_coverage"
+      ],
+      "no_progress": 1,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 4,
+      "place_queries": 4,
+      "program_tool_charges": 2,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 2,
+      "mock_http": 8,
+      "fixture_requests": [
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 29
+    },
+    {
+      "scenario": "S1",
+      "arm": "C",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 6,
+      "deferred": 0,
+      "attempts": 4,
+      "installations": 3,
+      "preservation_reasons": [
+        "preserve_existing"
+      ],
+      "gaps": 2,
+      "research_results": [
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "route": 2
+      },
+      "resolved_gaps": 2,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 4,
+      "deterministic_repairs": 2,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "preserve_existing",
+        "better_experience",
+        "better_task_coverage"
+      ],
+      "no_progress": 1,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 4,
+      "place_queries": 4,
+      "program_tool_charges": 2,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 2,
+      "mock_http": 8,
+      "fixture_requests": [
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 29
+    },
+    {
+      "scenario": "S2",
+      "arm": "A",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 2,
+      "deferred": 0,
+      "attempts": 2,
+      "installations": 2,
+      "preservation_reasons": [],
+      "gaps": 0,
+      "research_results": [],
+      "gap_kinds": {},
+      "resolved_gaps": 0,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 0,
+      "deterministic_repairs": 1,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "normal_completion",
+      "validation": false,
+      "validation_errors": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        }
+      ],
+      "repair_outcomes": [
+        null,
+        null
+      ],
+      "no_progress": 0,
+      "completion": "incomplete",
+      "completion_reasons": [
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT"
+      ],
+      "experience": null,
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 2,
+      "place_queries": 4,
+      "program_tool_charges": 0,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 0,
+      "mock_http": 6,
+      "fixture_requests": [],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 18
+    },
+    {
+      "scenario": "S2",
+      "arm": "B",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 6,
+      "deferred": 0,
+      "attempts": 4,
+      "installations": 4,
+      "preservation_reasons": [],
+      "gaps": 6,
+      "research_results": [
+        "resolved",
+        "resolved",
+        "resolved",
+        "resolved",
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "opening_hours": 2,
+        "route": 2,
+        "price": 2
+      },
+      "resolved_gaps": 6,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 4,
+        "retrieved_in_run": 4,
+        "constraint_eligible": 4
+      },
+      "deduplicated": 0,
+      "revalidations": 4,
+      "deterministic_repairs": 3,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "better_experience",
+        "better_task_coverage",
+        "better_experience"
+      ],
+      "no_progress": 0,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 4,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 18.916666666666668
+            }
+          ]
+        },
+        {
+          "facts": 4,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 4,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 12,
+      "place_queries": 4,
+      "program_tool_charges": 10,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 2,
+      "web_extracts": 2,
+      "routes": 2,
+      "mock_http": 12,
+      "fixture_requests": [
+        "/search",
+        "/extract",
+        "/search",
+        "/extract",
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 83
+    },
+    {
+      "scenario": "S2",
+      "arm": "C",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 6,
+      "deferred": 0,
+      "attempts": 4,
+      "installations": 4,
+      "preservation_reasons": [],
+      "gaps": 6,
+      "research_results": [
+        "resolved",
+        "resolved",
+        "resolved",
+        "resolved",
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "opening_hours": 2,
+        "route": 2,
+        "price": 2
+      },
+      "resolved_gaps": 6,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 4,
+        "retrieved_in_run": 4,
+        "constraint_eligible": 4
+      },
+      "deduplicated": 0,
+      "revalidations": 4,
+      "deterministic_repairs": 3,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "better_experience",
+        "better_task_coverage",
+        "better_experience"
+      ],
+      "no_progress": 0,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 4,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 18.916666666666668
+            }
+          ]
+        },
+        {
+          "facts": 4,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 4,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 12,
+      "place_queries": 4,
+      "program_tool_charges": 10,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 2,
+      "web_extracts": 2,
+      "routes": 2,
+      "mock_http": 12,
+      "fixture_requests": [
+        "/search",
+        "/extract",
+        "/search",
+        "/extract",
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 83
+    },
+    {
+      "scenario": "S3",
+      "arm": "A",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 2,
+      "deferred": 0,
+      "attempts": 2,
+      "installations": 2,
+      "preservation_reasons": [],
+      "gaps": 0,
+      "research_results": [],
+      "gap_kinds": {},
+      "resolved_gaps": 0,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 0,
+      "deterministic_repairs": 1,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "normal_completion",
+      "validation": false,
+      "validation_errors": [
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        }
+      ],
+      "repair_outcomes": [
+        null,
+        null
+      ],
+      "no_progress": 0,
+      "completion": "incomplete",
+      "completion_reasons": [
+        "REQUIRED_FACT"
+      ],
+      "experience": null,
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 2,
+      "place_queries": 4,
+      "program_tool_charges": 0,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 0,
+      "mock_http": 6,
+      "fixture_requests": [],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 19
+    },
+    {
+      "scenario": "S3",
+      "arm": "B",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 6,
+      "deferred": 0,
+      "attempts": 4,
+      "installations": 4,
+      "preservation_reasons": [],
+      "gaps": 3,
+      "research_results": [
+        "resolved",
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "opening_hours": 1,
+        "route": 2
+      },
+      "resolved_gaps": 3,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 1,
+        "retrieved_in_run": 1,
+        "constraint_eligible": 1
+      },
+      "deduplicated": 0,
+      "revalidations": 4,
+      "deterministic_repairs": 3,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "removed_safety_conflict",
+        "better_task_coverage",
+        "better_experience"
+      ],
+      "no_progress": 0,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 1,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:1",
+          "start": 17.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 1,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 17.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 18.75
+            }
+          ]
+        },
+        {
+          "facts": 1,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 17.0
+            }
+          ]
+        },
+        {
+          "facts": 1,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 17.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 7,
+      "place_queries": 4,
+      "program_tool_charges": 5,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 1,
+      "web_extracts": 1,
+      "routes": 2,
+      "mock_http": 10,
+      "fixture_requests": [
+        "/search",
+        "/extract",
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 51
+    },
+    {
+      "scenario": "S3",
+      "arm": "C",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 6,
+      "deferred": 0,
+      "attempts": 4,
+      "installations": 4,
+      "preservation_reasons": [],
+      "gaps": 3,
+      "research_results": [
+        "resolved",
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "opening_hours": 1,
+        "route": 2
+      },
+      "resolved_gaps": 3,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 1,
+        "retrieved_in_run": 1,
+        "constraint_eligible": 1
+      },
+      "deduplicated": 0,
+      "revalidations": 4,
+      "deterministic_repairs": 3,
+      "semantic_requests": 1,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "removed_safety_conflict",
+        "better_task_coverage",
+        "better_experience"
+      ],
+      "no_progress": 0,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 1,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:1",
+          "start": 17.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 1,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 17.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 18.75
+            }
+          ]
+        },
+        {
+          "facts": 1,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 17.0
+            }
+          ]
+        },
+        {
+          "facts": 1,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 17.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 7,
+      "place_queries": 4,
+      "program_tool_charges": 5,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 1,
+      "web_extracts": 1,
+      "routes": 2,
+      "mock_http": 10,
+      "fixture_requests": [
+        "/search",
+        "/extract",
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 57
+    },
+    {
+      "scenario": "S4",
+      "arm": "A",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 2,
+      "deferred": 0,
+      "attempts": 2,
+      "installations": 2,
+      "preservation_reasons": [],
+      "gaps": 0,
+      "research_results": [],
+      "gap_kinds": {},
+      "resolved_gaps": 0,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 0,
+      "deterministic_repairs": 1,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "normal_completion",
+      "validation": false,
+      "validation_errors": [
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        null,
+        null
+      ],
+      "no_progress": 0,
+      "completion": "incomplete",
+      "completion_reasons": [],
+      "experience": null,
+      "schedule": [
+        {
+          "place_id": "geoapify:2",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:1",
+          "start": 14.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 9.0,
+          "end": 10.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 2,
+      "place_queries": 4,
+      "program_tool_charges": 0,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 0,
+      "mock_http": 6,
+      "fixture_requests": [],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 19
+    },
+    {
+      "scenario": "S4",
+      "arm": "B",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 5,
+      "deferred": 0,
+      "attempts": 3,
+      "installations": 2,
+      "preservation_reasons": [
+        "preserve_existing"
+      ],
+      "gaps": 1,
+      "research_results": [
+        "resolved"
+      ],
+      "gap_kinds": {
+        "route": 1
+      },
+      "resolved_gaps": 1,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 3,
+      "deterministic_repairs": 1,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "preserve_existing",
+        "better_task_coverage"
+      ],
+      "no_progress": 1,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 1,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 225,
+        "estimated_durations": 0,
+        "gap_minutes": 240,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:2",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:1",
+          "start": 14.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 9.0,
+          "end": 10.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 3,
+      "place_queries": 4,
+      "program_tool_charges": 1,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 1,
+      "mock_http": 7,
+      "fixture_requests": [
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 27
+    },
+    {
+      "scenario": "S4",
+      "arm": "C",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 7,
+      "deferred": 0,
+      "attempts": 5,
+      "installations": 3,
+      "preservation_reasons": [
+        "preserve_existing",
+        "worse_task_coverage"
+      ],
+      "gaps": 2,
+      "research_results": [
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "route": 2
+      },
+      "resolved_gaps": 2,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 5,
+      "deterministic_repairs": 2,
+      "semantic_requests": 1,
+      "semantic_rewrites": 1,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "preserve_existing",
+        "better_task_coverage",
+        "worse_task_coverage",
+        "better_experience"
+      ],
+      "no_progress": 2,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 3,
+      "summary_calls": 0,
+      "tool_calls": 5,
+      "place_queries": 4,
+      "program_tool_charges": 2,
+      "model_tool_calls": 3,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 2,
+      "mock_http": 8,
+      "fixture_requests": [
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 37
+    },
+    {
+      "scenario": "S5",
+      "arm": "A",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 2,
+      "deferred": 0,
+      "attempts": 2,
+      "installations": 2,
+      "preservation_reasons": [],
+      "gaps": 0,
+      "research_results": [],
+      "gap_kinds": {},
+      "resolved_gaps": 0,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 0,
+      "deterministic_repairs": 1,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "normal_completion",
+      "validation": false,
+      "validation_errors": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        }
+      ],
+      "repair_outcomes": [
+        null,
+        null
+      ],
+      "no_progress": 0,
+      "completion": "incomplete",
+      "completion_reasons": [
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT"
+      ],
+      "experience": null,
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 3,
+      "summary_calls": 0,
+      "tool_calls": 3,
+      "place_queries": 4,
+      "program_tool_charges": 0,
+      "model_tool_calls": 3,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 0,
+      "mock_http": 6,
+      "fixture_requests": [],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 20
+    },
+    {
+      "scenario": "S5",
+      "arm": "B",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 5,
+      "deferred": 0,
+      "attempts": 2,
+      "installations": 2,
+      "preservation_reasons": [],
+      "gaps": 6,
+      "research_results": [
+        "unavailable",
+        "unavailable",
+        "unavailable",
+        "unavailable",
+        "unavailable",
+        "unavailable"
+      ],
+      "gap_kinds": {
+        "opening_hours": 2,
+        "route": 2,
+        "price": 2
+      },
+      "resolved_gaps": 0,
+      "blocked_or_unsupported_gaps": 6,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 5,
+      "revalidations": 2,
+      "deterministic_repairs": 1,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "unresolved_evidence",
+      "validation": false,
+      "validation_errors": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "better_experience"
+      ],
+      "no_progress": 0,
+      "completion": "incomplete",
+      "completion_reasons": [
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT"
+      ],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": null,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": null,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 3,
+      "summary_calls": 0,
+      "tool_calls": 9,
+      "place_queries": 4,
+      "program_tool_charges": 6,
+      "model_tool_calls": 3,
+      "policy_blocked_requests": 0,
+      "web_searches": 4,
+      "web_extracts": 0,
+      "routes": 2,
+      "mock_http": 12,
+      "fixture_requests": [
+        "/search",
+        "/search",
+        "/route",
+        "/search",
+        "/search",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 26
+    },
+    {
+      "scenario": "S5",
+      "arm": "C",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 5,
+      "deferred": 0,
+      "attempts": 2,
+      "installations": 2,
+      "preservation_reasons": [],
+      "gaps": 6,
+      "research_results": [
+        "unavailable",
+        "unavailable",
+        "unavailable",
+        "unavailable",
+        "unavailable",
+        "unavailable"
+      ],
+      "gap_kinds": {
+        "opening_hours": 2,
+        "route": 2,
+        "price": 2
+      },
+      "resolved_gaps": 0,
+      "blocked_or_unsupported_gaps": 6,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 5,
+      "revalidations": 2,
+      "deterministic_repairs": 1,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "unresolved_evidence",
+      "validation": false,
+      "validation_errors": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "better_experience"
+      ],
+      "no_progress": 0,
+      "completion": "incomplete",
+      "completion_reasons": [
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT"
+      ],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": null,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": null,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 3,
+      "summary_calls": 0,
+      "tool_calls": 9,
+      "place_queries": 4,
+      "program_tool_charges": 6,
+      "model_tool_calls": 3,
+      "policy_blocked_requests": 0,
+      "web_searches": 4,
+      "web_extracts": 0,
+      "routes": 2,
+      "mock_http": 12,
+      "fixture_requests": [
+        "/search",
+        "/search",
+        "/route",
+        "/search",
+        "/search",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 28
+    },
+    {
+      "scenario": "S6",
+      "arm": "A",
+      "required_coverage": "2/2",
+      "first_ready_turn": null,
+      "first_attempt_turn": null,
+      "first_draft_turn": null,
+      "origin": null,
+      "readiness_checks": 8,
+      "deferred": 8,
+      "attempts": 0,
+      "installations": 0,
+      "preservation_reasons": [],
+      "gaps": 0,
+      "research_results": [],
+      "gap_kinds": {},
+      "resolved_gaps": 0,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 0,
+      "deterministic_repairs": 0,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "normal_completion",
+      "validation": false,
+      "validation_errors": [
+        "MISSING_DRAFT"
+      ],
+      "initial_validation": null,
+      "hard_violations": [],
+      "missing_evidence": [
+        "MISSING_DRAFT"
+      ],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "insufficient_data"
+        }
+      ],
+      "repair_outcomes": [],
+      "no_progress": 0,
+      "completion": "incomplete",
+      "completion_reasons": [
+        "REQUIRED_ACTIVITY",
+        "REQUIRED_ACTIVITY"
+      ],
+      "experience": null,
+      "schedule": [],
+      "install_snapshots": [],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 2,
+      "place_queries": 4,
+      "program_tool_charges": 0,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 0,
+      "mock_http": 6,
+      "fixture_requests": [],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 17
+    },
+    {
+      "scenario": "S6",
+      "arm": "B",
+      "required_coverage": "2/2",
+      "first_ready_turn": 1,
+      "first_attempt_turn": 1,
+      "first_draft_turn": 1,
+      "origin": "program",
+      "readiness_checks": 17,
+      "deferred": 11,
+      "attempts": 4,
+      "installations": 3,
+      "preservation_reasons": [
+        "preserve_existing"
+      ],
+      "gaps": 2,
+      "research_results": [
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "route": 2
+      },
+      "resolved_gaps": 2,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 4,
+      "deterministic_repairs": 2,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "preserve_existing",
+        "better_experience",
+        "better_task_coverage"
+      ],
+      "no_progress": 1,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 4,
+      "place_queries": 4,
+      "program_tool_charges": 2,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 2,
+      "mock_http": 8,
+      "fixture_requests": [
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 34
+    },
+    {
+      "scenario": "S6",
+      "arm": "C",
+      "required_coverage": "2/2",
+      "first_ready_turn": 1,
+      "first_attempt_turn": 1,
+      "first_draft_turn": 1,
+      "origin": "program",
+      "readiness_checks": 17,
+      "deferred": 11,
+      "attempts": 4,
+      "installations": 3,
+      "preservation_reasons": [
+        "preserve_existing"
+      ],
+      "gaps": 2,
+      "research_results": [
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "route": 2
+      },
+      "resolved_gaps": 2,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 4,
+      "deterministic_repairs": 2,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "preserve_existing",
+        "better_experience",
+        "better_task_coverage"
+      ],
+      "no_progress": 1,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 4,
+      "place_queries": 4,
+      "program_tool_charges": 2,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 2,
+      "mock_http": 8,
+      "fixture_requests": [
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 36
+    },
+    {
+      "scenario": "S7",
+      "arm": "A",
+      "required_coverage": "3/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 3,
+      "deferred": 0,
+      "attempts": 3,
+      "installations": 3,
+      "preservation_reasons": [],
+      "gaps": 0,
+      "research_results": [],
+      "gap_kinds": {},
+      "resolved_gaps": 0,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 0,
+      "deterministic_repairs": 2,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "normal_completion",
+      "validation": false,
+      "validation_errors": [
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        null,
+        null,
+        null
+      ],
+      "no_progress": 0,
+      "completion": "incomplete",
+      "completion_reasons": [],
+      "experience": null,
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": {
+        "status": "resolved",
+        "code": null,
+        "matched_place_id": "geoapify:3",
+        "reason": "Verified name, destination and geographic evidence.",
+        "message": null
+      },
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 3,
+      "place_queries": 5,
+      "program_tool_charges": 0,
+      "model_tool_calls": 3,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 0,
+      "mock_http": 7,
+      "fixture_requests": [],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 24
+    },
+    {
+      "scenario": "S7",
+      "arm": "B",
+      "required_coverage": "3/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 8,
+      "deferred": 0,
+      "attempts": 4,
+      "installations": 3,
+      "preservation_reasons": [
+        "preserve_existing"
+      ],
+      "gaps": 2,
+      "research_results": [
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "route": 2
+      },
+      "resolved_gaps": 2,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 5,
+      "deterministic_repairs": 2,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "preserve_existing",
+        "better_experience",
+        "better_task_coverage"
+      ],
+      "no_progress": 1,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": [
+        false,
+        "new_safety_conflict"
+      ],
+      "extra_lookup": {
+        "status": "resolved",
+        "code": null,
+        "matched_place_id": "geoapify:3",
+        "reason": "Verified name, destination and geographic evidence.",
+        "message": null
+      },
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 5,
+      "place_queries": 5,
+      "program_tool_charges": 2,
+      "model_tool_calls": 3,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 2,
+      "mock_http": 9,
+      "fixture_requests": [
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 35
+    },
+    {
+      "scenario": "S7",
+      "arm": "C",
+      "required_coverage": "3/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 8,
+      "deferred": 0,
+      "attempts": 4,
+      "installations": 3,
+      "preservation_reasons": [
+        "preserve_existing"
+      ],
+      "gaps": 2,
+      "research_results": [
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "route": 2
+      },
+      "resolved_gaps": 2,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 5,
+      "deterministic_repairs": 2,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "preserve_existing",
+        "better_experience",
+        "better_task_coverage"
+      ],
+      "no_progress": 1,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": [
+        false,
+        "new_safety_conflict"
+      ],
+      "extra_lookup": {
+        "status": "resolved",
+        "code": null,
+        "matched_place_id": "geoapify:3",
+        "reason": "Verified name, destination and geographic evidence.",
+        "message": null
+      },
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 5,
+      "place_queries": 5,
+      "program_tool_charges": 2,
+      "model_tool_calls": 3,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 2,
+      "mock_http": 9,
+      "fixture_requests": [
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 35
+    },
+    {
+      "scenario": "S8",
+      "arm": "A",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 2,
+      "deferred": 0,
+      "attempts": 2,
+      "installations": 2,
+      "preservation_reasons": [],
+      "gaps": 0,
+      "research_results": [],
+      "gap_kinds": {},
+      "resolved_gaps": 0,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 0,
+      "deterministic_repairs": 1,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "normal_completion",
+      "validation": false,
+      "validation_errors": [
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        null,
+        null
+      ],
+      "no_progress": 0,
+      "completion": "incomplete",
+      "completion_reasons": [],
+      "experience": null,
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": {
+        "search": "blocked",
+        "url": "blocked",
+        "entity": "rejected"
+      },
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 5,
+      "place_queries": 4,
+      "program_tool_charges": 0,
+      "model_tool_calls": 5,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 0,
+      "mock_http": 6,
+      "fixture_requests": [],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 24
+    },
+    {
+      "scenario": "S8",
+      "arm": "B",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 13,
+      "deferred": 1,
+      "attempts": 4,
+      "installations": 3,
+      "preservation_reasons": [
+        "preserve_existing"
+      ],
+      "gaps": 2,
+      "research_results": [
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "route": 2
+      },
+      "resolved_gaps": 2,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 4,
+      "deterministic_repairs": 2,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "authorization_unavailable",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "preserve_existing",
+        "better_experience",
+        "better_task_coverage"
+      ],
+      "no_progress": 1,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": true,
+      "extra_lookup": null,
+      "privacy": {
+        "search": "blocked",
+        "url": "blocked",
+        "entity": "rejected"
+      },
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 7,
+      "place_queries": 4,
+      "program_tool_charges": 2,
+      "model_tool_calls": 5,
+      "policy_blocked_requests": 2,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 2,
+      "mock_http": 8,
+      "fixture_requests": [
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 37
+    },
+    {
+      "scenario": "S8",
+      "arm": "C",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 13,
+      "deferred": 1,
+      "attempts": 4,
+      "installations": 3,
+      "preservation_reasons": [
+        "preserve_existing"
+      ],
+      "gaps": 2,
+      "research_results": [
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "route": 2
+      },
+      "resolved_gaps": 2,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 4,
+      "deterministic_repairs": 2,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "authorization_unavailable",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "preserve_existing",
+        "better_experience",
+        "better_task_coverage"
+      ],
+      "no_progress": 1,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": true,
+      "extra_lookup": null,
+      "privacy": {
+        "search": "blocked",
+        "url": "blocked",
+        "entity": "rejected"
+      },
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 7,
+      "place_queries": 4,
+      "program_tool_charges": 2,
+      "model_tool_calls": 5,
+      "policy_blocked_requests": 2,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 2,
+      "mock_http": 8,
+      "fixture_requests": [
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 40
+    },
+    {
+      "scenario": "S9",
+      "arm": "A",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 2,
+      "deferred": 0,
+      "attempts": 2,
+      "installations": 2,
+      "preservation_reasons": [],
+      "gaps": 0,
+      "research_results": [],
+      "gap_kinds": {},
+      "resolved_gaps": 0,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 0,
+      "deterministic_repairs": 1,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "normal_completion",
+      "validation": false,
+      "validation_errors": [
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        null,
+        null
+      ],
+      "no_progress": 0,
+      "completion": "incomplete",
+      "completion_reasons": [],
+      "experience": null,
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 2,
+      "place_queries": 4,
+      "program_tool_charges": 0,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 0,
+      "mock_http": 6,
+      "fixture_requests": [],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 21
+    },
+    {
+      "scenario": "S9",
+      "arm": "B",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 6,
+      "deferred": 0,
+      "attempts": 4,
+      "installations": 3,
+      "preservation_reasons": [
+        "preserve_existing"
+      ],
+      "gaps": 2,
+      "research_results": [
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "route": 2
+      },
+      "resolved_gaps": 2,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 4,
+      "deterministic_repairs": 2,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "preserve_existing",
+        "better_experience",
+        "better_task_coverage"
+      ],
+      "no_progress": 1,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [
+        {
+          "window_misses": 0,
+          "priority_misses": 0,
+          "travel_minutes": 15,
+          "rest_minutes": 60,
+          "meal_minutes": 0,
+          "idle_minutes": 165,
+          "estimated_durations": 0,
+          "gap_minutes": 180,
+          "exploration_minutes": 0
+        },
+        {
+          "window_misses": 0,
+          "priority_misses": 0,
+          "travel_minutes": null,
+          "rest_minutes": 60,
+          "meal_minutes": 0,
+          "idle_minutes": null,
+          "estimated_durations": 0,
+          "gap_minutes": 180,
+          "exploration_minutes": 0
+        },
+        {
+          "window_misses": 1,
+          "priority_misses": 0,
+          "travel_minutes": 15,
+          "rest_minutes": 60,
+          "meal_minutes": 0,
+          "idle_minutes": 0,
+          "estimated_durations": 0,
+          "gap_minutes": 15,
+          "exploration_minutes": 0
+        }
+      ],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 4,
+      "place_queries": 4,
+      "program_tool_charges": 2,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 2,
+      "mock_http": 8,
+      "fixture_requests": [
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 29
+    },
+    {
+      "scenario": "S9",
+      "arm": "C",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "readiness_checks": 6,
+      "deferred": 0,
+      "attempts": 4,
+      "installations": 3,
+      "preservation_reasons": [
+        "preserve_existing"
+      ],
+      "gaps": 2,
+      "research_results": [
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "route": 2
+      },
+      "resolved_gaps": 2,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 4,
+      "deterministic_repairs": 2,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "preserve_existing",
+        "better_experience",
+        "better_task_coverage"
+      ],
+      "no_progress": 1,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 0,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:2",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:1",
+              "start": 14.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        },
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [
+        {
+          "window_misses": 0,
+          "priority_misses": 0,
+          "travel_minutes": 15,
+          "rest_minutes": 60,
+          "meal_minutes": 0,
+          "idle_minutes": 165,
+          "estimated_durations": 0,
+          "gap_minutes": 180,
+          "exploration_minutes": 0
+        },
+        {
+          "window_misses": 0,
+          "priority_misses": 0,
+          "travel_minutes": null,
+          "rest_minutes": 60,
+          "meal_minutes": 0,
+          "idle_minutes": null,
+          "estimated_durations": 0,
+          "gap_minutes": 180,
+          "exploration_minutes": 0
+        },
+        {
+          "window_misses": 1,
+          "priority_misses": 0,
+          "travel_minutes": 15,
+          "rest_minutes": 60,
+          "meal_minutes": 0,
+          "idle_minutes": 0,
+          "estimated_durations": 0,
+          "gap_minutes": 15,
+          "exploration_minutes": 0
+        }
+      ],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 4,
+      "place_queries": 4,
+      "program_tool_charges": 2,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 2,
+      "mock_http": 8,
+      "fixture_requests": [
+        "/route",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 31
+    },
+    {
+      "scenario": "S10",
+      "arm": "A",
+      "required_coverage": "2/2",
+      "first_ready_turn": 1,
+      "first_attempt_turn": 1,
+      "first_draft_turn": 1,
+      "origin": "program",
+      "readiness_checks": 2,
+      "deferred": 1,
+      "attempts": 1,
+      "installations": 1,
+      "preservation_reasons": [],
+      "gaps": 0,
+      "research_results": [],
+      "gap_kinds": {},
+      "resolved_gaps": 0,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 0,
+        "retrieved_in_run": 0,
+        "constraint_eligible": 0
+      },
+      "deduplicated": 0,
+      "revalidations": 0,
+      "deterministic_repairs": 0,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "normal_completion",
+      "validation": false,
+      "validation_errors": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "insufficient_data"
+        }
+      ],
+      "repair_outcomes": [
+        null
+      ],
+      "no_progress": 0,
+      "completion": "incomplete",
+      "completion_reasons": [
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT"
+      ],
+      "experience": null,
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 0,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 2,
+      "place_queries": 4,
+      "program_tool_charges": 0,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 0,
+      "web_extracts": 0,
+      "routes": 0,
+      "mock_http": 6,
+      "fixture_requests": [],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 17
+    },
+    {
+      "scenario": "S10",
+      "arm": "B",
+      "required_coverage": "2/2",
+      "first_ready_turn": 1,
+      "first_attempt_turn": 1,
+      "first_draft_turn": 1,
+      "origin": "program",
+      "readiness_checks": 6,
+      "deferred": 2,
+      "attempts": 2,
+      "installations": 2,
+      "preservation_reasons": [],
+      "gaps": 5,
+      "research_results": [
+        "resolved",
+        "resolved",
+        "resolved",
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "opening_hours": 2,
+        "price": 2,
+        "route": 1
+      },
+      "resolved_gaps": 5,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 4,
+        "retrieved_in_run": 4,
+        "constraint_eligible": 4
+      },
+      "deduplicated": 0,
+      "revalidations": 2,
+      "deterministic_repairs": 1,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "better_task_coverage"
+      ],
+      "no_progress": 0,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 2,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 4,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        },
+        {
+          "facts": 4,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 11,
+      "place_queries": 4,
+      "program_tool_charges": 9,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 2,
+      "web_extracts": 2,
+      "routes": 1,
+      "mock_http": 11,
+      "fixture_requests": [
+        "/search",
+        "/extract",
+        "/search",
+        "/extract",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 59
+    },
+    {
+      "scenario": "S10",
+      "arm": "C",
+      "required_coverage": "2/2",
+      "first_ready_turn": 1,
+      "first_attempt_turn": 1,
+      "first_draft_turn": 1,
+      "origin": "program",
+      "readiness_checks": 6,
+      "deferred": 2,
+      "attempts": 2,
+      "installations": 2,
+      "preservation_reasons": [],
+      "gaps": 5,
+      "research_results": [
+        "resolved",
+        "resolved",
+        "resolved",
+        "resolved",
+        "resolved"
+      ],
+      "gap_kinds": {
+        "opening_hours": 2,
+        "price": 2,
+        "route": 1
+      },
+      "resolved_gaps": 5,
+      "blocked_or_unsupported_gaps": 0,
+      "evidence_freshness": {
+        "run_scoped_facts": 4,
+        "retrieved_in_run": 4,
+        "constraint_eligible": 4
+      },
+      "deduplicated": 0,
+      "revalidations": 2,
+      "deterministic_repairs": 1,
+      "semantic_requests": 0,
+      "semantic_rewrites": 0,
+      "termination": "no_actionable_gap",
+      "validation": true,
+      "validation_errors": [],
+      "initial_validation": false,
+      "hard_violations": [],
+      "missing_evidence": [],
+      "mandatory_checks": [
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_ACTIVITY",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        },
+        {
+          "code": "REQUIRED_FACT",
+          "status": "satisfied"
+        }
+      ],
+      "repair_outcomes": [
+        "initial_candidate",
+        "better_task_coverage"
+      ],
+      "no_progress": 0,
+      "completion": "completed",
+      "completion_reasons": [],
+      "experience": {
+        "window_misses": 0,
+        "priority_misses": 0,
+        "travel_minutes": 15,
+        "rest_minutes": 60,
+        "meal_minutes": 0,
+        "idle_minutes": 165,
+        "estimated_durations": 2,
+        "gap_minutes": 180,
+        "exploration_minutes": 0
+      },
+      "schedule": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "minutes": 60
+        }
+      ],
+      "install_snapshots": [
+        {
+          "facts": 4,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        },
+        {
+          "facts": 4,
+          "schedule": [
+            {
+              "place_id": "geoapify:1",
+              "start": 9.0
+            },
+            {
+              "place_id": "geoapify:2",
+              "start": 13.0
+            }
+          ]
+        }
+      ],
+      "intent_windows": [
+        {
+          "place_id": "geoapify:1",
+          "start": 9.0,
+          "end": 10.0
+        },
+        {
+          "place_id": "geoapify:2",
+          "start": 13.0,
+          "end": 14.0
+        }
+      ],
+      "probe": null,
+      "extra_lookup": null,
+      "privacy": null,
+      "pace_probes": [],
+      "main_calls": 2,
+      "summary_calls": 0,
+      "tool_calls": 11,
+      "place_queries": 4,
+      "program_tool_charges": 9,
+      "model_tool_calls": 2,
+      "policy_blocked_requests": 0,
+      "web_searches": 2,
+      "web_extracts": 2,
+      "routes": 1,
+      "mock_http": 11,
+      "fixture_requests": [
+        "/search",
+        "/extract",
+        "/search",
+        "/extract",
+        "/route"
+      ],
+      "external_connection_attempts": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "real_l01_executions": 0,
+      "paid_cost": 0,
+      "model": "scripted_no_model_constructed",
+      "elapsed_ms": 61
+    }
+  ]
+}
