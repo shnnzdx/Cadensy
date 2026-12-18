@@ -132,6 +132,16 @@ jobs:
           ref: ${{ needs.classify-change-scope.outputs.head_sha }}
           fetch-depth: 0
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Validate agent-native engineering harness
+        run: |
+          node harness/cli.mjs validate
+          node --test harness/harness-lib.test.mjs
+
       - name: Validate changed Markdown relative links
         shell: bash
         env:
