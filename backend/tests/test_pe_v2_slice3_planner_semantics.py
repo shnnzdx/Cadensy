@@ -303,6 +303,36 @@ def test_broad_parent_categories_never_certify_ramen_gardens_or_anime():
     assert evaluate_selection_match(ramen_sel, ramen_shop).classification is InterestMatchClassification.VERIFIED_SPECIFIC
     assert gi.match_interest(ramen_sel, ramen_shop) == 100
 
+    # Dedicated ramen_culture semantic_key must NOT certify generic noodle shops or izakayas.
+    ramen_culture_sel = {
+        "kind": "destination_experience",
+        "experience_id": "tokyo.ramen_culture",
+        "semantic_key": "ramen_culture",
+        "label": "Ramen Culture",
+        "parent_categories": ("food",),
+        "destination_key": "tokyo",
+    }
+    generic_noodle_shop = _place(
+        "p-udon",
+        "Sanuki Udon Noodle House",
+        category="catering.restaurant",
+        tags=("food", "noodle", "noodles"),
+        is_meal=True,
+    )
+    generic_izakaya = _place(
+        "p-izakaya",
+        "Yurakucho Craft Izakaya",
+        category="catering.restaurant",
+        tags=("food", "izakaya"),
+        is_meal=True,
+    )
+    assert evaluate_selection_match(ramen_culture_sel, generic_noodle_shop).classification is InterestMatchClassification.BROAD_RECALL_ONLY
+    assert gi.match_interest(ramen_culture_sel, generic_noodle_shop) == 0
+    assert evaluate_selection_match(ramen_culture_sel, generic_izakaya).classification is InterestMatchClassification.BROAD_RECALL_ONLY
+    assert gi.match_interest(ramen_culture_sel, generic_izakaya) == 0
+    assert evaluate_selection_match(ramen_culture_sel, ramen_shop).classification is InterestMatchClassification.VERIFIED_SPECIFIC
+    assert gi.match_interest(ramen_culture_sel, ramen_shop) == 100
+
     gardens_sel = {
         "kind": "destination_experience",
         "experience_id": "tokyo.japanese_gardens",
@@ -317,6 +347,12 @@ def test_broad_parent_categories_never_certify_ramen_gardens_or_anime():
         category="leisure.park",
         tags=("nature", "park"),
     )
+    generic_botanical = _place(
+        "p-botanical",
+        "City Rose & Botanical Garden",
+        category="leisure.park",
+        tags=("nature", "garden", "gardens", "botanical garden"),
+    )
     jp_garden = _place(
         "p-garden",
         "Rikugien Japanese Garden",
@@ -325,6 +361,8 @@ def test_broad_parent_categories_never_certify_ramen_gardens_or_anime():
     )
     assert evaluate_selection_match(gardens_sel, generic_park).classification is InterestMatchClassification.BROAD_RECALL_ONLY
     assert gi.match_interest(gardens_sel, generic_park) == 0
+    assert evaluate_selection_match(gardens_sel, generic_botanical).classification is InterestMatchClassification.BROAD_RECALL_ONLY
+    assert gi.match_interest(gardens_sel, generic_botanical) == 0
     assert evaluate_selection_match(gardens_sel, jp_garden).classification is InterestMatchClassification.VERIFIED_SPECIFIC
     assert gi.match_interest(gardens_sel, jp_garden) == 100
 
