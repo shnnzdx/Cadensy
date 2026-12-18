@@ -121,7 +121,7 @@ class ScriptedChat(BaseChatModel):
                     "uncertainty": "medium"} for i, p in enumerate(ids)]}]}
             name = "update_planning_skeleton"
         elif self.calls == 2 and self.scenario == "B":
-            name, args = "search_web", {"query": f"{self.names[0]} {self.destination} opening hours"}
+            name, args = "search_web", {"query": f"{self.names[0]} opening hours"}
         elif self.calls == 2 and self.scenario == "C" and "planning_feedback" in tool_content:
             name, args = "update_planning_skeleton", {"objectives": ["Adjust soft timing"], "days": [{
                 "day_date": self.day, "candidate_place_ids": ids,

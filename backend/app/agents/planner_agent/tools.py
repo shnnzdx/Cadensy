@@ -1817,7 +1817,9 @@ def build_planner_tools(
             return {"status": "rejected", "invalidated_place_ids": invalidated_ids,
                     "error": "Resolve conflicting identities or replace these stops and routes before updating."}
         # FIX-01 + FIX-03: Atomic state-commit fence for draft update
+        created = False
         def _commit_draft() -> DraftItinerary | None:
+            nonlocal created
             if workspace.repair_active or invalidated_draft_ids():
                 return None
             proj = reproject_draft_with_effective_facts(
@@ -1826,6 +1828,7 @@ def build_planner_tools(
                 verified_places=workspace.evidence_by_place_id,
                 evidence_store=workspace.evidence_store,
             )
+            created = workspace.draft_itinerary is None
             workspace.draft_itinerary = proj
             if workspace.first_draft_turn is None:
                 workspace.first_draft_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
@@ -1848,6 +1851,7 @@ def build_planner_tools(
 
         return {
             "status": "draft_updated",
+            "draft_created": created,
             "day_count": len(projected.days),
             "activity_count": sum(len(d.activities) for d in projected.days),
             "cost_lower_bound": projected.cost_lower_bound,
@@ -1897,8 +1901,9 @@ def build_planner_tools(
                 workspace.last_validation = None
             return {"status": "stale", "error": "Current authorization could not be verified."}
         stale = False
+        created = False
         def _commit_optimized() -> None:
-            nonlocal stale
+            nonlocal stale, created
             if (workspace.repair_active or current is None or _brief_state(current) != _brief_state(problem.brief)
                     or problem.fingerprint != _optimization_problem_unlocked().fingerprint):
                 workspace.group_analysis = None
@@ -1906,6 +1911,7 @@ def build_planner_tools(
                 stale = True
                 return
             if result.draft is not None:
+                created = workspace.draft_itinerary is None
                 workspace.draft_itinerary = result.draft
                 workspace.last_validation = None
                 workspace.group_analysis = None
@@ -1923,6 +1929,7 @@ def build_planner_tools(
             "status": result.status.value,
             "method": result.method,
             "draft_updated": result.draft is not None,
+            "draft_created": created,
             "provisional_reasons": list(result.provisional_reasons)[:20],
             "blockers": list(result.blockers),
             "route_verification_needed": [list(pair) for pair in result.route_verification_needed],
@@ -2431,7 +2438,11 @@ def build_planner_tools(
                 observer.record("model_notes_reconciled", {"completion_ready": res.get("next_action") == "finalize"})
                 observer.record("validation_completed", {"is_valid": True, "error_count": 0})
             elif t_name == "update_draft_itinerary":
-                observer.record("draft_updated", {"status": res.get("status"), "activity_count": res.get("activity_count")})
+                observer.record("draft_updated", {"status": res.get("status"), "activity_count": res.get("activity_count"),
+                                                  "created": res.get("draft_created")})
+            elif t_name == "optimize_itinerary" and res.get("draft_updated"):
+                observer.record("draft_updated", {"status": "draft_updated", "activity_count": None,
+                                                  "created": res.get("draft_created")})
             elif t_name == "record_research_fact":
                 observer.record("fact_recorded", {"evidence_id": res.get("evidence_id"), "status": res.get("status"), "verification_level": res.get("verification_level")})
             elif t_name == "get_route":

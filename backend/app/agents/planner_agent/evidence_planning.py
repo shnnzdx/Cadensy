@@ -1,11 +1,14 @@
 """Opt-in bounded evidence, construction and validation loop."""
 from dataclasses import replace
+from datetime import date
 import threading
 
 from . import candidate_quality, necessary_research
-from .contracts import TransportMode, VerificationLevel, EvidenceStatus
+from .contracts import TransportMode, VerificationLevel, EvidenceStatus, EntityResolutionStatus
 from .draft_progression import DraftProgression
 from .group_alternatives import _brief_state
+from .goal_visibility import public_fact_templates
+from .effective_facts import current_fact_support
 from .optimization import optimize_itinerary
 from .validator import validate_draft_itinerary
 
@@ -105,6 +108,12 @@ class EvidencePlanning(DraftProgression):
             return "authorization_unavailable"
         if not self.authorized():
             return "authorization_unavailable"
+        if gap.kind in {"opening_hours", "price"} and any(
+            f.verification_level == VerificationLevel.CONSTRAINT_ELIGIBLE for f in current_fact_support(
+                evidence_store=w.evidence_store, place_id=p.place_id, fact_type=gap.kind,
+                day_date=date.fromisoformat(gap.day), audience="adult" if gap.kind == "price" else None)):
+            self.event("fact_reused", gap_kind=gap.kind)
+            return "resolved"
         if gap.kind == "route":
             dest = w.evidence_by_place_id.get(gap.destination)
             if not dest or not dest.provenance.verified or not w.evidence_store.is_place_eligible(gap.destination):
@@ -162,7 +171,25 @@ class EvidencePlanning(DraftProgression):
             claim = necessary_research.extract_claim(gap.kind, page, p.name, gap.day, w.brief.currency, locality)
             if claim:
                 return record_claim(page, claim)
-        query = f"{p.name} {w.brief.destination} " + ("opening hours" if gap.kind == "opening_hours" else "adult admission price")
+        # Use the caller's exact public name only through an existing navigable
+        # identity binding and a registered complete template.
+        query = None
+        for req in w.completion_requirements or ():
+            match = w.entity_matches.get(req.subject.strip().casefold())
+            if (req.kind != "fact" or req.fact_type != gap.kind or not match
+                    or match.status is not EntityResolutionStatus.RESOLVED or not match.navigable
+                    or not match.coordinates_verified
+                    or match.matched_place_id != p.place_id):
+                continue
+            for candidate in public_fact_templates(req.subject, req.fact_type, req.audience):
+                key = " ".join(candidate.casefold().split())
+                if key in w.protected_registry.public_fact_guards:
+                    query = candidate
+                    break
+            if query:
+                break
+        if query is None:
+            query = public_fact_templates(p.name, gap.kind, "adult" if gap.kind == "price" else None)[0]
         key = self.request_key("search_web", {"query": query})
         if key in self._requests:
             return "deduplicated"
@@ -246,11 +273,13 @@ class EvidencePlanning(DraftProgression):
                 def validate(draft):
                     rebound = replace(draft, optimization_source_fingerprint=problem.fingerprint) if (
                         draft and draft.optimization_source_fingerprint is not None) else draft
-                    return validate_draft_itinerary(brief=problem.brief, draft=rebound,
+                    report = validate_draft_itinerary(brief=problem.brief, draft=rebound,
                         verified_places=problem.places, evidence_store=problem.evidence_store,
                         route_evidence_by_id=problem.routes, planning_skeleton=problem.skeleton,
                         candidate_decisions=problem.decisions, current_optimization_fingerprint=problem.fingerprint,
                         current_brief=problem.brief, require_current_brief=True)
+                    self.event("validation_executed", valid=report.is_valid)
+                    return report
                 # Refresh validation against current facts before deciding whether to reschedule.
                 unchanged_feasible = False
                 if original:
@@ -296,7 +325,8 @@ class EvidencePlanning(DraftProgression):
                                 self._last_candidate = candidate
                                 self._last_schedule = token
                                 self._last_skeleton = problem.skeleton
-                                self.event("draft_installed", origin="program", valid=report.is_valid, reason=reason)
+                                self.event("draft_installed", origin="program", valid=report.is_valid, reason=reason,
+                                           replaced=original is not None)
                         else:
                             self.event("preserved", reason=reason)
                             # A better proposed ordering may need its own directional

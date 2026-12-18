@@ -16,7 +16,8 @@ class DraftProgression:
 
     def event(self, kind, **fields):
         # Only codes, counters and run-local fingerprints leave the controller.
-        self.events.append({"kind": kind, "turn": self.life.model_usage.main_model_attempts, **fields})
+        self.events.append({"kind": kind, "turn": self.life.model_usage.main_model_attempts,
+                            "elapsed_ms": self.life.clock.elapsed_ms(), **fields})
 
     def problem(self):
         w = self.ws
@@ -113,11 +114,13 @@ class DraftProgression:
             assumptions=result.draft.assumptions + ("Start times are proposals pending review.",),
             tradeoffs=tuple(dict.fromkeys(compromises)))
         def validate(draft):
-            return validate_draft_itinerary(brief=problem.brief, draft=draft,
+            report = validate_draft_itinerary(brief=problem.brief, draft=draft,
                 verified_places=problem.places, evidence_store=problem.evidence_store,
                 route_evidence_by_id=problem.routes, planning_skeleton=problem.skeleton,
                 candidate_decisions=problem.decisions, current_optimization_fingerprint=problem.fingerprint,
                 current_brief=current, require_current_brief=True)
+            self.event("validation_executed", valid=report.is_valid)
+            return report
         report = validate(candidate)
         self.event("independent_validation", valid=report.is_valid)
         install, reason = candidate_quality.assess(w, problem, original, candidate, validate)
@@ -148,4 +151,5 @@ class DraftProgression:
         active, installed = w.commit_if_active(life, commit)
         if active and installed:
             self.event("draft_installed", origin="program", valid=report.is_valid, reason=reason,
+                       replaced=original is not None,
                        finding_codes=sorted({f.code for f in report.findings}))

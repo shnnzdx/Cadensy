@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import re
 
 from .contracts import VerificationLevel, route_evidence_applies
+from .completion import requirement_place_ids
 from .effective_facts import resolve_effective_activity_facts
 
 
@@ -36,8 +37,9 @@ def identify(workspace):
     for req in w.completion_requirements or ():
         if req.kind not in {"activity", "fact"}:
             continue
+        matched = requirement_place_ids(w, req.subject)
         for pid, p in places.items():
-            if req.subject.casefold().strip() not in {p.name.casefold(), pid.casefold(), (p.local_name or "").casefold()}:
+            if pid not in matched:
                 continue
             days = [day for day, q in scheduled if q == pid]
             if req.kind == "fact" or (not days and len(w.brief.planned_dates) == 1):

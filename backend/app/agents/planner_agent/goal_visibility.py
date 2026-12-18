@@ -5,6 +5,15 @@ from dataclasses import replace
 from .security import ProtectedDataRegistry, SecurityBoundaryError
 
 
+def public_fact_templates(subject, kind, audience=None):
+    """Exact templates shared by registration and program research."""
+    if kind == "opening_hours":
+        return (f"{subject} opening hours", f"{subject} visitor hours")
+    if kind == "price":
+        return (f"{subject} {audience + ' ' if audience else ''}admission price",)
+    return ()
+
+
 def model_visible_goal(request, brief, registry, protected_secrets):
     safe_goal = registry.redact(request.goal)
     if not request.public_requirements:
@@ -33,13 +42,6 @@ def model_visible_goal(request, brief, registry, protected_secrets):
         else:
             audience = f" ({req.audience})" if req.audience else ""
             lines.append(f"Evidence for {req.subject}: {req.fact_type}{audience}")
-            if req.fact_type == "opening_hours":
-                templates = (f"{req.subject} opening hours", f"{req.subject} visitor hours")
-            elif req.fact_type == "price":
-                audience_word = f"{req.audience} " if req.audience else ""
-                templates = (f"{req.subject} {audience_word}admission price",)
-            else:
-                templates = ()
-            for query in templates:
+            for query in public_fact_templates(req.subject, req.fact_type, req.audience):
                 registry.public_fact_guards[" ".join(query.casefold().split())] = sensitive
     return safe_goal + ("\nPublic completion requirements:\n" + "\n".join(lines) if lines else "")
