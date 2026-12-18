@@ -573,6 +573,46 @@ def _aggregate_flexible_constraints(
     return tuple(specs)
 
 
+def _normalize_interest_selections(raw_selections: Any) -> tuple[dict[str, Any], ...]:
+    """Normalize persisted structured interest_selections into immutable tuples of dicts."""
+    if not isinstance(raw_selections, (list, tuple)):
+        return ()
+    normalized: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str]] = set()
+    for item in raw_selections:
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("kind") or "").strip().casefold()
+        if kind not in {"destination_experience", "general", "custom"}:
+            continue
+        label = str(item.get("label") or "").strip()
+        if not label:
+            continue
+        experience_id = str(item.get("experience_id")).strip() if item.get("experience_id") else None
+        semantic_key = str(item.get("semantic_key")).strip() if item.get("semantic_key") else None
+        destination_key = str(item.get("destination_key")).strip() if item.get("destination_key") else None
+        parents = tuple(
+            str(cat).strip().casefold()
+            for cat in (item.get("parent_categories") or ())
+            if str(cat).strip()
+        )
+        dedupe_key = (kind, (semantic_key or experience_id or label).casefold())
+        if dedupe_key in seen_keys:
+            continue
+        seen_keys.add(dedupe_key)
+        normalized.append(
+            {
+                "kind": kind,
+                "experience_id": experience_id,
+                "semantic_key": semantic_key,
+                "label": label,
+                "parent_categories": parents,
+                "destination_key": destination_key,
+            }
+        )
+    return tuple(normalized)
+
+
 def _aggregate_soft_preferences(
     prefs: Sequence[Preference],
     *,
@@ -580,11 +620,28 @@ def _aggregate_soft_preferences(
 ) -> SoftPreferenceSummary:
     interests: list[str] = []
     seen_interests: set[str] = set()
+    selections: list[dict[str, Any]] = []
+    seen_selection_keys: set[tuple[str, str]] = set()
     styles: list[str] = []
     seen_styles: set[str] = set()
     ideals: list[float] = []
 
     for pref in prefs:
+        pref_selections = _normalize_interest_selections(
+            getattr(pref, "interest_selections", None)
+        )
+        for sel in pref_selections:
+            sel_key = (
+                sel["kind"],
+                (sel.get("semantic_key") or sel.get("experience_id") or sel["label"]).casefold(),
+            )
+            if sel_key not in seen_selection_keys:
+                seen_selection_keys.add(sel_key)
+                selections.append(sel)
+            lbl = sel["label"]
+            if lbl and lbl.casefold() not in seen_interests:
+                seen_interests.add(lbl.casefold())
+                interests.append(lbl)
         for interest in pref.top_interests or ():
             cleaned = str(interest).strip()
             if cleaned and cleaned.casefold() not in seen_interests:
@@ -611,6 +668,7 @@ def _aggregate_soft_preferences(
         interests=tuple(interests),
         travel_styles=tuple(styles),
         ideal_budget_per_person=ideal_avg,
+        interest_selections=tuple(selections),
     )
 
 
@@ -620,11 +678,16 @@ def _anonymize_member_preferences(
     """Preserve per-member soft preference diversity without exposing identity."""
     profiles: list[AnonymousMemberPreference] = []
     for idx, pref in enumerate(prefs, start=1):
+        structured_selections = _normalize_interest_selections(
+            getattr(pref, "interest_selections", None)
+        )
         interests = tuple(
             str(item).strip()
             for item in (pref.top_interests or ())
             if str(item).strip()
         )
+        if not interests and structured_selections:
+            interests = tuple(sel["label"] for sel in structured_selections)
         style = pref.travel_style.strip() if pref.travel_style else None
         ideal = (
             float(pref.ideal_budget)
@@ -637,6 +700,7 @@ def _anonymize_member_preferences(
                 interests=interests,
                 travel_style=style,
                 ideal_budget_per_person=ideal,
+                interest_selections=structured_selections,
             )
         )
     return tuple(profiles)
@@ -684,25 +748,19 @@ def _member_profiles(
             ideal_amount = None
             ideal_currency = None
 
-        structured_selections: tuple[dict[str, Any], ...] = ()
         raw_selections = getattr(pref, "interest_selections", None) if pref is not None else None
-        if submitted and isinstance(raw_selections, list):
-            structured_selections = tuple(
-                {
-                    "kind": str(item.get("kind") or ""),
-                    "experience_id": item.get("experience_id"),
-                    "semantic_key": item.get("semantic_key"),
-                    "label": str(item.get("label") or ""),
-                    "parent_categories": tuple(item.get("parent_categories") or ()),
-                    "destination_key": item.get("destination_key"),
-                }
-                for item in pref.interest_selections
-                if isinstance(item, dict)
-            )
+        structured_selections = _normalize_interest_selections(raw_selections) if submitted else ()
+        legacy_interests = (
+            tuple(str(x).strip() for x in (pref.top_interests or ()) if str(x).strip())
+            if submitted
+            else ()
+        )
+        if submitted and not legacy_interests and structured_selections:
+            legacy_interests = tuple(sel["label"] for sel in structured_selections)
 
         result.append(AnonymousMemberPreference(
             member_slot="member_" + hashlib.sha256(member.id.encode()).hexdigest()[:20],
-            interests=tuple(str(x).strip() for x in (pref.top_interests or ()) if str(x).strip()) if submitted else (),
+            interests=legacy_interests,
             interest_selections=structured_selections,
             travel_style=(pref.travel_style.strip() or None) if (submitted and pref.travel_style) else None,
             ideal_budget_per_person=ideal_amount,

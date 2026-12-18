@@ -210,8 +210,19 @@ class ProtectedDataRegistry:
 
     def register_group(self, brief) -> None:
         """Guard private structured values at outbound and trace boundaries."""
-        interests = [str(i).strip().casefold() for p in brief.member_preferences
-                     if p.submitted for i in p.interests]
+        interests: list[str] = []
+        for p in brief.member_preferences:
+            if not p.submitted:
+                continue
+            member_terms: set[str] = {
+                str(i).strip().casefold() for i in p.interests if str(i).strip()
+            }
+            for sel in getattr(p, "interest_selections", ()) or ():
+                if isinstance(sel, dict):
+                    lbl = str(sel.get("label") or "").strip().casefold()
+                    if lbl:
+                        member_terms.add(lbl)
+            interests.extend(member_terms)
         self.register(i for i in interests if interests.count(i) == 1)
         for profile in brief.member_preferences:
             self.register((profile.member_slot,))
