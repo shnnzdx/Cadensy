@@ -296,13 +296,15 @@ test('BUG-08: touch drag adapter preserves last valid target when FLIP preview m
   assert.equal(step3.target, null)
   assert.equal(step3.lastValidTarget, null)
 
-  // Verify ItineraryCanvas touch adapter delegates to resolvePreviewSourceDropTarget.
+  // The current touch adapter resolves through frozen logical geometry and cancels without a drop.
   const canvasSource = await readFile(new URL('../src/final/plan-feature/ItineraryCanvas.jsx', import.meta.url), 'utf8')
-  const touchAdapterIdx = canvasSource.indexOf('const onTouchDown = event =>')
-  assert.ok(touchAdapterIdx > 0, 'Touch adapter must exist')
-  const touchAdapterSlice = canvasSource.slice(touchAdapterIdx, touchAdapterIdx + 2800)
-  assert.match(touchAdapterSlice, /lastTarget:\s*null/, 'touch state must track lastTarget')
-  assert.match(touchAdapterSlice, /resolvePreviewSourceDropTarget\([\s\S]*?lastValidTarget:\s*touch\.lastTarget/, 'onTouchMove/onTouchUp must resolve preview-source hits via resolvePreviewSourceDropTarget')
+  const touchAdapter = canvasSource.slice(canvasSource.indexOf('const onTouchDown = event =>'), canvasSource.indexOf('const onEscape = event =>'))
+  assert.match(touchAdapter, /capture\(data\)/)
+  assert.match(touchAdapter, /resolve\(touch\.data, event\.clientX, event\.clientY\)/)
+  assert.match(touchAdapter, /finishCardDrag\(target, !target\)/)
+  assert.match(touchAdapter, /const onTouchCancel[\s\S]*?cancelCardDrag\(\)/)
+  assert.match(canvasSource, /logicalDropTarget\(\{ days, source/)
+  assert.match(canvasSource, /measureDay\(day, source\.cardType, rect\)/)
 
   // And the resolved target produces the valid semantic move operation.
   const op = createCardMoveOperation(fx.snapshot, source, step2.target)

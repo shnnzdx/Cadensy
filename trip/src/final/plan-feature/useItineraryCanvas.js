@@ -39,7 +39,7 @@ import {
   moveTimeCardOperation,
   updateTimeCardOperation,
 } from './cardOperationContract.js'
-import { cardLaneKey, cardMoveIsNoop, createCardMoveOperation, normalizeCardDropTarget, previewCardMove } from './cardDragContract.js'
+import { cardLaneKey, cardMoveIsNoop, createCardMoveOperation, dragLaneSignature, normalizeCardDropTarget, previewCardMove } from './cardDragContract.js'
 import { hasUnsubmittedTimeEdits } from './finalPlanPanelContract.js'
 
 const emptySelection = () => ({ times: [], activities: [] })
@@ -204,7 +204,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       cardId: source.cardId,
       activityKind: 'moving',
     })
-    cardDragRef.current = { source, target: null, presenceOwner }
+    cardDragRef.current = { source, target: null, presenceOwner, signature: dragLaneSignature(snapshot, source.cardType), scope: editingScopeFor(liveApp) }
     setCardDrag({ ...source, target: null })
     setFeedback(null)
     return true
@@ -248,6 +248,11 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     const liveApp = appRef.current
     const operationScope = editingScopeFor(liveApp)
     const snapshot = liveApp.renderedWorkspaceSnapshot || liveApp.workspaceSnapshot
+    if (workspaceIdentityChanged(active.scope, editingScopeFor(liveApp))
+      || active.signature !== dragLaneSignature(snapshot, active.source.cardType)) {
+      setFeedback({ tone: 'rejected', text: 'The lane changed during the drag. Review the latest cards and try again.' })
+      return null
+    }
     const operation = createCardMoveOperation(snapshot, active.source, rawTarget)
     if (!operation) {
       setFeedback({ tone: 'preview', text: 'The card already has that position, or its version changed. No change was sent.' })
@@ -400,9 +405,22 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     setFeedback(current => current?.tone === 'rejected' ? null : current)
   }, [cardConflict])
 
+  useEffect(() => {
+    const active = cardDragRef.current
+    const snapshot = app.renderedWorkspaceSnapshot || app.workspaceSnapshot
+    if (active && (workspaceIdentityChanged(active.scope, editingScopeFor(app))
+      || active.signature !== dragLaneSignature(snapshot, active.source.cardType))) {
+      cancelCardDrag()
+      setFeedback({ tone: 'rejected', text: 'The lane changed during the drag. Review the latest cards and try again.' })
+    }
+  }, [app.renderedWorkspaceSnapshot, app.workspaceSnapshot, app.activeTripId, app.planId, app.membershipId, cancelCardDrag])
+
   const previewSnapshot = useMemo(() => {
     if (!cardDrag?.target) return null
     const snapshot = app.renderedWorkspaceSnapshot || app.workspaceSnapshot
+    // Keep the native drag source mounted in its original lane until drop.
+    // Cross-day space is rendered by the Canvas using the frozen target.
+    if (cardDrag.target.dayDate !== cardDrag.dayDate) return snapshot
     return previewCardMove(snapshot, cardDrag, cardDrag.target)
   }, [app.renderedWorkspaceSnapshot, app.workspaceSnapshot, cardDrag])
   useEffect(() => () => {

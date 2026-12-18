@@ -1,0 +1,209 @@
+{
+  "environment": "Local Chromium, disposable PostgreSQL 16.16",
+  "results": [
+    {
+      "journey": "CW-UX-LAYOUT-desktop",
+      "status": "OBSERVED",
+      "detail": {
+        "activity": {
+          "x": 198,
+          "y": 365.03125,
+          "width": 681.109375,
+          "height": 169
+        },
+        "time": {
+          "x": 54,
+          "y": 365.03125,
+          "width": 132,
+          "height": 54
+        },
+        "viewport": {
+          "x": 34,
+          "y": 353.03125,
+          "width": 865.109375,
+          "height": 639
+        },
+        "overflow": false,
+        "dayScroll": "visible",
+        "timeRadius": "8px"
+      }
+    },
+    {
+      "journey": "CW-UX-LAYOUT-tablet",
+      "status": "OBSERVED",
+      "detail": {
+        "activity": {
+          "x": 190.5625,
+          "y": 340.171875,
+          "width": 388.46875,
+          "height": 169
+        },
+        "time": {
+          "x": 46.5625,
+          "y": 340.171875,
+          "width": 132,
+          "height": 54
+        },
+        "viewport": {
+          "x": 26.5625,
+          "y": 328.171875,
+          "width": 572.46875,
+          "height": 639
+        },
+        "overflow": false,
+        "dayScroll": "visible",
+        "timeRadius": "8px"
+      }
+    },
+    {
+      "journey": "CW-UX-LAYOUT-mobile",
+      "status": "OBSERVED",
+      "detail": {
+        "activity": {
+          "x": 24,
+          "y": 335.953125,
+          "width": 342,
+          "height": 172
+        },
+        "time": {
+          "x": 24,
+          "y": 267.953125,
+          "width": 342,
+          "height": 62
+        },
+        "viewport": {
+          "x": 14,
+          "y": 263.953125,
+          "width": 362,
+          "height": 874
+        },
+        "overflow": false,
+        "dayScroll": "visible",
+        "timeRadius": "8px"
+      }
+    },
+    {
+      "journey": "CW-UX-DRAG",
+      "status": "PASS",
+      "detail": {
+        "source": "2402b88eff11453c9f1c4cb48e3ba213",
+        "before": "2060c6f8555d417ab61b81688a918078",
+        "day": "2026-08-14",
+        "writes": 1,
+        "saved": [
+          "2402b88eff11453c9f1c4cb48e3ba213",
+          "2060c6f8555d417ab61b81688a918078",
+          "e9803a38b5834777870de76f06341136"
+        ],
+        "stationaryStable": true,
+        "boundaryStable": true
+      }
+    },
+    {
+      "journey": "CW-UX-KEYBOARD",
+      "status": "PASS",
+      "detail": {
+        "source": "2402b88eff11453c9f1c4cb48e3ba213",
+        "writes": 1
+      }
+    },
+    {
+      "journey": "CW-UX-TIME",
+      "status": "PASS",
+      "detail": {
+        "source": "26b74c0041b64e358812e585a907e28a",
+        "before": "85a774b57ccf4986bdbe81e6b96e6227",
+        "writes": 1,
+        "saved": [
+          "26b74c0041b64e358812e585a907e28a",
+          "85a774b57ccf4986bdbe81e6b96e6227",
+          "c38f28fbce804b8282463c2631dd38ed"
+        ]
+      }
+    },
+    {
+      "journey": "CW-UX-CROSS-DAY",
+      "status": "PASS",
+      "detail": {
+        "source": "46d26e92342042029a7f8a92729f3ebe",
+        "day": "2026-08-15",
+        "writes": 1,
+        "savedDay": "2026-08-15"
+      }
+    },
+    {
+      "journey": "CW-UX-CANCEL",
+      "status": "PASS",
+      "detail": {
+        "escapeWrites": 0,
+        "remoteWritesFromBrowser": 0,
+        "source": "46d26e92342042029a7f8a92729f3ebe"
+      }
+    },
+    {
+      "journey": "CW-UX-MOBILE-DETAIL",
+      "status": "PASS",
+      "detail": {
+        "lines": 3,
+        "controls": 5
+      }
+    },
+    {
+      "journey": "CW-UX-REDUCED-MOTION",
+      "status": "PASS",
+      "detail": "No FLIP animations; Escape sent no operation"
+    },
+    {
+      "journey": "CW-UX-TOUCH",
+      "status": "PASS",
+      "detail": {
+        "source": "85a774b57ccf4986bdbe81e6b96e6227",
+        "before": "26b74c0041b64e358812e585a907e28a",
+        "writes": 1,
+        "saved": [
+          "85a774b57ccf4986bdbe81e6b96e6227",
+          "26b74c0041b64e358812e585a907e28a",
+          "c38f28fbce804b8282463c2631dd38ed"
+        ],
+        "canceledWrites": 0
+      }
+    },
+    {
+      "journey": "CW-UX-AUTOSCROLL",
+      "status": "PASS",
+      "detail": {
+        "scrollBefore": 0,
+        "scrollAfter": 818,
+        "canceledWrites": 0
+      }
+    },
+    {
+      "journey": "CW-UX-EMPTY-CONSECUTIVE",
+      "status": "PASS",
+      "detail": {
+        "source": "475f6775f4e04440bf9279d715909df8",
+        "destination": "2026-08-16",
+        "secondSource": "3f09c8d887d24f16859b6fc3963f97e0",
+        "writes": 2,
+        "savedDay": "2026-08-16"
+      }
+    },
+    {
+      "journey": "CW-UX-WARNINGS",
+      "status": "PASS",
+      "detail": {
+        "categories": 1,
+        "affected": 3,
+        "sourceIssues": 1
+      }
+    },
+    {
+      "journey": "CW-UX-UNMOUNT",
+      "status": "PASS",
+      "detail": {
+        "source": "2402b88eff11453c9f1c4cb48e3ba213",
+        "writes": 0
+      }
+    }
+  ]
+}

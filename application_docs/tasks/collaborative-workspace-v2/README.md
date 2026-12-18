@@ -641,3 +641,64 @@ The schema chain is V040 `e5f6a7b8c9d0` → CW-01 `aa1c0d1e0001` → CW-06 `b6c0
 For future sessions: read section 7 first, then actual Main/PR/CI and the affected current architecture contract. Use the earlier sections only for historical rationale and targeted recovery. CW-00–07 are closed; do not issue another generic CW implementation or stabilization prompt. Work on actual defects, security/device/release gates, and explicitly approved shared integration or user-driven changes. Reuse existing `plan.finalization`, `plan.direct-editing`, `plan.canvas-browser-acceptance`, `frontend.product-browser-acceptance` and `delivery.v040-release-contract` Harness slices as relevant. Preserve Owner merge/release authority and isolated disposable test environments. No production migration, deployment, cloud spend, paid provider call or Planner change is authorized by this record.
 
 The next product priority is Planner quality, shared fact validity after human edits, and actual group travel experience. Keep this README as the sole CW task archive; add a concise maintenance entry only when a meaningful new result exists.
+
+## 8. CW V2 — Frontend UX & Interaction Maintenance
+
+2026-12-18. Local maintenance work on `codex/cw-v2-frontend-ux-maintenance`. Browser evidence was captured against base `305a3206e1ae73bc2fa163351fe933346c303272`. The PR is based on `113e3ea428118890f40abbf220b3b6669b475162`, which changes CI and release tooling without changing the Canvas source. The original checkout was left intact.
+
+### Findings and changes
+
+Chromium at 1440px measured the original activity card at 124px wide and the circular time card at 104px. The later `.canvasRow` grid rule overrode the activity-only layout. Day viewports owned vertical scrolling. During dragging, the original preview reordered DOM and hit testing used moving geometry. The new implementation captures logical boundaries before animation and retains the source node during preview.
+
+- Independent time and activity lanes share CSS grid ranks on desktop and stack on mobile. Rectangular times show known end times and dedicated handles. Unmatched cards remain editable.
+- Activity actions use compact, named controls. Schedule details, history and removal are disclosed on demand, and discussion starts collapsed. Manual replacement is removed from the card. The existing assistant and replacement contracts remain.
+- Pragmatic Drag and Drop remains in use. Frozen logical targets use an 8px hysteresis band, preview updates follow target changes, and interruptible 150ms FLIP respects reduced motion. Cross-day placeholders preserve the source footprint. Keyboard handles support arrows and Alt+Left/Right.
+- Warnings are grouped by code and affected-card count within each day. Card-level details remain available. The document owns vertical scrolling, with desktop map access preserved.
+- Existing semantic mutations, permissions, version fencing, presence and conflict recovery remain in place. A changed same-type lane signature or workspace scope cancels the frozen gesture.
+
+### Browser evidence
+
+Actual Chromium screenshots from the local disposable environment. The baseline used the verified main source in an isolated worktree.
+
+| Viewport | Before | After |
+| --- | --- | --- |
+| 1440 × 900 | [Desktop](evidence/cw-frontend-ux/before-desktop.png) | [Desktop](evidence/cw-frontend-ux/after-desktop.png) |
+| 1024 × 850 | [Tablet](evidence/cw-frontend-ux/before-tablet.png) | [Tablet](evidence/cw-frontend-ux/after-tablet.png) |
+| 390 × 844 | [Mobile](evidence/cw-frontend-ux/before-mobile.png) | [Mobile](evidence/cw-frontend-ux/after-mobile.png) |
+
+The after desktop activity measured 681px and the time card 132px. The 1024px activity measured 389px. At 390px both cards measured 342px and stack vertically. No document horizontal overflow was observed. Browser checks covered wrapped titles, expanded details and discussion, shared row alignment and absent day scroll ownership.
+
+The visual drag trace shows [held](evidence/cw-frontend-ux/drag-held.png), [boundary crossed](evidence/cw-frontend-ux/drag-boundary.png) and [preview](evidence/cw-frontend-ux/drag-preview.png). The browser held the pointer stationary and repeated movements within 3px around a crossed boundary. Both checks preserved the visual order. [Browser trace](evidence/cw-frontend-ux/browser-trace.json) records fixture card IDs, intended anchors, write counts and authoritative saved order. Desktop and CDP touch moves each submitted one semantic operation. Escape, pointer cancellation, unmount, reduced-motion cancellation and a remote change submitted zero browser operations. A long mobile title wrapped to three lines, and five visible controls met the 44px touch target check. Cross-day, empty-lane and consecutive moves were checked against the saved workspace. Touch edge scrolling advanced the document 818px in the recorded run. Duplicate-time advisories were grouped into one summary for three affected cards.
+
+### Reproducing the focused browser run
+
+Inspect the disposable local prerequisites with `node harness/cli.mjs runtime plan.canvas-browser-acceptance`. With the prerequisites satisfied, run the standard runtime or select the focused UX scenario in PowerShell.
+
+```powershell
+$env:CADENSY_CW_UX_ONLY = 'verify'
+node harness/cli.mjs runtime plan.canvas-browser-acceptance --run
+Remove-Item Env:CADENSY_CW_UX_ONLY
+```
+
+Set `CADENSY_CW_UX_ARTIFACTS` to a local output directory to capture screenshots. The runtime requires disposable local PostgreSQL and Chromium. Use the Harness instructions for setup.
+
+### Verification and limits
+
+- `node harness/cli.mjs validate` passed for 11 mapped features.
+- `node harness/cli.mjs verify plan.direct-editing --run` passed 80 frontend and 82 PostgreSQL tests.
+- `node harness/cli.mjs verify plan.canvas-browser-acceptance --run` passed its declared checks. The corresponding `runtime --run` passed the standard two-member, presence, touch-emulation and finalization journeys, plus the focused UX run.
+- `npm test` in `frontend/` passed 389 tests with one skipped and built the frontend. The skipped test covers browser recovery of generation status. `npm run build:trip-preview` rebuilt the tracked embedded assets.
+- Full frontend lint reports 10 errors, also present on the verified base. Its warning count includes generated assets.
+- Chromium touch emulation is not physical iOS or Android acceptance. Booked schedule changes can still receive a 409 under existing protection rules. No backend policy was changed.
+
+No merge, deployment or production infrastructure change was performed. Review the working-tree diff and the browser evidence before authorizing delivery.
+
+### PR #159 review follow-up — 2026-12-18
+
+The accepted layout and Pragmatic drag framework remain in place. Drop regions now cover only cards of the dragged type and explicit empty or preview slots. Collapsed headers have no drop region. Cross-day preview geometry is mapped back to captured insertion boundaries while FLIP remains interruptible.
+
+Mobile cards reserve space for the drag handle, empty lanes stack in one column, approval shows the server's approved/eligible count, and existing coordinates show straight-line distance. No backend or Planner changes were made.
+
+The [focused Chromium results](evidence/cw-frontend-ux/review-followup-browser.json) record zero operations for both opposite-lane directions, collapsed headers and an opposite-lane drop after cross-day preview. Valid empty Time and Activity drops each saved one operation. The [mobile cards](evidence/cw-frontend-ux/review-after-mobile.png), [long card](evidence/cw-frontend-ux/review-mobile-detail.png) and [empty lanes](evidence/cw-frontend-ux/review-mobile-empty.png) show the updated layout.
+
+The frontend build and test suite passed with 390 tests passing and one existing skipped browser recovery test. Harness validation and the declared Canvas contract checks passed. The focused browser runtime passed against disposable local PostgreSQL. Earlier backend and broader collaboration evidence remains applicable to unchanged behavior.
