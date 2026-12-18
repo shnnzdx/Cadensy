@@ -702,3 +702,21 @@ Mobile cards reserve space for the drag handle, empty lanes stack in one column,
 The [focused Chromium results](evidence/cw-frontend-ux/review-followup-browser.json) record zero operations for both opposite-lane directions, collapsed headers and an opposite-lane drop after cross-day preview. Valid empty Time and Activity drops each saved one operation. The [mobile cards](evidence/cw-frontend-ux/review-after-mobile.png), [long card](evidence/cw-frontend-ux/review-mobile-detail.png) and [empty lanes](evidence/cw-frontend-ux/review-mobile-empty.png) show the updated layout.
 
 The frontend build and test suite passed with 390 tests passing and one existing skipped browser recovery test. Harness validation and the declared Canvas contract checks passed. The focused browser runtime passed against disposable local PostgreSQL. Earlier backend and broader collaboration evidence remains applicable to unchanged behavior.
+
+### Owner UX follow-up — 2026-12-19
+
+Base [9b0c117](https://github.com/shnnzdx/Cadensy/commit/9b0c117f87181b844592279817e1f1a8d97a837d) includes the [PR #159 baseline](https://github.com/shnnzdx/Cadensy/commit/078414c49501b5b343835d64ad24e520e89d6934).
+
+- Day counts and invite controls use English. The WeChat clipboard template remains Chinese. User-entered titles and localized place names are unchanged.
+- The activity title and category sit together, with location and straight-line distance below. Time cards display their own start value and handle without a duration-derived end.
+- The existing independent-card operations, rank-based projection, protection, approval invalidation, schedule validation and interruptible FLIP remain in place.
+
+Implementation began at 9d082ed. The later main change archived Harness documentation and did not change the frontend.
+
+The [authoritative card-operation evidence](evidence/cw-frontend-ux/owner-card-operations.json) captures the outgoing operation and workspace cards, projection and issues before and after five browser drags. It covers known and unknown activity durations, same-day reordering and cross-day moves. Opposite-lane IDs, dates, ranks and content remain unchanged. Activity version metadata can advance when the existing schedule approval invalidation runs.
+
+Browser screenshots show [desktop Plan](evidence/cw-frontend-ux/owner-plan-desktop.png), [mobile Plan](evidence/cw-frontend-ux/owner-plan-mobile.png) and [Invite](evidence/cw-frontend-ux/owner-invite.png). The invite URL is masked.
+
+Verification used the existing Harness. The focused owner browser run, drag regression and AS-03 time editing, presence and touch checks passed against disposable local PostgreSQL. The frontend production build and 392 tests passed with one existing skipped browser recovery test. The Trip preview assets were rebuilt. No backend or Planner changes were made.
+
+To reproduce the focused Owner run with the Harness disposable runtime, set `CADENSY_CW_UX_ONLY=owner` and `CADENSY_CW_OWNER_ARTIFACTS` to a local output directory, then run `node harness/cli.mjs runtime plan.canvas-browser-acceptance --run`. The output includes the screenshots and card-operation snapshots.

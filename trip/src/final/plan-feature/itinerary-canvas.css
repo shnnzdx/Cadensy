@@ -710,7 +710,7 @@
 /* Timeline Rail & Stop Rows */
 .independentCardLanes{
   display:grid;
-  grid-template-columns: minmax(104px, 132px) minmax(0, 1fr);
+  grid-template-columns: 96px minmax(0, 1fr);
   align-items:start;
   gap:10px 12px;
 }
@@ -798,12 +798,13 @@
 .timeBlock{
   position:relative;
   width:100%;
-  min-height:54px;
+  box-sizing:border-box;
+  min-height:44px;
   display:flex;
   align-items:center;
   justify-content:space-between;
-  gap:4px;
-  padding:8px;
+  gap:2px;
+  padding:3px;
   border:1px solid var(--cadensy-border);
   border-left:3px solid var(--day-accent,var(--cadensy-nav));
   border-radius:8px;
@@ -863,7 +864,6 @@
 .timeEditButton{min-width:0;padding:2px 4px;border:0;border-radius:6px;background:transparent;font-family:var(--cadensy-font-sans);cursor:text}
 .timeEditButton:hover{background:var(--cadensy-accent-soft)}
 .timeEditButton:focus-visible{outline:2px solid var(--cadensy-nav);outline-offset:3px;background:var(--cadensy-accent-soft)}
-.timeNodeEnd{max-width:82px;color:var(--cadensy-muted);font-size:10px;font-weight:650;line-height:1.25}
 .activityStartTime{
   width:74px;
   min-width:0;
@@ -963,7 +963,7 @@
   display:flex;
   flex-wrap:wrap;
   align-items:baseline;
-  justify-content:space-between;
+  justify-content:flex-start;
   gap:4px 10px;
 }
 .canvasActivity > .dragHandle{position:absolute;top:10px;right:10px}
@@ -1287,14 +1287,15 @@
     padding:4px 10px 12px;
   }
   .independentCardLanes{grid-template-columns:minmax(0,1fr);gap:6px}
-  .independentTimeCard{grid-column:1;grid-row:calc(var(--rank) * 2 + 1)}
+  .independentTimeCard{grid-column:1;grid-row:calc(var(--rank) * 2 + 1);width:104px}
   .canvasStop{grid-column:1;grid-row:calc(var(--rank) * 2 + 2);margin-bottom:8px}
   .timeCardLane > .canvasEmptyDay{grid-column:1;grid-row:1}
   .activityCardLane > .canvasEmptyDay{grid-column:1;grid-row:2}
   .canvasActivityBody{padding-right:56px}
-  .timeBlock{min-height:44px}
-  .timeLabel{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-  .timeDragHandle{width:36px;height:36px}
+  .timeBlock{min-height:44px;padding:0 3px}
+  .timeEditButton{min-width:44px;min-height:44px}
+  .timeLabel{display:grid;gap:3px}
+  .timeDragHandle{width:44px;height:44px}
   .canvasActivity{padding:11px 12px}
   .canvasActivity > .dragHandle{width:36px;height:36px}
   .canvasFacts{
@@ -1357,3 +1358,8 @@
 
 /* Keep the browser from moving the scroll position as preview rows change. */
 html:has(.itineraryCanvas.isDragging){overflow-anchor:none}
+
+/* Keep the time editor usable without widening the independent lane. */
+.independentTimeCard.isEditing .timeLabel{position:absolute;top:100%;left:0;z-index:2}
+.independentTimeCard.isEditing .timeDragHandle{margin-left:auto}
+.independentTimeCard.isEditing .activityStartTime{width:110px;background:var(--cadensy-surface);border:1px solid var(--cadensy-border);padding:4px}

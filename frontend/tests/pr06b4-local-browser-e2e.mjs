@@ -513,6 +513,193 @@ async function exerciseCw07FinalizationAcceptance(browser) {
 }
 
 
+async function exerciseCwOwnerUx(browser) {
+  const session = await login(browser, fixture.organizer)
+  const dir = process.env.CADENSY_CW_OWNER_ARTIFACTS
+  if (dir) mkdirSync(dir, { recursive: true })
+  const moves = []
+  try {
+    await openPlanCanvas(session)
+    const plan = await fetchCurrentPlan(session)
+    const read = async () => {
+      const result = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+      assert.equal(result.response.status, 200)
+      return result.body
+    }
+    const snapshot = body => ({
+      plan_id: body.plan_id, workspace_revision: body.workspace_revision,
+      time_cards: body.time_cards, activity_cards: body.activity_cards,
+      projection: body.projection, issues: body.issues,
+    })
+    const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0
+    const sorted = cards => [...cards].sort((a, b) => compare(a.day_date, b.day_date)
+      || compare(a.position_key, b.position_key) || compare(a.id, b.id))
+    const withoutVersion = ({ card_version, content_version, ...card }) => card
+    const content = ({ day_date, position_key, card_version, content_version, ...card }) => card
+    for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844]]) {
+      await session.page.setViewportSize({ width, height })
+      await session.frame.locator('.canvasActivity').first().evaluate(node => node.scrollIntoView({ block: 'center' }))
+      const layout = await session.frame.locator('.canvasActivity').first().evaluate(node => {
+        const title = node.querySelector('.canvasTitleLine h3').getBoundingClientRect()
+        const category = node.querySelector('.canvasTitleLine span').getBoundingClientRect()
+        const place = node.querySelector('.canvasPlace')?.getBoundingClientRect()
+        const handle = node.querySelector('[data-cw-draggable]').getBoundingClientRect()
+        const time = document.querySelector('.timeBlock')
+        const rect = time.getBoundingClientRect()
+        return {
+          titleRight: title.right, categoryLeft: category.left, titleTop: title.top, categoryTop: category.top,
+          placeTop: place?.top, categoryBottom: category.bottom,
+          overlap: category.left < handle.right && category.right > handle.left && category.top < handle.bottom && category.bottom > handle.top,
+          timeWidth: rect.width, timeHeight: rect.height, timeText: time.innerText,
+          timeHandleHeight: time.querySelector('.timeDragHandle')?.getBoundingClientRect().height,
+          timeEditHeight: time.querySelector('.timeEditButton')?.getBoundingClientRect().height,
+          overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+        }
+      })
+      assert.equal(layout.overlap, false)
+      assert.equal(layout.overflow, false)
+      if (name === 'desktop') {
+        assert.ok(layout.categoryLeft - layout.titleRight >= 8 && layout.categoryLeft - layout.titleRight <= 12, JSON.stringify(layout))
+        assert.ok(Math.abs(layout.titleTop - layout.categoryTop) <= 4, JSON.stringify(layout))
+        assert.ok(layout.timeWidth >= 80 && layout.timeWidth <= 96 && layout.timeHeight >= 40 && layout.timeHeight <= 44, JSON.stringify(layout))
+      }
+      if (name === 'mobile') {
+        assert.ok(layout.timeHeight <= 48 && layout.timeHandleHeight >= 44 && layout.timeEditHeight >= 44, JSON.stringify(layout))
+      }
+      assert.ok(!layout.timeText.includes('Ends'), 'TimeCard has no duration-derived end')
+      if (layout.placeTop != null) assert.ok(layout.placeTop >= layout.categoryBottom - 2)
+      if (dir) await session.page.screenshot({ path: path.join(dir, 'owner-plan-' + name + '.png') })
+      report('CW-OWNER-LAYOUT-' + name, 'PASS', JSON.stringify(layout))
+    }
+    await session.page.setViewportSize({ width: 1440, height: 900 })
+    const initial = await read()
+    const dates = (await session.frame.locator('button.accordionHead').evaluateAll(nodes => nodes.map(node => node.dataset.dayDate)))
+      .filter(date => date && !initial.projection.some(row => row.day_date === date && row.legacy_item?.protection?.protected))
+      .sort((a, b) => [...initial.time_cards, ...initial.activity_cards].filter(card => card.day_date === a).length
+        - [...initial.time_cards, ...initial.activity_cards].filter(card => card.day_date === b).length)
+    assert.ok(dates.length >= 2, 'fixture needs two unprotected days: ' + JSON.stringify(dates))
+    const [day, destination] = dates
+    const post = async operations => {
+      const result = await api(session.token, '/api/plans/' + plan.planId + '/card-operations', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'owner-ux-' + Date.now() + '-' + Math.random() },
+        body: JSON.stringify({ operations }),
+      })
+      assert.equal(result.response.status, 200, JSON.stringify(result.body))
+      return result.body.results
+    }
+    const created = await post([
+      { action: 'create_activity_card', day_date: day, title: 'Known duration fixture', place: 'Chicago' },
+      { action: 'create_activity_card', day_date: day, title: 'Unknown duration fixture', place: 'Chicago' },
+      { action: 'create_time_card', day_date: day, time_value: 9 },
+      { action: 'create_time_card', day_date: day, time_value: 11 },
+    ])
+    const [known, unknown, firstTime, secondTime] = created.map(result => result.card_id)
+    await post([{ action: 'replace_activity_card', card_id: known, expected_version: created[0].card_version, patch: { duration_min: 45 } }])
+    const openDay = async date => {
+      const head = session.frame.locator('button.accordionHead[data-day-date="' + date + '"]')
+      if (await head.getAttribute('aria-expanded') !== 'true') await head.click()
+    }
+    await openDay(day)
+    await openDay(destination)
+    const drag = async ({ type, id, date, anchor = null, label }) => {
+      const before = await read()
+      const field = type === 'time' ? 'time_cards' : 'activity_cards'
+      const opposite = type === 'time' ? 'activity_cards' : 'time_cards'
+      const sourceCard = before[field].find(card => card.id === id)
+      assert.ok(sourceCard)
+      const handle = session.frame.locator('[data-cw-card-id="' + id + '"] [data-cw-draggable]')
+      const laneElement = session.frame.locator('.' + (type === 'time' ? 'time' : 'activity') + 'CardLane[data-cw-day="' + date + '"]')
+      const laneCards = laneElement.locator('[data-cw-card-id]')
+      const target = anchor ? session.frame.locator('[data-cw-card-id="' + anchor + '"]')
+        : await laneCards.count() ? laneCards.last() : laneElement.locator('.canvasEmptyDay')
+      await handle.scrollIntoViewIfNeeded()
+      await handle.hover()
+      const start = await handle.boundingBox()
+      assert.ok(start)
+      await session.page.mouse.down()
+      await session.page.mouse.move(start.x + start.width / 2 + 12, start.y + start.height / 2 + 12, { steps: 4 })
+      await session.frame.locator('.itineraryCanvas.isDragging').waitFor()
+      await target.evaluate(node => node.scrollIntoView({ block: 'center' }))
+      let box = await target.boundingBox()
+      for (let attempt = 0; attempt < 15; attempt++) {
+        if (!anchor) box = await target.boundingBox()
+        assert.ok(box)
+        await session.page.mouse.move(box.x + box.width / 2 + (attempt % 2),
+          anchor ? box.y + 4 : box.y + box.height - Math.min(20, box.height / 4), { steps: attempt ? 1 : 10 })
+        await sleep(120)
+        if (!anchor && await laneElement.locator('[data-cw-drop-placeholder]').isVisible()) break
+      }
+      if (!anchor) assert.ok(await laneElement.locator('[data-cw-drop-placeholder]').isVisible(),
+        'cross-day preview must appear: ' + JSON.stringify({ box, date, type,
+          status: await session.frame.locator('.canvasStatus').innerText(),
+          dragging: await session.frame.locator('.itineraryCanvas.isDragging').count(),
+          target: await target.evaluate(node => { const r = node.getBoundingClientRect(); return {
+            x: r.x, y: r.y, width: r.width, height: r.height, scroll: window.scrollY,
+            atPoint: document.elementFromPoint(r.x + r.width / 2, r.bottom - 20)?.closest('[data-cw-card-id]')?.dataset.cwCardId,
+            id: node.dataset.cwCardId,
+          } }) }))
+      const responsePromise = session.page.waitForResponse(response => response.request().method() === 'POST'
+        && response.url().includes('/card-operations'), { timeout: 12000 })
+      await session.page.mouse.up()
+      const response = await responsePromise
+      assert.equal(response.status(), 200, 'semantic move accepted')
+      const operations = JSON.parse(response.request().postData() || '{}').operations
+      assert.equal(operations.length, 1)
+      const operation = operations[0]
+      assert.deepEqual(operation, {
+        action: 'move_' + type + '_card', card_id: id, expected_version: sourceCard.card_version,
+        day_date: date, before_card_id: anchor,
+      })
+      const after = await read()
+      assert.deepEqual(sorted(after[opposite]).map(withoutVersion), sorted(before[opposite]).map(withoutVersion),
+        'opposite lane IDs, rank, dates and content must remain unchanged')
+      if (type === 'activity') assert.deepEqual(sorted(after.time_cards), sorted(before.time_cards), 'TimeCards remain byte-equivalent')
+      const moved = after[field].find(card => card.id === id)
+      assert.equal(moved.day_date, date)
+      assert.deepEqual(content(moved), content(sourceCard), 'moving preserves card content and time value')
+      const lane = sorted(after[field].filter(card => card.day_date === date)).map(card => card.id)
+      if (anchor) assert.equal(lane.indexOf(id) + 1, lane.indexOf(anchor), 'saved immediately before anchor')
+      else assert.equal(lane.at(-1), id, 'saved at end of destination lane')
+      moves.push({ label, operation, before: snapshot(before), after: snapshot(after),
+        oppositeLaneUnchanged: true, activityVersionsMayReflectScheduleInvalidation: true })
+      report('CW-OWNER-' + label, 'PASS', JSON.stringify({ action: operation.action, cardId: id, date, anchor, oppositeLaneUnchanged: true }))
+      await sleep(500)
+    }
+    await drag({ type: 'activity', id: unknown, date: day, anchor: known, label: 'ACTIVITY-UNKNOWN-REORDER' })
+    await drag({ type: 'activity', id: known, date: destination, label: 'ACTIVITY-KNOWN-CROSS-DAY' })
+    await drag({ type: 'activity', id: unknown, date: destination, anchor: known, label: 'ACTIVITY-UNKNOWN-CROSS-DAY' })
+    await drag({ type: 'time', id: secondTime, date: day, anchor: firstTime, label: 'TIME-REORDER' })
+    await drag({ type: 'time', id: secondTime, date: destination, label: 'TIME-CROSS-DAY' })
+    await session.frame.getByRole('link', { name: 'Invite', exact: true }).click()
+    await session.frame.locator('.inviteManager').waitFor()
+    assert.ok(await session.frame.getByRole('button', { name: 'Copy for WeChat' }).isVisible())
+    await session.frame.getByRole('button', { name: 'Generate new link' }).waitFor({ timeout: 15000 })
+    const inviteText = await session.frame.locator('.inviteManager').innerText()
+    assert.doesNotMatch(inviteText, /[\u4e00-\u9fff]/, 'invite interface is English for the fixture')
+    await session.frame.locator('body').evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        writeText: async value => { window.__ownerCopiedText = value },
+      } })
+    })
+    const wechat = session.frame.getByRole('button', { name: 'Copy for WeChat' })
+    if (await wechat.isDisabled()) {
+      session.page.once('dialog', dialog => dialog.accept())
+      await session.frame.getByRole('button', { name: 'Generate new link' }).click()
+      await wechat.waitFor({ state: 'visible' })
+    }
+    await session.frame.getByRole('button', { name: 'Copy for WeChat' }).waitFor()
+    await wechat.click()
+    const clipboard = await session.frame.locator('body').evaluate(() => window.__ownerCopiedText || '')
+    assert.match(clipboard, /一起来规划/)
+    assert.match(clipboard, /打开链接加入/)
+    await session.frame.getByText('Copied', { exact: true }).first().waitFor()
+    if (dir) await session.page.screenshot({ path: path.join(dir, 'owner-invite.png'), mask: [session.frame.locator('.inviteLinkField')], maskColor: '#e8f0f3' })
+    report('CW-OWNER-INVITE', 'PASS', 'English labels and Chinese WeChat clipboard template verified; link masked in screenshot')
+    if (dir) writeFileSync(path.join(dir, 'owner-card-operations.json'), JSON.stringify({ moves }, null, 2) + '\n')
+    assert.deepEqual(session.pageErrors, [])
+  } finally { await session.context.close() }
+}
+
 async function exerciseCwFrontendUx(browser) {
   const session = await login(browser, fixture.organizer)
   try {
@@ -2802,6 +2989,8 @@ try {
   if (productWide) {
     await exercisePublicSignupToCreateTrip(browser);
     await exerciseProductWideAcceptance(browser);
+  } else if (canvasOnly && process.env.CADENSY_CW_UX_ONLY === 'owner') {
+    await exerciseCwOwnerUx(browser)
   } else if (canvasOnly && process.env.CADENSY_CW_UX_ONLY === 'as03') {
     await exerciseAs03TargetedBrowserAcceptance(browser)
   } else if (canvasOnly && process.env.CADENSY_CW_UX_ONLY) {

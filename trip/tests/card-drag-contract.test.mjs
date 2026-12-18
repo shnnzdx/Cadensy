@@ -95,3 +95,21 @@ test('cross-day preview maps moved layout slots back to frozen anchors', () => {
   assert.equal(logicalDropTarget({ days, source, x: 50, y: 470 }).target.cardId, 't3')
   assert.equal(logicalDropTarget({ days, source, x: 50, y: 510 }).target.edge, 'bottom')
 })
+
+test('activity and time previews and operations leave the opposite lane intact', () => {
+  for (const duration of [null, 90]) {
+    const current = snapshot()
+    current.activity_cards[0].duration_min = duration
+    const activity = { cardType: 'activity', cardId: 'a1', cardVersion: 1, dayDate: '2026-07-01' }
+    const activityTarget = { cardType: 'activity', dayDate: '2026-07-02', cardId: null }
+    const activityPreview = previewCardMove(current, activity, activityTarget)
+    assert.deepEqual(activityPreview.time_cards, current.time_cards)
+    assert.equal(activityPreview.activity_cards.find(card => card.id === 'a1').duration_min, duration)
+    assert.deepEqual(createCardMoveOperation(current, activity, activityTarget), {
+      action: 'move_activity_card', card_id: 'a1', expected_version: 1, day_date: '2026-07-02', before_card_id: null,
+    })
+    const timeTarget = { cardType: 'time', dayDate: '2026-07-02', cardId: null }
+    assert.deepEqual(previewCardMove(current, source, timeTarget).activity_cards, current.activity_cards)
+    assert.equal(createCardMoveOperation(current, source, timeTarget).action, 'move_time_card')
+  }
+})

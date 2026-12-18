@@ -14,7 +14,7 @@ test('production Canvas uses Pragmatic native drag, real-height card targets, em
   assert.match(canvas, /new MutationObserver/)
   assert.match(canvas, /requestAnimationFrame\(autoScrollTouch\)/)
   assert.match(canvas, /releasePointerCapture\(touch\.pointerId\)/)
-  assert.match(canvas, /nativeSetDragImage\(card, 18, 18\)/)
+  assert.match(canvas, /nativeSetDragImage\(card\.dataset\.cwCardType === 'time' \? card\.querySelector\('\.timeBlock'\) \|\| card : card, 18, 18\)/)
   assert.match(canvas, /geometryRef\.current = \[\.\.\.root\.querySelectorAll/)
   assert.match(canvas, /logicalDropTarget\(\{ days, source/)
   assert.match(canvas, /measureDay\(day, source\.cardType, rect\)/)
