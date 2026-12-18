@@ -517,7 +517,7 @@ def test_historical_gate_m_evidence_stays_at_its_recorded_head_while_v040_artifa
     approved = release["env"]["APPROVED_ALEMBIC_HEAD"]
     assert approved == gate["env"]["PR06B_ALEMBIC_HEAD"]
     assert approved == APPROVED_HEAD
-    assert build["jobs"]["build-and-push"]["env"]["BUILD_ALEMBIC_HEAD"] == "d31f07b4c82a"
+    assert build["jobs"]["build-and-push"]["env"]["BUILD_ALEMBIC_HEAD"] == "pe0220261218"
     assert checker.APPROVED_UPGRADE_CHAINS[OPTION_C_HEAD] == (
         (OPTION_C_HEAD, A2_HEAD),
         (A2_HEAD, APPROVED_HEAD),
