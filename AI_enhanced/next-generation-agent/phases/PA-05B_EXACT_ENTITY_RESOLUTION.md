@@ -66,3 +66,7 @@ The targeted PA-05 and Planner regression selection passed 162 tests with zero s
 ### Remaining risks
 
 Conservative address matching and the 350 m threshold can reject valid hints. Live provider coverage and ranking remain unverified. The V1 timeout cause remains open. Keep production selection disabled and await Architect acceptance. A separately authorized bounded experiment can verify a small independently reviewed set of public names, address hints and coordinates using one forward request per uncached identity. Review redacted evidence before considering any full evaluation.
+
+### CI compatibility correction
+
+The first CI run reported one failure in the protected-anchor routing test. Its injected legacy router lacked the new selection attribute. Tool composition now treats an absent attribute as disabled. The failing test and 52 focused tests passed after the correction.

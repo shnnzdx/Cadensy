@@ -509,6 +509,7 @@ def build_planner_tools(
         place_reader=place_reader,
         lifecycle=lifecycle,
     )
+    exact_lookup_enabled = getattr(router, "exact_lookup_enabled", False)
     # EvidenceStore writes performed inside the Router share the same lock as
     # optimizer snapshots and all other workspace state transitions.
     router._state_lock = workspace._commit_lock
@@ -863,7 +864,7 @@ def build_planner_tools(
         lookup_status: str | None,
     ) -> dict[str, Any]:
         def _write() -> PlaceEntityMatch:
-            if router.exact_lookup_enabled:
+            if exact_lookup_enabled:
                 match = resolve_web_candidate_to_places(
                     candidate_name=candidate_name, destination=brief.destination,
                     known_places=(*workspace.evidence_by_place_id.values(), *fetched),
@@ -879,7 +880,7 @@ def build_planner_tools(
                     workspace.entity_matches[candidate_name.strip().casefold()] = match
                     return match
             for p in fetched:
-                if router.exact_lookup_enabled and p.place_id != match.matched_place_id:
+                if exact_lookup_enabled and p.place_id != match.matched_place_id:
                     continue
                 workspace.evidence_by_place_id[p.place_id] = p
                 workspace.evidence_store.register_place_source(p)
@@ -895,7 +896,7 @@ def build_planner_tools(
                 address_hint=address_hint,
                 latitude=latitude_hint, longitude=longitude_hint,
                 source_url=source_url,
-                require_entity_evidence=router.exact_lookup_enabled,
+                require_entity_evidence=exact_lookup_enabled,
             )
             workspace.entity_matches[candidate_name.strip().casefold()] = match
             return match
@@ -925,7 +926,7 @@ def build_planner_tools(
             known_places=tuple(workspace.evidence_by_place_id.values()),
             address_hint=address_hint, source_url=source_url,
             latitude=latitude_hint, longitude=longitude_hint,
-            require_entity_evidence=router.exact_lookup_enabled,
+            require_entity_evidence=exact_lookup_enabled,
         )
         return match.navigable
 
@@ -956,7 +957,7 @@ def build_planner_tools(
         if candidate_name and candidate_name.strip():
             fetched: tuple[PlaceEvidence, ...] = ()
             lookup_errors, lookup_status = [], None
-            if router.exact_lookup_enabled or not _candidate_has_location(
+            if exact_lookup_enabled or not _candidate_has_location(
                 brief, candidate_name, address_hint, source_url, latitude_hint, longitude_hint
             ):
                 fetched, lookup_errors, lookup_status = router.search_places(
@@ -1009,7 +1010,7 @@ def build_planner_tools(
         if candidate_name and candidate_name.strip():
             fetched: tuple[PlaceEvidence, ...] = ()
             lookup_errors, lookup_status = [], None
-            if router.exact_lookup_enabled or not _candidate_has_location(
+            if exact_lookup_enabled or not _candidate_has_location(
                 brief, candidate_name, address_hint, source_url, latitude_hint, longitude_hint
             ):
                 fetched, lookup_errors, lookup_status = await router.asearch_places(
@@ -1356,7 +1357,7 @@ def build_planner_tools(
         }
 
     def _route_endpoint(place_id: str) -> PlaceEvidence | Any | None:
-        if router.exact_lookup_enabled and any(
+        if exact_lookup_enabled and any(
             not match.navigable and place_id in match.candidate_place_ids
             for match in workspace.entity_matches.values()
         ):
