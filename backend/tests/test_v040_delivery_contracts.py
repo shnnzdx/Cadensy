@@ -435,7 +435,7 @@ def test_release_workflow_static_safety_invariants():
                 f"Job {job_name} interpolates raw inputs.* into shell run block"
             )
 
-    assert "aws ssm send-command" in text
+    assert '"ssm", "send-command"' in text
     assert "alembic -c alembic.ini upgrade head" in text
     assert "/opt/cadensy/deploy.sh" in text
     assert "/api/health" in text
@@ -633,7 +633,7 @@ def test_migration_runner_dockerfile_and_ci_proof_include_release_v040_schema():
 
 def test_release_workflow_migration_observability_and_jq_safety():
     wf = (REPO_ROOT / ".github" / "workflows" / "release-ec2.yml").read_text(encoding="utf-8")
-    assert "aws ssm get-command-invocation" in wf
+    assert '"ssm", "get-command-invocation"' in wf
     assert "StandardOutputContent" in wf
     assert "StandardErrorContent" in wf
     assert "raise SystemExit(1)" in wf
