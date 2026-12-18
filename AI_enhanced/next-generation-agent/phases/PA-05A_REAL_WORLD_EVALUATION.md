@@ -385,3 +385,7 @@ Use public L01 place names only, without model inference or reference answers. M
 At [Geoapify published rates](https://www.geoapify.com/pricing-details/), the simple path is approximately 6 credits before any additional detail features or long-route charges. Actual credits and account balance are unknown. At [DeepSeek published rates](https://api-docs.deepseek.com/quick_start/pricing/), Search and Fetch together cost up to USD 0.0015 for two successful standalone requests. No dollar conversion for Geoapify credits is assumed. Confirm actual account limits before any probe.
 
 Acceptance requires per-stage status and latency, verified name/address and coordinates or an explicit unresolved result, directional route evidence if available, and separate search/fetch outcomes. A successful probe would establish provider-path behavior for those requests only. It would not establish end-to-end planning success. Await Architect review and separate Owner authorization.
+
+## PA-05 — Minimal provider probe preflight
+
+The [preflight evidence](../../../backend/evals/reports/pa05_provider_probe_preflight_v1/) records a public fact-query false positive in the privacy filter. The exact public place-name guard passed, and a synthetic private query was blocked. Geoapify quota could not be verified through authenticated project statistics. All live stages remain NOT_RUN, with zero HTTP requests and zero LLM calls. The Owner's quota condition remains unmet. No Runtime changes or full L01 execution occurred.

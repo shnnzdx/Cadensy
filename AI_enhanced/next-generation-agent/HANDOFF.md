@@ -102,3 +102,7 @@ The [authorized retest](../../backend/evals/reports/pa05_live_l01_chicago_v2/) r
 ## PA-05 — Research pipeline closeout
 
 Full L01 evaluation is paused. The [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--research-pipeline-closeout) documents the deterministic fixes, zero-paid regression evidence and proposed minimal live probe. No probe or full live evaluation was executed. Await Architect review and separate Owner authorization for any provider calls.
+
+## PA-05 — Provider probe blocked
+
+The [probe preflight](../../backend/evals/reports/pa05_provider_probe_preflight_v1/) found a public fact-query false positive and unverified Geoapify remaining quota. No live requests were made. Review the finding and obtain redacted quota evidence before the authorized probe can proceed.
