@@ -3,6 +3,9 @@
   "features": [
     {
       "id": "delivery.v040-release-contract",
+      "owner": "Backend & Release",
+      "task_home": "application_docs/tasks/lean-architecture-v040/README.md",
+      "evidence_tier": "identity_privacy_or_schema",
       "purpose": "Build and release controls use one locked dependency closure, explicit CI provenance, a controlled CW-07 forward schema decision, and digest-pinned rollback-aware deployment.",
       "entrypoints": [
         {
@@ -52,6 +55,9 @@
     },
     {
       "id": "plan.direct-editing",
+      "owner": "Workspace Collaboration",
+      "task_home": "application_docs/tasks/collaborative-workspace-v2/README.md",
+      "evidence_tier": "feature_or_ownership",
       "purpose": "A current trip member reads and changes independent Time and Activity cards while PostgreSQL preserves card versions, idempotency, protection, ordering, and advisory schedule warnings.",
       "entrypoints": [
         {
@@ -175,6 +181,9 @@
     },
     {
       "id": "plan.finalization",
+      "owner": "Backend & Finalization",
+      "task_home": "application_docs/tasks/collaborative-workspace-v2/README.md",
+      "evidence_tier": "identity_privacy_or_schema",
       "purpose": "Current members approve one persisted Plan version; the backend independently validates and authorizes a version-fenced printable export.",
       "entrypoints": [
         {
@@ -241,6 +250,9 @@
     },
     {
       "id": "assistant.durable-conversation",
+      "owner": "Chat Runtime",
+      "task_home": "application_docs/tasks/lean-architecture-v040/README.md",
+      "evidence_tier": "feature_or_ownership",
       "purpose": "Trip-scoped assistant conversations survive refresh and handle scoped, idempotent submissions through an isolated browser acceptance flow.",
       "entrypoints": [
         {
@@ -301,6 +313,9 @@
     },
     {
       "id": "plan.canvas-browser-acceptance",
+      "owner": "Workspace Collaboration",
+      "task_home": "application_docs/tasks/collaborative-workspace-v2/README.md",
+      "evidence_tier": "feature_or_ownership",
       "purpose": "Real Chromium and disposable PostgreSQL verify semantic Card Operations, no-refresh scoped two-member updates, transient Presence, local drafts, idempotent recovery, and version conflicts.",
       "entrypoints": [
         {
@@ -374,6 +389,9 @@
     },
     {
       "id": "frontend.product-browser-acceptance",
+      "owner": "Frontend Experience",
+      "task_home": "application_docs/tasks/product-wide-visual-unification/README.md",
+      "evidence_tier": "feature_or_ownership",
       "purpose": "A real Chromium browser verifies all seven primary workspace pages, auxiliary surfaces, responsive layouts (1440px/1280px/390px), and core user journeys against the disposable local runtime.",
       "entrypoints": [
         {
@@ -434,6 +452,9 @@
     },
     {
       "id": "planner.product-acceptance",
+      "owner": "Planner Engineering",
+      "task_home": "AI_enhanced/next-generation-agent/README.md",
+      "evidence_tier": "planner_behavior",
       "purpose": "Exercise the real Next Planner product journey with controlled external intelligence and an owned disposable database.",
       "entrypoints": [
         {
@@ -505,6 +526,9 @@
     },
     {
       "id": "planner.intelligence-integrity",
+      "owner": "Planner Engineering",
+      "task_home": "AI_enhanced/next-generation-agent/README.md",
+      "evidence_tier": "planner_behavior",
       "purpose": "Verify bounded planning, protected commitments, group privacy, independent validation and adaptive repair without live providers.",
       "entrypoints": [
         {"path": "backend/app/agents/planner_agent/runtime.py", "needle": "async def run_planner_agent_async", "role": "synchronous and asynchronous runtime completion"},
@@ -550,6 +574,9 @@
     },
     {
       "id": "planner.publication-lifecycle",
+      "owner": "Planner Engineering",
+      "task_home": "AI_enhanced/next-generation-agent/README.md",
+      "evidence_tier": "planner_behavior",
       "purpose": "Trace initial Planner publication, authorization projection and generation lifecycle across product and server boundaries.",
       "entrypoints": [
         {"path": "backend/app/domain/plans/draft_mapping.py", "needle": "def map_draft_for_review", "role": "authorized product preview projection"},
@@ -592,6 +619,9 @@
     },
     {
       "id": "planner.evaluation-integrity",
+      "owner": "Planner Engineering",
+      "task_home": "AI_enhanced/next-generation-agent/README.md",
+      "evidence_tier": "planner_behavior",
       "purpose": "Verify evaluation checkpoints, independent grading and safe failure handling without executing paid or live pilots.",
       "entrypoints": [
         {"path": "backend/evals/planner/contracts.py", "needle": "class HiddenOracle", "role": "independent evaluation and budget contracts"},
@@ -630,6 +660,9 @@
     },
     {
       "id": "planner.research-boundary",
+      "owner": "Planner Engineering",
+      "task_home": "AI_enhanced/next-generation-agent/README.md",
+      "evidence_tier": "planner_behavior",
       "purpose": "Verify provider contracts, entity resolution, directional routes and outbound privacy and SSRF guards using controlled evidence.",
       "entrypoints": [
         {"path": "backend/app/agents/planner_agent/evidence.py", "needle": "class EvidenceStore", "role": "source grounding and evidence conflicts"},
@@ -661,6 +694,75 @@
         "A successful bounded provider probe does not establish full planning success or explain an earlier timeout."
       ],
       "recovery": "Inspect the current source and pinned probe evidence in the Planner handoff. Real HTTP probes require separate Owner authorization; this check uses controlled providers."
+    },
+    {
+      "id": "privacy.inference-protection",
+      "owner": "Preferences & Privacy",
+      "task_home": "application_docs/tasks/preference-experience-v2/01-core-delivery/README.md",
+      "evidence_tier": "identity_privacy_or_schema",
+      "purpose": "Enforce PE-10 small-group inference protection (category-only public conflict feedback, caller-scoped self-view, rolling-window probing mitigation, small-group transparency copy, and server-side LLM context isolation) without weakening hard constraints.",
+      "entrypoints": [
+        {
+          "path": "backend/app/domain/trips/probing_defense.py",
+          "needle": "class ProbingDefenseTracker",
+          "role": "rolling-window probing mitigation and anonymized internal telemetry"
+        },
+        {
+          "path": "backend/app/domain/trips/final_validation.py",
+          "needle": "def validate_my_constraints",
+          "role": "category-only public validation and caller-scoped self-view"
+        },
+        {
+          "path": "backend/app/domain/constraints/engine.py",
+          "needle": "SAFE_TEXT",
+          "role": "count-free public constraint copy"
+        },
+        {
+          "path": "backend/app/agents/base.py",
+          "needle": "class SafeContext",
+          "role": "count-free server-side LLM prompt and trace redaction boundary"
+        },
+        {
+          "path": "trip/src/final/preferenceContract.js",
+          "needle": "absolute anonymity cannot be guaranteed",
+          "role": "P3 small-group transparency copy in Preferences privacy notice"
+        }
+      ],
+      "tests": [
+        {
+          "path": "backend/tests/test_pe10_inference_protection.py",
+          "needle": "test_adv_t2_binary_search_repeated_probing_defense",
+          "purpose": "ADV-T1/T2/T3/T5 adversarial inference protection and P4 server-boundary proof"
+        },
+        {
+          "path": "trip/tests/pe-v2-slice1-preferences.test.mjs",
+          "needle": "absolute anonymity cannot be guaranteed",
+          "purpose": "P3 transparency copy and two-level equal visibility contract"
+        }
+      ],
+      "checks": [
+        {
+          "id": "pe10-frontend-copy-contract",
+          "kind": "targeted-test",
+          "command": ["node", "--test", "trip/tests/pe-v2-slice1-preferences.test.mjs"],
+          "requires": ["Node 18+"],
+          "evidence": "P3 small-group transparency copy and two-level visibility contract"
+        },
+        {
+          "id": "pe10-adversarial-postgres",
+          "kind": "targeted-test",
+          "command": ["python", "-m", "pytest", "-q", "backend/tests/test_pe10_inference_protection.py"],
+          "requires": ["canonical backend dependencies", "safe TEST_DATABASE_URL for PostgreSQL"],
+          "evidence": "ADV-T1/T2/T3/T5 adversarial inference protection and P4 server-context baseline"
+        }
+      ],
+      "invariants": [
+        "Hard-constraint enforcement is never weakened or bypassed to conceal a conflict.",
+        "Public validation, conflict, export, and member responses omit private numeric thresholds, member identities/slots, raw original_text, and private member counts.",
+        "Authorized self-view explanations are strictly scoped to the authenticated caller's own membership, with equal privacy rights for Organizer and participants.",
+        "Rapid repeated threshold probing shifts public conflict feedback to feasible alternatives with anonymized telemetry while keeping finalization/export blocked."
+      ],
+      "recovery": "Run the PE-10 frontend contract test and adversarial PostgreSQL suite against a disposable TEST_DATABASE_URL; inspect anonymized cadensy.privacy.probing logs without logging private thresholds."
     }
   ]
 }

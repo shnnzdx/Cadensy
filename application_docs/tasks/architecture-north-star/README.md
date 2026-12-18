@@ -59,24 +59,27 @@ Inspect existing place storage and supplier terms first. Measure duplicate norma
 
 ## 4. Engineering workflow and Harness
 
-Use [the feature map](../../../harness/feature-map.json) and the change preview proposed in #145. Run from the repository root.
+**Status (2026-12-18):** Implemented in [`harness/feature-map.json`](../../../harness/feature-map.json) (12 mapped features, including `privacy.inference-protection`), [`harness/harness-lib.mjs`](../../../harness/harness-lib.mjs), [`harness/cli.mjs`](../../../harness/cli.mjs), and enforced in CI (`frontend-regression` and `documentation-ci` in [`.github/workflows/build-validation.yml`](../../../.github/workflows/build-validation.yml)). Historical change-preview origin remains recorded in [PR #145](https://github.com/shnnzdx/Cadensy/pull/145).
+
+Use [the feature map](../../../harness/feature-map.json) and the Harness CLI from the repository root:
 
 ```bash
 node harness/cli.mjs validate
 node harness/cli.mjs impact trip/src/final/TripAppState.jsx
 node harness/cli.mjs verify plan.direct-editing
+node harness/cli.mjs verify privacy.inference-protection --run --check pe10-frontend-copy-contract
 ```
 
-Review prerequisites before execution. Inspect unmapped files and indirect consumers manually. Add anchors when repeated misses justify them. A preview supplies no test evidence.
+Every mapped feature declares an explicit `owner`, verified `task_home`, and `evidence_tier`. `impact` previews matched features, ownership, `task_home`, unmapped paths, and a deduplicated `required_evidence` checklist derived from the highest matched tier. `verify --run` prints a dated JSON summary distinguishing `PASSED`, `FAILED`, and `SKIPPED` checks with explicit reasons. Review prerequisites before execution. Inspect unmapped files and indirect consumers manually. Add anchors when repeated misses justify them. A preview supplies no test evidence.
 
-| Change | Proportionate evidence |
-| --- | --- |
-| Copy, visual fix or narrow bug | Focused check, with a regression test for recurring bugs |
-| Feature or ownership change | Short decision in its task home, affected contracts and targeted CI |
-| Planner behavior | Fixed cases, failure breakdown and cost comparison |
-| Identity, privacy or schema | Negative cases, review and recovery evidence |
+| Change | Harness `evidence_tier` | Proportionate evidence |
+| --- | --- | --- |
+| Copy, visual fix or narrow bug | `copy_or_narrow_bug` | Focused check, with a regression test for recurring bugs |
+| Feature or ownership change | `feature_or_ownership` | Short decision in its task home, affected contracts and targeted CI |
+| Planner behavior | `planner_behavior` | Fixed cases, failure breakdown and cost comparison |
+| Identity, privacy or schema | `identity_privacy_or_schema` | Negative cases, review and recovery evidence |
 
-**Acceptance.** A contributor can find the owner, preview checks and distinguish passed, failed and skipped checks from one task home. Update the canonical contract alongside behavior. Link to dated evidence and archive superseded notes without rewriting history.
+**Acceptance (verified 2026-12-18 via [`harness/harness-lib.test.mjs`](../../../harness/harness-lib.test.mjs)).** A contributor can find the `owner` and `task_home`, preview checks and proportionate evidence requirements, and distinguish `PASSED`, `FAILED`, and `SKIPPED` checks from one command. Update the canonical contract alongside behavior. Link to dated evidence and archive superseded notes without rewriting history.
 
 ## 5. Backend boundaries
 

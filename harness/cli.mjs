@@ -1,9 +1,19 @@
 #!/usr/bin/env node
-import { existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { findFeature, loadFeatureMap, planImpact, summarizeFeature, validateFeatureMap } from './harness-lib.mjs'
+import {
+  EVIDENCE_TIERS,
+  evaluateCheckPrerequisite,
+  findFeature,
+  inspectDoctor,
+  loadFeatureMap,
+  planImpact,
+  reportCommand,
+  runVerifyChecks,
+  summarizeFeature,
+  validateFeatureMap,
+} from './harness-lib.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const map = loadFeatureMap(root)
@@ -22,7 +32,7 @@ function requireValidMap() {
 
 function usage() {
   console.log('Usage: node harness/cli.mjs impact [repo-relative-path ...]')
-  console.log('       node harness/cli.mjs <list|validate|doctor|verify|runtime> [feature-id] [--run]')
+  console.log('       node harness/cli.mjs <list|validate|doctor|verify|runtime> [feature-id] [--run] [--check <id>] [--fail-fast]')
 }
 
 function trackedChanges() {
@@ -34,10 +44,6 @@ function trackedChanges() {
   return result.stdout.split('\0').filter(Boolean)
 }
 
-function reportCommand(command) {
-  return command.map(part => /\s/.test(part) ? JSON.stringify(part) : part).join(' ')
-}
-
 function run(command) {
   console.log(`Running: ${reportCommand(command)}`)
   const result = spawnSync(command[0], command.slice(1), { cwd: root, stdio: 'inherit', shell: false })
@@ -45,8 +51,38 @@ function run(command) {
   if (result.status !== 0) process.exitCode = result.status || 1
 }
 
-function selectedFeature(args) {
-  const id = args.find(arg => arg !== '--run')
+function parseVerifyArgs(args) {
+  let featureId = null
+  let shouldRun = false
+  let failFast = false
+  const selectedCheckIds = []
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]
+    if (arg === '--run') {
+      shouldRun = true
+    } else if (arg === '--fail-fast') {
+      failFast = true
+    } else if (arg === '--check') {
+      const next = args[i + 1]
+      if (!next || next.startsWith('-')) {
+        throw new Error('--check requires a check id.')
+      }
+      selectedCheckIds.push(next)
+      i += 1
+    } else if (arg.startsWith('--check=')) {
+      const value = arg.slice('--check='.length)
+      if (!value) throw new Error('--check requires a check id.')
+      selectedCheckIds.push(value)
+    } else if (arg.startsWith('-')) {
+      throw new Error(`Unknown verify flag: ${arg}`)
+    } else if (!featureId) {
+      featureId = arg
+    }
+  }
+  return { featureId, shouldRun, failFast, selectedCheckIds }
+}
+
+function selectedFeatureById(id) {
   if (!id) {
     fail('A feature id is required. Run `node harness/cli.mjs list`.')
     return null
@@ -57,6 +93,20 @@ function selectedFeature(args) {
     return null
   }
   return feature
+}
+
+function selectedFeature(args) {
+  return selectedFeatureById(args.find(arg => arg !== '--run'))
+}
+
+const executableCache = new Map()
+function isExecutableAvailable(executable) {
+  if (executableCache.has(executable)) return executableCache.get(executable)
+  const probeArgs = executable === 'powershell' ? ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.Major'] : ['--version']
+  const probe = spawnSync(executable, probeArgs, { cwd: root, stdio: 'ignore', shell: false })
+  const available = !probe.error || probe.error.code !== 'ENOENT'
+  executableCache.set(executable, available)
+  return available
 }
 
 const [command, ...args] = process.argv.slice(2)
@@ -85,25 +135,48 @@ try {
     }
     case 'doctor':
       if (!requireValidMap()) break
-      console.log(JSON.stringify({
-        feature_map: 'valid',
-        node: process.version,
-        frontend_dependencies: existsSync(resolve(root, 'frontend/node_modules')),
-        trip_dependencies: existsSync(resolve(root, 'trip/node_modules')),
-        backend_venv_windows: existsSync(resolve(root, 'backend/.venv/Scripts/python.exe')),
-        note: 'Doctor never reads environment files or secrets. Runtime prerequisites remain feature-specific.',
-      }, null, 2))
+      console.log(JSON.stringify(inspectDoctor({ root }), null, 2))
       break
     case 'verify': {
       if (!requireValidMap()) break
-      const feature = selectedFeature(args)
+      const parsed = parseVerifyArgs(args)
+      const feature = selectedFeatureById(parsed.featureId)
       if (!feature) break
-      if (!args.includes('--run')) {
-        console.log(JSON.stringify({ feature: summarizeFeature(feature), planned_checks: feature.checks.map(check => ({ id: check.id, command: reportCommand(check.command), requires: check.requires })) }, null, 2))
+      if (!parsed.shouldRun) {
+        console.log(JSON.stringify({
+          feature: summarizeFeature(feature),
+          required_evidence: EVIDENCE_TIERS[feature.evidence_tier].required_evidence,
+          planned_checks: feature.checks.map(check => ({
+            id: check.id,
+            command: reportCommand(check.command),
+            requires: check.requires,
+          })),
+        }, null, 2))
         console.log('No check ran. Add --run to execute only the declared targeted checks.')
         break
       }
-      for (const check of feature.checks) run(check.command)
+      const report = runVerifyChecks({
+        feature,
+        selectedCheckIds: parsed.selectedCheckIds,
+        failFast: parsed.failFast,
+        evaluatePrereq: ({ check }) => evaluateCheckPrerequisite({
+          check,
+          executableAvailable: isExecutableAvailable,
+        }),
+        runner: (check) => {
+          console.log(`Running [${check.id}]: ${reportCommand(check.command)}`)
+          return spawnSync(check.command[0], check.command.slice(1), {
+            cwd: root,
+            stdio: 'inherit',
+            shell: false,
+          })
+        },
+      })
+      console.log('\nVerification summary:')
+      console.log(JSON.stringify(report, null, 2))
+      if (report.summary.failed > 0) {
+        process.exitCode = 1
+      }
       break
     }
     case 'runtime': {
