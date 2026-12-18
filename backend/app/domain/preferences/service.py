@@ -51,6 +51,27 @@ from ..constraints.types import (
 # 这两种约束是"整趟旅行"级别的,不是"某一条安排"级别的,扫描时单独处理。
 TRIP_LEVEL = {ConstraintKind.BUDGET_CEILING, ConstraintKind.WALK_LIMIT}
 
+VALID_WRITE_VISIBILITIES = frozenset({"planning_only", "everyone"})
+VALID_HARD_CONSTRAINTS_CONFIRMATIONS = frozenset({"none", "specific"})
+
+
+def normalize_visibility(value: str | None) -> str:
+    """Conservatively project stored visibility to the two supported levels.
+
+    Legacy ``organizer`` rows remain readable/auditable in the database without
+    expanding disclosure: every non-``everyone`` value is treated as
+    ``planning_only``.
+    """
+    return "everyone" if value == "everyone" else "planning_only"
+
+
+def _validate_write_visibility(value: str) -> str:
+    if value not in VALID_WRITE_VISIBILITIES:
+        raise InvalidVisibility(
+            "Visibility must be 'planning_only' or 'everyone'."
+        )
+    return value
+
 
 class NotYours(Exception):
     """这条约束不是你的。别人的东西你连读都不该读到。"""
@@ -72,6 +93,26 @@ class PreferenceBudgetInvalid(Exception):
 
 class PreferenceDateOutOfTripRange(Exception):
     """Preference dates must stay within the trip date window."""
+
+
+class PreferenceConfirmationInvalid(Exception):
+    """Explicit hard-constraint confirmation is missing or inconsistent."""
+
+    def __init__(self, code: str, message: str | None = None) -> None:
+        self.code = code
+        super().__init__(message or code)
+
+
+class PreferenceCurrencyInvalid(Exception):
+    """Preference budget currency must match the trip currency."""
+
+    code = "preference_currency_mismatch"
+
+
+class InvalidVisibility(Exception):
+    """Visibility must be one of the two equal-privacy levels."""
+
+    code = "invalid_visibility"
 
 
 def _now() -> datetime:
@@ -127,7 +168,9 @@ def read_mine(db: Session, membership: TripMembership) -> dict:
                 "params": row.params or {},
                 # 自己写的那句话,只有自己看得到
                 "original_text": private.original_text if private else "",
-                "visibility": private.visibility if private else "planning_only",
+                "visibility": normalize_visibility(
+                    private.visibility if private else None
+                ),
             }
         )
 
@@ -143,9 +186,11 @@ def read_mine(db: Session, membership: TripMembership) -> dict:
             "ideal_budget": pref.ideal_budget,
             "maximum_budget": pref.maximum_budget,
             "currency": pref.currency,
-            "budget_visibility": pref.budget_visibility,
+            "budget_visibility": normalize_visibility(pref.budget_visibility),
             "travel_style": pref.travel_style,
             "top_interests": pref.top_interests or [],
+            "hard_constraints_confirmation": pref.hard_constraints_confirmation,
+            "hard_constraints_confirmed_at": pref.hard_constraints_confirmed_at,
             "submitted_at": pref.submitted_at,
         },
         "constraints": constraints,
@@ -163,19 +208,81 @@ class PreferenceData:
     available_end_date: date | None = None
     ideal_budget: float | None = None
     maximum_budget: float | None = None
-    currency: str = "USD"
+    currency: str | None = None
     budget_visibility: str = "planning_only"
     travel_style: str | None = None
     top_interests: tuple[str, ...] = ()
+    hard_constraints_confirmation: str | None = None
 
 
 def _validate_preference_budget(data: PreferenceData) -> None:
+    if data.ideal_budget is not None and data.ideal_budget < 0:
+        raise PreferenceBudgetInvalid("ideal_budget_negative")
+    if data.maximum_budget is not None and data.maximum_budget < 0:
+        raise PreferenceBudgetInvalid("maximum_budget_negative")
     if (
         data.ideal_budget is not None
         and data.maximum_budget is not None
         and data.ideal_budget > data.maximum_budget
     ):
         raise PreferenceBudgetInvalid("ideal_budget_exceeds_maximum")
+
+
+def _resolve_preference_currency(
+    db: Session, membership: TripMembership, requested: str | None
+) -> str:
+    trip = db.get(Trip, membership.trip_id)
+    trip_currency = (trip.currency or "USD").strip().upper() if trip else "USD"
+    if requested is None or not str(requested).strip():
+        return trip_currency
+    cleaned = str(requested).strip().upper()
+    if trip is not None and cleaned != trip_currency:
+        raise PreferenceCurrencyInvalid(
+            f"Preference currency {cleaned} must match trip currency {trip_currency}."
+        )
+    return cleaned
+
+
+def _validate_hard_constraints_confirmation(
+    db: Session, membership: TripMembership, confirmation: str | None
+) -> str:
+    if confirmation not in VALID_HARD_CONSTRAINTS_CONFIRMATIONS:
+        raise PreferenceConfirmationInvalid(
+            "hard_constraints_confirmation_required",
+            "Confirm whether you have additional hard constraints ('none' or 'specific').",
+        )
+    if confirmation == "specific":
+        has_required = db.scalar(
+            select(MemberConstraint.id)
+            .where(
+                MemberConstraint.trip_membership_id == membership.id,
+                MemberConstraint.importance == Importance.REQUIRED.value,
+            )
+            .limit(1)
+        )
+        if has_required is None:
+            raise PreferenceConfirmationInvalid(
+                "hard_constraints_specific_requires_constraint",
+                "Add at least one non-negotiable requirement before confirming specific requirements.",
+            )
+    return confirmation
+
+
+def _normalize_top_interests(raw: tuple[str, ...] | list[str]) -> list[str]:
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for item in raw or ():
+        text = str(item).strip()
+        if not text:
+            continue
+        key = text.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        cleaned.append(text)
+        if len(cleaned) >= 3:
+            break
+    return cleaned
 
 
 def save_mine(
@@ -186,8 +293,13 @@ def save_mine(
     membership = _lock_and_revalidate_membership(
         db, membership, serialize_member_writes=True
     )
+    visibility = _validate_write_visibility(data.budget_visibility)
+    confirmation = _validate_hard_constraints_confirmation(
+        db, membership, data.hard_constraints_confirmation
+    )
     _validate_preference_budget(data)
     _validate_preference_dates(db, membership, data)
+    currency = _resolve_preference_currency(db, membership, data.currency)
     pref = db.scalar(
         select(Preference)
         .where(Preference.trip_membership_id == membership.id)
@@ -210,12 +322,15 @@ def save_mine(
     pref.available_end_date = data.available_end_date
     pref.ideal_budget = data.ideal_budget
     pref.maximum_budget = data.maximum_budget
-    pref.currency = data.currency
-    pref.budget_visibility = data.budget_visibility
-    pref.travel_style = data.travel_style
-    # 最多三个 —— 什么都想要等于没有偏好
-    pref.top_interests = list(data.top_interests)[:3]
+    pref.currency = currency
+    pref.budget_visibility = visibility
+    cleaned_style = data.travel_style.strip() if data.travel_style else ""
+    pref.travel_style = cleaned_style or None
+    # 最多三个 —— 什么都想要等于没有偏好; 允许空列表表示无特定兴趣偏好
+    pref.top_interests = _normalize_top_interests(data.top_interests)
     saved_at = _now()
+    pref.hard_constraints_confirmation = confirmation
+    pref.hard_constraints_confirmed_at = saved_at
     if first_submission:
         pref.first_submitted_at = saved_at
     pref.submitted_at = saved_at
@@ -408,6 +523,7 @@ def add_constraint(
     visibility: str = "planning_only",
 ) -> tuple[MemberConstraint, list[dict]]:
     membership = _lock_and_revalidate_membership(db, membership)
+    validated_visibility = _validate_write_visibility(visibility)
     try:
         kind_enum = ConstraintKind(kind)
     except ValueError as exc:
@@ -426,7 +542,7 @@ def add_constraint(
         MemberConstraintPrivate(
             constraint_id=row.id,
             original_text=original_text,
-            visibility=visibility,
+            visibility=validated_visibility,
         )
     )
     db.flush()
@@ -441,13 +557,29 @@ def update_constraint(
     *,
     params: dict | None = None,
     importance: str | None = None,
+    visibility: str | None = None,
 ) -> tuple[MemberConstraint, list[dict]]:
     membership = _lock_and_revalidate_membership(db, membership)
+    validated_visibility = (
+        _validate_write_visibility(visibility) if visibility is not None else None
+    )
     row = _owned(db, membership, constraint_id)
     if params is not None:
         row.params = _validated_constraint_params(ConstraintKind(row.kind), params)
     if importance is not None:
         row.importance = importance
+    if validated_visibility is not None:
+        private = db.get(MemberConstraintPrivate, row.id)
+        if private is None:
+            db.add(
+                MemberConstraintPrivate(
+                    constraint_id=row.id,
+                    original_text="",
+                    visibility=validated_visibility,
+                )
+            )
+        else:
+            private.visibility = validated_visibility
     db.flush()
     _mark_existing_plan_for_refresh(db, membership.trip_id)
     return row, scan_conflicts(db, membership, only=row)
