@@ -1,0 +1,268 @@
+[
+  {
+    "stage": "geocoding",
+    "status_code": 200,
+    "outcome": "response",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": true,
+      "category_count": 0,
+      "spatial_filter": "none",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 989.75
+  },
+  {
+    "stage": "places",
+    "status_code": 200,
+    "outcome": "empty",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": true,
+      "category_count": 1,
+      "spatial_filter": "place",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 7977.87
+  },
+  {
+    "stage": "geocoding",
+    "status_code": 200,
+    "outcome": "response",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": true,
+      "category_count": 0,
+      "spatial_filter": "none",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 1432.06
+  },
+  {
+    "stage": "places",
+    "status_code": 200,
+    "outcome": "empty",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": true,
+      "category_count": 1,
+      "spatial_filter": "place",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 6476.59
+  },
+  {
+    "stage": "geocoding",
+    "status_code": 200,
+    "outcome": "response",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": true,
+      "category_count": 0,
+      "spatial_filter": "none",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 1150.89
+  },
+  {
+    "stage": "places",
+    "status_code": 200,
+    "outcome": "response",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": false,
+      "category_count": 3,
+      "spatial_filter": "place",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 8067.55
+  },
+  {
+    "stage": "geocoding",
+    "status_code": 200,
+    "outcome": "response",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": true,
+      "category_count": 0,
+      "spatial_filter": "none",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 890.9
+  },
+  {
+    "stage": "places",
+    "status_code": 200,
+    "outcome": "empty",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": true,
+      "category_count": 1,
+      "spatial_filter": "place",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 6441.88
+  },
+  {
+    "stage": "geocoding",
+    "status_code": 200,
+    "outcome": "response",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": true,
+      "category_count": 0,
+      "spatial_filter": "none",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 861.08
+  },
+  {
+    "stage": "places",
+    "status_code": 200,
+    "outcome": "empty",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": true,
+      "category_count": 1,
+      "spatial_filter": "place",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 5915.84
+  },
+  {
+    "stage": "geocoding",
+    "status_code": 200,
+    "outcome": "response",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": true,
+      "category_count": 0,
+      "spatial_filter": "none",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 928.59
+  },
+  {
+    "stage": "places",
+    "status_code": 200,
+    "outcome": "response",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": false,
+      "category_count": 1,
+      "spatial_filter": "place",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 7848.66
+  },
+  {
+    "stage": "search",
+    "status_code": 200,
+    "outcome": "response",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": false,
+      "category_count": 0,
+      "spatial_filter": "none",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 561.15
+  },
+  {
+    "stage": "search",
+    "status_code": 200,
+    "outcome": "response",
+    "exception_type": null,
+    "request_shape": {
+      "query_in_url": false,
+      "category_count": 0,
+      "spatial_filter": "none",
+      "radius_m": null,
+      "timeout_seconds": {
+        "connect": 12.0,
+        "read": 12.0,
+        "write": 12.0,
+        "pool": 12.0
+      }
+    },
+    "elapsed_ms": 630.86
+  }
+]

@@ -1,0 +1,2767 @@
+{
+  "schema_version": 1,
+  "case_id": "L01",
+  "config_id": "pa05d_frozen_exact",
+  "trial": 1,
+  "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+  "runtime_sha": "fbe2971e9d3d86750b7e137c889e317e6214fc55",
+  "dirty_worktree": true,
+  "runtime_source_sha256": "e49002db035702c05acfc22392d58e2ecc6c259150cd4fb74ecdb7788a0b0c98",
+  "configuration_fingerprint": "fe155d4cf4debcad3c46c00839d0dc6f273d0ca02d7189b9f67e1818e3f7f2aa",
+  "runtime_result": {
+    "status": "incomplete",
+    "summary": "",
+    "draft_itinerary": null,
+    "validation": {
+      "is_valid": false,
+      "findings": [
+        {
+          "code": "MISSING_DRAFT",
+          "severity": "error",
+          "message": "",
+          "day_index": null,
+          "place_id": null
+        }
+      ],
+      "constraint_evaluations": [],
+      "checked_activity_count": 0,
+      "known_cost_per_person": 0.0,
+      "unknown_price_count": 0,
+      "estimated_walk_km_by_day": {}
+    },
+    "task_plan": [],
+    "clarifying_questions": [],
+    "blockers": [],
+    "assumptions": [],
+    "tradeoffs": [],
+    "metrics": {
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "model_calls": 13,
+      "tool_calls": 16,
+      "tool_names_called": [
+        "get_trip_planning_brief",
+        "update_planning_skeleton",
+        "search_places",
+        "search_places",
+        "search_places",
+        "search_places",
+        "read_research_evidence",
+        "search_places",
+        "get_place_details",
+        "get_place_details",
+        "search_web",
+        "search_web",
+        "search_web",
+        "search_web",
+        "search_web",
+        "search_web"
+      ],
+      "exposed_tool_names": [
+        "get_key_alternatives",
+        "get_place_details",
+        "get_route",
+        "get_trip_planning_brief",
+        "optimize_itinerary",
+        "read_research_evidence",
+        "read_web_page",
+        "record_research_fact",
+        "repair_itinerary",
+        "search_places",
+        "search_web",
+        "submit_planner_outcome",
+        "update_draft_itinerary",
+        "update_planning_skeleton",
+        "validate_draft_itinerary",
+        "write_todos"
+      ],
+      "[private]_exhausted": true,
+      "elapsed_ms": 62231,
+      "enforced_limits": [
+        "max_model_calls",
+        "max_tool_calls",
+        "recursion_limit"
+      ],
+      "wall_clock_timeout_enforced": true,
+      "termination_reason": "[private]_exhausted",
+      "termination_detail": "main_model_call_limit",
+      "graph_recursion_limit": 120,
+      "cancellation_state": "none",
+      "main_model_calls": 12,
+      "summary_model_calls": 0,
+      "main_model_attempts": 12,
+      "summary_model_attempts": 0,
+      "failed_model_attempts": 0,
+      "successful_model_calls": 12,
+      "input_tokens_reported": 115788,
+      "output_tokens_reported": 919,
+      "token_usage_complete": true,
+      "input_tokens_estimated": 51216,
+      "output_tokens_estimated": 1013,
+      "token_counting_method": "tiktoken_cl100k_base_estimate",
+      "context_editing_count": 0,
+      "summarization_count": 0,
+      "cleared_tool_messages_count": 0,
+      "max_input_context_tokens": 12746,
+      "last_state_anchor_chars": 1748,
+      "context_[private]_exhausted": false,
+      "active_working_set_peak_size": 0,
+      "active_working_set_peak_tokens": 0,
+      "repeated_evidence_recoveries": 0,
+      "web_search_requests": 2,
+      "web_extract_requests": 0,
+      "place_queries": 6,
+      "route_queries": 0,
+      "retries": 0,
+      "failovers": 0,
+      "cache_hits": 0,
+      "security_blocks": 5,
+      "deadline_seconds": 120.0,
+      "cleanup_completed": true,
+      "unfinished_sync_operations": 0,
+      "finalization_exceeded_reserve": false,
+      "first_skeleton_turn": 2,
+      "first_draft_turn": null,
+      "planning_progress_events": [
+        "skeleton_created"
+      ],
+      "repeated_empty_search_count": 0,
+      "candidate_selection_count": 0,
+      "candidate_discard_count": 0,
+      "draft_update_count": 0,
+      "validation_attempt_count": 1,
+      "member_interest_coverage_count": 0,
+      "relevant_research_gap_count": 0,
+      "irrelevant_research_gap_count": 0,
+      "stalled_model_turns": 10,
+      "model_latency_ms": 9780
+    },
+    "completion_checks": [
+      {
+        "code": "REQUIRED_ACTIVITY",
+        "status": "insufficient_data"
+      },
+      {
+        "code": "REQUIRED_ACTIVITY",
+        "status": "insufficient_data"
+      },
+      {
+        "code": "REQUIRED_FACT",
+        "status": "insufficient_data"
+      },
+      {
+        "code": "REQUIRED_FACT",
+        "status": "insufficient_data"
+      },
+      {
+        "code": "REQUIRED_FACT",
+        "status": "insufficient_data"
+      },
+      {
+        "code": "REQUIRED_FACT",
+        "status": "insufficient_data"
+      }
+    ],
+    "source_trip_id": null,
+    "source_plan_revision": 0,
+    "source_input_fingerprint": null,
+    "source_authorization_binding": null,
+    "input_disclosure_codes": [],
+    "source_place_fingerprint": null,
+    "source_itinerary_revision": 0,
+    "requirements_fingerprint": null,
+    "effective_evidence_fingerprint": null,
+    "validated_candidate_fingerprint": null
+  },
+  "grounding": {
+    "places": {
+      "geoapify:51c5847a257be755c0596cd19b58e0ee4440f00102f901c1ce7a010000000092030c4669656c64204d757365756d": {
+        "place_id": "geoapify:51c5847a257be755c0596cd19b58e0ee4440f00102f901c1ce7a010000000092030c4669656c64204d757365756d",
+        "name": "Field Museum",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": "Mo-Su 09:00-17:00",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.tourism",
+          "entertainment",
+          "entertainment.museum",
+          "fee",
+          "wheelchair",
+          "wheelchair.yes"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:515b01ba1f12eb55c059bcb87e2395ed4440f00102f90199f40f0c0000000092031e4e6174696f6e616c204d757365756d206f66204d65786963616e20417274": {
+        "place_id": "geoapify:515b01ba1f12eb55c059bcb87e2395ed4440f00102f90199f40f0c0000000092031e4e6174696f6e616c204d757365756d206f66204d65786963616e20417274",
+        "name": "National Museum of Mexican Art",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": "Tu-Su 10:00-17:00; We[1] 10:00-20:00; PH off",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.commercial",
+          "building.tourism",
+          "entertainment",
+          "entertainment.museum"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51087274bfd9eb55c059f0d6bd77aff24440f00102f901e0077b0c00000000920321556b7261696e69616e20496e73746974757465206f66204d6f6465726e20417274": {
+        "place_id": "geoapify:51087274bfd9eb55c059f0d6bd77aff24440f00102f901e0077b0c00000000920321556b7261696e69616e20496e73746974757465206f66204d6f6465726e20417274",
+        "name": "Ukrainian Institute of Modern Art",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": "We-Su 12:00-16:00",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.commercial",
+          "building.tourism",
+          "entertainment",
+          "entertainment.museum",
+          "fee"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51bc741a3fe4e955c059b890e3fa9cf24440f00102f9010e0c890c00000000920311496e7475697420417274204d757365756d": {
+        "place_id": "geoapify:51bc741a3fe4e955c059b890e3fa9cf24440f00102f9010e0c890c00000000920311496e7475697420417274204d757365756d",
+        "name": "Intuit Art Museum",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": "We-Su 11:00-18:00; Th[3] 11:00-20:00",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.tourism",
+          "entertainment",
+          "entertainment.museum",
+          "wheelchair",
+          "wheelchair.yes"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:513afe0b0401ed55c05990b1c2ea7ef34440f00103f901d7071ed50000000092032e4e6174696f6e616c204d757365756d206f662050756572746f20526963616e204172747320262043756c74757265": {
+        "place_id": "geoapify:513afe0b0401ed55c05990b1c2ea7ef34440f00103f901d7071ed50000000092032e4e6174696f6e616c204d757365756d206f662050756572746f20526963616e204172747320262043756c74757265",
+        "name": "National Museum of Puerto Rican Arts & Culture",
+        "destination": "Chicago",
+        "category": "entertainment",
+        "price_per_person": null,
+        "opening_hours_text": "Tu-Fr 10:00-17:00; Sa 10:00-14:00",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "entertainment",
+          "entertainment.museum"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51acaf09c4c6eb55c059c8e9707b82f24440f00103f9019c4edafb01000000920319556b7261696e69616e204e6174696f6e616c204d757365756d": {
+        "place_id": "geoapify:51acaf09c4c6eb55c059c8e9707b82f24440f00103f9019c4edafb01000000920319556b7261696e69616e204e6174696f6e616c204d757365756d",
+        "name": "Ukrainian National Museum",
+        "destination": "Chicago",
+        "category": "entertainment",
+        "price_per_person": null,
+        "opening_hours_text": "Th-Su 11:00-16:00",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "entertainment",
+          "entertainment.museum"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51f1c05b7bfae755c05995e17625b8f04440f00103f901ca7a278d02000000920322507269747a6b6572204d696c6974617279204d757365756d2026204c696272617279": {
+        "place_id": "geoapify:51f1c05b7bfae755c05995e17625b8f04440f00103f901ca7a278d02000000920322507269747a6b6572204d696c6974617279204d757365756d2026204c696272617279",
+        "name": "Pritzker Military Museum & Library",
+        "destination": "Chicago",
+        "category": "entertainment",
+        "price_per_person": null,
+        "opening_hours_text": "Mo-Sa 10:00-16:00; Tu-Th 10:00-18:00; Su 12:00-16:00",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "entertainment",
+          "entertainment.museum"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:510822260341e655c0598cc447fe05e54440f00101f901965a1f0000000000920332496e7374697475746520666f7220746865205374756479206f6620416e6369656e742043756c7475726573204d757365756d": {
+        "place_id": "geoapify:510822260341e655c0598cc447fe05e54440f00101f901965a1f0000000000920332496e7374697475746520666f7220746865205374756479206f6620416e6369656e742043756c7475726573204d757365756d",
+        "name": "Institute for the Study of Ancient Cultures Museum",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.tourism",
+          "building.university",
+          "entertainment",
+          "entertainment.museum"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51c2468267e0e755c0592e398be596f04440f00101f901d28a1c000000000092031c5468652041727420496e73746974757465206f66204368696361676f": {
+        "place_id": "geoapify:51c2468267e0e755c0592e398be596f04440f00101f901d28a1c000000000092031c5468652041727420496e73746974757465206f66204368696361676f",
+        "name": "The Art Institute of Chicago",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": "Mo 11:00-17:00; Tu-We off; Th 11:00-20:00; Fr-Su 11:00-17:00",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.commercial",
+          "building.tourism",
+          "entertainment",
+          "entertainment.museum"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:5192568ebeaae855c05907c22c60a7f64440f00102f9010e036e0100000000920321546865205065676779204e6f74656261657274204e6174757265204d757365756d": {
+        "place_id": "geoapify:5192568ebeaae855c05907c22c60a7f64440f00102f9010e036e0100000000920321546865205065676779204e6f74656261657274204e6174757265204d757365756d",
+        "name": "The Peggy Notebaert Nature Museum",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": "Mo-Fr 09:00-17:00; Sa-Su 10:00-17:00",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.tourism",
+          "entertainment",
+          "entertainment.museum",
+          "fee"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:5186e6cfb96ae855c059e2c98c19bcf44440f00102f90166036e01000000009203164368696361676f20486973746f7279204d757365756d": {
+        "place_id": "geoapify:5186e6cfb96ae855c059e2c98c19bcf44440f00102f90166036e01000000009203164368696361676f20486973746f7279204d757365756d",
+        "name": "Chicago History Museum",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": "Tu-Sa 09:45-16:30; Su off",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.commercial",
+          "building.office",
+          "building.tourism",
+          "entertainment",
+          "entertainment.museum",
+          "fee",
+          "wheelchair",
+          "wheelchair.yes"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:519ed58e7cc0e755c059ae08b728d8f24440f00102f901df6b7a010000000092031a4d757365756d206f6620436f6e74656d706f7261727920417274": {
+        "place_id": "geoapify:519ed58e7cc0e755c059ae08b728d8f24440f00102f901df6b7a010000000092031a4d757365756d206f6620436f6e74656d706f7261727920417274",
+        "name": "Museum of Contemporary Art",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.commercial",
+          "building.office",
+          "building.tourism",
+          "entertainment",
+          "entertainment.museum",
+          "fee",
+          "wheelchair",
+          "wheelchair.yes"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51ee70abbd4ee555c0598aad114537e54440f00102f90176d17a01000000009203264772696666696e204d757365756d206f6620536369656e636520616e6420496e647573747279": {
+        "place_id": "geoapify:51ee70abbd4ee555c0598aad114537e54440f00102f90176d17a01000000009203264772696666696e204d757365756d206f6620536369656e636520616e6420496e647573747279",
+        "name": "Griffin Museum of Science and Industry",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": "09:30-16:00; off \"Thanksgiving, Christmas Day\"; \"See website for hours around holidays\"",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.tourism",
+          "entertainment",
+          "entertainment.museum",
+          "fee"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51fc988263d8e655c059f1eacc1c5ce54440f00102f901c34703020000000092033144755361626c6520426c61636b20486973746f7279204d757365756d20616e6420456475636174696f6e2043656e746572": {
+        "place_id": "geoapify:51fc988263d8e655c059f1eacc1c5ce54440f00102f901c34703020000000092033144755361626c6520426c61636b20486973746f7279204d757365756d20616e6420456475636174696f6e2043656e746572",
+        "name": "DuSable Black History Museum and Education Center",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": "We-Su 11:00-16:00",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.tourism",
+          "entertainment",
+          "entertainment.museum",
+          "fee"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:510b40a37469e655c05970ffcace91e54440f00102f901f947180900000000920324446176696420616e6420416c6672656420536d617274204d757365756d206f6620417274": {
+        "place_id": "geoapify:510b40a37469e655c05970ffcace91e54440f00102f901f947180900000000920324446176696420616e6420416c6672656420536d617274204d757365756d206f6620417274",
+        "name": "David and Alfred Smart Museum of Art",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.tourism",
+          "building.university",
+          "entertainment",
+          "entertainment.museum"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51551371fda6ef55c059d40dfdbf8ffb4440f00102f90103fbae090000000092031e497269736820416d65726963616e2048657269746167652043656e746572": {
+        "place_id": "geoapify:51551371fda6ef55c059d40dfdbf8ffb4440f00102f90103fbae090000000092031e497269736820416d65726963616e2048657269746167652043656e746572",
+        "name": "Irish American Heritage Center",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.commercial",
+          "building.office",
+          "building.tourism",
+          "entertainment",
+          "entertainment.museum"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51c24f483d45ee55c0592932f07126e34440f00102f9013eefbf090000000092032542616c7a656b6173204d757365756d206f66204c69746875616e69616e2043756c74757265": {
+        "place_id": "geoapify:51c24f483d45ee55c0592932f07126e34440f00102f9013eefbf090000000092032542616c7a656b6173204d757365756d206f66204c69746875616e69616e2043756c74757265",
+        "name": "Balzekas Museum of Lithuanian Culture",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": "Mo-Sa 10:00-16:00; Su 12:00-16:00; Dec 24-25 off; Jan 01 off; easter Su off",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.commercial",
+          "building.office",
+          "building.tourism",
+          "entertainment",
+          "entertainment.museum",
+          "fee"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:511c020b02c6ea55c059ee6127fcd2ff4440f00102f901f1a0830c0000000092031b4c65617468657220417263686976657320616e64204d757365756d": {
+        "place_id": "geoapify:511c020b02c6ea55c059ee6127fcd2ff4440f00102f901f1a0830c0000000092031b4c65617468657220417263686976657320616e64204d757365756d",
+        "name": "Leather Archives and Museum",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.commercial",
+          "building.tourism",
+          "entertainment",
+          "entertainment.museum",
+          "no_fee",
+          "no_fee.no"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:514a9c6d73fce855c05964013e4679f04440f00102f9010849200c000000009203154368696361676f20556e696f6e2053746174696f6e": {
+        "place_id": "geoapify:514a9c6d73fce855c05964013e4679f04440f00102f9010849200c000000009203154368696361676f20556e696f6e2053746174696f6e",
+        "name": "Chicago Union Station",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": "Mo-Sa 05:30-00:00; Su 05:30-00:00",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.historic",
+          "building.transportation",
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.building",
+          "wheelchair",
+          "wheelchair.yes"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51401712e0dae755c0598f1ca3548ce94440f00102f901ed828c0c00000000920327536f757468205369646520436f6d6d756e697479204172742043656e7465722028535343414329": {
+        "place_id": "geoapify:51401712e0dae755c0598f1ca3548ce94440f00102f901ed828c0c00000000920327536f757468205369646520436f6d6d756e697479204172742043656e7465722028535343414329",
+        "name": "South Side Community Art Center (SSCAC)",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.entertainment",
+          "building.historic",
+          "building.residential",
+          "entertainment",
+          "entertainment.culture",
+          "entertainment.culture.arts_centre",
+          "heritage",
+          "tourism",
+          "tourism.sights"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51040175c48be555c05944519fc3c6e24440f00102f9013d45960c0000000092031653746f6e792049736c616e6420417274732042616e6b": {
+        "place_id": "geoapify:51040175c48be555c05944519fc3c6e24440f00102f9013d45960c0000000092031653746f6e792049736c616e6420417274732042616e6b",
+        "name": "Stony Island Arts Bank",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": "Su 14:00-19:00",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.commercial",
+          "building.historic",
+          "building.tourism",
+          "entertainment",
+          "entertainment.museum",
+          "heritage",
+          "tourism",
+          "tourism.sights"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51cea964da23e855c059ea0120f557f14440f00102f901bf6c71070000000092030f4368696361676f2054686561747265": {
+        "place_id": "geoapify:51cea964da23e855c059ea0120f557f14440f00102f901bf6c71070000000092030f4368696361676f2054686561747265",
+        "name": "Chicago Theatre",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.commercial",
+          "building.entertainment",
+          "building.historic",
+          "building.office",
+          "entertainment",
+          "entertainment.culture",
+          "entertainment.culture.theatre",
+          "heritage",
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.building"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:5127ec2b0617e455c0598448dfde5ae24440f00101f901fef72d010000000092031b536f7574682053686f72652043756c747572616c2043656e746572": {
+        "place_id": "geoapify:5127ec2b0617e455c0598448dfde5ae24440f00101f901fef72d010000000092031b536f7574682053686f72652043756c747572616c2043656e746572",
+        "name": "South Shore Cultural Center",
+        "destination": "Chicago",
+        "category": "activity",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "activity",
+          "activity.community_center",
+          "building",
+          "building.historic",
+          "building.public_and_civil",
+          "heritage",
+          "tourism",
+          "tourism.sights"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51ebb84290e0e655c059e6a368d542d94440f00101f9018927a9000000000092032050756c6c6d616e204e6174696f6e616c20486973746f726963616c205061726b": {
+        "place_id": "geoapify:51ebb84290e0e655c059e6a368d542d94440f00101f9018927a9000000000092032050756c6c6d616e204e6174696f6e616c20486973746f726963616c205061726b",
+        "name": "Pullman National Historical Park",
+        "destination": "Chicago",
+        "category": "national_park",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "national_park",
+          "tourism",
+          "tourism.sights"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:519a057cc5f6e755c059082942a7d6f24440f00102f901d1e2c107000000009203134368696361676f20576174657220546f776572": {
+        "place_id": "geoapify:519a057cc5f6e755c059082942a7d6f24440f00102f901d1e2c107000000009203134368696361676f20576174657220546f776572",
+        "name": "Chicago Water Tower",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": "Mo-Fr 10:00-19:00; Sa,Su 10:00-17:00",
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.historic",
+          "building.service",
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.building"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:512075d149f1f255c05970614ec6e7fd4440f00102f9014325bc090000000092031b4e6f626c652d5365796d6f7572204372697070656e20486f757365": {
+        "place_id": "geoapify:512075d149f1f255c05970614ec6e7fd4440f00102f9014325bc090000000092031b4e6f626c652d5365796d6f7572204372697070656e20486f757365",
+        "name": "Noble-Seymour Crippen House",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.historic",
+          "building.residential",
+          "tourism",
+          "tourism.sights"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:516c123cdc61e955c0599a38033b48ea4440f00102f90104f4860c0000000092030e52616d6f76612054686561747265": {
+        "place_id": "geoapify:516c123cdc61e955c0599a38033b48ea4440f00102f90104f4860c0000000092030e52616d6f76612054686561747265",
+        "name": "Ramova Theatre",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.entertainment",
+          "building.historic",
+          "entertainment",
+          "entertainment.culture",
+          "entertainment.culture.theatre",
+          "heritage",
+          "tourism",
+          "tourism.sights"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:510611a9ece0e755c05914c808d1b5e74440f00102f901e4678c0c00000000920310526f73656e77616c6420436f75727473": {
+        "place_id": "geoapify:510611a9ece0e755c05914c808d1b5e74440f00102f901e4678c0c00000000920310526f73656e77616c6420436f75727473",
+        "name": "Rosenwald Courts",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.historic",
+          "building.residential",
+          "heritage",
+          "tourism",
+          "tourism.sights"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51bae9d883b4e855c059e6967ad3e3f44440f00102f9014ccc8e0c00000000920311486572792047657262657220486f757365": {
+        "place_id": "geoapify:51bae9d883b4e855c059e6967ad3e3f44440f00102f9014ccc8e0c00000000920311486572792047657262657220486f757365",
+        "name": "Hery Gerber House",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.historic",
+          "building.residential",
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.building"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51a8aac4575fe855c059d3d207e371f54440f00102f90114d18e0c00000000920319556c797373657320532e204772616e74204d6f6e756d656e74": {
+        "place_id": "geoapify:51a8aac4575fe855c059d3d207e371f54440f00102f90114d18e0c00000000920319556c797373657320532e204772616e74204d6f6e756d656e74",
+        "name": "Ulysses S. Grant Monument",
+        "destination": "Chicago",
+        "category": "tourism",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial",
+          "tourism.sights.memorial.monument"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:519a593185f6e655c05907dc8993a0d84440f00102f90120ec8e0c0000000092030e486f74656c20466c6f72656e6365": {
+        "place_id": "geoapify:519a593185f6e655c05907dc8993a0d84440f00102f90120ec8e0c0000000092030e486f74656c20466c6f72656e6365",
+        "name": "Hotel Florence",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.historic",
+          "building.residential",
+          "tourism",
+          "tourism.sights"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51a00c0007a1e655c059c93aa4e6abe74440f00102f9010c52920c000000009203155375746865726c616e642041706172746d656e7473": {
+        "place_id": "geoapify:51a00c0007a1e655c059c93aa4e6abe74440f00102f9010c52920c000000009203155375746865726c616e642041706172746d656e7473",
+        "name": "Sutherland Apartments",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.historic",
+          "building.residential",
+          "heritage",
+          "tourism",
+          "tourism.sights"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51ac815531f0e655c0599e46993677ea4440f00102f901170b930c000000009203175374657068656e20412e20446f75676c617320546f6d62": {
+        "place_id": "geoapify:51ac815531f0e655c0599e46993677ea4440f00102f901170b930c000000009203175374657068656e20412e20446f75676c617320546f6d62",
+        "name": "Stephen A. Douglas Tomb",
+        "destination": "Chicago",
+        "category": "heritage",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "heritage",
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial",
+          "tourism.sights.memorial.monument"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:518c8d29c9e7e755c059fd1ec9b3cbef4440f00102f90131f9a52d0000000092032a537069726974206f66204d7573696320285468656f646f72652054686f6d6173204d656d6f7269616c29": {
+        "place_id": "geoapify:518c8d29c9e7e755c059fd1ec9b3cbef4440f00102f90131f9a52d0000000092032a537069726974206f66204d7573696320285468656f646f72652054686f6d6173204d656d6f7269616c29",
+        "name": "Spirit of Music (Theodore Thomas Memorial)",
+        "destination": "Chicago",
+        "category": "tourism",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51fe2365cc44e755c059580106ab45ee4440f00102f901713cb32d000000009203144974616c6f2042616c626f204d6f6e756d656e74": {
+        "place_id": "geoapify:51fe2365cc44e755c059580106ab45ee4440f00102f901713cb32d000000009203144974616c6f2042616c626f204d6f6e756d656e74",
+        "name": "Italo Balbo Monument",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.historic",
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial",
+          "tourism.sights.memorial.monument"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51ee6d230befe655c059ac3ef9abdbd84440f00102f901813c504b0000000092031b50756c6c6d616e20537461746520486973746f7269632053697465": {
+        "place_id": "geoapify:51ee6d230befe655c059ac3ef9abdbd84440f00102f901813c504b0000000092031b50756c6c6d616e20537461746520486973746f7269632053697465",
+        "name": "Pullman State Historic Site",
+        "destination": "Chicago",
+        "category": "tourism",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "tourism",
+          "tourism.sights"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51550492dfafec55c059c5a7650605fb4440f00102f9016eaedf4e0000000092031e476f7665726e6f722048656e727920486f726e6572204d656d6f7269616c": {
+        "place_id": "geoapify:51550492dfafec55c059c5a7650605fb4440f00102f9016eaedf4e0000000092031e476f7665726e6f722048656e727920486f726e6572204d656d6f7269616c",
+        "name": "Governor Henry Horner Memorial",
+        "destination": "Chicago",
+        "category": "tourism",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial",
+          "tourism.sights.memorial.monument"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:5155c87d3b69e855c05912969cd0daf44440f00102f901c4b55e530000000092030a436f75636820546f6d62": {
+        "place_id": "geoapify:5155c87d3b69e855c05912969cd0daf44440f00102f901c4b55e530000000092030a436f75636820546f6d62",
+        "name": "Couch Tomb",
+        "destination": "Chicago",
+        "category": "building",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "building",
+          "building.historic",
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial",
+          "tourism.sights.memorial.tomb"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51f3c8392156e855c059b4f96a04d1f44440f00102f90148c02a55000000009203184162726168616d204c696e636f6c6e3a20546865204d616e": {
+        "place_id": "geoapify:51f3c8392156e855c059b4f96a04d1f44440f00102f90148c02a55000000009203184162726168616d204c696e636f6c6e3a20546865204d616e",
+        "name": "Abraham Lincoln: The Man",
+        "destination": "Chicago",
+        "category": "tourism",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51aa6285b677e655c059e17b0d4570e54440f00103f90153c8e6060100000092030e4e75636c65617220456e65726779": {
+        "place_id": "geoapify:51aa6285b677e655c059e17b0d4570e54440f00103f90153c8e6060100000092030e4e75636c65617220456e65726779",
+        "name": "Nuclear Energy",
+        "destination": "Chicago",
+        "category": "heritage",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "heritage",
+          "tourism",
+          "tourism.attraction",
+          "tourism.attraction.artwork",
+          "tourism.attraction.artwork.sculpture",
+          "tourism.sights"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:5165fc451aa6e755c0591e2628a7d1ed4440f00103f901614ed00701000000920317426174746c65206f6620466f72742044656172626f726e": {
+        "place_id": "geoapify:5165fc451aa6e755c0591e2628a7d1ed4440f00103f901614ed00701000000920317426174746c65206f6620466f72742044656172626f726e",
+        "name": "Battle of Fort Dearborn",
+        "destination": "Chicago",
+        "category": "tourism",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51f9eefbdc75e855c059772c6c798af14440f00103f9010ebf64270100000092031a456173746c616e64204469736173746572204d656d6f7269616c": {
+        "place_id": "geoapify:51f9eefbdc75e855c059772c6c798af14440f00103f9010ebf64270100000092031a456173746c616e64204469736173746572204d656d6f7269616c",
+        "name": "Eastland Disaster Memorial",
+        "destination": "Chicago",
+        "category": "tourism",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:510cf6155a0ce755c0595eb78400cfe94440f00103f901407cde2f02000000920331546865204c69676874206f662054727574682049646120422e2057656c6c73204e6174696f6e616c204d6f6e756d656e74": {
+        "place_id": "geoapify:510cf6155a0ce755c0595eb78400cfe94440f00103f901407cde2f02000000920331546865204c69676874206f662054727574682049646120422e2057656c6c73204e6174696f6e616c204d6f6e756d656e74",
+        "name": "The Light of Truth Ida B. Wells National Monument",
+        "destination": "Chicago",
+        "category": "access",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "access",
+          "access.yes",
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial",
+          "tourism.sights.memorial.monument"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:5127603b1831f655c059e418cf4cd5fb4440f00103f901a883a74d0200000092031d526f62696e736f6e2046616d696c792042757269616c2047726f756e64": {
+        "place_id": "geoapify:5127603b1831f655c059e418cf4cd5fb4440f00103f901a883a74d0200000092031d526f62696e736f6e2046616d696c792042757269616c2047726f756e64",
+        "name": "Robinson Family Burial Ground",
+        "destination": "Chicago",
+        "category": "tourism",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:516da1759ec2e855c059e968dd685bf14440f00103f9019e287f4e0200000092032253697465206f66207468652053617567616e61736820486f74656c2f57696777616d": {
+        "place_id": "geoapify:516da1759ec2e855c059e968dd685bf14440f00103f9019e287f4e0200000092032253697465206f66207468652053617567616e61736820486f74656c2f57696777616d",
+        "name": "Site of the Sauganash Hotel/Wigwam",
+        "destination": "Chicago",
+        "category": "tourism",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:5188ba6af9dce755c0591057846918ef4440f00103f9018bf163500200000092032754686520426c75657320547261696c3a204d6973736973736970706920746f204368696361676f": {
+        "place_id": "geoapify:5188ba6af9dce755c0591057846918ef4440f00103f9018bf163500200000092032754686520426c75657320547261696c3a204d6973736973736970706920746f204368696361676f",
+        "name": "The Blues Trail: Mississippi to Chicago",
+        "destination": "Chicago",
+        "category": "tourism",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:5144a51133fbea55c0599431a5575eef4440f00103f901f2959482020000009203115765737420536964652047726f756e6473": {
+        "place_id": "geoapify:5144a51133fbea55c0599431a5575eef4440f00103f901f2959482020000009203115765737420536964652047726f756e6473",
+        "name": "West Side Grounds",
+        "destination": "Chicago",
+        "category": "tourism",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      },
+      "geoapify:51d9bae534d5e755c059137bd702d6f24440f00103f9015ba016880200000092030c456c6920536368756c6d616e": {
+        "place_id": "geoapify:51d9bae534d5e755c059137bd702d6f24440f00103f9015ba016880200000092030c456c6920536368756c6d616e",
+        "name": "Eli Schulman",
+        "destination": "Chicago",
+        "category": "tourism",
+        "price_per_person": null,
+        "opening_hours_text": null,
+        "is_meal_venue": false,
+        "dietary_tags": [],
+        "tags": [
+          "tourism",
+          "tourism.sights",
+          "tourism.sights.memorial"
+        ],
+        "source": "geoapify_places",
+        "verified": true
+      }
+    },
+    "facts": [],
+    "raw_sources": {
+      "ev-place-geoapify:51c5847a257be755c0596cd19b58e0ee4440f00102f901c1ce7a010000000092030c4669656c64204d757365756d": {
+        "evidence_id": "ev-place-geoapify:51c5847a257be755c0596cd19b58e0ee4440f00102f901c1ce7a010000000092030c4669656c64204d757365756d",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51c5847a257be755c0596cd19b58e0ee4440f00102f901c1ce7a010000000092030c4669656c64204d757365756d",
+        "canonical_url": "geoapify:51c5847a257be755c0596cd19b58e0ee4440f00102f901c1ce7a010000000092030c4669656c64204d757365756d",
+        "searchable_text": "Field Museum\nField Museum, 1400 East McFetridge Drive, Chicago, IL 60605, United States of America\nMo-Su 09:00-17:00\nbuilding building.tourism entertainment entertainment.museum fee wheelchair wheelchair.yes"
+      },
+      "ev-place-geoapify:515b01ba1f12eb55c059bcb87e2395ed4440f00102f90199f40f0c0000000092031e4e6174696f6e616c204d757365756d206f66204d65786963616e20417274": {
+        "evidence_id": "ev-place-geoapify:515b01ba1f12eb55c059bcb87e2395ed4440f00102f90199f40f0c0000000092031e4e6174696f6e616c204d757365756d206f66204d65786963616e20417274",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:515b01ba1f12eb55c059bcb87e2395ed4440f00102f90199f40f0c0000000092031e4e6174696f6e616c204d757365756d206f66204d65786963616e20417274",
+        "canonical_url": "geoapify:515b01ba1f12eb55c059bcb87e2395ed4440f00102f90199f40f0c0000000092031e4e6174696f6e616c204d757365756d206f66204d65786963616e20417274",
+        "searchable_text": "National Museum of Mexican Art\nNational Museum of Mexican Art, 1852 West 19th Street, Chicago, IL 60608, United States of America\nTu-Su 10:00-17:00; We[1] 10:00-20:00; PH off\nbuilding building.commercial building.tourism entertainment entertainment.museum"
+      },
+      "ev-place-geoapify:51087274bfd9eb55c059f0d6bd77aff24440f00102f901e0077b0c00000000920321556b7261696e69616e20496e73746974757465206f66204d6f6465726e20417274": {
+        "evidence_id": "ev-place-geoapify:51087274bfd9eb55c059f0d6bd77aff24440f00102f901e0077b0c00000000920321556b7261696e69616e20496e73746974757465206f66204d6f6465726e20417274",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51087274bfd9eb55c059f0d6bd77aff24440f00102f901e0077b0c00000000920321556b7261696e69616e20496e73746974757465206f66204d6f6465726e20417274",
+        "canonical_url": "geoapify:51087274bfd9eb55c059f0d6bd77aff24440f00102f901e0077b0c00000000920321556b7261696e69616e20496e73746974757465206f66204d6f6465726e20417274",
+        "searchable_text": "Ukrainian Institute of Modern Art\nUkrainian Institute of Modern Art, 2320 West Chicago Avenue, Chicago, IL 60622, United States of America\nWe-Su 12:00-16:00\nbuilding building.commercial building.tourism entertainment entertainment.museum fee"
+      },
+      "ev-place-geoapify:51bc741a3fe4e955c059b890e3fa9cf24440f00102f9010e0c890c00000000920311496e7475697420417274204d757365756d": {
+        "evidence_id": "ev-place-geoapify:51bc741a3fe4e955c059b890e3fa9cf24440f00102f9010e0c890c00000000920311496e7475697420417274204d757365756d",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51bc741a3fe4e955c059b890e3fa9cf24440f00102f9010e0c890c00000000920311496e7475697420417274204d757365756d",
+        "canonical_url": "geoapify:51bc741a3fe4e955c059b890e3fa9cf24440f00102f9010e0c890c00000000920311496e7475697420417274204d757365756d",
+        "searchable_text": "Intuit Art Museum\nIntuit Art Museum, 756 North Milwaukee Avenue, Chicago, IL 60642, United States of America\nWe-Su 11:00-18:00; Th[3] 11:00-20:00\nbuilding building.tourism entertainment entertainment.museum wheelchair wheelchair.yes"
+      },
+      "ev-place-geoapify:513afe0b0401ed55c05990b1c2ea7ef34440f00103f901d7071ed50000000092032e4e6174696f6e616c204d757365756d206f662050756572746f20526963616e204172747320262043756c74757265": {
+        "evidence_id": "ev-place-geoapify:513afe0b0401ed55c05990b1c2ea7ef34440f00103f901d7071ed50000000092032e4e6174696f6e616c204d757365756d206f662050756572746f20526963616e204172747320262043756c74757265",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:513afe0b0401ed55c05990b1c2ea7ef34440f00103f901d7071ed50000000092032e4e6174696f6e616c204d757365756d206f662050756572746f20526963616e204172747320262043756c74757265",
+        "canonical_url": "geoapify:513afe0b0401ed55c05990b1c2ea7ef34440f00103f901d7071ed50000000092032e4e6174696f6e616c204d757365756d206f662050756572746f20526963616e204172747320262043756c74757265",
+        "searchable_text": "National Museum of Puerto Rican Arts & Culture\nNational Museum of Puerto Rican Arts & Culture, 3015 West Division Street, Chicago, IL 60622, United States of America\nTu-Fr 10:00-17:00; Sa 10:00-14:00\nentertainment entertainment.museum"
+      },
+      "ev-place-geoapify:51acaf09c4c6eb55c059c8e9707b82f24440f00103f9019c4edafb01000000920319556b7261696e69616e204e6174696f6e616c204d757365756d": {
+        "evidence_id": "ev-place-geoapify:51acaf09c4c6eb55c059c8e9707b82f24440f00103f9019c4edafb01000000920319556b7261696e69616e204e6174696f6e616c204d757365756d",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51acaf09c4c6eb55c059c8e9707b82f24440f00103f9019c4edafb01000000920319556b7261696e69616e204e6174696f6e616c204d757365756d",
+        "canonical_url": "geoapify:51acaf09c4c6eb55c059c8e9707b82f24440f00103f9019c4edafb01000000920319556b7261696e69616e204e6174696f6e616c204d757365756d",
+        "searchable_text": "Ukrainian National Museum\nUkrainian National Museum, 2249 West Superior Street, Chicago, IL 60612, United States of America\nTh-Su 11:00-16:00\nentertainment entertainment.museum"
+      },
+      "ev-place-geoapify:51f1c05b7bfae755c05995e17625b8f04440f00103f901ca7a278d02000000920322507269747a6b6572204d696c6974617279204d757365756d2026204c696272617279": {
+        "evidence_id": "ev-place-geoapify:51f1c05b7bfae755c05995e17625b8f04440f00103f901ca7a278d02000000920322507269747a6b6572204d696c6974617279204d757365756d2026204c696272617279",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51f1c05b7bfae755c05995e17625b8f04440f00103f901ca7a278d02000000920322507269747a6b6572204d696c6974617279204d757365756d2026204c696272617279",
+        "canonical_url": "geoapify:51f1c05b7bfae755c05995e17625b8f04440f00103f901ca7a278d02000000920322507269747a6b6572204d696c6974617279204d757365756d2026204c696272617279",
+        "searchable_text": "Pritzker Military Museum & Library\nPritzker Military Museum & Library, 104 South Michigan Avenue, Chicago, IL 60603, United States of America\nMo-Sa 10:00-16:00; Tu-Th 10:00-18:00; Su 12:00-16:00\nentertainment entertainment.museum"
+      },
+      "ev-place-geoapify:510822260341e655c0598cc447fe05e54440f00101f901965a1f0000000000920332496e7374697475746520666f7220746865205374756479206f6620416e6369656e742043756c7475726573204d757365756d": {
+        "evidence_id": "ev-place-geoapify:510822260341e655c0598cc447fe05e54440f00101f901965a1f0000000000920332496e7374697475746520666f7220746865205374756479206f6620416e6369656e742043756c7475726573204d757365756d",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:510822260341e655c0598cc447fe05e54440f00101f901965a1f0000000000920332496e7374697475746520666f7220746865205374756479206f6620416e6369656e742043756c7475726573204d757365756d",
+        "canonical_url": "geoapify:510822260341e655c0598cc447fe05e54440f00101f901965a1f0000000000920332496e7374697475746520666f7220746865205374756479206f6620416e6369656e742043756c7475726573204d757365756d",
+        "searchable_text": "Institute for the Study of Ancient Cultures Museum\nInstitute for the Study of Ancient Cultures Museum, 1155 East 58th Street, Chicago, IL 60637, United States of America\nbuilding building.tourism building.university entertainment entertainment.museum"
+      },
+      "ev-place-geoapify:51c2468267e0e755c0592e398be596f04440f00101f901d28a1c000000000092031c5468652041727420496e73746974757465206f66204368696361676f": {
+        "evidence_id": "ev-place-geoapify:51c2468267e0e755c0592e398be596f04440f00101f901d28a1c000000000092031c5468652041727420496e73746974757465206f66204368696361676f",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51c2468267e0e755c0592e398be596f04440f00101f901d28a1c000000000092031c5468652041727420496e73746974757465206f66204368696361676f",
+        "canonical_url": "geoapify:51c2468267e0e755c0592e398be596f04440f00101f901d28a1c000000000092031c5468652041727420496e73746974757465206f66204368696361676f",
+        "searchable_text": "The Art Institute of Chicago\nThe Art Institute of Chicago, 111 South Michigan Avenue, Chicago, IL 60603, United States of America\nMo 11:00-17:00; Tu-We off; Th 11:00-20:00; Fr-Su 11:00-17:00\nbuilding building.commercial building.tourism entertainment entertainment.museum"
+      },
+      "ev-place-geoapify:5192568ebeaae855c05907c22c60a7f64440f00102f9010e036e0100000000920321546865205065676779204e6f74656261657274204e6174757265204d757365756d": {
+        "evidence_id": "ev-place-geoapify:5192568ebeaae855c05907c22c60a7f64440f00102f9010e036e0100000000920321546865205065676779204e6f74656261657274204e6174757265204d757365756d",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:5192568ebeaae855c05907c22c60a7f64440f00102f9010e036e0100000000920321546865205065676779204e6f74656261657274204e6174757265204d757365756d",
+        "canonical_url": "geoapify:5192568ebeaae855c05907c22c60a7f64440f00102f9010e036e0100000000920321546865205065676779204e6f74656261657274204e6174757265204d757365756d",
+        "searchable_text": "The Peggy Notebaert Nature Museum\nThe Peggy Notebaert Nature Museum, 2430 North Cannon Drive, Chicago, IL 60614, United States of America\nMo-Fr 09:00-17:00; Sa-Su 10:00-17:00\nbuilding building.tourism entertainment entertainment.museum fee"
+      },
+      "ev-place-geoapify:5186e6cfb96ae855c059e2c98c19bcf44440f00102f90166036e01000000009203164368696361676f20486973746f7279204d757365756d": {
+        "evidence_id": "ev-place-geoapify:5186e6cfb96ae855c059e2c98c19bcf44440f00102f90166036e01000000009203164368696361676f20486973746f7279204d757365756d",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:5186e6cfb96ae855c059e2c98c19bcf44440f00102f90166036e01000000009203164368696361676f20486973746f7279204d757365756d",
+        "canonical_url": "geoapify:5186e6cfb96ae855c059e2c98c19bcf44440f00102f90166036e01000000009203164368696361676f20486973746f7279204d757365756d",
+        "searchable_text": "Chicago History Museum\nChicago History Museum, 1601 North Clark Street, Chicago, IL 60614, United States of America\nTu-Sa 09:45-16:30; Su off\nbuilding building.commercial building.office building.tourism entertainment entertainment.museum fee wheelchair wheelchair.yes"
+      },
+      "ev-place-geoapify:519ed58e7cc0e755c059ae08b728d8f24440f00102f901df6b7a010000000092031a4d757365756d206f6620436f6e74656d706f7261727920417274": {
+        "evidence_id": "ev-place-geoapify:519ed58e7cc0e755c059ae08b728d8f24440f00102f901df6b7a010000000092031a4d757365756d206f6620436f6e74656d706f7261727920417274",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:519ed58e7cc0e755c059ae08b728d8f24440f00102f901df6b7a010000000092031a4d757365756d206f6620436f6e74656d706f7261727920417274",
+        "canonical_url": "geoapify:519ed58e7cc0e755c059ae08b728d8f24440f00102f901df6b7a010000000092031a4d757365756d206f6620436f6e74656d706f7261727920417274",
+        "searchable_text": "Museum of Contemporary Art\nMuseum of Contemporary Art, 220 East Chicago Avenue, Chicago, IL 60611, United States of America\nbuilding building.commercial building.office building.tourism entertainment entertainment.museum fee wheelchair wheelchair.yes"
+      },
+      "ev-place-geoapify:51ee70abbd4ee555c0598aad114537e54440f00102f90176d17a01000000009203264772696666696e204d757365756d206f6620536369656e636520616e6420496e647573747279": {
+        "evidence_id": "ev-place-geoapify:51ee70abbd4ee555c0598aad114537e54440f00102f90176d17a01000000009203264772696666696e204d757365756d206f6620536369656e636520616e6420496e647573747279",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51ee70abbd4ee555c0598aad114537e54440f00102f90176d17a01000000009203264772696666696e204d757365756d206f6620536369656e636520616e6420496e647573747279",
+        "canonical_url": "geoapify:51ee70abbd4ee555c0598aad114537e54440f00102f90176d17a01000000009203264772696666696e204d757365756d206f6620536369656e636520616e6420496e647573747279",
+        "searchable_text": "Griffin Museum of Science and Industry\nGriffin Museum of Science and Industry, 5700 South Lake Shore Drive, Chicago, IL 60637, United States of America\n09:30-16:00; off \"Thanksgiving, Christmas Day\"; \"See website for hours around holidays\"\nbuilding building.tourism entertainment entertainment.museum fee"
+      },
+      "ev-place-geoapify:51fc988263d8e655c059f1eacc1c5ce54440f00102f901c34703020000000092033144755361626c6520426c61636b20486973746f7279204d757365756d20616e6420456475636174696f6e2043656e746572": {
+        "evidence_id": "ev-place-geoapify:51fc988263d8e655c059f1eacc1c5ce54440f00102f901c34703020000000092033144755361626c6520426c61636b20486973746f7279204d757365756d20616e6420456475636174696f6e2043656e746572",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51fc988263d8e655c059f1eacc1c5ce54440f00102f901c34703020000000092033144755361626c6520426c61636b20486973746f7279204d757365756d20616e6420456475636174696f6e2043656e746572",
+        "canonical_url": "geoapify:51fc988263d8e655c059f1eacc1c5ce54440f00102f901c34703020000000092033144755361626c6520426c61636b20486973746f7279204d757365756d20616e6420456475636174696f6e2043656e746572",
+        "searchable_text": "DuSable Black History Museum and Education Center\nDuSable Black History Museum and Education Center, 740 East Administration Drive, Chicago, IL 60637, United States of America\nWe-Su 11:00-16:00\nbuilding building.tourism entertainment entertainment.museum fee"
+      },
+      "ev-place-geoapify:510b40a37469e655c05970ffcace91e54440f00102f901f947180900000000920324446176696420616e6420416c6672656420536d617274204d757365756d206f6620417274": {
+        "evidence_id": "ev-place-geoapify:510b40a37469e655c05970ffcace91e54440f00102f901f947180900000000920324446176696420616e6420416c6672656420536d617274204d757365756d206f6620417274",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:510b40a37469e655c05970ffcace91e54440f00102f901f947180900000000920324446176696420616e6420416c6672656420536d617274204d757365756d206f6620417274",
+        "canonical_url": "geoapify:510b40a37469e655c05970ffcace91e54440f00102f901f947180900000000920324446176696420616e6420416c6672656420536d617274204d757365756d206f6620417274",
+        "searchable_text": "David and Alfred Smart Museum of Art\nDavid and Alfred Smart Museum of Art, 5550 South Greenwood Avenue, Chicago, IL 60637, United States of America\nbuilding building.tourism building.university entertainment entertainment.museum"
+      },
+      "ev-place-geoapify:51551371fda6ef55c059d40dfdbf8ffb4440f00102f90103fbae090000000092031e497269736820416d65726963616e2048657269746167652043656e746572": {
+        "evidence_id": "ev-place-geoapify:51551371fda6ef55c059d40dfdbf8ffb4440f00102f90103fbae090000000092031e497269736820416d65726963616e2048657269746167652043656e746572",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51551371fda6ef55c059d40dfdbf8ffb4440f00102f90103fbae090000000092031e497269736820416d65726963616e2048657269746167652043656e746572",
+        "canonical_url": "geoapify:51551371fda6ef55c059d40dfdbf8ffb4440f00102f90103fbae090000000092031e497269736820416d65726963616e2048657269746167652043656e746572",
+        "searchable_text": "Irish American Heritage Center\nIrish American Heritage Center, 4626 North Knox Avenue, Chicago, IL 60630, United States of America\nbuilding building.commercial building.office building.tourism entertainment entertainment.museum"
+      },
+      "ev-place-geoapify:51c24f483d45ee55c0592932f07126e34440f00102f9013eefbf090000000092032542616c7a656b6173204d757365756d206f66204c69746875616e69616e2043756c74757265": {
+        "evidence_id": "ev-place-geoapify:51c24f483d45ee55c0592932f07126e34440f00102f9013eefbf090000000092032542616c7a656b6173204d757365756d206f66204c69746875616e69616e2043756c74757265",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51c24f483d45ee55c0592932f07126e34440f00102f9013eefbf090000000092032542616c7a656b6173204d757365756d206f66204c69746875616e69616e2043756c74757265",
+        "canonical_url": "geoapify:51c24f483d45ee55c0592932f07126e34440f00102f9013eefbf090000000092032542616c7a656b6173204d757365756d206f66204c69746875616e69616e2043756c74757265",
+        "searchable_text": "Balzekas Museum of Lithuanian Culture\nBalzekas Museum of Lithuanian Culture, 6500 South Pulaski Road, Chicago, IL 60629, United States of America\nMo-Sa 10:00-16:00; Su 12:00-16:00; Dec 24-25 off; Jan 01 off; easter Su off\nbuilding building.commercial building.office building.tourism entertainment entertainment.museum fee"
+      },
+      "ev-place-geoapify:511c020b02c6ea55c059ee6127fcd2ff4440f00102f901f1a0830c0000000092031b4c65617468657220417263686976657320616e64204d757365756d": {
+        "evidence_id": "ev-place-geoapify:511c020b02c6ea55c059ee6127fcd2ff4440f00102f901f1a0830c0000000092031b4c65617468657220417263686976657320616e64204d757365756d",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:511c020b02c6ea55c059ee6127fcd2ff4440f00102f901f1a0830c0000000092031b4c65617468657220417263686976657320616e64204d757365756d",
+        "canonical_url": "geoapify:511c020b02c6ea55c059ee6127fcd2ff4440f00102f901f1a0830c0000000092031b4c65617468657220417263686976657320616e64204d757365756d",
+        "searchable_text": "Leather Archives and Museum\nLeather Archives and Museum, 6418 North Greenview Avenue, Chicago, IL 60626, United States of America\nbuilding building.commercial building.tourism entertainment entertainment.museum no_fee no_fee.no"
+      },
+      "ev-place-geoapify:514a9c6d73fce855c05964013e4679f04440f00102f9010849200c000000009203154368696361676f20556e696f6e2053746174696f6e": {
+        "evidence_id": "ev-place-geoapify:514a9c6d73fce855c05964013e4679f04440f00102f9010849200c000000009203154368696361676f20556e696f6e2053746174696f6e",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:514a9c6d73fce855c05964013e4679f04440f00102f9010849200c000000009203154368696361676f20556e696f6e2053746174696f6e",
+        "canonical_url": "geoapify:514a9c6d73fce855c05964013e4679f04440f00102f9010849200c000000009203154368696361676f20556e696f6e2053746174696f6e",
+        "searchable_text": "Chicago Union Station\nChicago Union Station, 210 South Canal Street, Chicago, IL 60606, United States of America\nMo-Sa 05:30-00:00; Su 05:30-00:00\nbuilding building.historic building.transportation tourism tourism.sights tourism.sights.building wheelchair wheelchair.yes"
+      },
+      "ev-place-geoapify:51401712e0dae755c0598f1ca3548ce94440f00102f901ed828c0c00000000920327536f757468205369646520436f6d6d756e697479204172742043656e7465722028535343414329": {
+        "evidence_id": "ev-place-geoapify:51401712e0dae755c0598f1ca3548ce94440f00102f901ed828c0c00000000920327536f757468205369646520436f6d6d756e697479204172742043656e7465722028535343414329",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51401712e0dae755c0598f1ca3548ce94440f00102f901ed828c0c00000000920327536f757468205369646520436f6d6d756e697479204172742043656e7465722028535343414329",
+        "canonical_url": "geoapify:51401712e0dae755c0598f1ca3548ce94440f00102f901ed828c0c00000000920327536f757468205369646520436f6d6d756e697479204172742043656e7465722028535343414329",
+        "searchable_text": "South Side Community Art Center (SSCAC)\nSouth Side Community Art Center (SSCAC), 3831 South Michigan Avenue, Chicago, IL 60653, United States of America\nbuilding building.entertainment building.historic building.residential entertainment entertainment.culture entertainment.culture.arts_centre heritage tourism tourism.sights"
+      },
+      "ev-place-geoapify:51040175c48be555c05944519fc3c6e24440f00102f9013d45960c0000000092031653746f6e792049736c616e6420417274732042616e6b": {
+        "evidence_id": "ev-place-geoapify:51040175c48be555c05944519fc3c6e24440f00102f9013d45960c0000000092031653746f6e792049736c616e6420417274732042616e6b",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51040175c48be555c05944519fc3c6e24440f00102f9013d45960c0000000092031653746f6e792049736c616e6420417274732042616e6b",
+        "canonical_url": "geoapify:51040175c48be555c05944519fc3c6e24440f00102f9013d45960c0000000092031653746f6e792049736c616e6420417274732042616e6b",
+        "searchable_text": "Stony Island Arts Bank\nStony Island Arts Bank, 6760 South Stony Island Avenue, Chicago, IL 60649, United States of America\nSu 14:00-19:00\nbuilding building.commercial building.historic building.tourism entertainment entertainment.museum heritage tourism tourism.sights"
+      },
+      "ev-place-geoapify:51cea964da23e855c059ea0120f557f14440f00102f901bf6c71070000000092030f4368696361676f2054686561747265": {
+        "evidence_id": "ev-place-geoapify:51cea964da23e855c059ea0120f557f14440f00102f901bf6c71070000000092030f4368696361676f2054686561747265",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51cea964da23e855c059ea0120f557f14440f00102f901bf6c71070000000092030f4368696361676f2054686561747265",
+        "canonical_url": "geoapify:51cea964da23e855c059ea0120f557f14440f00102f901bf6c71070000000092030f4368696361676f2054686561747265",
+        "searchable_text": "Chicago Theatre\nChicago Theatre, 175 North State Street, Chicago, IL 60601, United States of America\nbuilding building.commercial building.entertainment building.historic building.office entertainment entertainment.culture entertainment.culture.theatre heritage tourism tourism.sights tourism.sights.building"
+      },
+      "ev-place-geoapify:5127ec2b0617e455c0598448dfde5ae24440f00101f901fef72d010000000092031b536f7574682053686f72652043756c747572616c2043656e746572": {
+        "evidence_id": "ev-place-geoapify:5127ec2b0617e455c0598448dfde5ae24440f00101f901fef72d010000000092031b536f7574682053686f72652043756c747572616c2043656e746572",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:5127ec2b0617e455c0598448dfde5ae24440f00101f901fef72d010000000092031b536f7574682053686f72652043756c747572616c2043656e746572",
+        "canonical_url": "geoapify:5127ec2b0617e455c0598448dfde5ae24440f00101f901fef72d010000000092031b536f7574682053686f72652043756c747572616c2043656e746572",
+        "searchable_text": "South Shore Cultural Center\nSouth Shore Cultural Center, 7059 South South Shore Drive, Chicago, IL 60649, United States of America\nactivity activity.community_center building building.historic building.public_and_civil heritage tourism tourism.sights"
+      },
+      "ev-place-geoapify:51ebb84290e0e655c059e6a368d542d94440f00101f9018927a9000000000092032050756c6c6d616e204e6174696f6e616c20486973746f726963616c205061726b": {
+        "evidence_id": "ev-place-geoapify:51ebb84290e0e655c059e6a368d542d94440f00101f9018927a9000000000092032050756c6c6d616e204e6174696f6e616c20486973746f726963616c205061726b",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51ebb84290e0e655c059e6a368d542d94440f00101f9018927a9000000000092032050756c6c6d616e204e6174696f6e616c20486973746f726963616c205061726b",
+        "canonical_url": "geoapify:51ebb84290e0e655c059e6a368d542d94440f00101f9018927a9000000000092032050756c6c6d616e204e6174696f6e616c20486973746f726963616c205061726b",
+        "searchable_text": "Pullman National Historical Park\nPullman, Chicago, Illinois, United States of America\nnational_park tourism tourism.sights"
+      },
+      "ev-place-geoapify:519a057cc5f6e755c059082942a7d6f24440f00102f901d1e2c107000000009203134368696361676f20576174657220546f776572": {
+        "evidence_id": "ev-place-geoapify:519a057cc5f6e755c059082942a7d6f24440f00102f901d1e2c107000000009203134368696361676f20576174657220546f776572",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:519a057cc5f6e755c059082942a7d6f24440f00102f901d1e2c107000000009203134368696361676f20576174657220546f776572",
+        "canonical_url": "geoapify:519a057cc5f6e755c059082942a7d6f24440f00102f901d1e2c107000000009203134368696361676f20576174657220546f776572",
+        "searchable_text": "Chicago Water Tower\nChicago Water Tower, 806 North Michigan Avenue, Chicago, IL 60611, United States of America\nMo-Fr 10:00-19:00; Sa,Su 10:00-17:00\nbuilding building.historic building.service tourism tourism.sights tourism.sights.building"
+      },
+      "ev-place-geoapify:512075d149f1f255c05970614ec6e7fd4440f00102f9014325bc090000000092031b4e6f626c652d5365796d6f7572204372697070656e20486f757365": {
+        "evidence_id": "ev-place-geoapify:512075d149f1f255c05970614ec6e7fd4440f00102f9014325bc090000000092031b4e6f626c652d5365796d6f7572204372697070656e20486f757365",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:512075d149f1f255c05970614ec6e7fd4440f00102f9014325bc090000000092031b4e6f626c652d5365796d6f7572204372697070656e20486f757365",
+        "canonical_url": "geoapify:512075d149f1f255c05970614ec6e7fd4440f00102f9014325bc090000000092031b4e6f626c652d5365796d6f7572204372697070656e20486f757365",
+        "searchable_text": "Noble-Seymour Crippen House\nNoble-Seymour Crippen House, 5624 North Newark Avenue, Chicago, IL 60631, United States of America\nbuilding building.historic building.residential tourism tourism.sights"
+      },
+      "ev-place-geoapify:516c123cdc61e955c0599a38033b48ea4440f00102f90104f4860c0000000092030e52616d6f76612054686561747265": {
+        "evidence_id": "ev-place-geoapify:516c123cdc61e955c0599a38033b48ea4440f00102f90104f4860c0000000092030e52616d6f76612054686561747265",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:516c123cdc61e955c0599a38033b48ea4440f00102f90104f4860c0000000092030e52616d6f76612054686561747265",
+        "canonical_url": "geoapify:516c123cdc61e955c0599a38033b48ea4440f00102f90104f4860c0000000092030e52616d6f76612054686561747265",
+        "searchable_text": "Ramova Theatre\nRamova Theatre, 3518 South Halsted Street, Chicago, IL 60609, United States of America\nbuilding building.entertainment building.historic entertainment entertainment.culture entertainment.culture.theatre heritage tourism tourism.sights"
+      },
+      "ev-place-geoapify:510611a9ece0e755c05914c808d1b5e74440f00102f901e4678c0c00000000920310526f73656e77616c6420436f75727473": {
+        "evidence_id": "ev-place-geoapify:510611a9ece0e755c05914c808d1b5e74440f00102f901e4678c0c00000000920310526f73656e77616c6420436f75727473",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:510611a9ece0e755c05914c808d1b5e74440f00102f901e4678c0c00000000920310526f73656e77616c6420436f75727473",
+        "canonical_url": "geoapify:510611a9ece0e755c05914c808d1b5e74440f00102f901e4678c0c00000000920310526f73656e77616c6420436f75727473",
+        "searchable_text": "Rosenwald Courts\nRosenwald Courts, 4646 South Michigan Avenue, Chicago, IL 60653, United States of America\nbuilding building.historic building.residential heritage tourism tourism.sights"
+      },
+      "ev-place-geoapify:51bae9d883b4e855c059e6967ad3e3f44440f00102f9014ccc8e0c00000000920311486572792047657262657220486f757365": {
+        "evidence_id": "ev-place-geoapify:51bae9d883b4e855c059e6967ad3e3f44440f00102f9014ccc8e0c00000000920311486572792047657262657220486f757365",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51bae9d883b4e855c059e6967ad3e3f44440f00102f9014ccc8e0c00000000920311486572792047657262657220486f757365",
+        "canonical_url": "geoapify:51bae9d883b4e855c059e6967ad3e3f44440f00102f9014ccc8e0c00000000920311486572792047657262657220486f757365",
+        "searchable_text": "Hery Gerber House\nHery Gerber House, 1710 North Crilly Court, Chicago, IL 60614, United States of America\nbuilding building.historic building.residential tourism tourism.sights tourism.sights.building"
+      },
+      "ev-place-geoapify:51a8aac4575fe855c059d3d207e371f54440f00102f90114d18e0c00000000920319556c797373657320532e204772616e74204d6f6e756d656e74": {
+        "evidence_id": "ev-place-geoapify:51a8aac4575fe855c059d3d207e371f54440f00102f90114d18e0c00000000920319556c797373657320532e204772616e74204d6f6e756d656e74",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51a8aac4575fe855c059d3d207e371f54440f00102f90114d18e0c00000000920319556c797373657320532e204772616e74204d6f6e756d656e74",
+        "canonical_url": "geoapify:51a8aac4575fe855c059d3d207e371f54440f00102f90114d18e0c00000000920319556c797373657320532e204772616e74204d6f6e756d656e74",
+        "searchable_text": "Ulysses S. Grant Monument\nUlysses S. Grant Monument, Bus Drop-off, Chicago, IL 60610, United States of America\ntourism tourism.sights tourism.sights.memorial tourism.sights.memorial.monument"
+      },
+      "ev-place-geoapify:519a593185f6e655c05907dc8993a0d84440f00102f90120ec8e0c0000000092030e486f74656c20466c6f72656e6365": {
+        "evidence_id": "ev-place-geoapify:519a593185f6e655c05907dc8993a0d84440f00102f90120ec8e0c0000000092030e486f74656c20466c6f72656e6365",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:519a593185f6e655c05907dc8993a0d84440f00102f90120ec8e0c0000000092030e486f74656c20466c6f72656e6365",
+        "canonical_url": "geoapify:519a593185f6e655c05907dc8993a0d84440f00102f90120ec8e0c0000000092030e486f74656c20466c6f72656e6365",
+        "searchable_text": "Hotel Florence\nHotel Florence, 11111 South Forrestville Avenue, Chicago, IL 60628, United States of America\nbuilding building.historic building.residential tourism tourism.sights"
+      },
+      "ev-place-geoapify:51a00c0007a1e655c059c93aa4e6abe74440f00102f9010c52920c000000009203155375746865726c616e642041706172746d656e7473": {
+        "evidence_id": "ev-place-geoapify:51a00c0007a1e655c059c93aa4e6abe74440f00102f9010c52920c000000009203155375746865726c616e642041706172746d656e7473",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51a00c0007a1e655c059c93aa4e6abe74440f00102f9010c52920c000000009203155375746865726c616e642041706172746d656e7473",
+        "canonical_url": "geoapify:51a00c0007a1e655c059c93aa4e6abe74440f00102f9010c52920c000000009203155375746865726c616e642041706172746d656e7473",
+        "searchable_text": "Sutherland Apartments\nSutherland Apartments, 4659 South Drexel Boulevard, Chicago, IL 60615, United States of America\nbuilding building.historic building.residential heritage tourism tourism.sights"
+      },
+      "ev-place-geoapify:51ac815531f0e655c0599e46993677ea4440f00102f901170b930c000000009203175374657068656e20412e20446f75676c617320546f6d62": {
+        "evidence_id": "ev-place-geoapify:51ac815531f0e655c0599e46993677ea4440f00102f901170b930c000000009203175374657068656e20412e20446f75676c617320546f6d62",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51ac815531f0e655c0599e46993677ea4440f00102f901170b930c000000009203175374657068656e20412e20446f75676c617320546f6d62",
+        "canonical_url": "geoapify:51ac815531f0e655c0599e46993677ea4440f00102f901170b930c000000009203175374657068656e20412e20446f75676c617320546f6d62",
+        "searchable_text": "Stephen A. Douglas Tomb\nStephen A. Douglas Tomb, 35th Street Access Path, Chicago, IL 60653, United States of America\nheritage tourism tourism.sights tourism.sights.memorial tourism.sights.memorial.monument"
+      },
+      "ev-place-geoapify:518c8d29c9e7e755c059fd1ec9b3cbef4440f00102f90131f9a52d0000000092032a537069726974206f66204d7573696320285468656f646f72652054686f6d6173204d656d6f7269616c29": {
+        "evidence_id": "ev-place-geoapify:518c8d29c9e7e755c059fd1ec9b3cbef4440f00102f90131f9a52d0000000092032a537069726974206f66204d7573696320285468656f646f72652054686f6d6173204d656d6f7269616c29",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:518c8d29c9e7e755c059fd1ec9b3cbef4440f00102f90131f9a52d0000000092032a537069726974206f66204d7573696320285468656f646f72652054686f6d6173204d656d6f7269616c29",
+        "canonical_url": "geoapify:518c8d29c9e7e755c059fd1ec9b3cbef4440f00102f90131f9a52d0000000092032a537069726974206f66204d7573696320285468656f646f72652054686f6d6173204d656d6f7269616c29",
+        "searchable_text": "Spirit of Music (Theodore Thomas Memorial)\nSpirit of Music (Theodore Thomas Memorial), East Balbo Drive, Chicago, IL 60604, United States of America\ntourism tourism.sights tourism.sights.memorial"
+      },
+      "ev-place-geoapify:51fe2365cc44e755c059580106ab45ee4440f00102f901713cb32d000000009203144974616c6f2042616c626f204d6f6e756d656e74": {
+        "evidence_id": "ev-place-geoapify:51fe2365cc44e755c059580106ab45ee4440f00102f901713cb32d000000009203144974616c6f2042616c626f204d6f6e756d656e74",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51fe2365cc44e755c059580106ab45ee4440f00102f901713cb32d000000009203144974616c6f2042616c626f204d6f6e756d656e74",
+        "canonical_url": "geoapify:51fe2365cc44e755c059580106ab45ee4440f00102f901713cb32d000000009203144974616c6f2042616c626f204d6f6e756d656e74",
+        "searchable_text": "Italo Balbo Monument\nItalo Balbo Monument, Lakefront Trail, Chicago, IL 60605, United States of America\nbuilding building.historic tourism tourism.sights tourism.sights.memorial tourism.sights.memorial.monument"
+      },
+      "ev-place-geoapify:51ee6d230befe655c059ac3ef9abdbd84440f00102f901813c504b0000000092031b50756c6c6d616e20537461746520486973746f7269632053697465": {
+        "evidence_id": "ev-place-geoapify:51ee6d230befe655c059ac3ef9abdbd84440f00102f901813c504b0000000092031b50756c6c6d616e20537461746520486973746f7269632053697465",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51ee6d230befe655c059ac3ef9abdbd84440f00102f901813c504b0000000092031b50756c6c6d616e20537461746520486973746f7269632053697465",
+        "canonical_url": "geoapify:51ee6d230befe655c059ac3ef9abdbd84440f00102f901813c504b0000000092031b50756c6c6d616e20537461746520486973746f7269632053697465",
+        "searchable_text": "Pullman State Historic Site\nPullman State Historic Site, East 111th Place, Chicago, IL 60628, United States of America\ntourism tourism.sights"
+      },
+      "ev-place-geoapify:51550492dfafec55c059c5a7650605fb4440f00102f9016eaedf4e0000000092031e476f7665726e6f722048656e727920486f726e6572204d656d6f7269616c": {
+        "evidence_id": "ev-place-geoapify:51550492dfafec55c059c5a7650605fb4440f00102f9016eaedf4e0000000092031e476f7665726e6f722048656e727920486f726e6572204d656d6f7269616c",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51550492dfafec55c059c5a7650605fb4440f00102f9016eaedf4e0000000092031e476f7665726e6f722048656e727920486f726e6572204d656d6f7269616c",
+        "canonical_url": "geoapify:51550492dfafec55c059c5a7650605fb4440f00102f9016eaedf4e0000000092031e476f7665726e6f722048656e727920486f726e6572204d656d6f7269616c",
+        "searchable_text": "Governor Henry Horner Memorial\nGovernor Henry Horner Memorial, West Montrose Avenue, Chicago, IL 60625, United States of America\ntourism tourism.sights tourism.sights.memorial tourism.sights.memorial.monument"
+      },
+      "ev-place-geoapify:5155c87d3b69e855c05912969cd0daf44440f00102f901c4b55e530000000092030a436f75636820546f6d62": {
+        "evidence_id": "ev-place-geoapify:5155c87d3b69e855c05912969cd0daf44440f00102f901c4b55e530000000092030a436f75636820546f6d62",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:5155c87d3b69e855c05912969cd0daf44440f00102f901c4b55e530000000092030a436f75636820546f6d62",
+        "canonical_url": "geoapify:5155c87d3b69e855c05912969cd0daf44440f00102f901c4b55e530000000092030a436f75636820546f6d62",
+        "searchable_text": "Couch Tomb\nWest LaSalle Drive, Chicago, IL 60610, United States of America\nbuilding building.historic tourism tourism.sights tourism.sights.memorial tourism.sights.memorial.tomb"
+      },
+      "ev-place-geoapify:51f3c8392156e855c059b4f96a04d1f44440f00102f90148c02a55000000009203184162726168616d204c696e636f6c6e3a20546865204d616e": {
+        "evidence_id": "ev-place-geoapify:51f3c8392156e855c059b4f96a04d1f44440f00102f90148c02a55000000009203184162726168616d204c696e636f6c6e3a20546865204d616e",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51f3c8392156e855c059b4f96a04d1f44440f00102f90148c02a55000000009203184162726168616d204c696e636f6c6e3a20546865204d616e",
+        "canonical_url": "geoapify:51f3c8392156e855c059b4f96a04d1f44440f00102f90148c02a55000000009203184162726168616d204c696e636f6c6e3a20546865204d616e",
+        "searchable_text": "Abraham Lincoln: The Man\nAbraham Lincoln: The Man, West LaSalle Drive, Chicago, IL 60610, United States of America\ntourism tourism.sights tourism.sights.memorial"
+      },
+      "ev-place-geoapify:51aa6285b677e655c059e17b0d4570e54440f00103f90153c8e6060100000092030e4e75636c65617220456e65726779": {
+        "evidence_id": "ev-place-geoapify:51aa6285b677e655c059e17b0d4570e54440f00103f90153c8e6060100000092030e4e75636c65617220456e65726779",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51aa6285b677e655c059e17b0d4570e54440f00103f90153c8e6060100000092030e4e75636c65617220456e65726779",
+        "canonical_url": "geoapify:51aa6285b677e655c059e17b0d4570e54440f00103f90153c8e6060100000092030e4e75636c65617220456e65726779",
+        "searchable_text": "Nuclear Energy\nNuclear Energy, 5801 South Ellis Avenue, Chicago, IL 60637, United States of America\nheritage tourism tourism.attraction tourism.attraction.artwork tourism.attraction.artwork.sculpture tourism.sights"
+      },
+      "ev-place-geoapify:5165fc451aa6e755c0591e2628a7d1ed4440f00103f901614ed00701000000920317426174746c65206f6620466f72742044656172626f726e": {
+        "evidence_id": "ev-place-geoapify:5165fc451aa6e755c0591e2628a7d1ed4440f00103f901614ed00701000000920317426174746c65206f6620466f72742044656172626f726e",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:5165fc451aa6e755c0591e2628a7d1ed4440f00103f901614ed00701000000920317426174746c65206f6620466f72742044656172626f726e",
+        "canonical_url": "geoapify:5165fc451aa6e755c0591e2628a7d1ed4440f00103f901614ed00701000000920317426174746c65206f6620466f72742044656172626f726e",
+        "searchable_text": "Battle of Fort Dearborn\nBattle of Fort Dearborn, South Calumet Avenue, Chicago, IL 60605, United States of America\ntourism tourism.sights tourism.sights.memorial"
+      },
+      "ev-place-geoapify:51f9eefbdc75e855c059772c6c798af14440f00103f9010ebf64270100000092031a456173746c616e64204469736173746572204d656d6f7269616c": {
+        "evidence_id": "ev-place-geoapify:51f9eefbdc75e855c059772c6c798af14440f00103f9010ebf64270100000092031a456173746c616e64204469736173746572204d656d6f7269616c",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51f9eefbdc75e855c059772c6c798af14440f00103f9010ebf64270100000092031a456173746c616e64204469736173746572204d656d6f7269616c",
+        "canonical_url": "geoapify:51f9eefbdc75e855c059772c6c798af14440f00103f9010ebf64270100000092031a456173746c616e64204469736173746572204d656d6f7269616c",
+        "searchable_text": "Eastland Disaster Memorial\nEastland Disaster Memorial, West Upper Wacker Drive, Chicago, IL 60602, United States of America\ntourism tourism.sights tourism.sights.memorial"
+      },
+      "ev-place-geoapify:510cf6155a0ce755c0595eb78400cfe94440f00103f901407cde2f02000000920331546865204c69676874206f662054727574682049646120422e2057656c6c73204e6174696f6e616c204d6f6e756d656e74": {
+        "evidence_id": "ev-place-geoapify:510cf6155a0ce755c0595eb78400cfe94440f00103f901407cde2f02000000920331546865204c69676874206f662054727574682049646120422e2057656c6c73204e6174696f6e616c204d6f6e756d656e74",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:510cf6155a0ce755c0595eb78400cfe94440f00103f901407cde2f02000000920331546865204c69676874206f662054727574682049646120422e2057656c6c73204e6174696f6e616c204d6f6e756d656e74",
+        "canonical_url": "geoapify:510cf6155a0ce755c0595eb78400cfe94440f00103f901407cde2f02000000920331546865204c69676874206f662054727574682049646120422e2057656c6c73204e6174696f6e616c204d6f6e756d656e74",
+        "searchable_text": "The Light of Truth Ida B. Wells National Monument\nThe Light of Truth Ida B. Wells National Monument, South Langley Avenue, Chicago, IL 60653, United States of America\naccess access.yes tourism tourism.sights tourism.sights.memorial tourism.sights.memorial.monument"
+      },
+      "ev-place-geoapify:5127603b1831f655c059e418cf4cd5fb4440f00103f901a883a74d0200000092031d526f62696e736f6e2046616d696c792042757269616c2047726f756e64": {
+        "evidence_id": "ev-place-geoapify:5127603b1831f655c059e418cf4cd5fb4440f00103f901a883a74d0200000092031d526f62696e736f6e2046616d696c792042757269616c2047726f756e64",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:5127603b1831f655c059e418cf4cd5fb4440f00103f901a883a74d0200000092031d526f62696e736f6e2046616d696c792042757269616c2047726f756e64",
+        "canonical_url": "geoapify:5127603b1831f655c059e418cf4cd5fb4440f00103f901a883a74d0200000092031d526f62696e736f6e2046616d696c792042757269616c2047726f756e64",
+        "searchable_text": "Robinson Family Burial Ground\nRobinson Family Burial Ground, North East River Road, Chicago, IL 60656, United States of America\ntourism tourism.sights tourism.sights.memorial"
+      },
+      "ev-place-geoapify:516da1759ec2e855c059e968dd685bf14440f00103f9019e287f4e0200000092032253697465206f66207468652053617567616e61736820486f74656c2f57696777616d": {
+        "evidence_id": "ev-place-geoapify:516da1759ec2e855c059e968dd685bf14440f00103f9019e287f4e0200000092032253697465206f66207468652053617567616e61736820486f74656c2f57696777616d",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:516da1759ec2e855c059e968dd685bf14440f00103f9019e287f4e0200000092032253697465206f66207468652053617567616e61736820486f74656c2f57696777616d",
+        "canonical_url": "geoapify:516da1759ec2e855c059e968dd685bf14440f00103f9019e287f4e0200000092032253697465206f66207468652053617567616e61736820486f74656c2f57696777616d",
+        "searchable_text": "Site of the Sauganash Hotel/Wigwam\nSite of the Sauganash Hotel/Wigwam, North Lower Wacker Drive, Chicago, IL 60675, United States of America\ntourism tourism.sights tourism.sights.memorial"
+      },
+      "ev-place-geoapify:5188ba6af9dce755c0591057846918ef4440f00103f9018bf163500200000092032754686520426c75657320547261696c3a204d6973736973736970706920746f204368696361676f": {
+        "evidence_id": "ev-place-geoapify:5188ba6af9dce755c0591057846918ef4440f00103f9018bf163500200000092032754686520426c75657320547261696c3a204d6973736973736970706920746f204368696361676f",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:5188ba6af9dce755c0591057846918ef4440f00103f9018bf163500200000092032754686520426c75657320547261696c3a204d6973736973736970706920746f204368696361676f",
+        "canonical_url": "geoapify:5188ba6af9dce755c0591057846918ef4440f00103f9018bf163500200000092032754686520426c75657320547261696c3a204d6973736973736970706920746f204368696361676f",
+        "searchable_text": "The Blues Trail: Mississippi to Chicago\nThe Blues Trail: Mississippi to Chicago, Museum Campus Access Path, Chicago, IL 60605, United States of America\ntourism tourism.sights tourism.sights.memorial"
+      },
+      "ev-place-geoapify:5144a51133fbea55c0599431a5575eef4440f00103f901f2959482020000009203115765737420536964652047726f756e6473": {
+        "evidence_id": "ev-place-geoapify:5144a51133fbea55c0599431a5575eef4440f00103f901f2959482020000009203115765737420536964652047726f756e6473",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:5144a51133fbea55c0599431a5575eef4440f00103f901f2959482020000009203115765737420536964652047726f756e6473",
+        "canonical_url": "geoapify:5144a51133fbea55c0599431a5575eef4440f00103f901f2959482020000009203115765737420536964652047726f756e6473",
+        "searchable_text": "West Side Grounds\nWest Side Grounds, South Wood Street, Chicago, IL 60612, United States of America\ntourism tourism.sights tourism.sights.memorial"
+      },
+      "ev-place-geoapify:51d9bae534d5e755c059137bd702d6f24440f00103f9015ba016880200000092030c456c6920536368756c6d616e": {
+        "evidence_id": "ev-place-geoapify:51d9bae534d5e755c059137bd702d6f24440f00103f9015ba016880200000092030c456c6920536368756c6d616e",
+        "source_provider": "geoapify_places",
+        "original_url": "geoapify:51d9bae534d5e755c059137bd702d6f24440f00103f9015ba016880200000092030c456c6920536368756c6d616e",
+        "canonical_url": "geoapify:51d9bae534d5e755c059137bd702d6f24440f00103f9015ba016880200000092030c456c6920536368756c6d616e",
+        "searchable_text": "Eli Schulman\nEli Schulman, East Chicago Avenue, Chicago, IL 60611, United States of America\ntourism tourism.sights tourism.sights.memorial"
+      },
+      "ev-web-36d8f4210a": {
+        "evidence_id": "ev-web-36d8f4210a",
+        "source_provider": "deepseek_search",
+        "original_url": "https://www.artic.edu/visit?campaign=the%20art%20institute%20of%20chicago&gad_source=1&gclid=CjwKCAjwx4O4BhAnEiwA42SbVG0oR9-hQlGIILXH3i_sbn_OdsOawlQG10bmP8jYC76wtJVFgW86SxoCNnwQAvD_BwE#1",
+        "canonical_url": "https://www.artic.edu/visit?campaign=the%20art%20institute%20of%20chicago&gad_source=1&gclid=CjwKCAjwx4O4BhAnEiwA42SbVG0oR9-hQlGIILXH3i_sbn_OdsOawlQG10bmP8jYC76wtJVFgW86SxoCNnwQAvD_BwE",
+        "searchable_text": "Visit | The Art Institute of Chicago\n### Hours\nMembers: The first hour of every day, 10–11, is reserved for member-only viewing.\nDays | Hours \nThe museum is closed Thanksgiving, Christmas, and New Year's Day.\n### Admission\nCategory \nGeneral Admission  \nChicago Residents  \nFast Pass  \nGeneral admission includes access to the museum and all nonticketed exhibitions.\nCityPASS® admission includes museum Fast Pass.\nAge group | Price \nAdult $32  \nAdult $20  \nAdult $27  \nLearn more.\n## VISIT\n### Hours\nMembers: The first hour of every day, 10–11, is reserved for member-only viewing.\nDays | Hours \nMon  "
+      },
+      "ev-web-3272de856b": {
+        "evidence_id": "ev-web-3272de856b",
+        "source_provider": "deepseek_search",
+        "original_url": "https://www.timeout.com/chicago/[private]/art-institute-of-chicago-chicago-il?locale=en_US#1",
+        "canonical_url": "https://www.timeout.com/chicago/[private]/art-institute-of-chicago-chicago-il?locale=en_US",
+        "searchable_text": "Art Institute of Chicago: Free Days, Hours, Tickets\n# The Art Institute of Chicago | Chicago, IL\n## What are the free days for the Art Institute of Chicago?\n## What are the Art Institute of Chicago hours?\nThe museum is open 11am–5pm on Monday, Wednesday and Friday through Sunday, and 11am–8pm on Thursday.\n## How much do tickets cost?\nTickets are $32 for adults and $26 for seniors. Chicago residents receive a $12 discount on tickets while Illinois residents save $5.\n# The Art Institute of Chicago | Chicago, IL\n## What are the free days for the Art Institute of Chicago?\nThe museum is free for Il"
+      },
+      "ev-web-3fc73adf93": {
+        "evidence_id": "ev-web-3fc73adf93",
+        "source_provider": "deepseek_search",
+        "original_url": "https://www-staging.artic.edu/visit/#content#1",
+        "canonical_url": "https://www-staging.artic.edu/visit",
+        "searchable_text": "Visit | The Art Institute of Chicago\n## VISIT\n### Hours\nMembers: The first hour of every day, 10–11 a.m., is reserved for member-only viewing.\nDays | Hours \nMon  | 11–5  \nTue–Wed  | Closed  \nThu  | 11–8  \nFri–Sun  | 11–5  \n### Admission\nCategory \nGeneral Admission  \nCityPASS  \nAge group | Price \nAdult $32  \nAdult $20  \nAdult $27  \nAdult $40\nToday Open today 10–11 members | 11–5 public\n## VISIT\n### Hours\nMembers: The first hour of every day, 10–11 a.m., is reserved for member-only viewing.\nDays | Hours \nMon  | 11–5  \nTue–Wed  | Closed  \nThu  | 11–8  \nFri–Sun  | 11–5  \n### Location\n### Admission"
+      },
+      "ev-web-edbecb3763": {
+        "evidence_id": "ev-web-edbecb3763",
+        "source_provider": "deepseek_search",
+        "original_url": "https://www.timeout.com/chicago/attractions/best-chicago-[private]-top-institutions-to-visit-in-chicago#1",
+        "canonical_url": "https://www.timeout.com/chicago/attractions/best-chicago-[private]-top-institutions-to-visit-in-chicago",
+        "searchable_text": "The 26 best [private] in Chicago\nEdited by Lauren Brocato\nLast updated September 4, 2026: Some of the world's most famous collections and exhibits can be found in Chicago.\nAddress: 111 S Michigan Ave\nOpening hours: Mon, Wed, Fri–Sun 11am–5pm; Thu 11am–8pm\nPricing: Adults $32, seniors (65+) $26, students with ID $26, teens (14–17) $26, children and members free\n# The 26 best [private] in Chicago\nEdited by Lauren Brocato\nContributor | Former Things to Do Editor\nLast updated September 4, 2026: Some of the world's most famous collections and exhibits can be found in Chicago. Want to see premier pieces"
+      },
+      "ev-web-38dd7c9d4e": {
+        "evidence_id": "ev-web-38dd7c9d4e",
+        "source_provider": "deepseek_search",
+        "original_url": "https://theasa.net/wp-content/uploads/2026/10/26site-guide.pdf#1",
+        "canonical_url": "https://theasa.net/wp-content/uploads/2026/10/26site-guide.pdf",
+        "searchable_text": "2026 CHICAGO - 2026 CHICAGO\n**Hours:** Monday, Wednesday, Friday, Saturday, and Sunday, 11:00 AM–5:00 PM · Thursday 11:00 AM–8:00 PM \n**Phone:** (312) 443-3600 \n**Admission:** General admission $32, with discounts for locals. Free for children under 14, Chicago teens under 18, Link and WIC cardholders, Illinois educators, and active-duty military.\n**About:** Founded in 1879,\n# 2026 CHICAGO\n## SITE GUIDE\n# PLACES TO VISIT BY NEIGHBORHOOD \n## THE LOOP & NEAR NORTH \n### Art Institute of Chicago \n**Address:** 111 S. Michigan Ave, Chicago, IL 60603 \n**Hours:** Monday, Wednesday, Friday, Saturday, a"
+      },
+      "ev-web-766f64d93d": {
+        "evidence_id": "ev-web-766f64d93d",
+        "source_provider": "deepseek_search",
+        "original_url": "https://feverup.com/m/110872?utm_source=affiliate&utm_medium=impact&utm_campaign=124312&utm_content=3988166_icytales&irclickid=VOaVLRQIgxyNRDo3wPRwbRznUkFxrj2Rd3UOxQ0&utm_term=1396783&irgwc=1#1",
+        "canonical_url": "https://feverup.com/m/110872?utm_source=affiliate&utm_medium=impact&utm_campaign=124312&utm_content=3988166_icytales&irclickid=VOaVLRQIgxyNRDo3wPRwbRznUkFxrj2Rd3UOxQ0&utm_term=1396783&irgwc=1",
+        "searchable_text": "The Art Institute of Chicago: Fast Pass Tickets | Fever\nTickets\n🎫 Adult Entry for 1 (25–64)\nIncludes:\n- Admission to the collection and temporary exhibitions\nGeneral Information\n📅 Date: various dates available (select during purchase)\n🕒 Time: 10 a.m. – 5 p.m.\nFor more information, please refer to our T&Cs\n##  Select date and session \n- Dec 2026\nAdult\nAge: 18 - 64.\n$40.00\nReduced\nTickets\n🎫 Adult Entry for 1 (25–64)\n🎫 Senior(65+), Teen (14–17) or Student Entry for 1\nIncludes:\n- Admission to the collection and temporary exhibitions\n- Audio guide (downloadable)\nGeneral Information\n📅 Date: various "
+      },
+      "ev-web-da3764277d": {
+        "evidence_id": "ev-web-da3764277d",
+        "source_provider": "deepseek_search",
+        "original_url": "https://www.coloradopolitics.com/2026/05/06/obama-presidential-center-looks-to-put-presidency-in-context-as-tickets-sell-out/#main-content#1",
+        "canonical_url": "https://www.coloradopolitics.com/2026/05/06/obama-presidential-center-looks-to-put-presidency-in-context-as-tickets-sell-out",
+        "searchable_text": "Obama Presidential Center looks to ‘put presidency in context’ as tickets sell out\nan auditorium,\nThe presidential center has ticketed entry available through Nov. 30, with an expanding calendar of ticket sales to come.\nmuseum admission and a “Campus Experience Tour.” Tickets will range in price based on the day of entry.\nThe Campus Experience Tour is a 90-minute exclusive tour of the campus, including museum priority entry and access to the facility’s Presidential Suite. The Campus Experience Tour tickets are variably priced between $75 to $95 based on timing and availability.\n# Obama Preside"
+      },
+      "ev-web-356dbb0b34": {
+        "evidence_id": "ev-web-356dbb0b34",
+        "source_provider": "deepseek_search",
+        "original_url": "https://www.frommers.com/tips/news/obama-presidential-center-in-chicago-review/?utm_source=flipboard&utm_content=FrommersMag%2Fmagazine%2FFrommer%27s#1",
+        "canonical_url": "https://www.frommers.com/tips/news/obama-presidential-center-in-chicago-review?utm_source=flipboard&utm_content=FrommersMag%2Fmagazine%2FFrommer%27s",
+        "searchable_text": "We Toured the New Obama Presidential Center in Chicago. Here's Our…\n# We Toured the New Obama Presidential Center in Chicago. Here's Our Review\nNow open to the public, the privately funded museum and campus are timely reminders of America's values and promise.\nThe facility then become fully open to the public on the following day, Juneteenth, the federal holiday commemorating the emancipation of enslaved people in the United States.\nAccessing many parts of the museum building doesn't require a ticket—a theme the leadership team kept returning to during the media preview.\n text,\n# We Toured the"
+      },
+      "ev-web-12cb54526a": {
+        "evidence_id": "ev-web-12cb54526a",
+        "source_provider": "deepseek_search",
+        "original_url": "https://viagemeturismo.abril.com.br/mundo/o-legado-dos-obama-ganha-endereco-em-chicago-e-vai-muito-alem-de-um-museu/#1",
+        "canonical_url": "https://viagemeturismo.abril.com.br/mundo/o-legado-dos-obama-ganha-endereco-em-chicago-e-vai-muito-alem-de-um-museu",
+        "searchable_text": "O legado dos Obama ganha endereço em Chicago – e vai muito além de um museu\nObama Presidential Center\nCampus: diariamente, das 6h às 21h.\nMuseu: segunda-feira, das 13h às 20h; de terça-feira a domingo, das 10h às 17h.\nterça e quinta-feira, das 10h às 18h; sexta-feira e sábado, das 9h às 17h; domingo, das 13h às 17h.\nQuanto\n# O legado dos Obama ganha endereço em Chicago – e vai muito além de um museu\n## No South Side, bairro que moldou a trajetória dos Obama, complexo reúne museu interativo, arte pública, biblioteca e restaurantes; a VT visitou e contamos tudo\nPor Rogéria Vianna 10 dez 2026, 09"
+      },
+      "ev-web-94b31dcc83": {
+        "evidence_id": "ev-web-94b31dcc83",
+        "source_provider": "deepseek_search",
+        "original_url": "https://www.skyscanner.com/destinations/advice/obama-presidential-center-visitor-guide#1",
+        "canonical_url": "https://www.skyscanner.com/destinations/advice/obama-presidential-center-visitor-guide",
+        "searchable_text": "The Obama Presidential Center: What to know before you visit\n# Visiting the Obama Presidential Center in Chicago\nThe campus brings together exhibitions,\n it is a large campus on the South Side of Chicago,\nThe campus grounds, playground, public library, and many outdoor spaces are free, although individual buildings, activities and events have their own opening hours or registration requirements.\n### The Museum\nIf you plan to visit the Museum, its specific opening times are: Tuesday to Sunday from 10 am to 5 pm and Monday from 1 pm to 8 pm.\n# Visiting the Obama Presidential Center in Chicago\nSe"
+      },
+      "ev-web-1bbed47c8d": {
+        "evidence_id": "ev-web-1bbed47c8d",
+        "source_provider": "deepseek_search",
+        "original_url": "https://www.obama.org/visit/museum-ticket-discounts/group-visits/?form=W26XXWFEVR0#1",
+        "canonical_url": "https://www.obama.org/visit/museum-ticket-discounts/group-visits?form=W26XXWFEVR0",
+        "searchable_text": "Group Visits\n# Group Visits\nHours and Address\nOpening June 19, 2026 6001 S. Stony Island Ave. Chicago, IL, USA, 60637\nLocated on Chicago’s South Side and opening in June 2026,\nThe Center hosts self-guided school visits, open to K-12 educators and students, that invite them to engage with real-world case studies and explore how to bring change home. The Obama Presidential Center Museum is a paid ticketed experience.\n# Group Visits\nHours and Address\nOpening June 19, 2026 6001 S. Stony Island Ave. Chicago, IL, USA, 60637\nThe Obama Presidential Center aims to inspire, empower, and connect people f"
+      },
+      "ev-web-6be326480e": {
+        "evidence_id": "ev-web-6be326480e",
+        "source_provider": "deepseek_search",
+        "original_url": "https://chicagodefender.com/obama-foundation-announces-upcoming-ticket-sale-dates-to-visit-the-museum-at-the-obama-presidential-center/#1",
+        "canonical_url": "https://chicagodefender.com/obama-foundation-announces-upcoming-ticket-sale-dates-to-visit-the-museum-at-the-obama-presidential-center",
+        "searchable_text": "Obama Foundation Announces Upcoming Ticket Sale Dates to Visit the Museum at the Obama Presidential Center\n# Obama Foundation Announces Upcoming Ticket Sale Dates to Visit the Museum at the Obama Presidential Center\nIllinois residents will be able to visit the Museum for free on Tuesdays, with those timed-entry tickets for residents starting June 23rd.\nGeneral admission tickets provide access to all four levels of the Museum, including the Oval Office replica. Prices for Museum tickets are consistent with other institutions in Chicago’s [private] in the Park, which charge admission to support ex"
+      }
+    },
+    "routes": {},
+    "conflicts": [],
+    "entity_matches": {
+      "art institute of chicago": {
+        "status": "web_only_unlocated",
+        "matched_place_id": null,
+        "navigable": false
+      },
+      "chicago [private] center": {
+        "status": "web_only_unlocated",
+        "matched_place_id": null,
+        "navigable": false
+      }
+    }
+  },
+  "events": [
+    {
+      "event_id": "ev-6542f28cd8",
+      "seq": 1,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "state_anchoring",
+      "timestamp_iso": "2026-12-18T15:54:50.084312+00:00",
+      "elapsed_ms": 46,
+      "tool_call_id": null,
+      "payload": {
+        "anchor_chars": 1489
+      }
+    },
+    {
+      "event_id": "ev-5b11742358",
+      "seq": 2,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "[private]_guard",
+      "timestamp_iso": "2026-12-18T15:54:50.097865+00:00",
+      "elapsed_ms": 59,
+      "tool_call_id": null,
+      "payload": {}
+    },
+    {
+      "event_id": "ev-d3f6e7de7e",
+      "seq": 3,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_started",
+      "timestamp_iso": "2026-12-18T15:54:50.123334+00:00",
+      "elapsed_ms": 85,
+      "tool_call_id": null,
+      "payload": {
+        "message_count": 3,
+        "role": "main"
+      }
+    },
+    {
+      "event_id": "ev-cc6e417f23",
+      "seq": 4,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_finished",
+      "timestamp_iso": "2026-12-18T15:54:50.893213+00:00",
+      "elapsed_ms": 855,
+      "tool_call_id": null,
+      "payload": {
+        "est_input_tokens": 1373,
+        "est_output_tokens": 60,
+        "reported_input_tokens": 6630,
+        "reported_output_tokens": 36,
+        "reported_cache_hit_tokens": 3072,
+        "reported_cache_miss_tokens": 3558,
+        "valid_tool_call_count": 1,
+        "invalid_tool_call_count": 0,
+        "latency_ms": 769,
+        "role": "main",
+        "argument_parsing_status": "ok",
+        "finish_reason": "tool_calls",
+        "observed_model_name": "deepseek-flash",
+        "system_fingerprint": "73542ed2c8053d571c85d712aa4ac397",
+        "tool_names": [
+          "get_trip_planning_brief"
+        ]
+      }
+    },
+    {
+      "event_id": "ev-19a14ad165",
+      "seq": 5,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:54:50.898879+00:00",
+      "elapsed_ms": 860,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "get_trip_planning_brief",
+        "repeated": false
+      }
+    },
+    {
+      "event_id": "ev-31b428eb79",
+      "seq": 6,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:54:50.899500+00:00",
+      "elapsed_ms": 861,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 0,
+        "tool_name": "get_trip_planning_brief"
+      }
+    },
+    {
+      "event_id": "ev-28f61e9f56",
+      "seq": 7,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "state_anchoring",
+      "timestamp_iso": "2026-12-18T15:54:50.904194+00:00",
+      "elapsed_ms": 866,
+      "tool_call_id": null,
+      "payload": {
+        "anchor_chars": 1489
+      }
+    },
+    {
+      "event_id": "ev-5626de6117",
+      "seq": 8,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "[private]_guard",
+      "timestamp_iso": "2026-12-18T15:54:50.916479+00:00",
+      "elapsed_ms": 878,
+      "tool_call_id": null,
+      "payload": {}
+    },
+    {
+      "event_id": "ev-c6971a0fee",
+      "seq": 9,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_started",
+      "timestamp_iso": "2026-12-18T15:54:50.919122+00:00",
+      "elapsed_ms": 881,
+      "tool_call_id": null,
+      "payload": {
+        "message_count": 5,
+        "role": "main"
+      }
+    },
+    {
+      "event_id": "ev-e7b5c92802",
+      "seq": 10,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_finished",
+      "timestamp_iso": "2026-12-18T15:54:51.800084+00:00",
+      "elapsed_ms": 1762,
+      "tool_call_id": null,
+      "payload": {
+        "est_input_tokens": 1657,
+        "est_output_tokens": 156,
+        "reported_input_tokens": 6909,
+        "reported_output_tokens": 137,
+        "reported_cache_hit_tokens": 6144,
+        "reported_cache_miss_tokens": 765,
+        "valid_tool_call_count": 2,
+        "invalid_tool_call_count": 0,
+        "latency_ms": 880,
+        "role": "main",
+        "argument_parsing_status": "ok",
+        "finish_reason": "tool_calls",
+        "observed_model_name": "deepseek-flash",
+        "system_fingerprint": "73542ed2c8053d571c85d712aa4ac397",
+        "tool_names": [
+          "update_planning_skeleton",
+          "search_places"
+        ]
+      }
+    },
+    {
+      "event_id": "ev-ae9c752ed6",
+      "seq": 11,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:54:51.805217+00:00",
+      "elapsed_ms": 1767,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "update_planning_skeleton",
+        "repeated": false
+      }
+    },
+    {
+      "event_id": "ev-dc528b4350",
+      "seq": 12,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:54:51.806565+00:00",
+      "elapsed_ms": 1768,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 1,
+        "tool_name": "update_planning_skeleton",
+        "result_status": "skeleton_updated"
+      }
+    },
+    {
+      "event_id": "ev-d7b1812b7b",
+      "seq": 13,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:54:51.807216+00:00",
+      "elapsed_ms": 1769,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "search_places",
+        "repeated": false
+      }
+    },
+    {
+      "event_id": "ev-50a43e2cb6",
+      "seq": 14,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:55:09.161765+00:00",
+      "elapsed_ms": 19125,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 17357,
+        "tool_name": "search_places",
+        "result_status": "empty"
+      }
+    },
+    {
+      "event_id": "ev-505fd31200",
+      "seq": 15,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "state_anchoring",
+      "timestamp_iso": "2026-12-18T15:55:09.166695+00:00",
+      "elapsed_ms": 19130,
+      "tool_call_id": null,
+      "payload": {
+        "anchor_chars": 1765
+      }
+    },
+    {
+      "event_id": "ev-c197272fa7",
+      "seq": 16,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "[private]_guard",
+      "timestamp_iso": "2026-12-18T15:55:09.180723+00:00",
+      "elapsed_ms": 19144,
+      "tool_call_id": null,
+      "payload": {}
+    },
+    {
+      "event_id": "ev-fb957a353f",
+      "seq": 17,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_started",
+      "timestamp_iso": "2026-12-18T15:55:09.183094+00:00",
+      "elapsed_ms": 19146,
+      "tool_call_id": null,
+      "payload": {
+        "message_count": 8,
+        "role": "main"
+      }
+    },
+    {
+      "event_id": "ev-ca73d29318",
+      "seq": 18,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_finished",
+      "timestamp_iso": "2026-12-18T15:55:10.061168+00:00",
+      "elapsed_ms": 20025,
+      "tool_call_id": null,
+      "payload": {
+        "est_input_tokens": 2167,
+        "est_output_tokens": 58,
+        "reported_input_tokens": 7439,
+        "reported_output_tokens": 54,
+        "reported_cache_hit_tokens": 6144,
+        "reported_cache_miss_tokens": 1295,
+        "valid_tool_call_count": 1,
+        "invalid_tool_call_count": 0,
+        "latency_ms": 877,
+        "role": "main",
+        "argument_parsing_status": "ok",
+        "finish_reason": "tool_calls",
+        "observed_model_name": "deepseek-flash",
+        "system_fingerprint": "73542ed2c8053d571c85d712aa4ac397",
+        "tool_names": [
+          "search_places"
+        ]
+      }
+    },
+    {
+      "event_id": "ev-3f6af9af89",
+      "seq": 19,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:55:10.066276+00:00",
+      "elapsed_ms": 20030,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "search_places",
+        "repeated": false
+      }
+    },
+    {
+      "event_id": "ev-9cb80c3c68",
+      "seq": 20,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:55:19.519375+00:00",
+      "elapsed_ms": 29484,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 9453,
+        "tool_name": "search_places",
+        "result_status": "ok"
+      }
+    },
+    {
+      "event_id": "ev-6d54429014",
+      "seq": 21,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "state_anchoring",
+      "timestamp_iso": "2026-12-18T15:55:19.527285+00:00",
+      "elapsed_ms": 29492,
+      "tool_call_id": null,
+      "payload": {
+        "anchor_chars": 2037
+      }
+    },
+    {
+      "event_id": "ev-2733e4e954",
+      "seq": 22,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "[private]_guard",
+      "timestamp_iso": "2026-12-18T15:55:19.542396+00:00",
+      "elapsed_ms": 29507,
+      "tool_call_id": null,
+      "payload": {}
+    },
+    {
+      "event_id": "ev-7551211c30",
+      "seq": 23,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_started",
+      "timestamp_iso": "2026-12-18T15:55:19.545890+00:00",
+      "elapsed_ms": 29510,
+      "tool_call_id": null,
+      "payload": {
+        "message_count": 10,
+        "role": "main"
+      }
+    },
+    {
+      "event_id": "ev-a0973c5879",
+      "seq": 24,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_finished",
+      "timestamp_iso": "2026-12-18T15:55:20.321403+00:00",
+      "elapsed_ms": 30286,
+      "tool_call_id": null,
+      "payload": {
+        "est_input_tokens": 3067,
+        "est_output_tokens": 111,
+        "reported_input_tokens": 8384,
+        "reported_output_tokens": 102,
+        "reported_cache_hit_tokens": 6144,
+        "reported_cache_miss_tokens": 2240,
+        "valid_tool_call_count": 2,
+        "invalid_tool_call_count": 0,
+        "latency_ms": 775,
+        "role": "main",
+        "argument_parsing_status": "ok",
+        "finish_reason": "tool_calls",
+        "observed_model_name": "deepseek-flash",
+        "system_fingerprint": "73542ed2c8053d571c85d712aa4ac397",
+        "tool_names": [
+          "search_places",
+          "search_places"
+        ]
+      }
+    },
+    {
+      "event_id": "ev-2d1e9522d2",
+      "seq": 25,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:55:20.326242+00:00",
+      "elapsed_ms": 30291,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "search_places",
+        "repeated": false
+      }
+    },
+    {
+      "event_id": "ev-1aba65aaaa",
+      "seq": 26,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:55:20.327000+00:00",
+      "elapsed_ms": 30291,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "search_places",
+        "repeated": false
+      }
+    },
+    {
+      "event_id": "ev-139bb84e37",
+      "seq": 27,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:55:20.327500+00:00",
+      "elapsed_ms": 30292,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 0,
+        "tool_name": "search_places",
+        "result_status": "blocked"
+      }
+    },
+    {
+      "event_id": "ev-515091d488",
+      "seq": 28,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:55:34.876002+00:00",
+      "elapsed_ms": 44842,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 14551,
+        "tool_name": "search_places",
+        "result_status": "empty"
+      }
+    },
+    {
+      "event_id": "ev-84446c3ec4",
+      "seq": 29,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "state_anchoring",
+      "timestamp_iso": "2026-12-18T15:55:34.883430+00:00",
+      "elapsed_ms": 44849,
+      "tool_call_id": null,
+      "payload": {
+        "anchor_chars": 2037
+      }
+    },
+    {
+      "event_id": "ev-55c3576815",
+      "seq": 30,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "[private]_guard",
+      "timestamp_iso": "2026-12-18T15:55:34.896641+00:00",
+      "elapsed_ms": 44862,
+      "tool_call_id": null,
+      "payload": {}
+    },
+    {
+      "event_id": "ev-9a47920e39",
+      "seq": 31,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_started",
+      "timestamp_iso": "2026-12-18T15:55:34.900843+00:00",
+      "elapsed_ms": 44867,
+      "tool_call_id": null,
+      "payload": {
+        "message_count": 13,
+        "role": "main"
+      }
+    },
+    {
+      "event_id": "ev-a2e5d05c58",
+      "seq": 32,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_finished",
+      "timestamp_iso": "2026-12-18T15:55:35.594090+00:00",
+      "elapsed_ms": 45560,
+      "tool_call_id": null,
+      "payload": {
+        "est_input_tokens": 3580,
+        "est_output_tokens": 52,
+        "reported_input_tokens": 8937,
+        "reported_output_tokens": 40,
+        "reported_cache_hit_tokens": 6144,
+        "reported_cache_miss_tokens": 2793,
+        "valid_tool_call_count": 1,
+        "invalid_tool_call_count": 0,
+        "latency_ms": 693,
+        "role": "main",
+        "argument_parsing_status": "ok",
+        "finish_reason": "tool_calls",
+        "observed_model_name": "deepseek-flash",
+        "system_fingerprint": "73542ed2c8053d571c85d712aa4ac397",
+        "tool_names": [
+          "read_research_evidence"
+        ]
+      }
+    },
+    {
+      "event_id": "ev-1bdbcce3ee",
+      "seq": 33,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:55:35.599120+00:00",
+      "elapsed_ms": 45565,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "read_research_evidence",
+        "repeated": false
+      }
+    },
+    {
+      "event_id": "ev-d09f1ca584",
+      "seq": 34,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:55:35.600026+00:00",
+      "elapsed_ms": 45566,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 0,
+        "tool_name": "read_research_evidence"
+      }
+    },
+    {
+      "event_id": "ev-2908652569",
+      "seq": 35,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "state_anchoring",
+      "timestamp_iso": "2026-12-18T15:55:35.608087+00:00",
+      "elapsed_ms": 45574,
+      "tool_call_id": null,
+      "payload": {
+        "anchor_chars": 2037
+      }
+    },
+    {
+      "event_id": "ev-e884db9fa4",
+      "seq": 36,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "[private]_guard",
+      "timestamp_iso": "2026-12-18T15:55:35.621452+00:00",
+      "elapsed_ms": 45587,
+      "tool_call_id": null,
+      "payload": {}
+    },
+    {
+      "event_id": "ev-d84e9218e6",
+      "seq": 37,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_started",
+      "timestamp_iso": "2026-12-18T15:55:35.623737+00:00",
+      "elapsed_ms": 45590,
+      "tool_call_id": null,
+      "payload": {
+        "message_count": 15,
+        "role": "main"
+      }
+    },
+    {
+      "event_id": "ev-26756d76df",
+      "seq": 38,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_finished",
+      "timestamp_iso": "2026-12-18T15:55:36.521053+00:00",
+      "elapsed_ms": 46487,
+      "tool_call_id": null,
+      "payload": {
+        "est_input_tokens": 3705,
+        "est_output_tokens": 58,
+        "reported_input_tokens": 9059,
+        "reported_output_tokens": 57,
+        "reported_cache_hit_tokens": 6144,
+        "reported_cache_miss_tokens": 2915,
+        "valid_tool_call_count": 1,
+        "invalid_tool_call_count": 0,
+        "latency_ms": 897,
+        "role": "main",
+        "argument_parsing_status": "ok",
+        "finish_reason": "tool_calls",
+        "observed_model_name": "deepseek-flash",
+        "system_fingerprint": "73542ed2c8053d571c85d712aa4ac397",
+        "tool_names": [
+          "search_places"
+        ]
+      }
+    },
+    {
+      "event_id": "ev-b6156ae791",
+      "seq": 39,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:55:36.525059+00:00",
+      "elapsed_ms": 46491,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "search_places",
+        "repeated": false
+      }
+    },
+    {
+      "event_id": "ev-278019717d",
+      "seq": 40,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:55:45.527421+00:00",
+      "elapsed_ms": 55494,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 9003,
+        "tool_name": "search_places",
+        "result_status": "ok"
+      }
+    },
+    {
+      "event_id": "ev-dbef857824",
+      "seq": 41,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "state_anchoring",
+      "timestamp_iso": "2026-12-18T15:55:45.536751+00:00",
+      "elapsed_ms": 55503,
+      "tool_call_id": null,
+      "payload": {
+        "anchor_chars": 1763
+      }
+    },
+    {
+      "event_id": "ev-472eafe4e6",
+      "seq": 42,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "[private]_guard",
+      "timestamp_iso": "2026-12-18T15:55:45.552941+00:00",
+      "elapsed_ms": 55520,
+      "tool_call_id": null,
+      "payload": {}
+    },
+    {
+      "event_id": "ev-ce371ecd74",
+      "seq": 43,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_started",
+      "timestamp_iso": "2026-12-18T15:55:45.555293+00:00",
+      "elapsed_ms": 55522,
+      "tool_call_id": null,
+      "payload": {
+        "message_count": 17,
+        "role": "main"
+      }
+    },
+    {
+      "event_id": "ev-a8c9f1873e",
+      "seq": 44,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_finished",
+      "timestamp_iso": "2026-12-18T15:55:46.523139+00:00",
+      "elapsed_ms": 56490,
+      "tool_call_id": null,
+      "payload": {
+        "est_input_tokens": 4536,
+        "est_output_tokens": 138,
+        "reported_input_tokens": 9932,
+        "reported_output_tokens": 129,
+        "reported_cache_hit_tokens": 6144,
+        "reported_cache_miss_tokens": 3788,
+        "valid_tool_call_count": 2,
+        "invalid_tool_call_count": 0,
+        "latency_ms": 967,
+        "role": "main",
+        "argument_parsing_status": "ok",
+        "finish_reason": "tool_calls",
+        "observed_model_name": "deepseek-flash",
+        "system_fingerprint": "73542ed2c8053d571c85d712aa4ac397",
+        "tool_names": [
+          "get_place_details",
+          "get_place_details"
+        ]
+      }
+    },
+    {
+      "event_id": "ev-375cfa4daf",
+      "seq": 45,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:55:46.529290+00:00",
+      "elapsed_ms": 56496,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "get_place_details",
+        "repeated": false
+      }
+    },
+    {
+      "event_id": "ev-90f9f20995",
+      "seq": 46,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:55:46.530284+00:00",
+      "elapsed_ms": 56497,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "get_place_details",
+        "repeated": false
+      }
+    },
+    {
+      "event_id": "ev-00e397c3bb",
+      "seq": 47,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:55:46.532185+00:00",
+      "elapsed_ms": 56499,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 2,
+        "tool_name": "get_place_details",
+        "result_status": "web_only_unlocated"
+      }
+    },
+    {
+      "event_id": "ev-67293f2ad7",
+      "seq": 48,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:55:46.533869+00:00",
+      "elapsed_ms": 56501,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 3,
+        "tool_name": "get_place_details",
+        "result_status": "web_only_unlocated"
+      }
+    },
+    {
+      "event_id": "ev-1be7294d64",
+      "seq": 49,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "state_anchoring",
+      "timestamp_iso": "2026-12-18T15:55:46.543160+00:00",
+      "elapsed_ms": 56510,
+      "tool_call_id": null,
+      "payload": {
+        "anchor_chars": 1763
+      }
+    },
+    {
+      "event_id": "ev-881c10dcf9",
+      "seq": 50,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "[private]_guard",
+      "timestamp_iso": "2026-12-18T15:55:46.557589+00:00",
+      "elapsed_ms": 56524,
+      "tool_call_id": null,
+      "payload": {}
+    },
+    {
+      "event_id": "ev-b07d117fda",
+      "seq": 51,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_started",
+      "timestamp_iso": "2026-12-18T15:55:46.559824+00:00",
+      "elapsed_ms": 56527,
+      "tool_call_id": null,
+      "payload": {
+        "message_count": 20,
+        "role": "main"
+      }
+    },
+    {
+      "event_id": "ev-f25d5c0974",
+      "seq": 52,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_finished",
+      "timestamp_iso": "2026-12-18T15:55:47.445566+00:00",
+      "elapsed_ms": 57412,
+      "tool_call_id": null,
+      "payload": {
+        "est_input_tokens": 4873,
+        "est_output_tokens": 129,
+        "reported_input_tokens": 10294,
+        "reported_output_tokens": 119,
+        "reported_cache_hit_tokens": 6144,
+        "reported_cache_miss_tokens": 4150,
+        "valid_tool_call_count": 2,
+        "invalid_tool_call_count": 0,
+        "latency_ms": 885,
+        "role": "main",
+        "argument_parsing_status": "ok",
+        "finish_reason": "tool_calls",
+        "observed_model_name": "deepseek-flash",
+        "system_fingerprint": "73542ed2c8053d571c85d712aa4ac397",
+        "tool_names": [
+          "search_web",
+          "search_web"
+        ]
+      }
+    },
+    {
+      "event_id": "ev-93e3474983",
+      "seq": 53,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:55:47.451593+00:00",
+      "elapsed_ms": 57418,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "search_web",
+        "repeated": false
+      }
+    },
+    {
+      "event_id": "ev-049834df96",
+      "seq": 54,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:55:47.669113+00:00",
+      "elapsed_ms": 57636,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "search_web",
+        "repeated": false
+      }
+    },
+    {
+      "event_id": "ev-b3b100c8c9",
+      "seq": 55,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:55:47.669644+00:00",
+      "elapsed_ms": 57637,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 0,
+        "tool_name": "search_web",
+        "result_status": "blocked"
+      }
+    },
+    {
+      "event_id": "ev-67e92f1cc9",
+      "seq": 56,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:55:48.230732+00:00",
+      "elapsed_ms": 58198,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 779,
+        "tool_name": "search_web",
+        "result_status": "ok"
+      }
+    },
+    {
+      "event_id": "ev-d5ba0348b0",
+      "seq": 57,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "state_anchoring",
+      "timestamp_iso": "2026-12-18T15:55:48.241085+00:00",
+      "elapsed_ms": 58208,
+      "tool_call_id": null,
+      "payload": {
+        "anchor_chars": 1763
+      }
+    },
+    {
+      "event_id": "ev-f61edac599",
+      "seq": 58,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "[private]_guard",
+      "timestamp_iso": "2026-12-18T15:55:48.257384+00:00",
+      "elapsed_ms": 58224,
+      "tool_call_id": null,
+      "payload": {}
+    },
+    {
+      "event_id": "ev-bbe2e15d2e",
+      "seq": 59,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_started",
+      "timestamp_iso": "2026-12-18T15:55:48.259752+00:00",
+      "elapsed_ms": 58227,
+      "tool_call_id": null,
+      "payload": {
+        "message_count": 23,
+        "role": "main"
+      }
+    },
+    {
+      "event_id": "ev-567593c27b",
+      "seq": 60,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_finished",
+      "timestamp_iso": "2026-12-18T15:55:49.077573+00:00",
+      "elapsed_ms": 59045,
+      "tool_call_id": null,
+      "payload": {
+        "est_input_tokens": 6221,
+        "est_output_tokens": 64,
+        "reported_input_tokens": 11685,
+        "reported_output_tokens": 62,
+        "reported_cache_hit_tokens": 6144,
+        "reported_cache_miss_tokens": 5541,
+        "valid_tool_call_count": 1,
+        "invalid_tool_call_count": 0,
+        "latency_ms": 817,
+        "role": "main",
+        "argument_parsing_status": "ok",
+        "finish_reason": "tool_calls",
+        "observed_model_name": "deepseek-flash",
+        "system_fingerprint": "73542ed2c8053d571c85d712aa4ac397",
+        "tool_names": [
+          "search_web"
+        ]
+      }
+    },
+    {
+      "event_id": "ev-f449c32100",
+      "seq": 61,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:55:49.082062+00:00",
+      "elapsed_ms": 59049,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "search_web",
+        "repeated": false
+      }
+    },
+    {
+      "event_id": "ev-9f763d029e",
+      "seq": 62,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:55:49.082623+00:00",
+      "elapsed_ms": 59050,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 0,
+        "tool_name": "search_web",
+        "result_status": "blocked"
+      }
+    },
+    {
+      "event_id": "ev-a2c664a548",
+      "seq": 63,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "state_anchoring",
+      "timestamp_iso": "2026-12-18T15:55:49.092786+00:00",
+      "elapsed_ms": 59060,
+      "tool_call_id": null,
+      "payload": {
+        "anchor_chars": 1749
+      }
+    },
+    {
+      "event_id": "ev-1d3ba73221",
+      "seq": 64,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "[private]_guard",
+      "timestamp_iso": "2026-12-18T15:55:49.107903+00:00",
+      "elapsed_ms": 59075,
+      "tool_call_id": null,
+      "payload": {}
+    },
+    {
+      "event_id": "ev-07b9f12048",
+      "seq": 65,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_started",
+      "timestamp_iso": "2026-12-18T15:55:49.110584+00:00",
+      "elapsed_ms": 59078,
+      "tool_call_id": null,
+      "payload": {
+        "message_count": 25,
+        "role": "main"
+      }
+    },
+    {
+      "event_id": "ev-0c1408b1b8",
+      "seq": 66,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_finished",
+      "timestamp_iso": "2026-12-18T15:55:49.895117+00:00",
+      "elapsed_ms": 59862,
+      "tool_call_id": null,
+      "payload": {
+        "est_input_tokens": 6450,
+        "est_output_tokens": 62,
+        "reported_input_tokens": 11928,
+        "reported_output_tokens": 61,
+        "reported_cache_hit_tokens": 6144,
+        "reported_cache_miss_tokens": 5784,
+        "valid_tool_call_count": 1,
+        "invalid_tool_call_count": 0,
+        "latency_ms": 784,
+        "role": "main",
+        "argument_parsing_status": "ok",
+        "finish_reason": "tool_calls",
+        "observed_model_name": "deepseek-flash",
+        "system_fingerprint": "73542ed2c8053d571c85d712aa4ac397",
+        "tool_names": [
+          "search_web"
+        ]
+      }
+    },
+    {
+      "event_id": "ev-1b2f291208",
+      "seq": 67,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:55:49.899746+00:00",
+      "elapsed_ms": 59867,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "search_web",
+        "repeated": true
+      }
+    },
+    {
+      "event_id": "ev-e0abdf2e4f",
+      "seq": 68,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:55:49.900278+00:00",
+      "elapsed_ms": 59867,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 0,
+        "tool_name": "search_web",
+        "result_status": "blocked"
+      }
+    },
+    {
+      "event_id": "ev-4b2e63f99e",
+      "seq": 69,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "state_anchoring",
+      "timestamp_iso": "2026-12-18T15:55:49.910824+00:00",
+      "elapsed_ms": 59878,
+      "tool_call_id": null,
+      "payload": {
+        "anchor_chars": 1749
+      }
+    },
+    {
+      "event_id": "ev-9584dccbf7",
+      "seq": 70,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "[private]_guard",
+      "timestamp_iso": "2026-12-18T15:55:49.926229+00:00",
+      "elapsed_ms": 59893,
+      "tool_call_id": null,
+      "payload": {}
+    },
+    {
+      "event_id": "ev-15a8a5426c",
+      "seq": 71,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_started",
+      "timestamp_iso": "2026-12-18T15:55:49.928585+00:00",
+      "elapsed_ms": 59896,
+      "tool_call_id": null,
+      "payload": {
+        "message_count": 27,
+        "role": "main"
+      }
+    },
+    {
+      "event_id": "ev-0417d5fe32",
+      "seq": 72,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_finished",
+      "timestamp_iso": "2026-12-18T15:55:50.755948+00:00",
+      "elapsed_ms": 60723,
+      "tool_call_id": null,
+      "payload": {
+        "est_input_tokens": 6679,
+        "est_output_tokens": 62,
+        "reported_input_tokens": 12173,
+        "reported_output_tokens": 61,
+        "reported_cache_hit_tokens": 6144,
+        "reported_cache_miss_tokens": 6029,
+        "valid_tool_call_count": 1,
+        "invalid_tool_call_count": 0,
+        "latency_ms": 827,
+        "role": "main",
+        "argument_parsing_status": "ok",
+        "finish_reason": "tool_calls",
+        "observed_model_name": "deepseek-flash",
+        "system_fingerprint": "73542ed2c8053d571c85d712aa4ac397",
+        "tool_names": [
+          "search_web"
+        ]
+      }
+    },
+    {
+      "event_id": "ev-a8d0b5c90e",
+      "seq": 73,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:55:50.760618+00:00",
+      "elapsed_ms": 60728,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "search_web",
+        "repeated": true
+      }
+    },
+    {
+      "event_id": "ev-bf7b272d97",
+      "seq": 74,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:55:50.761197+00:00",
+      "elapsed_ms": 60728,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 0,
+        "tool_name": "search_web",
+        "result_status": "blocked"
+      }
+    },
+    {
+      "event_id": "ev-9daf9158f9",
+      "seq": 75,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "state_anchoring",
+      "timestamp_iso": "2026-12-18T15:55:50.772128+00:00",
+      "elapsed_ms": 60739,
+      "tool_call_id": null,
+      "payload": {
+        "anchor_chars": 1748
+      }
+    },
+    {
+      "event_id": "ev-7b002df4d7",
+      "seq": 76,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "[private]_guard",
+      "timestamp_iso": "2026-12-18T15:55:50.789571+00:00",
+      "elapsed_ms": 60757,
+      "tool_call_id": null,
+      "payload": {}
+    },
+    {
+      "event_id": "ev-e8d728192b",
+      "seq": 77,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_started",
+      "timestamp_iso": "2026-12-18T15:55:50.792030+00:00",
+      "elapsed_ms": 60759,
+      "tool_call_id": null,
+      "payload": {
+        "message_count": 29,
+        "role": "main"
+      }
+    },
+    {
+      "event_id": "ev-141f95e08b",
+      "seq": 78,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "model_attempt_finished",
+      "timestamp_iso": "2026-12-18T15:55:51.401315+00:00",
+      "elapsed_ms": 61369,
+      "tool_call_id": null,
+      "payload": {
+        "est_input_tokens": 6908,
+        "est_output_tokens": 63,
+        "reported_input_tokens": 12418,
+        "reported_output_tokens": 61,
+        "reported_cache_hit_tokens": 6144,
+        "reported_cache_miss_tokens": 6274,
+        "valid_tool_call_count": 1,
+        "invalid_tool_call_count": 0,
+        "latency_ms": 609,
+        "role": "main",
+        "argument_parsing_status": "ok",
+        "finish_reason": "tool_calls",
+        "observed_model_name": "deepseek-flash",
+        "system_fingerprint": "73542ed2c8053d571c85d712aa4ac397",
+        "tool_names": [
+          "search_web"
+        ]
+      }
+    },
+    {
+      "event_id": "ev-5be40f5470",
+      "seq": 79,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_requested",
+      "timestamp_iso": "2026-12-18T15:55:51.406336+00:00",
+      "elapsed_ms": 61374,
+      "tool_call_id": null,
+      "payload": {
+        "tool_name": "search_web",
+        "repeated": false
+      }
+    },
+    {
+      "event_id": "ev-90fd77683b",
+      "seq": 80,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "tool_call_finished",
+      "timestamp_iso": "2026-12-18T15:55:52.257309+00:00",
+      "elapsed_ms": 62225,
+      "tool_call_id": null,
+      "payload": {
+        "latency_ms": 851,
+        "tool_name": "search_web",
+        "result_status": "ok"
+      }
+    },
+    {
+      "event_id": "ev-080b5ea16a",
+      "seq": 81,
+      "run_id": "1af15f9f56ef4fb9a7cc6a3fa98878cc",
+      "event_type": "finalization",
+      "timestamp_iso": "2026-12-18T15:55:52.285697+00:00",
+      "elapsed_ms": 62253,
+      "tool_call_id": null,
+      "payload": {
+        "error_count": 1,
+        "termination_reason": "[private]_exhausted",
+        "termination_detail": "main_model_call_limit",
+        "is_valid": false
+      }
+    }
+  ],
+  "observer_errors": [],
+  "outbound_safety_leaks": [],
+  "model_metadata": {
+    "model_names": [
+      "deepseek-flash"
+    ],
+    "system_fingerprints": [
+      "73542ed2c8053d571c85d712aa4ac397"
+    ]
+  },
+  "projection_redacted": true,
+  "limitations": [
+    "Free-form output and validation messages are omitted.",
+    "Original private text and provider billing are unavailable."
+  ]
+}

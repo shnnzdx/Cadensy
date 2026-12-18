@@ -1,0 +1,129 @@
+{
+  "main_model_attempts": 12,
+  "summary_model_attempts": 0,
+  "tokens": {
+    "reported_input_tokens": 115788,
+    "reported_output_tokens": 919
+  },
+  "token_usage_complete": true,
+  "tool_sequence": [
+    "get_trip_planning_brief",
+    "update_planning_skeleton",
+    "search_places",
+    "search_places",
+    "search_places",
+    "search_places",
+    "read_research_evidence",
+    "search_places",
+    "get_place_details",
+    "get_place_details",
+    "search_web",
+    "search_web",
+    "search_web",
+    "search_web",
+    "search_web",
+    "search_web"
+  ],
+  "repeated_tool_requests": 2,
+  "tool_errors": 5,
+  "draft_creation_count": 0,
+  "draft_update_count": 0,
+  "draft_updates": 0,
+  "first_draft_ms": null,
+  "first_valid_draft_ms": null,
+  "validation_attempts": 0,
+  "provider_http_requests": 14,
+  "provider_http_by_stage": {
+    "geocoding": 6,
+    "places": 6,
+    "search": 2
+  },
+  "provider_latency_ms": 50173.67,
+  "remaining": {
+    "main": 0,
+    "summary": 3,
+    "tools": 8
+  },
+  "outcome": "incomplete",
+  "termination_reason": "budget_exhausted",
+  "termination_detail": "main_model_call_limit",
+  "completion_checks": [
+    {
+      "code": "REQUIRED_ACTIVITY",
+      "status": "insufficient_data"
+    },
+    {
+      "code": "REQUIRED_ACTIVITY",
+      "status": "insufficient_data"
+    },
+    {
+      "code": "REQUIRED_FACT",
+      "status": "insufficient_data"
+    },
+    {
+      "code": "REQUIRED_FACT",
+      "status": "insufficient_data"
+    },
+    {
+      "code": "REQUIRED_FACT",
+      "status": "insufficient_data"
+    },
+    {
+      "code": "REQUIRED_FACT",
+      "status": "insufficient_data"
+    }
+  ],
+  "validation_error_codes": [
+    "MISSING_DRAFT"
+  ],
+  "unmet_completion_codes": [
+    "REQUIRED_ACTIVITY",
+    "REQUIRED_ACTIVITY",
+    "REQUIRED_FACT",
+    "REQUIRED_FACT",
+    "REQUIRED_FACT",
+    "REQUIRED_FACT"
+  ],
+  "runtime_metrics": {
+    "retries": 0,
+    "failovers": 0,
+    "budget_exhausted": true,
+    "remaining_place_queries": 0,
+    "remaining_route_queries": 8,
+    "remaining_search_requests": 4,
+    "remaining_extract_requests": 4
+  },
+  "status": "REVIEW_PENDING",
+  "estimated_model_cost_usd": {
+    "off_peak_usd": 0.007533168,
+    "peak_usd": 0.015066336
+  },
+  "independent_quality": "unknown",
+  "provider_billing_usd": null,
+  "completion_requirements": [
+    {
+      "kind": "activity",
+      "fact_type": null
+    },
+    {
+      "kind": "activity",
+      "fact_type": null
+    },
+    {
+      "kind": "fact",
+      "fact_type": "opening_hours"
+    },
+    {
+      "kind": "fact",
+      "fact_type": "price"
+    },
+    {
+      "kind": "fact",
+      "fact_type": "opening_hours"
+    },
+    {
+      "kind": "fact",
+      "fact_type": "price"
+    }
+  ]
+}
