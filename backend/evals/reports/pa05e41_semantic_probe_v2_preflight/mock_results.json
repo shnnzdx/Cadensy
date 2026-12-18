@@ -1,0 +1,29 @@
+{
+  "mock_requests": 3,
+  "external_connection_attempts": 0,
+  "requested_models": [
+    "deepseek-flash",
+    "deepseek-flash",
+    "deepseek-flash"
+  ],
+  "response_models": [
+    "deepseek-flash",
+    "DeepSeek-V4.1-Flash-1214",
+    "deepseek-flash"
+  ],
+  "identity_statuses": [
+    "exact",
+    "owner_declared_alias",
+    "exact"
+  ],
+  "scheduling_ready": 3,
+  "v1_included": false,
+  "evidence_type": "mock transport through V2 runner; no real requests",
+  "real_model_requests": 0,
+  "v1_reference": "../pa05e41_semantic_probe_evidence_v1/summary.json",
+  "v1_statistics": {
+    "requests": 1,
+    "scheduling_ready": 0,
+    "included_in_v2": false
+  }
+}

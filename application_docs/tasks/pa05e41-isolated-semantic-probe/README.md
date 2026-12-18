@@ -32,3 +32,11 @@ The execution runner enforces the frozen manifest, an exclusive output directory
 The Owner selected `deepseek-flash` for subsequent requests. The official DeepSeek endpoint now normalizes retired Flash identifiers to this name, including existing local environment settings. Custom compatible endpoints retain their explicitly configured model IDs.
 
 The [revised preflight](../../../backend/evals/reports/pa05e41_semantic_probe_preflight_v2/candidate_manifest.json) and [adapter configuration](../../../backend/evals/planner/pa05e41_flash_config.py) use the canonical name. The prior run, frozen manifest and stop decision remain unchanged. The revised candidate is not authorized and no further real request was made.
+
+## V2 runner and preflight
+
+The [V2 runner](../../../backend/evals/planner/pa05e41_semantic_probe_v2.py) uses the canonical adapter and a new `pa05e41_semantic_probe_live_v2` directory. It never reopens V1. It records sanitized requested and response model names from the HTTP boundary. Unexpected or unavailable response identifiers stop the run. The Owner-declared deployed name `DeepSeek-V4.1-Flash-1214` is classified separately from an exact match.
+
+The [V2 manifest and mock results](../../../backend/evals/reports/pa05e41_semantic_probe_v2_preflight/) retain the original prompt, schema, input and parameters. Mock Transport exercises the same runner path as live execution. V1 remains a separate historical sample of one request, with zero scheduling-ready proposals. V2 statistics exclude it.
+
+The V2 candidate remains `PREFLIGHT_ONLY / NOT_AUTHORIZED`. No V2 live directory was created. Three independent real requests require a new Owner authorization and reviewed commit. A timeout consumes a slot and does not trigger a retry.
