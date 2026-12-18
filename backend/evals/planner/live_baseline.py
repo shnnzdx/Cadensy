@@ -165,6 +165,21 @@ class _GeoapifyFailover:
             self._fallback()
             return getattr(self.backup, method)(**kwargs)
 
+    def _exact(self, method, **kwargs):
+        from app.agents.planner_agent.providers import ProviderUnavailableError
+        lookup = getattr(self.primary, method, None)
+        if not callable(lookup):
+            raise ProviderUnavailableError(self.provider_name, "exact_lookup_unsupported",
+                "Primary provider does not support exact lookup.")
+        # Exact lookup never rotates keys or falls back after an error.
+        return lookup(**kwargs)
+
+    def lookup_exact(self, **kwargs):
+        return self._exact("lookup_exact", **kwargs)
+
+    async def alookup_exact(self, **kwargs):
+        return await self._exact("alookup_exact", **kwargs)
+
     async def asearch_places(self, **kwargs):
         return await self._async("asearch_places", **kwargs)
 

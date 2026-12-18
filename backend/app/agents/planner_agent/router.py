@@ -45,6 +45,7 @@ from .providers import (
     ProviderError,
     ProviderRateLimitError,
     ProviderTimeoutError,
+    ProviderUnavailableError,
     RawWebHit,
     WebExtractProvider,
     WebSearchProvider,
@@ -147,7 +148,9 @@ class AdaptiveResearchRouter:
         self._extract_cache: dict[tuple[str, str], ExtractedPage] = {}
         self._route_cache: dict[tuple[Any, ...], RouteEvidence] = {}
         self._exact_cache: dict[tuple[str, str], tuple[PlaceEvidence, ...]] = {}
+        self._exact_observed: dict[tuple[str, str], tuple[PlaceEvidence, ...]] = {}
         self._exact_pending: dict[tuple[str, str], Future] = {}
+        self._exact_reserved: set[tuple[str, str]] = set()
         self._ambiguous_exact_ids: set[str] = set()
         # Track which providers already ran for a normalized query (for supplementary mode)
         self._providers_tried_by_query: dict[str, list[str]] = {}
@@ -181,46 +184,75 @@ class AdaptiveResearchRouter:
         destination = sanitize_and_guard_outbound_query(destination, protected_registry=self._protected)
         return name.casefold(), destination.casefold()
 
-    def _begin_exact(self, key, local):
-        match = resolve_web_candidate_to_places(candidate_name=key[0], destination=key[1],
-                                                known_places=local, require_entity_evidence=True)
+    def _begin_exact(self, key, local, method):
         with self._lock:
-            if key in self._exact_cache:
-                self.usage.cache_hits += 1
-                return False, self._exact_cache[key]
+            observed = self._merge_exact(self._exact_observed.get(key, ()),
+                                         self._exact_cache.get(key, ()), local)
+            match = resolve_web_candidate_to_places(candidate_name=key[0], destination=key[1],
+                known_places=observed, require_entity_evidence=True)
+            if key in self._exact_pending:
+                self._exact_observed[key] = observed
+                return False, self._exact_pending[key]
             if match.status in (EntityResolutionStatus.RESOLVED, EntityResolutionStatus.AMBIGUOUS):
+                self._exact_observed[key] = observed
                 if match.status == EntityResolutionStatus.AMBIGUOUS:
                     self._ambiguous_exact_ids.update(match.candidate_place_ids)
+                    self._exact_cache.pop(key, None)
                 self.usage.cache_hits += 1
-                return False, tuple(local)
-            if key in self._exact_pending:
-                return False, self._exact_pending[key]
+                return False, observed
             if self._geo_provider is None or self._geo_provider.provider_name in self.usage.disabled_providers:
                 return False, ()
-            if self.usage.place_queries >= self._budget.max_place_queries:
+            if not callable(getattr(self._geo_provider, method, None)):
+                return False, ProviderUnavailableError(self._geo_provider.provider_name, "exact_lookup_unsupported",
+                    "Configured provider does not support exact lookup. Select a compatible adapter.")
+            if self.usage.place_queries + len(self._exact_reserved) >= self._budget.max_place_queries:
                 return False, None
-            self.usage.place_queries += 1
+            self._exact_reserved.add(key)
             future = Future()
+            self._exact_observed[key] = observed
             self._exact_pending[key] = future
             return True, future
 
+    @staticmethod
+    def _merge_exact(*groups):
+        # Keep conflicting records even when they share a provider ID.
+        merged = []
+        for group in groups:
+            for place in group:
+                if place not in merged:
+                    merged.append(place)
+        return tuple(merged)
+
     def _finish_exact(self, key, future, result):
         places, errors, status = result
-        match = resolve_web_candidate_to_places(candidate_name=key[0], destination=key[1],
-                                                known_places=places, require_entity_evidence=True)
-        if status == "ok":
-            result = self._exact_immediate(places, key)
         with self._lock:
+            observed = self._merge_exact(self._exact_observed.get(key, ()), places)
+            match = resolve_web_candidate_to_places(candidate_name=key[0], destination=key[1],
+                known_places=observed, require_entity_evidence=True)
+            self._exact_observed[key] = observed
+            if status == "ok":
+                result = self._exact_immediate(observed, key)
             if match.status == EntityResolutionStatus.AMBIGUOUS:
                 self._ambiguous_exact_ids.update(match.candidate_place_ids)
-            if status == "ok" and match.status == EntityResolutionStatus.RESOLVED and self._can_commit():
+                self._exact_cache.pop(key, None)
+            if status == "ok" and result[2] == "ok" and self._can_commit():
                 self._exact_cache[key] = result[0]
+            self._exact_reserved.discard(key)
             self._exact_pending.pop(key, None)
             future.set_result(result)
         return result
 
-    @staticmethod
-    def _exact_immediate(value, key):
+    def _start_exact(self, key):
+        with self._lock:
+            self._exact_reserved.remove(key)
+            if self.usage.place_queries >= self._budget.max_place_queries:
+                return False
+            self.usage.place_queries += 1
+            return True
+
+    def _exact_immediate(self, value, key):
+        if isinstance(value, ProviderError):
+            return (), [{"provider": value.provider, "code": value.code, "message": value.message}], "empty"
         if value is None:
             return (), [{"code": "budget_exceeded", "message": "Place research budget exhausted."}], "budget_exceeded"
         match = resolve_web_candidate_to_places(candidate_name=key[0], destination=key[1],
@@ -228,8 +260,17 @@ class AdaptiveResearchRouter:
         if match.status == EntityResolutionStatus.AMBIGUOUS:
             return tuple(value), [], "ambiguous"
         if match.status == EntityResolutionStatus.RESOLVED:
+            if self.exact_identity_blocked(match.matched_place_id):
+                return tuple(value), [], "ambiguous"
             return tuple(p for p in value if p.place_id == match.matched_place_id), [], "ok"
         return (), [], "empty"
+
+    def reject_exact_identity(self, place_ids):
+        with self._lock:
+            self._ambiguous_exact_ids.update(place_ids)
+
+    def exact_identity_blocked(self, place_id):
+        return place_id in self._ambiguous_exact_ids
 
     def _exact_error(self, exc):
         if isinstance(exc, ProviderAuthError):
@@ -246,7 +287,7 @@ class AdaptiveResearchRouter:
                 and -90 <= coordinates[2] <= 90 and -180 <= coordinates[3] <= 180
                 and coordinates[:2] != coordinates[2:])
 
-    def _lookup_exact(self, name, destination):
+    def _lookup_exact(self, name, destination, known_places=()):
         try:
             key = self._exact_key(name, destination)
         except SecurityBoundaryError as exc:
@@ -254,11 +295,18 @@ class AdaptiveResearchRouter:
             return (), [{"code": exc.code, "message": exc.message}], "blocked"
         timeout = self._effective_http_timeout()
         local = self._place_reader.search_places(destination=destination, query=name, limit=10) if self._place_reader else ()
-        owner, value = self._begin_exact(key, local)
+        local = self._merge_exact(known_places, local)
+        owner, value = self._begin_exact(key, local, "lookup_exact")
         if not owner:
             return value.result() if isinstance(value, Future) else self._exact_immediate(value, key)
         try:
-            places = self._geo_provider.lookup_exact(entity_name=" ".join(name.split()),
+            lookup = getattr(self._geo_provider, "lookup_exact", None)
+            if not callable(lookup):
+                raise ProviderUnavailableError(self._geo_provider.provider_name, "exact_lookup_unsupported",
+                    "Configured provider does not support exact lookup. Select a compatible adapter.")
+            if not self._start_exact(key):
+                return self._finish_exact(key, value, self._exact_immediate(None, key))
+            places = lookup(entity_name=" ".join(name.split()),
                                                     destination=" ".join(destination.split()), timeout_seconds=timeout)
             result = (places, [], "ok" if places else "empty")
         except ProviderError as exc:
@@ -268,7 +316,7 @@ class AdaptiveResearchRouter:
             raise
         return self._finish_exact(key, value, result)
 
-    async def _alookup_exact(self, name, destination):
+    async def _alookup_exact(self, name, destination, known_places=()):
         try:
             key = self._exact_key(name, destination)
         except SecurityBoundaryError as exc:
@@ -282,7 +330,8 @@ class AdaptiveResearchRouter:
                 return self._place_reader.search_places(destination=destination, query=name, limit=10)
             local = (await self._lifecycle.run_sync_db(read_local) if self._lifecycle is not None
                      else await asyncio.to_thread(read_local))
-        owner, value = self._begin_exact(key, local)
+        local = self._merge_exact(known_places, local)
+        owner, value = self._begin_exact(key, local, "alookup_exact")
         if not owner:
             if isinstance(value, Future):
                 return await asyncio.shield(asyncio.wrap_future(value))
@@ -291,7 +340,13 @@ class AdaptiveResearchRouter:
             sem = self._lifecycle.get_io_semaphore() if self._lifecycle is not None else asyncio.Semaphore(4)
             async with sem:
                 timeout = self._effective_http_timeout()
-                places = await asyncio.wait_for(self._geo_provider.alookup_exact(
+                lookup = getattr(self._geo_provider, "alookup_exact", None)
+                if not callable(lookup):
+                    raise ProviderUnavailableError(self._geo_provider.provider_name, "exact_lookup_unsupported",
+                        "Configured provider does not support async exact lookup. Select a compatible adapter.")
+                if not self._start_exact(key):
+                    return self._finish_exact(key, value, self._exact_immediate(None, key))
+                places = await asyncio.wait_for(lookup(
                     entity_name=" ".join(name.split()), destination=" ".join(destination.split()),
                     timeout_seconds=timeout), timeout=timeout)
             result = (places, [], "ok" if places else "empty")
@@ -1520,9 +1575,10 @@ class AdaptiveResearchRouter:
         radius_m: int | None = None,
         limit: int = 12,
         exact_name: bool = False,
+        known_places: Sequence[PlaceEvidence] = (),
     ) -> tuple[tuple[PlaceEvidence, ...], list[dict[str, str]], str]:
         if exact_name and self.exact_lookup_enabled:
-            return self._lookup_exact(query, destination)
+            return self._lookup_exact(query, destination, known_places)
         try:
             self._guard_place_filters(category, tags)
         except SecurityBoundaryError as exc:
@@ -1748,10 +1804,11 @@ class AdaptiveResearchRouter:
         radius_m: int | None = None,
         limit: int = 12,
         exact_name: bool = False,
+        known_places: Sequence[PlaceEvidence] = (),
     ) -> tuple[tuple[PlaceEvidence, ...], list[dict[str, str]], str]:
         """Native async place discovery: bounded sync cache reader + async Geoapify (FIX-01)."""
         if exact_name and self.exact_lookup_enabled:
-            return await self._alookup_exact(query, destination)
+            return await self._alookup_exact(query, destination, known_places)
         if self._lifecycle is not None:
             self._lifecycle.check_active()
         try:

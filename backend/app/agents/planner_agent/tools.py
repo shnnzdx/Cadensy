@@ -50,6 +50,7 @@ from .contracts import (
     DraftActivity,
     DraftDay,
     DraftItinerary,
+    EntityResolutionStatus,
     PlanningDayIntent,
     PlanningSkeleton,
     pace_planning_considerations,
@@ -228,6 +229,8 @@ class GetPlaceDetailsArgs(BaseModel):
         default=None,
         description="Optional address or district hint to disambiguate entity resolution.",
     )
+    latitude_hint: float | None = Field(default=None, description="Optional known latitude for identity verification.")
+    longitude_hint: float | None = Field(default=None, description="Optional known longitude for identity verification.")
     source_url: str | None = Field(
         default=None,
         description="Optional original source URL where candidate_name was discovered.",
@@ -854,6 +857,8 @@ def build_planner_tools(
         fetched: tuple[PlaceEvidence, ...],
         address_hint: str | None,
         source_url: str | None,
+        latitude_hint: float | None,
+        longitude_hint: float | None,
         lookup_errors: list[dict[str, str]],
         lookup_status: str | None,
     ) -> dict[str, Any]:
@@ -863,8 +868,14 @@ def build_planner_tools(
                     candidate_name=candidate_name, destination=brief.destination,
                     known_places=(*workspace.evidence_by_place_id.values(), *fetched),
                     source_url=source_url, require_entity_evidence=True,
+                    address_hint=address_hint, latitude=latitude_hint, longitude=longitude_hint,
                 )
+                if match.navigable and router.exact_identity_blocked(match.matched_place_id):
+                    match = replace(match, status=EntityResolutionStatus.AMBIGUOUS,
+                        matched_place_id=None, navigable=False, coordinates_verified=False,
+                        reason="Conflicting identity evidence was recorded during this run.")
                 if not match.navigable:
+                    router.reject_exact_identity(match.candidate_place_ids)
                     workspace.entity_matches[candidate_name.strip().casefold()] = match
                     return match
             for p in fetched:
@@ -882,6 +893,7 @@ def build_planner_tools(
                 destination=brief.destination,
                 known_places=known,
                 address_hint=address_hint,
+                latitude=latitude_hint, longitude=longitude_hint,
                 source_url=source_url,
                 require_entity_evidence=router.exact_lookup_enabled,
             )
@@ -907,11 +919,12 @@ def build_planner_tools(
             "lookup_errors": lookup_errors,
         }
 
-    def _candidate_has_location(brief, candidate_name, address_hint, source_url):
+    def _candidate_has_location(brief, candidate_name, address_hint, source_url, latitude_hint, longitude_hint):
         match = resolve_web_candidate_to_places(
             candidate_name=candidate_name.strip(), destination=brief.destination,
             known_places=tuple(workspace.evidence_by_place_id.values()),
             address_hint=address_hint, source_url=source_url,
+            latitude=latitude_hint, longitude=longitude_hint,
             require_entity_evidence=router.exact_lookup_enabled,
         )
         return match.navigable
@@ -921,6 +934,8 @@ def build_planner_tools(
         candidate_name: str | None = None,
         address_hint: str | None = None,
         source_url: str | None = None,
+        latitude_hint: float | None = None,
+        longitude_hint: float | None = None,
     ) -> dict[str, Any]:
         workspace.tool_call_names.append("get_place_details")
         brief = _ensure_brief()
@@ -941,12 +956,15 @@ def build_planner_tools(
         if candidate_name and candidate_name.strip():
             fetched: tuple[PlaceEvidence, ...] = ()
             lookup_errors, lookup_status = [], None
-            if not _candidate_has_location(brief, candidate_name, address_hint, source_url):
+            if router.exact_lookup_enabled or not _candidate_has_location(
+                brief, candidate_name, address_hint, source_url, latitude_hint, longitude_hint
+            ):
                 fetched, lookup_errors, lookup_status = router.search_places(
                     destination=brief.destination,
                     query=candidate_name.strip(),
                     exact_name=True,
                     limit=10,
+                    known_places=tuple(workspace.evidence_by_place_id.values()),
                 )
             return _resolve_and_commit_candidate(
                 brief=brief,
@@ -954,6 +972,7 @@ def build_planner_tools(
                 fetched=fetched,
                 address_hint=address_hint,
                 source_url=source_url,
+                latitude_hint=latitude_hint, longitude_hint=longitude_hint,
                 lookup_errors=lookup_errors,
                 lookup_status=lookup_status,
             )
@@ -968,6 +987,8 @@ def build_planner_tools(
         candidate_name: str | None = None,
         address_hint: str | None = None,
         source_url: str | None = None,
+        latitude_hint: float | None = None,
+        longitude_hint: float | None = None,
     ) -> dict[str, Any]:
         workspace.tool_call_names.append("get_place_details")
         brief = _ensure_brief()
@@ -988,12 +1009,15 @@ def build_planner_tools(
         if candidate_name and candidate_name.strip():
             fetched: tuple[PlaceEvidence, ...] = ()
             lookup_errors, lookup_status = [], None
-            if not _candidate_has_location(brief, candidate_name, address_hint, source_url):
+            if router.exact_lookup_enabled or not _candidate_has_location(
+                brief, candidate_name, address_hint, source_url, latitude_hint, longitude_hint
+            ):
                 fetched, lookup_errors, lookup_status = await router.asearch_places(
                     destination=brief.destination,
                     query=candidate_name.strip(),
                     exact_name=True,
                     limit=10,
+                    known_places=tuple(workspace.evidence_by_place_id.values()),
                 )
             return _resolve_and_commit_candidate(
                 brief=brief,
@@ -1001,6 +1025,7 @@ def build_planner_tools(
                 fetched=fetched,
                 address_hint=address_hint,
                 source_url=source_url,
+                latitude_hint=latitude_hint, longitude_hint=longitude_hint,
                 lookup_errors=lookup_errors,
                 lookup_status=lookup_status,
             )
@@ -1331,6 +1356,11 @@ def build_planner_tools(
         }
 
     def _route_endpoint(place_id: str) -> PlaceEvidence | Any | None:
+        if router.exact_lookup_enabled and any(
+            not match.navigable and place_id in match.candidate_place_ids
+            for match in workspace.entity_matches.values()
+        ):
+            return None
         place = workspace.evidence_by_place_id.get(place_id)
         if place is not None and place.provenance.verified:
             return place

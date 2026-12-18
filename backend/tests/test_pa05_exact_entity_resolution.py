@@ -179,7 +179,8 @@ def test_verified_local_cache_and_unrelated_cache():
             return self.places
     cached, _, _, calls = setup_router(reader=Reader([place]))
     assert resolve(lookup(cached)[0]).navigable and not calls
-    unrelated = replace(place, name="Unrelated", aliases=())
+    unrelated = replace(place, place_id="geoapify:unrelated", name="Unrelated", aliases=(),
+                        provenance=replace(place.provenance, source_ref="geoapify:unrelated"))
     cached, _, _, calls = setup_router(reader=Reader([unrelated]))
     assert resolve(lookup(cached)[0]).navigable and len(calls) == 1
 

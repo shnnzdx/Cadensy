@@ -40,7 +40,8 @@ def resolve_web_candidate_to_places(
 ) -> PlaceEntityMatch:
     """Resolve a web-discovered place name against verified geographic PlaceEvidence."""
     if require_entity_evidence:
-        return _resolve_with_entity_evidence(candidate_name, destination, known_places, source_url)
+        return _resolve_with_entity_evidence(candidate_name, destination, known_places, source_url,
+                                             address_hint, latitude, longitude)
     norm_target = _normalize_name(candidate_name)
     norm_dest = destination.strip().casefold()
     addr_tokens = _tokens(address_hint or "")
@@ -146,7 +147,18 @@ def _identity_text(value: str | None) -> str:
     return " ".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", value).casefold()))
 
 
-def _resolve_with_entity_evidence(name, destination, places, source_url):
+_ADDRESS_WORDS = {"rd": "road", "st": "street", "ave": "avenue", "blvd": "boulevard",
+                  "ln": "lane", "dr": "drive", "hwy": "highway"}
+# Matches the existing resolver's 350 m proximity threshold. This permits
+# entrance/centroid variation while rejecting materially different locations.
+_IDENTITY_HINT_TOLERANCE_KM = 0.35
+
+
+def _address_words(value):
+    return {_ADDRESS_WORDS.get(word, word) for word in _identity_text(value).split()}
+
+
+def _resolve_with_entity_evidence(name, destination, places, source_url, address_hint, latitude, longitude):
     """Resolve only independently identified POIs. Provider ranking never breaks ties."""
     target = _identity_text(name).removeprefix("the ")
     parts = [_identity_text(part) for part in destination.split(",")]
@@ -156,8 +168,18 @@ def _resolve_with_entity_evidence(name, destination, places, source_url):
     matches = {}
     conflicts = set()
     incomplete = False
+    contradictions = set()
+    invalid_address = address_hint is not None and (
+        not isinstance(address_hint, str) or not _identity_text(address_hint))
+    has_coordinates = latitude is not None or longitude is not None
+    invalid_coordinates = has_coordinates and (
+        type(latitude) not in (int, float) or type(longitude) not in (int, float)
+        or not isfinite(latitude) or not isfinite(longitude)
+        or not -90 <= latitude <= 90 or not -180 <= longitude <= 180)
     for place in places:
         if not isinstance(place, PlaceEvidence):
+            continue
+        if _identity_text(place.destination) != _identity_text(destination):
             continue
         pid = place.place_id
         if not isinstance(pid, str) or not pid.partition(":")[0] or not pid.partition(":")[2].strip():
@@ -173,8 +195,6 @@ def _resolve_with_entity_evidence(name, destination, places, source_url):
                  FactSourceKind.GEOAPIFY_PLACE_DETAILS)
                 or place.provenance.source_ref != pid
                 or not pid.startswith("geoapify:")):
-            continue
-        if _identity_text(place.destination) != _identity_text(destination):
             continue
         names = (place.name, place.local_name, *place.aliases)
         if not target or not any(_identity_text(n).removeprefix("the ") == target for n in names if n):
@@ -216,11 +236,20 @@ def _resolve_with_entity_evidence(name, destination, places, source_url):
         ):
             incomplete = True
             continue
+        if invalid_address or invalid_coordinates:
+            contradictions.add(pid)
+            continue
+        if address_hint and not _address_words(address_hint).issubset(_address_words(place.address)):
+            contradictions.add(pid)
+            continue
+        if latitude is not None and _haversine_km(latitude, longitude, lat, lon) > _IDENTITY_HINT_TOLERANCE_KM:
+            contradictions.add(pid)
+            continue
         matches[pid] = place
     ids = tuple(sorted(matches))
-    if len(ids) > 1 or any(pid in conflicts for pid in ids) or (ids and incomplete):
+    if len(ids) > 1 or any(pid in conflicts for pid in (*ids, *contradictions)) or (ids and incomplete) or contradictions:
         return PlaceEntityMatch(name, EntityResolutionStatus.AMBIGUOUS,
-                                candidate_place_ids=ids, source_url=source_url,
+                                candidate_place_ids=tuple(sorted(set(ids) | contradictions)), source_url=source_url,
                                 reason="Conflicting or multiple matching geographic records.")
     if not ids:
         return PlaceEntityMatch(name, EntityResolutionStatus.WEB_ONLY_UNLOCATED,
@@ -268,4 +297,4 @@ def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
         sin(dlat / 2) ** 2
         + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlng / 2) ** 2
     )
-    return 2 * r * asin(sqrt(a))
+    return 2 * r * asin(sqrt(min(1.0, max(0.0, a))))

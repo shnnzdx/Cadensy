@@ -39,3 +39,30 @@ The offline test run uses MockTransport and blocks external HTTP and DNS. The ta
 Provider response coverage, naming conventions, street availability and result ranking remain unverified in a live setting. Conservative matching can reject legitimate locations. Existing persisted cache records without sufficient identity metadata cannot establish a strict match. The V1 named Places timeout cause remains open.
 
 Keep production activation disabled pending Architect review. A separately authorized experiment could check a small set of independently reviewed public names and destinations with one forward request each, recording only redacted identity and request diagnostics. Review date-specific facts independently before considering any full L01 run. No live experiment, budget change or deployment is authorized by this record.
+
+## PA-05B.1 — Architect remediation
+
+The Architect conditionally accepted the architecture and reproduced two identity defects. Runtime selection also required integration. The earlier implementation and verification above remain the PA-05B checkpoint.
+
+### Reproduction and fixes
+
+- Strict resolution ignored address and coordinate hints. Six new regression cases failed before the fixes, including contradictory addresses, distant coordinates, partial coordinates and warm-cache conflicts in both execution modes.
+- Strict resolution now compares address tokens after common street abbreviation normalization and checks complete, finite coordinate hints. The 350 m tolerance follows the existing resolver's proximity threshold and allows entrance or centroid variation. Contradictions and incomplete hints block navigation. Legacy matching remains unchanged.
+- Warm cache returned before considering newly read local evidence. The router now combines current, cached and previously observed records before deciding. Conflicts persist for the run, invalidate cached authorization and block affected routes. Destination scope is preserved. Concurrent requests share the pending result and include evidence observed while waiting.
+- An additional regression reproduced a queued cancellation being counted as a request. Reservations now protect the budget while waiting, and the request counter advances at the adapter invocation boundary. Cancellation releases the reservation.
+
+### Runtime selection
+
+Both `run_planner_agent` and `run_planner_agent_async` accept the keyword `exact_lookup_enabled=True`. The default remains false. The option passes directly to the existing research router and requires no environment setting. A separately authorized isolated evaluation can select it through the same argument.
+
+The evaluation-only Geoapify failover wrapper delegates exact lookup to its primary adapter without key rotation or fallback. Missing exact capabilities return a controlled error. Legacy discovery and its existing failover behavior remain available.
+
+### Offline evidence
+
+The new regression suite exercises two synthetic destinations with building and amenity records. A deterministic agent stub invokes the actual Planner tools through both runtime entry points. Public requirements authorize the names and fact templates, protected suffixes remain blocked, and the tools register verified evidence, request a route and construct a draft. Contradictory hints prevent subsequent routing. The selected path issues two forward requests and one routing request in this scenario. The default path retains the city geocode and named Places request.
+
+The targeted PA-05 and Planner regression selection passed 162 tests with zero skips. Tests blocked external HTTP and DNS and used MockTransport. `pip check`, Harness validation and the declared Planner workspace check passed. No live probe, real provider request, real LLM call or full L01 ran.
+
+### Remaining risks
+
+Conservative address matching and the 350 m threshold can reject valid hints. Live provider coverage and ranking remain unverified. The V1 timeout cause remains open. Keep production selection disabled and await Architect acceptance. A separately authorized bounded experiment can verify a small independently reviewed set of public names, address hints and coordinates using one forward request per uncached identity. Review redacted evidence before considering any full evaluation.
