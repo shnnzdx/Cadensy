@@ -508,12 +508,12 @@ def test_preference_budget_over_maximum_returns_400(client: TestClient, api_sess
     rejected = client.put(
         f"/api/trips/{trip.id}/preferences/me",
         headers=headers,
-        json={"ideal_budget": 900, "maximum_budget": 100},
+        json={"ideal_budget": 900, "maximum_budget": 100, "hard_constraints_confirmation": "none"},
     )
     accepted = client.put(
         f"/api/trips/{trip.id}/preferences/me",
         headers=headers,
-        json={"ideal_budget": 100, "maximum_budget": 100},
+        json={"ideal_budget": 100, "maximum_budget": 100, "hard_constraints_confirmation": "none"},
     )
 
     assert rejected.status_code == 400

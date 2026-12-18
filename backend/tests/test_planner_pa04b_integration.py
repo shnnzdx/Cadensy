@@ -61,7 +61,7 @@ def product(test_engine, monkeypatch):
         trip = response.json()
         headers['X-Trip-Id'] = trip['id']
         response = client.put(f"/api/trips/{trip['id']}/preferences/me", headers=headers,
-            json={'maximum_budget': 100, 'currency': 'USD', 'top_interests': ['culture']})
+            json={'maximum_budget': 100, 'currency': 'USD', 'top_interests': ['culture'], 'hard_constraints_confirmation': 'none'})
         assert response.status_code == 200, response.text
         client._planner_factory = factory
         yield factory, client, headers, trip, composition

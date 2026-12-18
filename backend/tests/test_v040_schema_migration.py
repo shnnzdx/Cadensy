@@ -30,6 +30,7 @@ _POST_V040_COLUMNS = {
     "plan": {"workspace_cards_initialized", "planning_publication"},
     "plan_item": {"position_key", "card_version", "planning_evidence", "incoming_route"},
     "final_plan_approval": {"bound_plan_id"},
+    "preference": {"hard_constraints_confirmation", "hard_constraints_confirmed_at"},
 }
 _POST_V040_TABLES = {"time_card", "workspace_presence", "planning_generation_run", "planning_generation_key"}
 

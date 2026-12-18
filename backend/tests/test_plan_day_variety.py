@@ -109,6 +109,7 @@ def _solo_trip(db: Session, *, days: int) -> dict:
             ideal_budget=100.0,
             maximum_budget=None,
             top_interests=("culture", "food"),
+            hard_constraints_confirmation="none",
         ),
     )
     db.add(

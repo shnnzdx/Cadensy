@@ -560,12 +560,13 @@ class PreferenceRequest(BaseModel):
     available_end_date: date | None = None
     ideal_budget: float | None = Field(default=None, ge=0)
     maximum_budget: float | None = Field(default=None, ge=0)
-    currency: str = Field(default="USD", min_length=1, max_length=8)
+    currency: str | None = Field(default=None, min_length=1, max_length=8)
     budget_visibility: str = Field(
-        default="planning_only", pattern="^(planning_only|organizer|everyone)$"
+        default="planning_only", pattern="^(planning_only|everyone)$"
     )
     travel_style: str | None = None
     top_interests: list[str] = Field(default_factory=list)
+    hard_constraints_confirmation: str | None = None
 
 
 class ConstraintRequest(BaseModel):
@@ -577,13 +578,16 @@ class ConstraintRequest(BaseModel):
     importance: str = Field(default="required", pattern="^(required|flexible)$")
     original_text: str = ""
     visibility: str = Field(
-        default="planning_only", pattern="^(planning_only|organizer|everyone)$"
+        default="planning_only", pattern="^(planning_only|everyone)$"
     )
 
 
 class ConstraintPatch(BaseModel):
     params: dict | None = None
     importance: str | None = Field(default=None, pattern="^(required|flexible)$")
+    visibility: str | None = Field(
+        default=None, pattern="^(planning_only|everyone)$"
+    )
 
 
 class ActivationShareRequest(BaseModel):
@@ -2828,7 +2832,15 @@ def save_my_preferences(
         db.rollback()
         raise HTTPException(403, str(exc)) from exc
     except pref_service.PreferenceBudgetInvalid as exc:
-        raise HTTPException(400, "ideal_budget_exceeds_maximum") from exc
+        raise HTTPException(400, str(exc)) from exc
+    except (
+        pref_service.PreferenceConfirmationInvalid,
+        pref_service.PreferenceCurrencyInvalid,
+        pref_service.InvalidVisibility,
+    ) as exc:
+        raise HTTPException(
+            422, {"code": exc.code, "message": str(exc)}
+        ) from exc
     except pref_service.PreferenceDateOutOfTripRange as exc:
         raise HTTPException(422, str(exc)) from exc
     db.commit()
@@ -2851,6 +2863,7 @@ def add_my_constraint(
     except (
         pref_service.UnknownConstraintKind,
         pref_service.InvalidConstraintParams,
+        pref_service.InvalidVisibility,
     ) as exc:
         raise HTTPException(422, str(exc)) from exc
     db.commit()
@@ -2866,12 +2879,20 @@ def patch_my_constraint(
 ) -> dict:
     try:
         row, conflicts = pref_service.update_constraint(
-            db, me, constraint_id, params=body.params, importance=body.importance
+            db,
+            me,
+            constraint_id,
+            params=body.params,
+            importance=body.importance,
+            visibility=body.visibility,
         )
     except pref_service.MembershipNotAuthorized as exc:
         db.rollback()
         raise HTTPException(403, str(exc)) from exc
-    except pref_service.InvalidConstraintParams as exc:
+    except (
+        pref_service.InvalidConstraintParams,
+        pref_service.InvalidVisibility,
+    ) as exc:
         raise HTTPException(422, str(exc)) from exc
     except pref_service.NotYours as exc:
         raise HTTPException(404, str(exc)) from exc

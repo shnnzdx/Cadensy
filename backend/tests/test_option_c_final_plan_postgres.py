@@ -959,7 +959,7 @@ def test_n3_n4_and_n5a_wait_on_the_trip_lock_without_deadlock(test_engine):
                 save_mine(
                     db,
                     membership,
-                    PreferenceData(preferred_start_date=datetime(2026, 8, 14).date()),
+                    PreferenceData(preferred_start_date=datetime(2026, 8, 14).date(), hard_constraints_confirmation="none"),
                 )
                 db.commit()
         except BaseException as exc:  # noqa: BLE001
