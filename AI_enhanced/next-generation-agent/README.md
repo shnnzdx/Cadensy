@@ -4,9 +4,11 @@
 
 [AI engineering index](../README.md) · [Architecture](PLANNER_AGENT_DESIGN.md) · [Previous AI archive](../archive/README.md) · [Repository rules](../../AGENTS.md)
 
+**Current direction · 2026-12-18** · [PA-05E hybrid planning](PLANNER_AGENT_DESIGN.md#pa-05e-hybrid-planning-contract) is approved for design. Start with the [Architect handoff](HANDOFF.md) and [PA-05E.1 offline task](tasks/pa05e1-controlled-draft-progression.md). [Draft #139](https://github.com/shnnzdx/Cadensy/pull/139) remains unmerged. The [latest Chicago evidence](EVALUATION_EVIDENCE.md) shows two resolved identities and no draft after 12 calls. Live evaluation remains paused.
+
 **Historical PA-04 checkpoint — 2026-12-17:** PA-04 is COMPLETE — Controlled Product Engineering & Acceptance. PA-04A merged in [#131](https://github.com/shnnzdx/Cadensy/pull/131) at `a7f528c094eb9ddf6f8c822a7d21bedb4f7c0809`. PA-04B merged in [#132](https://github.com/shnnzdx/Cadensy/pull/132) at `927e5e8c41e1525303e2e7e66283b4288ef28985`. [Final PR CI](https://github.com/shnnzdx/Cadensy/actions/runs/49957550046) and [Merge CI](https://github.com/shnnzdx/Cadensy/actions/runs/49962472583) passed 6/6. PA-04C merged through #134. PA-04D merged through [#135](https://github.com/shnnzdx/Cadensy/pull/135) at `6977435f769df1781776a34e0996b492ed672060`. [Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50122387504) passed 6/6. PA-05A prepares evaluation locally. No deployment or paid run is authorized.
 
-**Current continuation — 2026-12-17:** PA-05 Pilots 04–06 engineering work merged through [#136](https://github.com/shnnzdx/Cadensy/pull/136). [Draft #139](https://github.com/shnnzdx/Cadensy/pull/139) remains unmerged: Holdout H02/H03 passed 2/2 executable cases, H01 blocked, L01 failed twice, and probe V1 found named Places HTTP timeouts. During archival verification, probe V2 demonstrated exact forward geocoding, scoped Places discovery and KEY2 routing for the tested entities; original timeout cause remains unknown. Full L01 paused. See the [session closeout and next Architect task](phases/PA-05_SESSION_HANDOFF_2026-12-17.md). This checkpoint authorizes no further paid call, merge or deployment.
+**Historical continuation — 2026-12-17:** PA-05 Pilots 04–06 engineering work merged through [#136](https://github.com/shnnzdx/Cadensy/pull/136). [Draft #139](https://github.com/shnnzdx/Cadensy/pull/139) remains unmerged: Holdout H02/H03 passed 2/2 executable cases, H01 blocked, L01 failed twice, and probe V1 found named Places HTTP timeouts. During archival verification, probe V2 demonstrated exact forward geocoding, scoped Places discovery and KEY2 routing for the tested entities; original timeout cause remains unknown. Full L01 paused. See the [session closeout and next Architect task](phases/PA-05_SESSION_HANDOFF_2026-12-17.md). This checkpoint authorizes no further paid call, merge or deployment.
 
 ## Phase records
 
@@ -34,7 +36,7 @@
 
 ## Current boundary
 
-Planner uses LangChain/LangGraph with a minimal travel-scoped native Harness, not the Deep Agents package. Chat remains on PydanticAI; enhancement is separate. Agentic Search and Group Intelligence remain central. The Agent proposes a Draft; independent validation and authorized application services protect the authoritative Plan. Coverage is not satisfaction; synthetic tests are not live quality or release evidence.
+The Planner retains LangChain/LangGraph and its travel-scoped harness. Under PA-05E the model designs experiences, code controls progression and checks feasibility, and travelers approve consequential choices. A provisional draft remains review-only. Independent validation and authorized services protect the authoritative Plan. Chat remains on PydanticAI. Enhancement stays separate. Offline results cannot establish live quality.
 
 ## Archive policy
 

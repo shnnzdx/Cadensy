@@ -1,6 +1,21 @@
 # Planner evaluation evidence index
 
-**Latest session evidence:** [PA-05 handoff and evidence map](phases/PA-05_SESSION_HANDOFF_2026-12-17.md) covers merged Pilots 04–06, Draft #139 Pilot 07, both failed L01 runs, and bounded provider probes V1/V2. Reports not yet in Main are linked at their immutable #139 evidence SHA; they are not promoted by this archive. See [Planner task acceptance evidence](tasks/README.md) for the relocated PA-04D artifacts.
+## PA-05E decision evidence · 2026-12-18
+
+These reports are pinned to the reviewed snapshot of unmerged [Draft #139](https://github.com/shnnzdx/Cadensy/pull/139). Each report identifies its own execution context.
+
+| Experiment | Observation | Interpretation |
+| --- | --- | --- |
+| [PA-05C live providers](https://github.com/shnnzdx/Cadensy/blob/4c19cd80eb187e11cd05d58ec9fe01a80af2371b/backend/evals/reports/pa05c_exact_lookup_live_v1/analysis.md) | 3/4 identities verified. Chicago routed and produced a draft with unknown prices. MoMA hit the candidate cap. | The bounded provider path worked for Chicago with scripted decisions. The original timeout cause is open. |
+| [PA-05D live L01](https://github.com/shnnzdx/Cadensy/blob/4c19cd80eb187e11cd05d58ec9fe01a80af2371b/backend/evals/reports/pa05d_chicago_l01_live_v1/analysis.md) | 12 main calls, 14 research HTTP requests, no draft. | Optional exploration could consume resources needed for exact lookup. |
+| [PA-05D.1 offline](https://github.com/shnnzdx/Cadensy/blob/4c19cd80eb187e11cd05d58ec9fe01a80af2371b/backend/evals/reports/pa05d1_offline_v1/analysis.md) | Both modified arms resolved 2/2. The scripted convergence arm drafted on turn 10. All arms remained incomplete. | A scripted draft action demonstrates reachability. It cannot predict voluntary model behavior. |
+| [PA-05D.1 live L01](https://github.com/shnnzdx/Cadensy/blob/4c19cd80eb187e11cd05d58ec9fe01a80af2371b/backend/evals/reports/pa05d1_chicago_l01_live_v1/analysis.md) | 2/2 identities, 3 successful HTTP responses, 5 sensitive-data blocks, 3 reserve blocks, 12/12 main calls, zero drafts. Final validation returned `MISSING_DRAFT`. | Resolving identities and reserving calls did not ensure drafting in this run. The trace cannot isolate a single cause or establish itinerary quality. |
+
+[PA-05E.1](tasks/pa05e1-controlled-draft-progression.md) separates controller behavior from the value of semantic decisions. No live improvement has been demonstrated.
+
+## Earlier evidence
+
+**Historical session evidence:** [PA-05 handoff and evidence map](phases/PA-05_SESSION_HANDOFF_2026-12-17.md) covers merged Pilots 04–06, Draft #139 Pilot 07, both failed L01 runs, and bounded provider probes V1/V2. Reports not yet in Main are linked at their immutable #139 evidence SHA; they are not promoted by this archive. See [Planner task acceptance evidence](tasks/README.md) for the relocated PA-04D artifacts.
 
 [Archive index](README.md) · [Evaluation source](../../backend/evals/) · [Previous optimization evidence](../archive/README.md)
 

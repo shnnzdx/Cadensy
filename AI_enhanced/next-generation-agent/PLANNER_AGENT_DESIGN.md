@@ -2,9 +2,77 @@
 
 *Design the travel intelligence first. Choose tools and frameworks to serve it.*
 
-**Status:** PA-04D controlled product engineering and acceptance is Architect approved in [#135](https://github.com/shnnzdx/Cadensy/pull/135); Owner merge is pending. [Phase records](README.md) · [Architect continuation](HANDOFF.md). Historical architecture checkpoints below retain their original context. No production activation is implied.
+**Current direction** · PA-05E hybrid planning. [Phase records](README.md) · [Architect continuation](HANDOFF.md). Earlier sections retain their original rationale. Production defaults remain unchanged.
 
 *Original architecture source: [lines 49–177](https://github.com/shnnzdx/Cadensy/blob/40e83f95ad8fa8a86495b6c3ac25cfb6cc3f7b85/AI_enhanced/next-generation-agent/PLANNER_AGENT_DESIGN.md#L49-L177).*
+
+## PA-05E hybrid planning contract
+
+**Owner-approved direction · 2026-12-18 · implementation pending**
+
+The model designs the travel experience. The application moves work forward, checks evidence and schedules activities. Travelers decide consequential compromises and approve changes. This section governs PA-05E where earlier design notes differ, especially the open-ended loop in section 5. See [evidence](EVALUATION_EVIDENCE.md) and the [first controlled experiment](tasks/pa05e1-controlled-draft-progression.md).
+
+### Four product decisions
+
+| Decision | Expected behavior | Limit |
+| --- | --- | --- |
+| Visit duration | The model may propose a duration suited to the group. Label its origin and uncertainty through scheduling, repair and display. | An estimate cannot overwrite a fixed booking or become a verified fact. Missing estimates stay unknown. |
+| Partial results | Return useful, group-safe provisional work with unknowns, assumptions and unresolved constraints visible. | Review only. Ordinary completion, handoff, revision and application rules still apply. UI delivery is future work. |
+| Experience selection | The model chooses combinations, daily themes, priorities and trade-offs. Code computes feasibility and returns conflicts for bounded revision. | Only authorized inputs can create or relax hard requirements. Escalate material sacrifices, privacy choices and protected changes to humans. |
+| Fallback | When the model stalls, attempt a provisional candidate from eligible evidence, explicit needs and existing intent. Identify the origin. | Preserve a better existing draft. If placement lacks support, return a semantic outline or a specific gap. Never fill a day just to count a draft. |
+
+### Control and evidence
+
+```mermaid
+flowchart TD
+    A["Authorized brief"] --> B["Model proposes intent"]
+    B --> C["Program resolves requirements"]
+    C --> D["Model selects experiences"]
+    D -.->|Targeted evidence gap| C
+    D --> E["Program constructs candidate"]
+    E -->|Insufficient inputs| F["Safe partial result"]
+    E -->|Candidate| G["Independent validation"]
+    G -.->|Bounded repair| D
+    G -->|Unresolved| F
+    G -->|All completion gates pass| H["Human review"]
+    classDef model fill:#254963,stroke:#254963,color:#FFFFFF
+    classDef program fill:#E8F0F3,stroke:#8FAFB9,color:#254963
+    classDef review fill:#FBF1EC,stroke:#C98870,color:#8A4F3D
+    class B,D model
+    class A,C,E,G program
+    class F,H review
+```
+
+*Decision ownership. Independent work may start early. Every return path consumes the existing run budget.*
+
+1. Start with authorized trip facts and public requirements. The initial intent can be sparse. Resolve explicit public activities without waiting for model discovery.
+2. Code owns required research, including applicable dates, prices and routes. Reuse scoped templates, the research router and evidence checks. The model prioritizes exploration, interprets exceptions and suggests alternatives. A search hit alone proves no fact. Preserve privacy, URL checks and budget accounting.
+3. Revise the semantic plan when evidence changes a decision. Limit each model role to relevant context and actions. A blocked query should lead to another useful action or an explicit gap.
+4. The controller owns when to attempt construction and validation. Respect deadlines, cancellation, identity invalidation and stale revisions. Stop re-entering research or repair when no progress is possible. Never bypass a closed lifecycle to salvage a draft.
+5. Compare feasible options by experience quality as well as computed constraints. Let the model explain why a detour or rest period matters. Ask travelers when a compromise changes a commitment or requires new authority.
+
+Use one model in bounded roles. Keep LangChain/LangGraph and start with an ordinary Python controller. Borrow conditional transitions and scoped context from [ADK workflows](https://adk.dev/workflows/). Revisit an explicit graph only when branching, concurrent recovery or pause/resume requirements justify it.
+
+### One semantic plan
+
+Keep `PlanningWorkspace` as run state and evolve `PlanningSkeleton` and `PlanningDayIntent` in place. A day already has a date, theme, candidate IDs and unfilled slots. Start with activity purpose, soft priority and preferred time window only where they change a decision. Unresolved ideas remain needs, never invented IDs. Keep flexibility, replacement groups and fairness metadata out until a case requires them.
+
+For example, a group may prefer a river walk at sunset for photography and rest. The model can attach that purpose and window to an eligible place. Code checks actual date, location, travel time and protected stops. If the window conflicts with a booking, present a different time or activity with the lost benefit explained. A preference cannot move the booking.
+
+### Result semantics
+
+| Available result | Minimum support | What remains open |
+| --- | --- | --- |
+| Semantic plan | Authorized goals and useful intent, with unresolved slots labeled | No claim of scheduling feasibility |
+| Provisional draft | Eligible activities, supported day and start proposals, explicit assumptions, no known hard conflict in the proposed placement | Timing, price, hours or routes may need verification |
+| Validated candidate | Independent validation against current evidence and constraints | Warnings and unsatisfied task requirements remain visible |
+| Completed outcome | Existing independent completion checks, current authorization and revision bindings, valid draft and permitted termination | Product review and application authority remain separate |
+
+These are descriptions of available work. Preserve existing outcome enums. A valid provisional schedule can still be `incomplete`. Invalidate dependent facts, routes, validation and completion when identity changes. Retain historical evidence for diagnosis. Expose only an allowlisted, privacy-checked projection. Never serialize the raw workspace into a traveler-facing response.
+
+---
+
+*Sections 1 onward document the original design. Apply the PA-05E contract above when interpreting control flow and decision ownership.*
 
 ## 1. The decision and its rationale
 
