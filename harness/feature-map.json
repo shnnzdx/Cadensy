@@ -763,6 +763,53 @@
         "Rapid repeated threshold probing shifts public conflict feedback to feasible alternatives with anonymized telemetry while keeping finalization/export blocked."
       ],
       "recovery": "Run the PE-10 frontend contract test and adversarial PostgreSQL suite against a disposable TEST_DATABASE_URL; inspect anonymized cadensy.privacy.probing logs without logging private thresholds."
+    },
+    {
+      "id": "collaboration.group-activation",
+      "owner": "Activation & Collaboration",
+      "task_home": "application_docs/tasks/architecture-north-star/README.md",
+      "evidence_tier": "identity_privacy_or_schema",
+      "purpose": "Measure weekly America/Chicago collaborative trips from persisted activation, edit, and approval records while excluding solo/system/test writes, preserving honest guest-to-account identity continuity reporting, and enforcing activation privacy blacklists.",
+      "entrypoints": [
+        {
+          "path": "backend/app/domain/analytics/weekly_collaboration.py",
+          "needle": "def evaluate_weekly_collaboration",
+          "role": "read-only America/Chicago weekly North Star collaborative trip evaluator"
+        },
+        {
+          "path": "backend/app/domain/analytics/activation.py",
+          "needle": "FORBIDDEN_METADATA_KEYS",
+          "role": "idempotent activation event writer and privacy blacklist boundary"
+        }
+      ],
+      "tests": [
+        {
+          "path": "backend/tests/test_north_star_section1_group_activation.py",
+          "needle": "test_two_contributors_with_guest_edit_scores_one_and_tracks_return_visits",
+          "purpose": "Section 1 scoring, guest re-entry/retries, return visits, demo exclusion, dual-session protection, privacy contract, and generation milestone dedup"
+        },
+        {
+          "path": "backend/tests/test_activation_events.py",
+          "needle": "first_plan_created",
+          "purpose": "activation event deduplication, rollback, isolation, and privacy contract"
+        }
+      ],
+      "checks": [
+        {
+          "id": "section1-group-activation-postgres",
+          "kind": "targeted-test",
+          "command": ["python", "-m", "pytest", "-q", "backend/tests/test_north_star_section1_group_activation.py", "backend/tests/test_activation_events.py"],
+          "requires": ["canonical backend dependencies", "safe TEST_DATABASE_URL for PostgreSQL"],
+          "evidence": "North Star Section 1 weekly metric, dual-session collaboration, and activation privacy regressions"
+        }
+      ],
+      "invariants": [
+        "Weekly scoring is strictly read-only and counts each qualifying trip once per America/Chicago calendar week.",
+        "Solo organizer runs, system writes, retries, passive views, and demo/test trips never inflate qualifying counts.",
+        "Guest contributions are reported honestly as unknown_guest_to_account_unlinked without fabricating merged identities.",
+        "Private preferences, prompts, and invite links are rejected from activation_event and excluded from metric outputs."
+      ],
+      "recovery": "Run section1-group-activation-postgres against a disposable TEST_DATABASE_URL; reconcile guest-to-account pilot identities manually until an explicit account-claim contract is approved."
     }
   ]
 }
