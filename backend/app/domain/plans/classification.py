@@ -7,7 +7,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...db.models import MemberConstraint, PlanItem, Trip, TripMembership
+from ...db.models import MemberConstraint, PlanItem, Preference, Trip, TripMembership
 from ..constraints.engine import classify
 from ..constraints.types import (
     Classification,
@@ -19,7 +19,9 @@ from ..constraints.types import (
     ProposedChange,
     Settledness,
 )
+from ..destination_knowledge.fx import resolve_effective_budget_for_trip
 from ..membership_policy import current_participant_membership_clause
+from ..trips.probing_defense import public_category_for_code
 
 # Generated itineraries do not always carry a duration. The planner already
 # treats a missing one as 90 minutes, so overlap detection uses the same
@@ -68,7 +70,13 @@ def _constraint_params(row: MemberConstraint) -> dict:
     return params
 
 
-def load_trip_constraints(db: Session, trip_id: str) -> list[Constraint]:
+def load_trip_constraints(
+    db: Session,
+    trip_id: str,
+    *,
+    include_preferences: bool = False,
+    trip_currency: str | None = None,
+) -> list[Constraint]:
     """Read the group's hard constraints without touching private wording."""
     rows = db.scalars(
         select(MemberConstraint)
@@ -78,7 +86,7 @@ def load_trip_constraints(db: Session, trip_id: str) -> list[Constraint]:
             current_participant_membership_clause(),
         )
     ).all()
-    return [
+    result = [
         Constraint(
             id=row.id,
             membership_id=row.trip_membership_id,
@@ -88,6 +96,65 @@ def load_trip_constraints(db: Session, trip_id: str) -> list[Constraint]:
         )
         for row in rows
     ]
+    if include_preferences:
+        currency = (trip_currency or "USD").strip().upper()
+        prefs = db.scalars(
+            select(Preference)
+            .join(TripMembership, TripMembership.id == Preference.trip_membership_id)
+            .where(
+                TripMembership.trip_id == trip_id,
+                current_participant_membership_clause(),
+                Preference.submitted_at.is_not(None),
+            )
+        ).all()
+        for pref in prefs:
+            if pref.maximum_budget is not None and pref.maximum_budget >= 0:
+                eff = resolve_effective_budget_for_trip(db, pref, currency)
+                if (
+                    eff.conversion_status in ("same_currency", "resolved")
+                    and eff.maximum_budget is not None
+                ):
+                    result.append(
+                        Constraint(
+                            id=f"pref-budget-{pref.trip_membership_id}",
+                            membership_id=pref.trip_membership_id,
+                            kind=ConstraintKind.BUDGET_CEILING,
+                            importance=Importance.REQUIRED,
+                            params={"max_total_per_person": float(eff.maximum_budget)},
+                        )
+                    )
+            if pref.available_start_date is not None or pref.available_end_date is not None:
+                params: dict[str, object] = {}
+                if pref.available_start_date is not None:
+                    params["start"] = pref.available_start_date
+                if pref.available_end_date is not None:
+                    params["end"] = pref.available_end_date
+                result.append(
+                    Constraint(
+                        id=f"pref-dates-{pref.trip_membership_id}",
+                        membership_id=pref.trip_membership_id,
+                        kind=ConstraintKind.DATE_RANGE,
+                        importance=Importance.REQUIRED,
+                        params=params,
+                    )
+                )
+    return result
+
+
+def trip_required_categories(
+    db: Session, trip_id: str, *, trip_currency: str | None = None
+) -> frozenset[str]:
+    """Return the set of public constraint categories active for this trip."""
+    categories: set[str] = set()
+    for constraint in load_trip_constraints(
+        db, trip_id, include_preferences=True, trip_currency=trip_currency
+    ):
+        if constraint.importance is not Importance.REQUIRED:
+            continue
+        category = public_category_for_code(constraint.kind.value)
+        if category:
+            categories.add(category)
+    return frozenset(categories)
 
 
 def _is_remove_patch(patch: dict | None) -> bool:
@@ -188,7 +255,15 @@ def classify_change(
         requested_by_membership_id=actor_membership_id,
     )
     verdict = _with_reason_code(
-        classify(change, load_trip_constraints(db, trip.id)),
+        classify(
+            change,
+            load_trip_constraints(
+                db,
+                trip.id,
+                include_preferences=True,
+                trip_currency=plan.currency or (trip.currency if trip else "USD"),
+            ),
+        ),
         booked=(item.settledness == "booked"),
     )
     # Never allow schedule-conflict handling to mask a required-constraint finding.

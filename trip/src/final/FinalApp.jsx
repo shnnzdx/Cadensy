@@ -1847,10 +1847,11 @@ function PreferencesPage() {
           </fieldset>
           {confirmationError && <p className="formError" role="alert">{confirmationError}</p>}
 
+          <div className="privacyBox" data-testid="privacy-notice-box"><div><strong>Private by default</strong><p>{PRIVACY_NOTICE_BODY}</p></div><Badge tone="green">Protected</Badge></div>
+
           {showNeedsPanel && <div className="needsPanel">
             <label>Additional non-negotiable requirements</label>
             <p className="needsHint">Only these structured selections are checked against the plan. Dates and budget are already captured above.</p>
-            <div className="privacyBox"><div><strong>Private by default</strong><p>{PRIVACY_NOTICE_BODY}</p></div><Badge tone="green">Protected</Badge></div>
             {constraints.map(entry => <div className="needRow savedNeed" key={entry.id}>
               <div><strong>{labelFor(entry.kind)}</strong><small>{constraintSummary(entry)}</small><small className="needVisibility">Visible to: {visibilityLabel(entry.visibility)}</small></div>
               <Badge tone={entry.importance === 'required' ? 'orange' : 'blue'}>{entry.importance}</Badge>

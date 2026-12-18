@@ -55,7 +55,7 @@ export const ADDITIONAL_CONSTRAINT_KINDS = ALL_CONSTRAINT_KINDS.filter(
 )
 
 export const PRIVACY_NOTICE_BODY =
-  'Only Cadensy by default — used for trip planning and validation, not shared with other members (including the organizer) unless you choose Whole group.'
+  'Only Cadensy by default — used for trip planning and validation, not shared with other members (including the organizer) unless you choose Whole group. In small groups, itinerary adjustments may still indirectly reflect member preferences — your private values are never shown, but absolute anonymity cannot be guaranteed.'
 
 export function normalizeVisibility(value) {
   return value === 'everyone' ? 'everyone' : 'planning_only'

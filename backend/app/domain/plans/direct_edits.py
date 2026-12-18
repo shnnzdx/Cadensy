@@ -27,6 +27,12 @@ from data.poi_chicago import POIS
 from ...db.models import MutationIdempotency, Plan, PlanItem, TimeCard, Trip, TripMembership, UpdateNotice
 from ..idempotency import CanonicalPayloadError, canonical_request_json
 from ..membership_policy import is_current_participant
+from ..trips.probing_defense import (
+    DEFAULT_PROBING_TRACKER,
+    feasible_alternative_for_category,
+    probing_categories_for_patch,
+    public_category_for_code,
+)
 from . import classification, helpers, item_approvals
 from .card_ordering import key_between
 from .schedule_conflicts import advisory_issues
@@ -71,9 +77,20 @@ class DirectEditStaleRevision(DirectEditError):
 
 
 class DirectEditBlocked(DirectEditError):
-    def __init__(self, *, code: str, message: str):
+    def __init__(
+        self,
+        *,
+        code: str,
+        message: str,
+        category: str | None = None,
+        suggested_alternative: str | None = None,
+        probing_mitigated: bool = False,
+    ):
         self.code = code
         self.message = message
+        self.category = category
+        self.suggested_alternative = suggested_alternative
+        self.probing_mitigated = probing_mitigated
         super().__init__(message)
 
 
@@ -941,7 +958,21 @@ def _require_directly_editable(
     )
     # V2 direct edits no longer open legacy Notice/Round/Confirm workflows.
     # Classification remains authoritative for hard constraints and conflicts.
+    plan = item.plan
+    trip_id = plan.trip_id
+    required_categories = classification.trip_required_categories(
+        db, trip_id, trip_currency=plan.currency
+    )
     if verdict.path.value == "notice" or not verdict.findings:
+        for touched_category in probing_categories_for_patch(patch):
+            if touched_category in required_categories:
+                DEFAULT_PROBING_TRACKER.record_check(
+                    trip_id=trip_id,
+                    actor_membership_id=actor.id,
+                    category=touched_category,
+                    blocked=False,
+                    has_category_constraint=True,
+                )
         return
     if verdict.path.value == "confirm":
         code = "hard_constraint" if verdict.findings else "protected_item"
@@ -949,6 +980,36 @@ def _require_directly_editable(
         code = "schedule_conflict"
     else:
         code = "protected_item"
+    if code == "hard_constraint" and verdict.findings:
+        primary = verdict.findings[0]
+        category = public_category_for_code(primary.code)
+        result = (
+            DEFAULT_PROBING_TRACKER.record_check(
+                trip_id=trip_id,
+                actor_membership_id=actor.id,
+                category=category,
+                blocked=True,
+                has_category_constraint=True,
+            )
+            if category is not None
+            else None
+        )
+        if result is not None and result.probing_mitigated:
+            raise DirectEditBlocked(
+                code=code,
+                message=result.message or primary.safe_text,
+                category=category,
+                suggested_alternative=result.suggested_alternative
+                or feasible_alternative_for_category(category),
+                probing_mitigated=True,
+            )
+        raise DirectEditBlocked(
+            code=code,
+            message=primary.safe_text,
+            category=category,
+            suggested_alternative=feasible_alternative_for_category(category),
+            probing_mitigated=False,
+        )
     raise DirectEditBlocked(code=code, message=verdict.headline)
 
 

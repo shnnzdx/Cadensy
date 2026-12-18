@@ -31,14 +31,14 @@ from .types import (
     Settledness,
 )
 
-# 每种约束对应一句给全组看的安全说法。永远不带姓名,永远不带原文。
+# 每种约束对应一句给全组看的安全说法。永远不带姓名,永远不带原文,永远不带成员计数。
 SAFE_TEXT = {
-    ConstraintKind.TIME_WINDOW: "This time falls outside a required time window.",
-    ConstraintKind.BUDGET_CEILING: "This would push the trip past a required budget ceiling.",
-    ConstraintKind.DATE_RANGE: "This date falls outside a required availability window.",
-    ConstraintKind.WALK_LIMIT: "This day would exceed a required walking limit.",
-    ConstraintKind.DIETARY: "This place does not meet a required dietary need.",
-    ConstraintKind.AVOID_TAG: "This is something a member has required to avoid.",
+    ConstraintKind.TIME_WINDOW: "This time falls outside the group's required time window.",
+    ConstraintKind.BUDGET_CEILING: "This itinerary falls outside the group budget range.",
+    ConstraintKind.DATE_RANGE: "This date falls outside the group's required availability window.",
+    ConstraintKind.WALK_LIMIT: "This day exceeds the group's required walking limit.",
+    ConstraintKind.DIETARY: "This place does not meet a required group dietary restriction.",
+    ConstraintKind.AVOID_TAG: "This conflicts with a required group activity preference.",
 }
 
 
@@ -69,16 +69,16 @@ CHECK_SPECS = (
     ),
     _CheckSpec(
         id="required",
-        label="Required constraint of a member",
+        label="Required group constraint",
         private_note=(
-            "One member has a required constraint here. Who they are and why stays "
+            "A required group constraint applies here. Individual details stay "
             "private."
         ),
         path=Path.CONFIRM,
-        headline="This breaks a required constraint",
+        headline="This conflicts with a required group constraint",
         detail=(
-            "At least one member has a required constraint that this change would "
-            "violate. Who they are and why stays private."
+            "This change conflicts with a required group constraint. Individual "
+            "details stay private."
         ),
     ),
     _CheckSpec(

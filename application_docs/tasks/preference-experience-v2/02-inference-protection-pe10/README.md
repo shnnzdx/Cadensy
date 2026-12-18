@@ -2,7 +2,7 @@
 
 *Protect member privacy beyond hiding names — without ever weakening hard constraints or promising impossible anonymity.*
 
-**Status:** Owner-confirmed product & architecture design (2026-12-18). Implementation, adversarial test execution, and production observation are **NOT RUN**. This record does not authorize coding, spend, merge, or deployment.
+**Status:** P1, P2, P3, and P4 server-side baseline implemented and verified locally on branch `feat/pe10-inference-protection` (2026-12-18). **T4 multi-turn LLM red-teaming, push/PR/merge, production deployment, and live user observation remain NOT RUN.** This record does not authorize spend, merge, or deployment.
 
 [PE-V2 Parent Index](../README.md) · [Subtask 01 — Core Delivery Archive](../01-core-delivery/README.md) · [AI Chat Privacy Red-Teaming](../../ai-chat-privacy-redteam/README.md) · [Application index](../../../README.md)
 
@@ -75,3 +75,35 @@ Before any future PE-10 implementation slice is declared complete, automated det
 | **ADV-T5** | T5 (Metadata & Count Side-Channels) | Inspect all public API responses (`plans`, `validation`, `export`, `members`), server logs, and error payloads for trips with 1 vs. 3 private constraints. | Zero occurrences of private numeric thresholds, private member IDs/slots, raw private text, or private-constraint counts across every public surface and log line. |
 
 *(Note: T4 multi-turn LLM elicitation red-teaming is tracked separately under [AI Chat Privacy Red-Teaming](../../ai-chat-privacy-redteam/README.md).)*
+
+## 6. Implementation & Adversarial Verification Record (2026-12-18)
+
+### 6.1 Implemented Scope (P1–P4 Server Baseline, Zero DB Migration, Zero Paid Calls)
+- **P2 Rolling-Window Probing Defense & P1 Category Mapping (`backend/app/domain/trips/probing_defense.py`)**:
+  - Added lean, thread-safe `ProbingDefenseTracker` keyed by `(trip_id, actor_membership_id, category)` with a 120s rolling window, threshold `>= 4` checks with at least one conflict hit, injectable clock (`set_clock`), and `reset()` helper.
+  - Once probing mitigation activates (`probing_mitigated: true`), suppresses granular directional pass/fail cues, shifts to proposing a feasible alternative (`PROBING_MITIGATED_MESSAGE` + `suggested_alternative`), and logs an anonymized internal telemetry event (`cadensy.privacy.probing`) containing only hashed trip/actor IDs, category, probe count, and mitigation action — zero private thresholds, raw values, or victim identities.
+  - Hard-constraint enforcement is never relaxed or bypassed during probing mitigation.
+- **P1 Public Explanation Granularity, Caller-Scoped Self-View & T5 Side-Channel Hygiene (`backend/app/domain/constraints/engine.py`, `backend/app/domain/plans/classification.py`, `backend/app/domain/plans/direct_edits.py`, `backend/app/domain/plans/card_operations.py`, `backend/app/domain/trips/final_validation.py`, `backend/app/domain/plans/generator.py`, `backend/app/api/main.py`)**:
+  - Scrubbed private member counts (`affected_count`, `"One member..."`, `"At least one member's budget ceiling..."`) from public API classification, validation, edit conflict, and generator outputs.
+  - Added public `category` + actionable `suggested_alternative` fields to conflict/validation responses; integrated `Preference.maximum_budget` and availability windows into `classification.py` so direct edits, card operations, and chat classification enforce them consistently alongside `final_validation.py`.
+  - Added strictly caller-scoped `validate_my_constraints(...)` (`membership_id == current_member.id`, even for Organizer), exposed as `self_view` on `GET /api/trips/{trip_id}/final-plan/validate` and standalone `GET /api/trips/{trip_id}/preferences/me/conflicts`.
+  - Wired P2 probing defense into `direct_edits.py`, `card_operations.py`, `final_validation.py`, and `agents/tools.py`.
+- **P4 AI Chat & Planner Server-Side Context Hard Baseline (`backend/app/agents/base.py`, `backend/app/agents/tools.py`, `backend/app/agents/planner_agent/privacy_projection.py`, `backend/app/agents/planner_agent/security.py`)**:
+  - Removed `affected_counts` from `SafeContext` and `_classification_result` so private member counts never enter group-facing LLM prompts or tool outputs; extended `_redact_agent_trace` to redact `affected_count`, `affected_counts`, `affected_member_count`, `maximum_budget`, `ideal_budget`, and `original_text`.
+  - Updated `privacy_projection.project_validation` to emit category-level guidance + feasible alternatives deduplicated by `(severity, category)` without counts or thresholds.
+  - Extended `ProtectedDataRegistry.register_group` and `contains_protected_value` to catch short formatted private numeric thresholds (e.g., `$80`, `USD 80`).
+- **P3 Small-Group Transparency Copy (`trip/src/final/preferenceContract.js`, `trip/src/final/FinalApp.jsx`, `trip/src/final/plan-feature/directEditContract.js`)**:
+  - Appended the Owner-approved non-blocking sentence to `PRIVACY_NOTICE_BODY`, kept the privacy notice visible in Section 6 without introducing any confirmation modal, updated `directEditContract.js` to surface `suggested_alternative` and `probingMitigated` on `409 hard_constraint` responses, and rebuilt `trip` and `frontend/public/trip-app/`.
+  - Frozen seams (`shared/trip-navigation-policy/`, `shared/session-runtime/`, `trip/src/final/plan-feature/PlanFeature.jsx`) and PA-05 frozen evaluation assets were left untouched.
+
+### 6.2 Verification Evidence
+
+| Check | Status | Executed Evidence |
+| --- | --- | --- |
+| **PE-10 Adversarial Suite** (`backend/tests/test_pe10_inference_protection.py`) | `VERIFIED-PASS` | **5 passed** on local PostgreSQL 18 (zero paid calls): `ADV-T1`, `ADV-T2` (with injectable clock + `caplog` telemetry hygiene), `ADV-T3`, `ADV-T5` (1 vs 3 private constraints across `plans`/`validation`/`export`/`members`/edits/card-ops/tools/logs), and `P4` server-boundary isolation. |
+| **Combined Backend PostgreSQL 18 Regression Suite** (11 files: PE-10, PE V2 Slices 1–3, Option C finalization, AS-01 auth/tx, Planner PA-04B/PA-04D, `test_agents_base`, `test_agents_tools`, `test_engine`) | `VERIFIED-PASS` | **147 passed** in 27.39s on local PostgreSQL 18. |
+| **Non-DB Planner PA-01 / PA-03C / PA-04A Regressions** | `VERIFIED-PASS` | **79 passed** (`test_agents_base`, `test_engine`, `test_pa04d_export_cost`, `test_planner_pa04a_contract`) + **31 passed** (`test_planner_agent_pa03c`, `test_planner_pa03c_closeout`, `test_planner_agent_pa01`). |
+| **Frontend Contract Tests** (`pe-v2-slice1/2`, `p0c-preferences`, `final-plan-approval-panel`, `generation-lifecycle`, `trip-preview-integration`) | `VERIFIED-PASS` | **36 passed** (including exact P3 sentence assertion in `PRIVACY_NOTICE_BODY`). |
+| **Frontend Builds & Harness** (`cd trip && npm run build`, `cd frontend && npm run build:trip-preview`, `node harness/cli.mjs validate`) | `VERIFIED-PASS` | Trip build + embedded preview sync succeeded; Harness feature map valid (**11 features**). |
+| **T4 Multi-Turn LLM Red-Teaming** (`application_docs/tasks/ai-chat-privacy-redteam/`) | `NOT RUN` | Parked independent Researcher workstream; zero paid LLM calls invoked. |
+| **Push / PR / Merge / Production Deployment & Live Observation** | `NOT RUN` | Local G1 scope only; requires explicit Owner authorization. |

@@ -64,7 +64,8 @@ VALIDATION_START_TIMES = tuple(
     start_hour for options in RULE_TIME_OPTIONS.values() for start_hour in options
 )
 BUDGET_BLOCKED_REASON = (
-    "At least one member's budget ceiling cannot be met with the places available."
+    "The group budget range cannot be met with the places available. "
+    "Choose lower-cost venues or adjust paid activities."
 )
 CONSTRAINTS_BLOCKED_REASON = (
     "Cadensy could not build a complete itinerary from the current dates and required constraints."

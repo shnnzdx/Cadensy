@@ -24,6 +24,14 @@ from .runtime_contract import RuntimeReadTool
 from ..db.models import Plan, PlanItem, TimeCard, Trip, TripMembership
 from ..db.session import SessionLocal
 from ..domain.plans import classification as plan_classification
+from ..domain.trips.probing_defense import (
+    DEFAULT_PROBING_TRACKER,
+    PROBING_MITIGATED_MESSAGE,
+    feasible_alternative_for_category,
+    probing_categories_for_patch,
+    public_category_for_code,
+    public_finding_payload,
+)
 from ..domain.plans.schedule_conflicts import advisory_issues
 from ..domain.plans.workspace_cards import project_workspace
 from ..domain.places import service as place_service
@@ -116,13 +124,56 @@ def build_read_only_trip_tools(
             new_lat=new_lat,
             new_lng=new_lng,
         )
+        trip_total_after = plan_classification._AUTO_TRIP_TOTAL
+        if "price_per_person" in patch:
+            plan_items = db.scalars(
+                select(PlanItem).where(
+                    PlanItem.plan_id == item.plan_id,
+                    PlanItem.settledness != "removed",
+                )
+            ).all()
+            prices = [
+                float(patch["price_per_person"])
+                if row.id == item.id
+                else row.price_per_person
+                for row in plan_items
+            ]
+            known_prices = [p for p in prices if p is not None]
+            trip_total_after = float(sum(known_prices)) if known_prices else None
         verdict = plan_classification.classify_change(
             db,
             item,
             patch,
             actor_membership_id,
+            trip_total_after=trip_total_after,
         )
-        return _classification_result(item, patch, verdict)
+        required_categories = plan_classification.trip_required_categories(
+            db, trip_id, trip_currency=item.plan.currency if item.plan else None
+        )
+        probing_result = None
+        if verdict.findings:
+            primary_cat = public_category_for_code(verdict.findings[0].code)
+            if primary_cat is not None:
+                probing_result = DEFAULT_PROBING_TRACKER.record_check(
+                    trip_id=trip_id,
+                    actor_membership_id=actor_membership_id,
+                    category=primary_cat,
+                    blocked=True,
+                    has_category_constraint=True,
+                )
+        else:
+            for touched_cat in probing_categories_for_patch(patch):
+                if touched_cat in required_categories:
+                    res = DEFAULT_PROBING_TRACKER.record_check(
+                        trip_id=trip_id,
+                        actor_membership_id=actor_membership_id,
+                        category=touched_cat,
+                        blocked=False,
+                        has_category_constraint=True,
+                    )
+                    if res.probing_mitigated:
+                        probing_result = res
+        return _classification_result(item, patch, verdict, probing_result=probing_result)
 
     def propose_options(
         conflict_description: str,
@@ -635,21 +686,41 @@ def _change_patch(
     return patch
 
 
-def _classification_result(item: PlanItem, patch: dict[str, Any], verdict: Any) -> dict[str, Any]:
+def _classification_result(
+    item: PlanItem,
+    patch: dict[str, Any],
+    verdict: Any,
+    *,
+    probing_result: Any = None,
+) -> dict[str, Any]:
     safe = safe_context(verdict)
+    mitigated = bool(probing_result and probing_result.probing_mitigated)
+    findings_out = [
+        public_finding_payload(code, text, probing_mitigated=mitigated)
+        for code, text in zip(safe.finding_codes, safe.findings)
+    ]
+    classification_payload: dict[str, Any] = {
+        "path": safe.path,
+        "headline": PROBING_MITIGATED_MESSAGE if mitigated else _model_safe_text(safe.headline),
+        "detail": (
+            probing_result.suggested_alternative
+            or feasible_alternative_for_category(probing_result.category)
+            if mitigated
+            else _model_safe_text(safe.detail)
+        ),
+        "blocked_by": list(safe.blocked_by),
+        "findings": findings_out,
+    }
+    if mitigated:
+        classification_payload["probing_mitigated"] = True
+        classification_payload["suggested_alternative"] = (
+            probing_result.suggested_alternative
+            or feasible_alternative_for_category(probing_result.category)
+        )
     return {
         "item": _safe_item(item),
         "proposed_patch": _json_safe(patch),
-        "classification": {
-            "path": safe.path,
-            "headline": _model_safe_text(safe.headline),
-            "detail": _model_safe_text(safe.detail),
-            "blocked_by": list(safe.blocked_by),
-            "findings": [
-                {"text": text, "affected_count": count}
-                for text, count in zip(safe.findings, safe.affected_counts)
-            ],
-        },
+        "classification": classification_payload,
     }
 
 
@@ -662,9 +733,14 @@ def _json_safe(value: Any) -> Any:
 
 
 def _model_safe_text(value: str) -> str:
-    return value.replace(
-        "Who they are and why stays private.",
-        "Individual identities and reasons are not shared.",
+    return (
+        value.replace(
+            "Who they are and why stays private.",
+            "Individual identities and reasons are not shared.",
+        ).replace(
+            "Individual details stay private.",
+            "Individual details are not shared.",
+        )
     )
 
 

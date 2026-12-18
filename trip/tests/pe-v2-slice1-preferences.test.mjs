@@ -141,6 +141,11 @@ test('two-level visibility mapping, truthful copy, and non-USD payload propagati
   assert.equal(visibilityLabel('everyone'), 'Whole group')
 
   assert.doesNotMatch(PRIVACY_NOTICE_BODY, /Nobody sees this/i)
+  assert.ok(
+    PRIVACY_NOTICE_BODY.includes(
+      'In small groups, itinerary adjustments may still indirectly reflect member preferences — your private values are never shown, but absolute anonymity cannot be guaranteed.'
+    )
+  )
   assert.doesNotMatch(preferenceSavedNotice('planning_only'), /shared anonymously/i)
   assert.match(preferenceSavedNotice('everyone'), /whole group/i)
 

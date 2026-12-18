@@ -64,7 +64,8 @@ from ..domain.destination_knowledge import (
 from ..domain.preferences import service as pref_service
 from ..domain.analytics.activation import InviteOpenContext
 from ..domain.trips import final_plan as final_plan_service
-from ..domain.trips.final_validation import export_projection
+from ..domain.trips.final_validation import export_projection, validate_current_plan, validate_my_constraints
+from ..domain.trips.probing_defense import public_finding_payload
 from ..domain.trips.final_export import activity_cost_label
 from ..domain.trips import service as trip_service
 from ..observability.invite_access_log import install_invite_access_log_redaction
@@ -875,7 +876,14 @@ def _raise_direct_edit_error(exc: direct_edits.DirectEditError) -> None:
             },
         ) from exc
     if isinstance(exc, direct_edits.DirectEditBlocked):
-        raise HTTPException(409, {"code": exc.code, "message": exc.message}) from exc
+        detail: dict[str, object] = {"code": exc.code, "message": exc.message}
+        if exc.category is not None:
+            detail["category"] = exc.category
+        if exc.suggested_alternative is not None:
+            detail["suggested_alternative"] = exc.suggested_alternative
+        if exc.probing_mitigated:
+            detail["probing_mitigated"] = True
+        raise HTTPException(409, detail) from exc
     if isinstance(exc, direct_edits.DirectEditIdempotencyConflict):
         raise HTTPException(409, {"code": "idempotency_key_conflict"}) from exc
     raise HTTPException(422, {"code": "invalid_direct_edit", "message": str(exc)}) from exc
@@ -905,7 +913,7 @@ def _classification_out(verdict) -> dict:
             for c in verdict.checks
         ],
         "findings": [
-            {"code": f.code, "text": f.safe_text, "affected_count": f.affected_count}
+            public_finding_payload(f.code, f.safe_text)
             for f in verdict.findings
         ],
     }
@@ -2157,8 +2165,9 @@ def validate_final_plan(
             "validation_status": "pending_approval",
             "issues": [],
         }
-    validation = status.get("validation") or {}
+    validation = validate_current_plan(db, _trip, plan, actor_membership_id=me.id)
     validation["approval_complete"] = status["approval_complete"]
+    validation["self_view"] = validate_my_constraints(db, _trip, plan, me)["triggered_constraints"]
     return validation
 
 
@@ -2688,6 +2697,12 @@ def submit_card_operations(
         detail: dict[str, object] = {"code": exc.code, "message": str(exc)}
         if exc.current_version is not None:
             detail["current_version"] = exc.current_version
+        if exc.category is not None:
+            detail["category"] = exc.category
+        if exc.suggested_alternative is not None:
+            detail["suggested_alternative"] = exc.suggested_alternative
+        if exc.probing_mitigated:
+            detail["probing_mitigated"] = True
         raise HTTPException(409, detail) from exc
     except card_operations.CardIdempotencyConflict as exc:
         db.rollback()
@@ -2850,6 +2865,18 @@ def get_my_preferences(
     if response is not None:
         response.headers["X-Trip-Facts-Revision"] = str(trip.planning_facts_revision)
     return pref_service.read_mine(db, me)
+
+
+@app.get("/api/trips/{trip_id}/preferences/me/conflicts")
+def get_my_preference_conflicts(
+    trip_id: str,
+    me: TripMembership = Depends(current_membership),
+    db: Session = Depends(get_session),
+) -> dict:
+    """Authorized private self-view of ONLY the calling member's triggered constraints."""
+    trip = _require_scoped_trip(db, me, trip_id)
+    plan = current_plan_for_trip(db, trip.id)
+    return validate_my_constraints(db, trip, plan, me)
 
 
 @app.put("/api/trips/{trip_id}/preferences/me")
