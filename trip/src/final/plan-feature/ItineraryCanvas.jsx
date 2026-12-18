@@ -571,9 +571,9 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
       const card = handle?.closest?.('[data-cw-card-id]')
       if (!card || card.dataset.cwPending === 'true') return
       const data = cardData(card)
-      const touch = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, data, started: false, timer: 0, frame: 0, handle, lastTarget: null }
+      const touch = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, data, started: false, timer: 0, frame: 0, lastTarget: null }
       touchGestureRef.current = touch
-      try { handle.setPointerCapture(event.pointerId) } catch {}
+      try { root.setPointerCapture(event.pointerId) } catch {}
       touch.timer = window.setTimeout(() => {
         if (touchGestureRef.current !== touch) return
         touch.started = canvas.beginCardDrag(data)
@@ -629,7 +629,7 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
         void canvas.finishCardDrag(resolved.target, false)
       }
       touchGestureRef.current = null
-      try { touch.handle.releasePointerCapture(touch.pointerId) } catch {}
+      try { root.releasePointerCapture(touch.pointerId) } catch {}
     }
     const onTouchCancel = event => {
       const touch = touchGestureRef.current
@@ -638,7 +638,7 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
       if (touch.frame) window.cancelAnimationFrame(touch.frame)
       if (touch.started) canvas.cancelCardDrag()
       touchGestureRef.current = null
-      try { touch.handle.releasePointerCapture(touch.pointerId) } catch {}
+      try { root.releasePointerCapture(touch.pointerId) } catch {}
     }
     root.addEventListener('pointerdown', onTouchDown, true)
     root.addEventListener('pointermove', onTouchMove, { capture: true, passive: false })
@@ -654,7 +654,7 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
         window.clearTimeout(touch.timer)
         if (touch.frame) window.cancelAnimationFrame(touch.frame)
         if (touch.started) canvas.cancelCardDrag()
-        try { touch.handle.releasePointerCapture(touch.pointerId) } catch {}
+        try { root.releasePointerCapture(touch.pointerId) } catch {}
         touchGestureRef.current = null
       }
       if (activeDragSourceRef.current) canvas.cancelCardDrag()

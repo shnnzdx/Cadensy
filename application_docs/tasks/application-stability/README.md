@@ -212,5 +212,65 @@ No feature work, UI/UX redesign, frozen-seam edits, or Agent/Planner changes are
 
 ## Remaining Limitations
 
-- Local Chromium Browser Acceptance (`run_pr06b4_local_e2e.ps1 -CanvasAcceptance` / `-ProductWideAcceptance`) was **NOT RUN** in the isolated worktree because the worktree does not duplicate `backend/.venv`.
-- AS-03 remains on a Draft PR targeting `main` (**not merged, not deployed**).
+- Physical mobile handset touch testing remains **NOT RUN** (Chromium Touch Emulation via CDP `Input.dispatchTouchEvent` is verified and explicitly distinguished from physical handset hardware).
+- AS-03 remains on a Draft PR targeting `main` ([PR #142](https://github.com/shnnzdx/Cadensy/pull/142), **not merged, not deployed**).
+
+---
+
+# AS-03 Targeted Final Verification (FIX-01, FIX-02, FIX-03)
+
+- **Draft PR:** [#142](https://github.com/shnnzdx/Cadensy/pull/142) (branch `fix/as03-application-runtime-stability`)
+- **Reviewed Baseline HEAD:** `5878e3dd07f3539dcfbfea60c37555937155f830` (initial Linux CI [Run 50185443834](https://github.com/shnnzdx/Cadensy/actions/runs/50185443834) passed 6/6)
+
+## FIX-01 — Real Chromium Browser Acceptance & Touch Emulation
+
+Executed via the official local runtime harness (`backend/scripts/run_pr06b4_local_e2e.ps1`) using an exclusive local PostgreSQL 18.4 instance, disposable per-run databases, read-only reuse of the canonical Python venv via `-PythonPath`, and offline deterministic providers:
+
+- **`-ProductWideAcceptance`:** **EXECUTED-PASS** (`PUBLIC-SIGNUP-CREATE-TRIP` PASS, `PRODUCT-WIDE-BROWSER` PASS across 1440px, 1280px, and 390px; 0 page errors).
+- **`-CanvasAcceptance` (including targeted `exerciseAs03TargetedBrowserAcceptance`):** **EXECUTED-PASS** (12/12 journeys PASS; 0 page errors):
+  - **BUG-07 (`AS03-BUG07-TIMECARD-BROWSER`):** Real TimeCard edit via Enter -> `POST /card-operations` 200 ACK -> time input detached (exited sending state) -> 0 `ReferenceError` / unhandled rejections -> edited value persisted after full page reload.
+  - **BUG-08 (`AS03-BUG08-TOUCH-EMULATION` — Chromium Touch Emulation via CDP `Input.dispatchTouchEvent`, explicitly distinct from physical mobile device testing):**
+    - Same-lane touch drag: verified `document.elementFromPoint` hit the FLIP-previewed source card directly under the finger (`previewMovedSourceUnderFinger: true`), `touchEnd` still committed `POST /card-operations` 200, and the new order persisted after reload (`sameLaneMovePersisted: true`).
+    - Drag outside all lanes: 0 mutations submitted (`outsideLaneNoMutation: true`).
+    - `touchCancel`: 0 mutations submitted, `.itineraryCanvas.isDragging` cleared (`pointerCancelClean: true`).
+    - Cross-day touch drag: **real Chromium testing uncovered a second BUG-08 defect** — `handle.setPointerCapture(event.pointerId)` in `ItineraryCanvas.jsx` captured on the source card's drag handle, which unmounted when cross-day FLIP preview moved the card into another Day accordion, causing Chromium to drop the gesture (`status: null`). Switching pointer capture to the stable `.itineraryCanvas` `root` container fixed cross-day touch drag; `POST /card-operations` committed 200 and `day_date` persisted after reload (`crossDayMovePersisted: true`).
+  - **BUG-09 (`AS03-BUG09-PRESENCE-BROWSER` — dual-member Chromium):**
+    - Opening Replace Popover showed `is editing` presence hint on the second member's browser; closing sent `DELETE /workspace-presence` 200 and detached the hint.
+    - Navigating to same-Trip `Preferences` while actively editing a TimeCard sent `DELETE /workspace-presence` 200 and detached the second member's hint.
+    - Returning to `Plan` cleanly re-established new editing presence and closed it with 0 page errors.
+
+## FIX-02 — Delayed Response & Presence Ownership
+
+### Reproduction Before Fix (`5878e3dd07f3539dcfbfea60c37555937155f830`)
+- Command: `node --test trip/tests/as03-runtime-stability.test.mjs`
+- Result: **3 failed, 5 passed**:
+  - **Scenario A (Same Workspace):** FAILED (`actual: undefined`, `expected: 'act-b'`) — delayed `commitTimeEdit` ACK for TimeCard A unconditionally called `endWorkspacePresence()`, clearing active presence for Card B.
+  - **Scenario B (Workspace Switch):** FAILED (`actual: undefined`, `expected: 'trip-2'`) — `endWorkspacePresence()` ran before `scopeIsCurrent(operationScope)`, sending `DELETE` against `trip-2` and clearing `trip-2`'s presence.
+  - **Scenario C (Unmount & Remount):** FAILED (`actual: undefined`, `expected: 'tc-2'`) — stale `commitTimeEdit` ACK from the unmounted canvas instance cleared the newly mounted canvas's presence for TimeCard B in the same workspace.
+  - **Scenario D (Duplicate Cleanup):** Checked unmount after `cancelCardDrag`; passed and further hardened by ownership tokens so either cleanup order emits at most one `DELETE`.
+
+### Minimal Fix
+- **`trip/src/final/TripAppState.jsx`:** Added optional `owner = null` parameter to `startWorkspacePresence` (stored on `presencePayloadRef.current.owner`) and `endWorkspacePresence(owner = null)` (returns `null` without clearing state, stopping heartbeat, or enqueueing `DELETE` when `owner != null && presencePayloadRef.current?.owner !== owner`). Fully backwards-compatible when `owner` is omitted; completely isolated from Agent and Session Runtime.
+- **`trip/src/final/plan-feature/useItineraryCanvas.js`:** Added per-interaction `Symbol` presence ownership (`presenceOwnerRef`, `beginOwnedPresence`, `endOwnedPresence`) across `beginTimeEdit`, `cancelTimeEdit`, `commitTimeEdit`, `beginCardDrag`, `finishCardDrag`, `cancelCardDrag`, `openReplace`, and unmount cleanup; moved `endOwnedPresence(presenceOwner)` in `commitTimeEdit` strictly after `if (!scopeIsCurrent(operationScope)) return outcome`.
+
+### After Fix
+- `node --test trip/tests/as03-runtime-stability.test.mjs`: **8 passed, 0 failed** (BUG-07, BUG-08, BUG-09 x2, FIX-02 Scenarios A, B, C, D).
+- `cd frontend && npm test`: **367 passed, 0 failed, 1 expected opt-in skip**.
+- `cd trip && npm run build`: **EXECUTED-PASS** (`2.11s`).
+- `node harness/cli.mjs validate`: **EXECUTED-PASS** (`Harness feature map valid (7 features)`).
+
+## FIX-03 — Test Evidence Quality Notes
+
+- The custom synchronous hook harness in `trip/tests/as03-runtime-stability.test.mjs` is retained for fast, deterministic behavioral coverage of `useItineraryCanvas` (including delayed-promise ownership races in FIX-02) without adding production or test dependencies, while recognizing that it does not replace real React DOM lifecycle / effect ordering.
+- Real React DOM lifecycle, pointer capture, FLIP preview hit-testing, dual-member SSE presence, and PostgreSQL reload persistence are now directly proven in real Chromium via `frontend/tests/pr06b4-local-browser-e2e.mjs` (`-CanvasAcceptance` and `-ProductWideAcceptance`), complementing the unit/hook tests.
+- BUG-08's failure behavior is verified directly at the behavioral level (`normalizeCardDropTarget(selfHitTarget, snapshot, source) === null` plus real Chromium FLIP self-hit `previewMovedSourceUnderFinger: true` and real Chromium cross-day unmount pointer-capture drop before switching to `root.setPointerCapture`).
+
+## Updated Changed Files (Full AS-03 PR #142 Diff)
+
+- `trip/src/final/TripAppState.jsx` (minimal optional `owner` token guard in `startWorkspacePresence` / `endWorkspacePresence`)
+- `trip/src/final/plan-feature/useItineraryCanvas.js` (BUG-07, BUG-09, FIX-02 ownership + scope ordering)
+- `trip/src/final/plan-feature/cardDragContract.js` (BUG-08 `resolvePreviewSourceDropTarget`)
+- `trip/src/final/plan-feature/ItineraryCanvas.jsx` (BUG-08 `touch.lastTarget` + `root.setPointerCapture` for cross-day touch preview)
+- `trip/tests/as03-runtime-stability.test.mjs` (BUG-07, BUG-08, BUG-09, FIX-02 Scenarios A–D)
+- `frontend/tests/pr06b4-local-browser-e2e.mjs` (fix `gesture.cdp.send` typo in `dispatchTouchDrag` + targeted `exerciseAs03TargetedBrowserAcceptance` for BUG-07/08/09)
+- `application_docs/tasks/application-stability/README.md`

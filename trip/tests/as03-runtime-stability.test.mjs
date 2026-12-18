@@ -352,3 +352,189 @@ test('BUG-09: unmounting canvas while editing a TimeCard or dragging a card ends
     assert.equal(fx2.presenceEvents.filter(e => e.kind === 'end').length, 1)
   })
 })
+
+// ---------------------------------------------------------------------------
+// FIX-02 — Delayed TimeCard ACK & Presence Ownership (Scenarios A, B, C, D)
+// ---------------------------------------------------------------------------
+
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function makeStatefulPresenceFixture() {
+  const fx = makeCanvasFixture()
+  const timeCardB = {
+    id: 'tc-2',
+    day_date: '2027-06-01',
+    time_value: 11.0,
+    position_key: 'a1',
+    card_version: 1,
+  }
+  fx.snapshot.time_cards.push(timeCardB)
+  const pendingOps = []
+  let activePresence = null
+  const deleteCalls = []
+
+  fx.app.startWorkspacePresence = payload => {
+    activePresence = {
+      tripId: fx.app.activeTripId,
+      planId: fx.app.planId,
+      cardType: payload.cardType,
+      cardId: payload.cardId,
+      activityKind: payload.activityKind,
+      owner: payload.owner ?? null,
+    }
+    fx.presenceEvents.push({ kind: 'start', payload })
+    return Promise.resolve({ ok: true })
+  }
+  fx.app.endWorkspacePresence = (owner = null) => {
+    if (owner != null && activePresence?.owner !== owner) {
+      return Promise.resolve(null)
+    }
+    deleteCalls.push({ tripId: fx.app.activeTripId, owner, clearedCardId: activePresence?.cardId ?? null })
+    activePresence = null
+    fx.presenceEvents.push({ kind: 'end', owner })
+    return Promise.resolve({ ok: true })
+  }
+  fx.app.submitCardOperations = (operations, meta) => {
+    const id = `op-${fx.submittedBatches.length + 1}`
+    const gate = deferred()
+    fx.submittedBatches.push({ id, operations, meta, gate })
+    pendingOps.push({ id, gate })
+    return { id, result: gate.promise }
+  }
+
+  return {
+    ...fx,
+    timeCardB,
+    pendingOps,
+    deleteCalls,
+    getActivePresence: () => activePresence,
+  }
+}
+
+test('FIX-02 Scenario A: delayed TimeCard A ACK does not end Card B presence in the same workspace', async () => {
+  await withWindowStub(async () => {
+    const fx = makeStatefulPresenceFixture()
+    const hook = mountHook(props => useItineraryCanvas(props))
+    hook.render({ app: fx.app, days: fx.days, openDays: ['day1'], setOpenDays: () => {}, selectPlanItem: () => {} })
+
+    // 1. Begin editing TimeCard A and submit with a delayed ACK.
+    hook.current.beginTimeEdit(fx.timeCard)
+    hook.current.updateTimeInput(fx.timeCard.id, '10:15')
+    const commitPromise = hook.current.commitTimeEdit(fx.timeCard.id)
+    assert.equal(fx.submittedBatches.length, 1)
+
+    // 2. While A's ACK is still in flight, start editing Card B (Replace popover on act-b).
+    hook.current.openReplace('act-b')
+    assert.equal(fx.getActivePresence()?.cardId, 'act-b')
+
+    // 3. Release A's delayed ACK.
+    fx.submittedBatches[0].gate.resolve({
+      outcome: 'acknowledged',
+      acknowledgement: { workspace_revision: 2, results: [{ card_id: fx.timeCard.id, card_version: 2 }] },
+    })
+    await commitPromise
+
+    // 4. Card B's active presence MUST remain intact.
+    assert.equal(fx.getActivePresence()?.cardId, 'act-b', 'delayed ACK for TimeCard A must not clear active presence for Card B')
+    assert.equal(fx.deleteCalls.length, 0, 'delayed ACK for TimeCard A must not send DELETE while Card B owns presence')
+
+    hook.unmount()
+  })
+})
+
+test('FIX-02 Scenario B: delayed TimeCard A ACK does not end presence after switching workspaces', async () => {
+  await withWindowStub(async () => {
+    const fx = makeStatefulPresenceFixture()
+    const hook = mountHook(props => useItineraryCanvas(props))
+    hook.render({ app: fx.app, days: fx.days, openDays: ['day1'], setOpenDays: () => {}, selectPlanItem: () => {} })
+
+    // 1. Begin editing TimeCard A on trip-1 and submit with a delayed ACK.
+    hook.current.beginTimeEdit(fx.timeCard)
+    hook.current.updateTimeInput(fx.timeCard.id, '10:30')
+    const commitPromise = hook.current.commitTimeEdit(fx.timeCard.id)
+    assert.equal(fx.submittedBatches.length, 1)
+
+    // 2. Switch to trip-2 / plan-2 and establish new presence there.
+    fx.app.activeTripId = 'trip-2'
+    fx.app.planId = 'plan-2'
+    hook.render({ app: { ...fx.app }, days: fx.days, openDays: ['day1'], setOpenDays: () => {}, selectPlanItem: () => {} })
+    hook.current.openReplace('act-a')
+    assert.equal(fx.getActivePresence()?.tripId, 'trip-2')
+    assert.equal(fx.getActivePresence()?.cardId, 'act-a')
+
+    // 3. Release trip-1's delayed ACK.
+    fx.submittedBatches[0].gate.resolve({
+      outcome: 'acknowledged',
+      acknowledgement: { workspace_revision: 2, results: [{ card_id: fx.timeCard.id, card_version: 2 }] },
+    })
+    await commitPromise
+
+    // 4. trip-2's active presence MUST remain intact.
+    assert.equal(fx.getActivePresence()?.tripId, 'trip-2', 'delayed ACK from trip-1 must not clear trip-2 presence')
+    assert.equal(fx.deleteCalls.filter(call => call.tripId === 'trip-2').length, 0)
+
+    hook.unmount()
+  })
+})
+
+test('FIX-02 Scenario C: delayed TimeCard A ACK after unmount and remount does not end new presence', async () => {
+  await withWindowStub(async () => {
+    const fx = makeStatefulPresenceFixture()
+    const hook1 = mountHook(props => useItineraryCanvas(props))
+    hook1.render({ app: fx.app, days: fx.days, openDays: ['day1'], setOpenDays: () => {}, selectPlanItem: () => {} })
+
+    // 1. Begin editing TimeCard A and commit with delayed ACK.
+    hook1.current.beginTimeEdit(fx.timeCard)
+    hook1.current.updateTimeInput(fx.timeCard.id, '10:45')
+    const commitPromise = hook1.current.commitTimeEdit(fx.timeCard.id)
+
+    // 2. Unmount canvas while save is in flight -> old presence is cleaned up.
+    hook1.unmount()
+    assert.equal(fx.getActivePresence(), null, 'unmount must clean up in-flight presence')
+    const deletesAfterUnmount = fx.deleteCalls.length
+
+    // 3. Remount canvas in the SAME workspace and start a new edit on TimeCard B.
+    const hook2 = mountHook(props => useItineraryCanvas(props))
+    hook2.render({ app: fx.app, days: fx.days, openDays: ['day1'], setOpenDays: () => {}, selectPlanItem: () => {} })
+    hook2.current.beginTimeEdit(fx.timeCardB)
+    assert.equal(fx.getActivePresence()?.cardId, fx.timeCardB.id)
+
+    // 4. Release old TimeCard A ACK.
+    fx.submittedBatches[0].gate.resolve({
+      outcome: 'acknowledged',
+      acknowledgement: { workspace_revision: 2, results: [{ card_id: fx.timeCard.id, card_version: 2 }] },
+    })
+    await commitPromise
+
+    // 5. Remounted canvas's TimeCard B presence MUST remain intact.
+    assert.equal(fx.getActivePresence()?.cardId, fx.timeCardB.id, 'stale ACK from unmounted canvas must not clear remounted presence')
+    assert.equal(fx.deleteCalls.length, deletesAfterUnmount, 'stale ACK must not emit an extra DELETE')
+
+    hook2.unmount()
+  })
+})
+
+test('FIX-02 Scenario D: unmount after drag cancel does not emit duplicate DELETE or disturb new presence', async () => {
+  await withWindowStub(async () => {
+    const fx = makeStatefulPresenceFixture()
+    const hook = mountHook(props => useItineraryCanvas(props))
+    hook.render({ app: fx.app, days: fx.days, openDays: ['day1'], setOpenDays: () => {}, selectPlanItem: () => {} })
+
+    assert.equal(hook.current.beginCardDrag({ cardType: 'activity', cardId: 'act-a' }), true)
+    assert.equal(fx.getActivePresence()?.cardId, 'act-a')
+
+    // Simulate child ItineraryCanvas cleanup calling cancelCardDrag right before parent unmount.
+    hook.current.cancelCardDrag()
+    assert.equal(fx.deleteCalls.length, 1)
+    hook.unmount()
+    assert.equal(fx.deleteCalls.length, 1, 'parent unmount after cancelCardDrag must not emit a duplicate DELETE')
+  })
+})
