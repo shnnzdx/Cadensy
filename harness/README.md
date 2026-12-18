@@ -124,7 +124,7 @@ node harness/cli.mjs verify planner.evaluation-integrity
 node harness/cli.mjs verify planner.research-boundary
 ```
 
-The publication check runs scripted completion and export tests. Its PostgreSQL test anchors require separate verification with a disposable local test database. Browser acceptance remains under `planner.product-acceptance`. Check the [Planner handoff](../AI_enhanced/next-generation-agent/HANDOFF.md) for current branch and evidence status. The map describes files on the checked-out revision, so open-PR evidence may not be present on Main.
+The publication checks run scripted completion and export tests and the client generation lifecycle tests. Its PostgreSQL test anchors require separate verification with a disposable local test database. Browser acceptance remains under `planner.product-acceptance`. Check the [Planner handoff](../AI_enhanced/next-generation-agent/HANDOFF.md) for current branch and evidence status. The map describes files on the checked-out revision, so open-PR evidence may not be present on Main.
 
 Provider probes and paid evaluations require separate Owner authorization. The evaluation slice only runs local scripted tests. A successful probe does not establish full-trip success, and historical failures and unknown metrics remain preserved.
 
