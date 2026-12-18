@@ -740,6 +740,7 @@ async def run_planner_agent_async(
     geo_provider: GeoPlacesProvider | None = None,
     exact_lookup_enabled: bool = False,
     planning_reliability_enabled: bool = False,
+    controlled_draft_enabled: bool = False,
     routing_provider: RoutingProvider | None = None,
     protected_secrets: Iterable[str] = (),
     resolve_dns_on_extract: bool = False,
@@ -755,6 +756,8 @@ async def run_planner_agent_async(
     """Execute one isolated, native-async, deadline-propagated Planner Agent run."""
     if planning_reliability_enabled and not exact_lookup_enabled:
         raise ValueError("Planning reliability requires exact lookup")
+    if controlled_draft_enabled and not planning_reliability_enabled:
+        raise ValueError("Controlled drafting requires planning reliability")
     if planning_reliability_enabled:
         observer = ReliabilityObserver(observer)
     run_id = uuid.uuid4().hex
@@ -824,6 +827,7 @@ async def run_planner_agent_async(
         trip_id=request.trip_id,
         actor_membership_id=request.actor_membership_id,
         brief=brief,
+        semantic_planning_enabled=controlled_draft_enabled,
     )
     from .completion import requirements_from_goal
     workspace.completion_requirements = (*request.requirements, *requirements_from_goal(request.goal))
@@ -854,6 +858,10 @@ async def run_planner_agent_async(
     reliability = (PlanningReliability(request, workspace, research_router, lifecycle, observer)
                    if planning_reliability_enabled else None)
     research_router.reliability = reliability
+    from .draft_progression import DraftProgression
+    progression = (DraftProgression(workspace, lifecycle, trip_reader, request.budget)
+                   if controlled_draft_enabled else None)
+    research_router.draft_progression = progression
 
     try:
         agent, exposed_tool_names = create_planner_agent(
@@ -893,6 +901,11 @@ async def run_planner_agent_async(
             if reliability is not None:
                 await reliability.aresolve()
                 message += reliability.model_context()
+            if progression is not None:
+                await asyncio.to_thread(progression.check)
+                message += ("\nUse update_planning_skeleton with dated activity_intents to propose "
+                            "purpose, priority, preferred windows and optional uncertain visit estimates. "
+                            "The application constructs and validates supported candidates.")
             lifecycle.check_active()
             return await agent.ainvoke(
                 {"messages": [("user", message)]},
@@ -1071,7 +1084,8 @@ async def run_planner_agent_async(
         task_plan=task_plan,
         messages=messages,
         budget_exhausted=budget_exhausted,
-        metrics=replace(metrics, reliability_diagnostics=tuple(reliability.events + observer.model_events)) if reliability else metrics,
+        metrics=replace(metrics, reliability_diagnostics=tuple(reliability.events + observer.model_events
+            + (progression.events if progression else []))) if reliability else metrics,
         abnormal_termination_note=abnormal_note,
     )
 
@@ -1089,6 +1103,7 @@ def run_planner_agent(
     geo_provider: GeoPlacesProvider | None = None,
     exact_lookup_enabled: bool = False,
     planning_reliability_enabled: bool = False,
+    controlled_draft_enabled: bool = False,
     routing_provider: RoutingProvider | None = None,
     protected_secrets: Iterable[str] = (),
     resolve_dns_on_extract: bool = False,
@@ -1103,6 +1118,8 @@ def run_planner_agent(
     """Execute one isolated, bounded Planner Agent run synchronously (backward-compatible)."""
     if planning_reliability_enabled and not exact_lookup_enabled:
         raise ValueError("Planning reliability requires exact lookup")
+    if controlled_draft_enabled and not planning_reliability_enabled:
+        raise ValueError("Controlled drafting requires planning reliability")
     if planning_reliability_enabled:
         observer = ReliabilityObserver(observer)
     run_id = uuid.uuid4().hex
@@ -1123,6 +1140,7 @@ def run_planner_agent(
         trip_id=request.trip_id,
         actor_membership_id=request.actor_membership_id,
         brief=brief,
+        semantic_planning_enabled=controlled_draft_enabled,
     )
     from .completion import requirements_from_goal
     workspace.completion_requirements = (*request.requirements, *requirements_from_goal(request.goal))
@@ -1154,6 +1172,10 @@ def run_planner_agent(
     reliability = (PlanningReliability(request, workspace, research_router, lifecycle, observer)
                    if planning_reliability_enabled else None)
     research_router.reliability = reliability
+    from .draft_progression import DraftProgression
+    progression = (DraftProgression(workspace, lifecycle, trip_reader, request.budget)
+                   if controlled_draft_enabled else None)
+    research_router.draft_progression = progression
 
     agent, exposed_tool_names = create_planner_agent(
         model=model,
@@ -1184,6 +1206,11 @@ def run_planner_agent(
         if reliability is not None:
             reliability.resolve()
             user_message += reliability.model_context()
+        if progression is not None:
+            progression.check()
+            user_message += ("\nUse update_planning_skeleton with dated activity_intents to propose "
+                             "purpose, priority, preferred windows and optional uncertain visit estimates. "
+                             "The application constructs and validates supported candidates.")
         lifecycle.check_active()
         raw_state = agent.invoke(
             {"messages": [("user", user_message)]},
@@ -1309,7 +1336,8 @@ def run_planner_agent(
         task_plan=task_plan,
         messages=messages,
         budget_exhausted=budget_exhausted,
-        metrics=replace(metrics, reliability_diagnostics=tuple(reliability.events + observer.model_events)) if reliability else metrics,
+        metrics=replace(metrics, reliability_diagnostics=tuple(reliability.events + observer.model_events
+            + (progression.events if progression else []))) if reliability else metrics,
         abnormal_termination_note=abnormal_note,
     )
 

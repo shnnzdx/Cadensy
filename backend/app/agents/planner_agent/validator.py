@@ -381,6 +381,20 @@ def validate_draft_itinerary(
                     )
                 )
 
+            if act.duration_source == "model_estimate":
+                intent = next((i for d in (planning_skeleton.days if planning_skeleton else ())
+                               if d.day_date == day.day_date for i in d.activity_intents
+                               if i.place_id == act.place_id), None)
+                if (evidence.duration_min is not None or intent is None
+                        or intent.duration_source != "model_estimate"
+                        or type(act.duration_min) is not int or not 15 <= act.duration_min <= 480
+                        or act.duration_min != intent.estimated_duration_min
+                        or act.duration_uncertainty not in {"low", "medium", "high"}
+                        or act.duration_uncertainty != intent.uncertainty):
+                    findings.append(ValidationFinding(
+                        code="INVALID_DURATION_ESTIMATE", severity=ValidationSeverity.ERROR,
+                        message="The proposed duration estimate lacks matching current intent.",
+                        day_index=day.day_index, place_id=act.place_id))
             duration_min = (
                 act.duration_min
                 if act.duration_min is not None

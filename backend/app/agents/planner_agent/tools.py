@@ -106,6 +106,7 @@ class PlanningWorkspace:
     trip_id: str
     actor_membership_id: str
     brief: TripPlanningBrief | None = None
+    semantic_planning_enabled: bool = False
     goal: str = ""
     completion_requirements: tuple | None = None
     successful_web_queries: set[str] = field(default_factory=set)
@@ -466,6 +467,33 @@ class UpdatePlanningSkeletonArgs(BaseModel):
     reconcile_model_notes: bool = Field(default=False, description="After a draft exists, request review of stale model notes against current validation and required goals. Revalidate afterward.")
 
 
+class ActivityIntentInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    place_id: str
+    purpose: str = Field(min_length=1, max_length=160)
+    priority: int = Field(default=1, ge=0, le=3, strict=True)
+    preferred_start_hour: float | None = Field(default=None, ge=0, le=24)
+    preferred_end_hour: float | None = Field(default=None, ge=0, le=24)
+    estimated_duration_min: int | None = Field(default=None, ge=15, le=480, strict=True)
+    uncertainty: Literal["low", "medium", "high"] = "high"
+
+    @model_validator(mode="after")
+    def check_window(self):
+        if (self.preferred_start_hour is None) != (self.preferred_end_hour is None):
+            raise ValueError("Provide both preferred window bounds.")
+        if self.preferred_start_hour is not None and self.preferred_start_hour >= self.preferred_end_hour:
+            raise ValueError("Preferred window must have positive length.")
+        return self
+
+
+class SemanticDayInput(PlanningDayInput):
+    activity_intents: list[ActivityIntentInput] = Field(default_factory=list, max_length=30)
+
+
+class SemanticSkeletonArgs(UpdatePlanningSkeletonArgs):
+    days: list[SemanticDayInput] = Field(default_factory=list)
+
+
 class SubmitOutcomeArgs(BaseModel):
     status: Literal["completed", "needs_clarification", "infeasible", "incomplete"] = Field(
         description=(
@@ -639,7 +667,8 @@ def build_planner_tools(
         brief = _ensure_brief()
         return _serialize_brief(brief)
 
-    @tool("update_planning_skeleton", args_schema=UpdatePlanningSkeletonArgs)
+    @tool("update_planning_skeleton", args_schema=(SemanticSkeletonArgs if
+          getattr(router, "draft_progression", None) is not None else UpdatePlanningSkeletonArgs))
     def update_planning_skeleton(
         objectives: list[str],
         days: list[PlanningDayInput] | None = None,
@@ -719,10 +748,24 @@ def build_planner_tools(
             if any(pid not in workspace.evidence_by_place_id for pid in day.candidate_place_ids):
                 return {"status": "rejected", "code": "UNDISCOVERED_PLACE",
                         "error": "Day intent references an undiscovered place.", "next_action": "search_places"}
+            intents = getattr(day, "activity_intents", ())
+            if (len({i.place_id for i in intents}) != len(intents)
+                    or any(i.place_id not in day.candidate_place_ids
+                           or not workspace.evidence_store.is_place_eligible(i.place_id) for i in intents)):
+                return {"status": "rejected", "code": "INELIGIBLE_INTENT"}
+            if any(i.estimated_duration_min is not None
+                   and workspace.evidence_by_place_id[i.place_id].duration_min is not None
+                   and i.estimated_duration_min != workspace.evidence_by_place_id[i.place_id].duration_min
+                   for i in intents):
+                return {"status": "rejected", "code": "CONFLICTING_DURATION_ESTIMATE"}
+            from .contracts import ActivityIntent
             parsed_days.append(PlanningDayIntent(
                 day_date=day_date, theme=safe_text(day.theme.strip()),
                 unfilled_slots=tuple(safe_text(s.strip()) for s in day.unfilled_slots if s.strip()),
                 candidate_place_ids=tuple(day.candidate_place_ids),
+                activity_intents=tuple(ActivityIntent(i.place_id, safe_text(i.purpose), i.priority,
+                    i.preferred_start_hour, i.preferred_end_hour, i.estimated_duration_min,
+                    i.uncertainty) for i in intents),
             ))
         if len({d.day_date for d in parsed_days}) != len(parsed_days):
             return {"status": "rejected", "error": "Planning dates must be unique."}
@@ -1651,6 +1694,9 @@ def build_planner_tools(
 
             draft_activities: list[DraftActivity] = []
             for act in day_obj.activities:
+                if (getattr(router, "draft_progression", None) is not None
+                        and not workspace.evidence_store.is_place_eligible(act.place_id)):
+                    return {"status": "rejected", "code": "INELIGIBLE_DRAFT_PLACE"}
                 if workspace.candidate_decisions.get(act.place_id) == "discarded":
                     return {"status": "rejected", "error": "Draft includes a discarded candidate."}
                 evidence = workspace.evidence_by_place_id.get(act.place_id)
@@ -1670,6 +1716,22 @@ def build_planner_tools(
                         )
                     )
                 else:
+                    duration_source = duration_uncertainty = None
+                    if getattr(router, "draft_progression", None) is not None:
+                        intent = next((i for d in (workspace.planning_skeleton.days
+                                       if workspace.planning_skeleton else ())
+                                       if d.day_date == parsed_date for i in d.activity_intents
+                                       if i.place_id == act.place_id), None)
+                        if evidence.duration_min is not None:
+                            if act.duration_min not in (None, evidence.duration_min):
+                                return {"status": "rejected", "code": "CONFLICTING_DURATION_ESTIMATE"}
+                        elif intent and intent.estimated_duration_min is not None:
+                            if act.duration_min not in (None, intent.estimated_duration_min):
+                                return {"status": "rejected", "code": "CONFLICTING_DURATION_ESTIMATE"}
+                            act = act.model_copy(update={"duration_min": intent.estimated_duration_min})
+                            duration_source, duration_uncertainty = "model_estimate", intent.uncertainty
+                        else:
+                            return {"status": "rejected", "code": "DURATION_SUPPORT_REQUIRED"}
                     # B01: Use Effective Fact Resolver so Draft cost matches Validator!
                     eff = resolve_effective_activity_facts(
                         place=evidence,
@@ -1697,6 +1759,8 @@ def build_planner_tools(
                                 if act.duration_min is not None
                                 else evidence.duration_min
                             ),
+                            duration_source=duration_source,
+                            duration_uncertainty=duration_uncertainty,
                             is_meal=evidence.is_meal_venue,
                             rationale=safe_text(act.rationale),
                             price_per_person=resolved_price,
@@ -2288,6 +2352,29 @@ def build_planner_tools(
             return StructuredTool.from_function(func=sync, coroutine=async_call, name=t.name,
                 description=descriptions[t.name], args_schema=t.args_schema)
         raw_tools = [wrap_research(t) for t in raw_tools]
+    progression = getattr(router, "draft_progression", None)
+    if progression is not None:
+        def wrap_progression(t):
+            def before():
+                if t.name in {"search_places", "search_web", "read_web_page", "get_place_details",
+                              "submit_planner_outcome"}:
+                    progression.check()
+            def after():
+                if t.name != "submit_planner_outcome":
+                    progression.check()
+            def sync(**kwargs):
+                before()
+                result = t.invoke(kwargs)
+                after()
+                return result
+            async def async_call(**kwargs):
+                await asyncio.to_thread(before)
+                result = await t.ainvoke(kwargs)
+                await asyncio.to_thread(after)
+                return result
+            return StructuredTool.from_function(func=sync, coroutine=async_call, name=t.name,
+                description=t.description, args_schema=t.args_schema)
+        raw_tools = [wrap_progression(t) for t in raw_tools]
     if observer is None:
         return raw_tools
 

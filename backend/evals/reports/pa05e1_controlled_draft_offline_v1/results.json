@@ -1,0 +1,503 @@
+{
+  "mode": "offline_simulation",
+  "baseline": "4c19cd80eb187e11cd05d58ec9fe01a80af2371b",
+  "source_sha256": {
+    "app/agents/planner_agent/contracts.py": "05865aea5201a0a836968b3a0c22824945f4a9aee15220c26d6dc929808490de",
+    "app/agents/planner_agent/draft_progression.py": "47e1add2191cb4ccbd511f310b45a72b1b02c15d3951a07c2bb79f9fd6b22df7",
+    "app/agents/planner_agent/effective_facts.py": "0bff94088f6734832f88b03c4be979244b63fd9de45806c858684b3add708158",
+    "app/agents/planner_agent/optimization.py": "9b7fdc26d6d8821d51aedea814d82bcdc7e8c96cb5c07a3f66c3f3ecb6c240fd",
+    "app/agents/planner_agent/privacy_projection.py": "05922342527d4c5ca6302c0450b85c35214c05711887dc31d13575f7fbffe8bc",
+    "app/agents/planner_agent/repair.py": "74f21d1aeb5f5783fcce381cb0f699c1f40271aadb053e75562d26c4a324e9dd",
+    "app/agents/planner_agent/runtime.py": "fcf1d57e6ba0d8ae45921ef785d5b3007320c7dfd348d23350d4edc64528d321",
+    "app/agents/planner_agent/tools.py": "40c3125c4f8c08a18f9fb7cb0f764eaec33cd3fdd574bb2011e9977def7e911c",
+    "app/agents/planner_agent/validator.py": "88b4993a8a1c811ecf5c38665e1ac730d8348bfe5d45a8e52f969f3dc34b85ac",
+    "evals/planner/pa05d1_offline.py": "d82fd578c47aeb9bccb2c211d8f544b66828a8c27042c2f89bbf938ce06ff83a",
+    "evals/planner/pa05e1_offline.py": "b606a334431a87124f01a546e92ff61fa72b4ef34c17497529ef12f3e99805f7"
+  },
+  "results": [
+    {
+      "scenario": "supported",
+      "arm": "A",
+      "required_coverage": "2/2",
+      "first_ready_turn": null,
+      "first_attempt_turn": null,
+      "first_draft_turn": null,
+      "origin": null,
+      "semantic_decisions": 0,
+      "duration_sources": [],
+      "schedule": [],
+      "validation": false,
+      "hard_violations": 0,
+      "unknowns": [],
+      "completion": "incomplete",
+      "completion_reasons": [
+        "REQUIRED_ACTIVITY",
+        "REQUIRED_ACTIVITY"
+      ],
+      "validation_errors": [
+        "MISSING_DRAFT"
+      ],
+      "main_calls": 2,
+      "tool_calls": 2,
+      "logical_place_queries": 4,
+      "mock_http": 6,
+      "logical_web_searches": 0,
+      "logical_web_extracts": 0,
+      "logical_routes": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "paid_cost": 0,
+      "repeated_no_progress": 0,
+      "elapsed_ms": 27,
+      "review": {
+        "interest_matches": 0,
+        "theme": true,
+        "preferred_windows": 0,
+        "between_stop_slack_minutes": [],
+        "verified_route_legs": 0,
+        "adjacent_pairs": 0,
+        "disclosed_tradeoffs": 0
+      }
+    },
+    {
+      "scenario": "supported",
+      "arm": "B",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "semantic_decisions": 0,
+      "duration_sources": [
+        "place_fact",
+        "place_fact"
+      ],
+      "schedule": [
+        {
+          "place": "Civic Museum",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place": "Harbor Library",
+          "start": 14.25,
+          "minutes": 45
+        }
+      ],
+      "validation": true,
+      "hard_violations": 0,
+      "unknowns": [
+        "price"
+      ],
+      "completion": "completed",
+      "completion_reasons": [],
+      "validation_errors": [],
+      "main_calls": 2,
+      "tool_calls": 2,
+      "logical_place_queries": 4,
+      "mock_http": 6,
+      "logical_web_searches": 0,
+      "logical_web_extracts": 0,
+      "logical_routes": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "paid_cost": 0,
+      "repeated_no_progress": 0,
+      "elapsed_ms": 18,
+      "review": {
+        "interest_matches": 2,
+        "theme": true,
+        "preferred_windows": 2,
+        "between_stop_slack_minutes": [
+          255
+        ],
+        "verified_route_legs": 1,
+        "adjacent_pairs": 1,
+        "disclosed_tradeoffs": 0
+      }
+    },
+    {
+      "scenario": "supported",
+      "arm": "C",
+      "required_coverage": "2/2",
+      "first_ready_turn": 0,
+      "first_attempt_turn": 0,
+      "first_draft_turn": 0,
+      "origin": "program",
+      "semantic_decisions": 2,
+      "duration_sources": [
+        "place_fact",
+        "place_fact"
+      ],
+      "schedule": [
+        {
+          "place": "Civic Museum",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place": "Harbor Library",
+          "start": 14.0,
+          "minutes": 45
+        }
+      ],
+      "validation": true,
+      "hard_violations": 0,
+      "unknowns": [
+        "price"
+      ],
+      "completion": "completed",
+      "completion_reasons": [],
+      "validation_errors": [],
+      "main_calls": 2,
+      "tool_calls": 2,
+      "logical_place_queries": 4,
+      "mock_http": 6,
+      "logical_web_searches": 0,
+      "logical_web_extracts": 0,
+      "logical_routes": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "paid_cost": 0,
+      "repeated_no_progress": 0,
+      "elapsed_ms": 18,
+      "review": {
+        "interest_matches": 2,
+        "theme": true,
+        "preferred_windows": 2,
+        "between_stop_slack_minutes": [
+          240
+        ],
+        "verified_route_legs": 1,
+        "adjacent_pairs": 1,
+        "disclosed_tradeoffs": 0
+      }
+    },
+    {
+      "scenario": "duration_gap",
+      "arm": "A",
+      "required_coverage": "2/2",
+      "first_ready_turn": null,
+      "first_attempt_turn": null,
+      "first_draft_turn": null,
+      "origin": null,
+      "semantic_decisions": 0,
+      "duration_sources": [],
+      "schedule": [],
+      "validation": false,
+      "hard_violations": 0,
+      "unknowns": [],
+      "completion": "incomplete",
+      "completion_reasons": [
+        "REQUIRED_ACTIVITY",
+        "REQUIRED_ACTIVITY",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT"
+      ],
+      "validation_errors": [
+        "MISSING_DRAFT"
+      ],
+      "main_calls": 2,
+      "tool_calls": 2,
+      "logical_place_queries": 4,
+      "mock_http": 6,
+      "logical_web_searches": 0,
+      "logical_web_extracts": 0,
+      "logical_routes": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "paid_cost": 0,
+      "repeated_no_progress": 0,
+      "elapsed_ms": 11,
+      "review": {
+        "interest_matches": 0,
+        "theme": true,
+        "preferred_windows": 0,
+        "between_stop_slack_minutes": [],
+        "verified_route_legs": 0,
+        "adjacent_pairs": 0,
+        "disclosed_tradeoffs": 0
+      }
+    },
+    {
+      "scenario": "duration_gap",
+      "arm": "B",
+      "required_coverage": "2/2",
+      "first_ready_turn": null,
+      "first_attempt_turn": null,
+      "first_draft_turn": null,
+      "origin": null,
+      "semantic_decisions": 0,
+      "duration_sources": [],
+      "schedule": [],
+      "validation": false,
+      "hard_violations": 0,
+      "unknowns": [],
+      "completion": "incomplete",
+      "completion_reasons": [
+        "REQUIRED_ACTIVITY",
+        "REQUIRED_ACTIVITY",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT"
+      ],
+      "validation_errors": [
+        "MISSING_DRAFT"
+      ],
+      "main_calls": 2,
+      "tool_calls": 2,
+      "logical_place_queries": 4,
+      "mock_http": 6,
+      "logical_web_searches": 0,
+      "logical_web_extracts": 0,
+      "logical_routes": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "paid_cost": 0,
+      "repeated_no_progress": 0,
+      "elapsed_ms": 13,
+      "review": {
+        "interest_matches": 0,
+        "theme": true,
+        "preferred_windows": 0,
+        "between_stop_slack_minutes": [],
+        "verified_route_legs": 0,
+        "adjacent_pairs": 0,
+        "disclosed_tradeoffs": 0
+      }
+    },
+    {
+      "scenario": "duration_gap",
+      "arm": "C",
+      "required_coverage": "2/2",
+      "first_ready_turn": 1,
+      "first_attempt_turn": 1,
+      "first_draft_turn": 1,
+      "origin": "program",
+      "semantic_decisions": 2,
+      "duration_sources": [
+        "model_estimate",
+        "model_estimate"
+      ],
+      "schedule": [
+        {
+          "place": "Harbor Library",
+          "start": 9.0,
+          "minutes": 60
+        },
+        {
+          "place": "Civic Museum",
+          "start": 14.0,
+          "minutes": 60
+        }
+      ],
+      "validation": false,
+      "hard_violations": 0,
+      "unknowns": [
+        "opening_hours",
+        "price"
+      ],
+      "completion": "incomplete",
+      "completion_reasons": [
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT"
+      ],
+      "validation_errors": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "main_calls": 2,
+      "tool_calls": 2,
+      "logical_place_queries": 4,
+      "mock_http": 6,
+      "logical_web_searches": 0,
+      "logical_web_extracts": 0,
+      "logical_routes": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "paid_cost": 0,
+      "repeated_no_progress": 0,
+      "elapsed_ms": 15,
+      "review": {
+        "interest_matches": 2,
+        "theme": true,
+        "preferred_windows": 2,
+        "between_stop_slack_minutes": [
+          240
+        ],
+        "verified_route_legs": 0,
+        "adjacent_pairs": 1,
+        "disclosed_tradeoffs": 0
+      }
+    },
+    {
+      "scenario": "outdoor_pace",
+      "arm": "A",
+      "required_coverage": "2/2",
+      "first_ready_turn": null,
+      "first_attempt_turn": null,
+      "first_draft_turn": null,
+      "origin": null,
+      "semantic_decisions": 0,
+      "duration_sources": [],
+      "schedule": [],
+      "validation": false,
+      "hard_violations": 0,
+      "unknowns": [],
+      "completion": "incomplete",
+      "completion_reasons": [
+        "REQUIRED_ACTIVITY",
+        "REQUIRED_ACTIVITY",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT"
+      ],
+      "validation_errors": [
+        "MISSING_DRAFT"
+      ],
+      "main_calls": 2,
+      "tool_calls": 2,
+      "logical_place_queries": 4,
+      "mock_http": 6,
+      "logical_web_searches": 0,
+      "logical_web_extracts": 0,
+      "logical_routes": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "paid_cost": 0,
+      "repeated_no_progress": 0,
+      "elapsed_ms": 14,
+      "review": {
+        "interest_matches": 0,
+        "theme": true,
+        "preferred_windows": 0,
+        "between_stop_slack_minutes": [],
+        "verified_route_legs": 0,
+        "adjacent_pairs": 0,
+        "disclosed_tradeoffs": 0
+      }
+    },
+    {
+      "scenario": "outdoor_pace",
+      "arm": "B",
+      "required_coverage": "2/2",
+      "first_ready_turn": null,
+      "first_attempt_turn": null,
+      "first_draft_turn": null,
+      "origin": null,
+      "semantic_decisions": 0,
+      "duration_sources": [],
+      "schedule": [],
+      "validation": false,
+      "hard_violations": 0,
+      "unknowns": [],
+      "completion": "incomplete",
+      "completion_reasons": [
+        "REQUIRED_ACTIVITY",
+        "REQUIRED_ACTIVITY",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT"
+      ],
+      "validation_errors": [
+        "MISSING_DRAFT"
+      ],
+      "main_calls": 2,
+      "tool_calls": 2,
+      "logical_place_queries": 4,
+      "mock_http": 6,
+      "logical_web_searches": 0,
+      "logical_web_extracts": 0,
+      "logical_routes": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "paid_cost": 0,
+      "repeated_no_progress": 0,
+      "elapsed_ms": 13,
+      "review": {
+        "interest_matches": 0,
+        "theme": true,
+        "preferred_windows": 0,
+        "between_stop_slack_minutes": [],
+        "verified_route_legs": 0,
+        "adjacent_pairs": 0,
+        "disclosed_tradeoffs": 0
+      }
+    },
+    {
+      "scenario": "outdoor_pace",
+      "arm": "C",
+      "required_coverage": "2/2",
+      "first_ready_turn": 1,
+      "first_attempt_turn": 1,
+      "first_draft_turn": 1,
+      "origin": "program",
+      "semantic_decisions": 2,
+      "duration_sources": [
+        "model_estimate",
+        "model_estimate"
+      ],
+      "schedule": [
+        {
+          "place": "River Garden",
+          "start": 10.0,
+          "minutes": 60
+        },
+        {
+          "place": "Photography Gallery",
+          "start": 15.0,
+          "minutes": 60
+        }
+      ],
+      "validation": false,
+      "hard_violations": 0,
+      "unknowns": [
+        "opening_hours",
+        "price"
+      ],
+      "completion": "incomplete",
+      "completion_reasons": [
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT",
+        "REQUIRED_FACT"
+      ],
+      "validation_errors": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "ROUTE_EVIDENCE_MISSING"
+      ],
+      "main_calls": 2,
+      "tool_calls": 2,
+      "logical_place_queries": 4,
+      "mock_http": 6,
+      "logical_web_searches": 0,
+      "logical_web_extracts": 0,
+      "logical_routes": 0,
+      "actual_external_http": 0,
+      "real_llm_calls": 0,
+      "paid_cost": 0,
+      "repeated_no_progress": 0,
+      "elapsed_ms": 16,
+      "review": {
+        "interest_matches": 2,
+        "theme": true,
+        "preferred_windows": 2,
+        "between_stop_slack_minutes": [
+          240
+        ],
+        "verified_route_legs": 0,
+        "adjacent_pairs": 1,
+        "disclosed_tradeoffs": 0
+      }
+    }
+  ]
+}

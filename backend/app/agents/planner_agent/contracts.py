@@ -384,11 +384,24 @@ class TaskPlanItem:
 
 
 @dataclass(frozen=True)
+class ActivityIntent:
+    place_id: str
+    purpose: str
+    priority: int = 1
+    preferred_start_hour: float | None = None
+    preferred_end_hour: float | None = None
+    estimated_duration_min: int | None = None
+    uncertainty: str = "high"
+    duration_source: str = "model_estimate"
+
+
+@dataclass(frozen=True)
 class PlanningDayIntent:
     day_date: date
     theme: str = ""
     unfilled_slots: tuple[str, ...] = ()
     candidate_place_ids: tuple[str, ...] = ()
+    activity_intents: tuple[ActivityIntent, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -422,6 +435,8 @@ class DraftActivity:
     cost_upper_bound: float | None = None
     cost_upper_reliable: bool = False
     cost_currency: str | None = None
+    duration_source: str | None = None
+    duration_uncertainty: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1008,6 +1023,7 @@ class PlannerRunResult:
     requirements_fingerprint: str | None = None
     effective_evidence_fingerprint: str | None = None
     validated_candidate_fingerprint: str | None = None
+    semantic_plan: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

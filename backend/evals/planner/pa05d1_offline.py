@@ -21,18 +21,22 @@ NAMES = ("Civic Museum", "Harbor Library")
 
 def fixture(*, names=NAMES, public=None, budget=None, handler=None, asynchronous=False,
             variant="C", script=True, cancel_event=None, private_interests=(), driver=None, local_places=(),
-            observer=None):
-    from app.agents.planner_agent.contracts import AnonymousMemberPreference, PlannerBudget
+            observer=None, controlled=False, activity_only=False, interests=(), travel_style=None,
+            goal="Plan a visit"):
+    from app.agents.planner_agent.contracts import AnonymousMemberPreference, PlannerBudget, SoftPreferenceSummary
     requirements = tuple(GoalRequirement("activity", n) for n in names)
-    requirements += tuple(GoalRequirement("fact", n, kind) for n in names
-                          for kind in ("opening_hours", "price"))
+    if not activity_only:
+        requirements += tuple(GoalRequirement("fact", n, kind) for n in names
+                              for kind in ("opening_hours", "price"))
     public_requirements = requirements if public is None else tuple(requirements[i] for i in public)
     brief = TripPlanningBrief(trip_id="synthetic-trip", trip_name="Synthetic trip",
         destination=DESTINATION, start_date=date(2027, 5, 1), end_date=date(2027, 5, 1),
         currency="USD", participant_count=1,
-        member_preferences=(AnonymousMemberPreference(member_slot="member", interests=private_interests),))
+        soft_preferences=SoftPreferenceSummary(interests=interests, travel_styles=(travel_style,) if travel_style else ()),
+        member_preferences=(AnonymousMemberPreference(member_slot="member", interests=private_interests,
+                                                     travel_style=travel_style),))
     request = PlannerRequest(trip_id=brief.trip_id, actor_membership_id="actor",
-        goal="Plan a visit", budget=budget or PlannerBudget(),
+        goal=goal, budget=budget or PlannerBudget(),
         requirements=requirements, public_requirements=public_requirements)
     trips = InMemoryTripFactsReader({brief.trip_id: brief}, {brief.trip_id: {"actor"}})
     reader = InMemoryPlaceEvidenceReader({DESTINATION: local_places})
@@ -148,6 +152,8 @@ def fixture(*, names=NAMES, public=None, budget=None, handler=None, asynchronous
         return Script(), ()
     kwargs = dict(model=None, trip_reader=trips, place_reader=reader, geo_provider=geo,
         exact_lookup_enabled=True, planning_reliability_enabled=variant != "A")
+    if controlled:
+        kwargs["controlled_draft_enabled"] = True
     if cancel_event is not None:
         kwargs["cancel_event"] = cancel_event
     if observer is not None:
@@ -173,7 +179,9 @@ def fixture(*, names=NAMES, public=None, budget=None, handler=None, asynchronous
                           for e in metrics.reliability_diagnostics),
         "validation_tool_calls": seen["validations"], "final_valid": result.validation.is_valid,
         "completion": result.status.value, "metrics": metrics, "workspace": ws,
-        "results": seen["results"], "http": http}
+        "results": seen["results"], "http": http, "result": result,
+        "progression_events": list(getattr(router, "draft_progression", None).events)
+            if getattr(router, "draft_progression", None) else []}
 
 
 def comparison():
