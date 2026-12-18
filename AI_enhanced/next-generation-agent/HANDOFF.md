@@ -126,3 +126,7 @@ The [offline implementation record](phases/PA-05B_EXACT_ENTITY_RESOLUTION.md) de
 returned PARTIAL. Three identities and the Chicago route passed. MoMA's
 saturated response blocked New York routing. No further live execution or
 full L01 is authorized. Await Architect review.
+
+## PA-05C.1 and PA-05D
+
+The [current records](../../application_docs/tasks/planner-pa05c1-pa05d/README.md) separate the offline provider experiment from the single authorized Chicago L01 evaluation. The experiment remains isolated. L01 ended incomplete at the main model call limit. Await Architect review.
