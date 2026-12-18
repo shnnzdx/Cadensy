@@ -106,3 +106,7 @@ Full L01 evaluation is paused. The [phase record](phases/PA-05A_REAL_WORLD_EVALU
 ## PA-05 — Provider probe blocked
 
 The [probe preflight](../../backend/evals/reports/pa05_provider_probe_preflight_v1/) found a public fact-query false positive and unverified Geoapify remaining quota. No live requests were made. Review the finding and obtain redacted quota evidence before the authorized probe can proceed.
+
+## PA-05 — Minimal live provider probe result
+
+The Owner confirmed quota for the authorized probe. The [result](../../backend/evals/reports/pa05_provider_probe_live_v1/analysis.md) records six HTTP requests, no LLM calls, successful geocoding and Search/Fetch, and two Places timeouts. Details did not run. Routing remained blocked, and KEY2 was not verified. The public fact-query filter finding remains open. Await Architect review.

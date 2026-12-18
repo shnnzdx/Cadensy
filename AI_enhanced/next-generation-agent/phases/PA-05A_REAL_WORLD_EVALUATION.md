@@ -389,3 +389,7 @@ Acceptance requires per-stage status and latency, verified name/address and coor
 ## PA-05 — Minimal provider probe preflight
 
 The [preflight evidence](../../../backend/evals/reports/pa05_provider_probe_preflight_v1/) records a public fact-query false positive in the privacy filter. The exact public place-name guard passed, and a synthetic private query was blocked. Geoapify quota could not be verified through authenticated project statistics. All live stages remain NOT_RUN, with zero HTTP requests and zero LLM calls. The Owner's quota condition remains unmet. No Runtime changes or full L01 execution occurred.
+
+## PA-05 — Minimal live provider probe result
+
+The [single authorized probe](../../../backend/evals/reports/pa05_provider_probe_live_v1/analysis.md) made six HTTP requests and no LLM calls. Both geocodes returned 200. Both named Places requests timed out after approximately 12 seconds. Details did not run and routing was blocked, so KEY2 was not verified. Search and Fetch passed for the tested public source. The public fact-query filter finding remains open. No runtime changes or full L01 run occurred.

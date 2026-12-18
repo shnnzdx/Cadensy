@@ -1,0 +1,89 @@
+{
+  "status": "PARTIAL",
+  "http_events": [
+    {
+      "stage": "geocoding",
+      "status_code": 200,
+      "outcome": "response",
+      "elapsed_ms": 801.3
+    },
+    {
+      "stage": "places",
+      "status_code": null,
+      "outcome": "timeout",
+      "elapsed_ms": 11996.51
+    },
+    {
+      "stage": "geocoding",
+      "status_code": 200,
+      "outcome": "response",
+      "elapsed_ms": 1341.35
+    },
+    {
+      "stage": "places",
+      "status_code": null,
+      "outcome": "timeout",
+      "elapsed_ms": 12011.91
+    },
+    {
+      "stage": "search",
+      "status_code": 200,
+      "outcome": "response",
+      "elapsed_ms": 543.62
+    },
+    {
+      "stage": "fetch",
+      "status_code": 200,
+      "outcome": "response",
+      "elapsed_ms": 11982.97
+    }
+  ],
+  "stages": {
+    "locations": {
+      "status": "BLOCKED",
+      "results": [
+        {
+          "name": "Art Institute of Chicago",
+          "status": "FAIL",
+          "address": null,
+          "latitude": null,
+          "longitude": null,
+          "error_codes": [
+            "timeout"
+          ]
+        },
+        {
+          "name": "Chicago Architecture Center",
+          "status": "FAIL",
+          "address": null,
+          "latitude": null,
+          "longitude": null,
+          "error_codes": [
+            "timeout"
+          ]
+        }
+      ]
+    },
+    "details": {
+      "status": "NOT_RUN"
+    },
+    "routing": {
+      "status": "BLOCKED",
+      "reason": "Two distinct verified locations required"
+    },
+    "search": {
+      "status": "PASS",
+      "result_count": 5,
+      "result_status": "ok",
+      "official_domain_found": true
+    },
+    "fetch": {
+      "status": "PASS",
+      "result_status": "ok",
+      "content_chars": 3000,
+      "visitor_information_present": true
+    }
+  },
+  "llm_calls": 0,
+  "key_rotation": false
+}
