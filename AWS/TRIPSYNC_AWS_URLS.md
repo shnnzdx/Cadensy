@@ -6,17 +6,18 @@ Region: us-east-1
 
 This is the compact entry point for Cadensy / TripSync AWS URLs, resource names, and current AWS documentation.
 
-## Current Runtime (2026-12-17 · Single EC2 + Caddy · Standby)
+## Current Runtime (2026-12-17 · Single EC2 + Caddy · Live HTTPS Verified)
 
-- **EC2 host**: `i-09941dadfacc81c30` (`cadensy-prod-ec2`, `t3.small`, currently **stopped**)
+- **EC2 host**: `i-09941dadfacc81c30` (`cadensy-prod-ec2`, `t3.small`, **running**)
 - **Elastic IP**: `3.230.124.156` (`eipalloc-081c8b461c8926012`)
+- **DNS & HTTPS**: Aliyun DNS `A` record `app.cadensy.top` → `3.230.124.156`; Caddy automatic Let's Encrypt HTTPS verified (`308` HTTP → HTTPS redirect)
 - **EC2 Security Group**: `sg-02e484dc8e0266746` (`cadensy-ec2-web-sg`, TCP 80/443 only)
 - **EC2 IAM Role / Profile**: `cadensy-ec2-host-role` / `cadensy-ec2-host-profile`
-- **RDS instance**: `tripsync-postgres-pr06b-prod-20261020-01` (private `db.t4g.micro`, PostgreSQL 18.3, 1-day backup retention, currently **stopped**)
+- **RDS instance**: `tripsync-postgres-pr06b-prod-20261020-01` (private `db.t4g.micro`, PostgreSQL 18.3, 1-day backup retention, **available**)
 - **Retired on 2026-12-17**: `tripsync-backend-alb`, `tripsync-backend-tg`, `tripsync-frontend-tg`, `tripsync-frontend-service`, `tripsync-backend-service`
-- **Runbook & DNS cutover**: `AWS/EC2_CADDY_MIGRATION_2026-12-17.md`
+- **Runbook**: `AWS/EC2_CADDY_MIGRATION_2026-12-17.md`
 
-## Live Application (When EC2 & RDS Are Started + DNS Cut Over)
+## Live Application (Verified 2026-12-17)
 
 ```text
 Frontend public URL:

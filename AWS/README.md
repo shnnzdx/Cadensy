@@ -6,14 +6,14 @@
 
 Cadensy runs on a compact AWS architecture designed for a small pre-launch product. Separate frontend and backend containers share a private PostgreSQL database through the backend, with controlled artifact publication, schema-aware releases and explicit operational authorization.
 
-> **Current state · 2026-12-17.** Cadensy migrated from ALB + ECS Fargate to a single `t3.small` EC2 host with Caddy (`i-09941dadfacc81c30`, EIP `3.230.124.156`) sharing the existing private RDS PostgreSQL 18 instance (`tripsync-postgres-pr06b-prod-20261020-01`). Legacy ALB and ECS services were deleted, and both EC2 and RDS are currently **stopped (standby)** pending Aliyun DNS cutover. See [EC2 + Caddy migration runbook](EC2_CADDY_MIGRATION_2026-12-17.md). TripSync names are retained where they identify existing resources or historical records.
+> **Current state · 2026-12-17.** Cadensy migrated from ALB + ECS Fargate to a single `t3.small` EC2 host with Caddy (`i-09941dadfacc81c30`, EIP `3.230.124.156`) sharing the existing private RDS PostgreSQL 18 instance (`tripsync-postgres-pr06b-prod-20261020-01`). Legacy ALB and ECS services were deleted. Aliyun DNS cutover (`app.cadensy.top` `A` → `3.230.124.156`) is complete, Caddy has issued the Let's Encrypt HTTPS certificate, and both EC2 and RDS are **live and verified over HTTPS**. See [EC2 + Caddy migration runbook](EC2_CADDY_MIGRATION_2026-12-17.md). TripSync names are retained where they identify existing resources or historical records.
 
 ## Start here
 
 | Goal | Entry point |
 | --- | --- |
-| Start, stop, or cut over DNS for current EC2 setup | [EC2 + Caddy migration and standby runbook](EC2_CADDY_MIGRATION_2026-12-17.md) |
-| Open the application (when started) | [app.cadensy.top](https://app.cadensy.top) · [API health](https://app.cadensy.top/api/health) |
+| Start, stop, or deploy current EC2 setup | [EC2 + Caddy migration and operations runbook](EC2_CADDY_MIGRATION_2026-12-17.md) |
+| Open the application | [app.cadensy.top](https://app.cadensy.top) · [API health](https://app.cadensy.top/api/health) |
 | Locate AWS resources and consoles | [URL and resource index](TRIPSYNC_AWS_URLS.md) |
 | Historical ALB / ACM domain setup | [Custom domain and HTTPS (archived)](archive/CUSTOM_DOMAIN_HTTPS_RESULT.md) |
 | Inspect release and CI contracts | [Active workflow inventory](../.github/workflows/README.md) |
@@ -58,8 +58,8 @@ flowchart TD
 | --- | --- |
 | Region | `us-east-1` |
 | Entry | Aliyun DNS (`A` → `3.230.124.156`), Caddy reverse proxy and automatic Let's Encrypt HTTPS |
-| Compute | Single EC2 `t3.small` (`i-09941dadfacc81c30`), Docker Compose (`caddy`, `frontend`, `backend`), currently **stopped (standby)** |
-| Persistence | Private, single-AZ RDS PostgreSQL 18 (`tripsync-postgres-pr06b-prod-20261020-01`, `db.t4g.micro`, 20 GB `gp3`, 1-day automated backups, KMS-encrypted), currently **stopped (standby)** |
+| Compute | Single EC2 `t3.small` (`i-09941dadfacc81c30`), Docker Compose (`caddy`, `frontend`, `backend`), **running** |
+| Persistence | Private, single-AZ RDS PostgreSQL 18 (`tripsync-postgres-pr06b-prod-20261020-01`, `db.t4g.micro`, 20 GB `gp3`, 1-day automated backups, KMS-encrypted), **available** |
 | Delivery | Immutable ECR digests pulled via `/opt/cadensy/deploy.sh` over AWS SSM (no SSH port 22 exposed) |
 | Operations | SSM Parameter Store (`/tripsync/backend/prod/*`), EC2 IAM Role (`cadensy-ec2-host-role`), start/stop standby controls |
 

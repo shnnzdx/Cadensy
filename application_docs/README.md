@@ -21,6 +21,8 @@ Start with [repository rules](../AGENTS.md), [documentation rules](AGENTS.md), [
 
 ## Task homes
 
+Planner-specific engineering, historical PA-03/04 tasks and acceptance evidence are maintained in the [Planner AI engineering task archive](../AI_enhanced/next-generation-agent/tasks/README.md). Application-wide contracts and other tasks remain here.
+
 | Task | Recorded status |
 | --- | --- |
 | [Architecture north star](tasks/architecture-north-star/README.md) | Proposed pre-launch priorities, pilot metrics and criteria for future changes |
