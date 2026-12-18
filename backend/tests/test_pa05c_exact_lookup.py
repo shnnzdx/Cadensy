@@ -173,3 +173,23 @@ def test_wrong_role_blocked_before_dispatch():
                 params=GeoapifyPlacesAdapter._exact_params(*NAMES[0]),
                 headers={"x-api-key": KEYS[1]})
     assert gate.stopped and not calls and not gate.events
+
+
+def test_live_moma_saturated_response_remains_blocked():
+    # Sanitized reconstruction of the observed ten-result response. IDs are synthetic.
+    from app.agents.planner_agent.providers import ProviderUnavailableError
+    names = ["Museum of Modern Art (MoMA) films", "Museum of Modern Art (MoMA) films",
+             "New York", "MoMA", "Museum of Modern Art", "National Museum of Modern Art",
+             "Heide Museum of Modern Art", "Museum of Modern Art", "Museum of Modern Art",
+             "Bechtler Museum Of Modern Art"]
+    calls = []
+    def respond(request):
+        calls.append(request)
+        return httpx.Response(200, json={"results": [
+            {"place_id": f"synthetic-{i}", "name": name} for i, name in enumerate(names)]})
+    transport = httpx.MockTransport(respond)
+    adapter = GeoapifyPlacesAdapter(api_key=KEYS[0], transport=transport, async_transport=transport)
+    with pytest.raises(ProviderUnavailableError) as error:
+        adapter.lookup_exact(entity_name="Museum of Modern Art", destination="New York")
+    assert error.value.code == "invalid_response"
+    assert len(calls) == 1

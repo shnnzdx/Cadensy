@@ -1,0 +1,391 @@
+{
+  "status": "PARTIAL",
+  "started_at": "2026-12-18T15:34:09.232634+00:00",
+  "implementation_sha": "c738e9a3babd25219acf1d2308fde33f5917eb5b",
+  "http_events": [
+    {
+      "stage": "forward",
+      "subject": "Art Institute of Chicago",
+      "key_role": "KEY1",
+      "endpoint": "/v1/geocode/search",
+      "status_code": 200,
+      "elapsed_ms": 847.71,
+      "request_shape": {
+        "method": "GET",
+        "parameter_names": [
+          "bias",
+          "format",
+          "lang",
+          "limit",
+          "text"
+        ]
+      },
+      "outcome": "response",
+      "candidate_count": 3,
+      "eligible_count": 1,
+      "candidates": [
+        {
+          "name": "The Art Institute of Chicago",
+          "formatted": "The Art Institute of Chicago, 111 South Michigan Avenue, Chicago, IL 60603, United States of America",
+          "result_type": "amenity",
+          "lat": 41.879605,
+          "lon": -87.6230716,
+          "confidence": 0.9
+        },
+        {
+          "name": "School of The Art Institute of Chicago",
+          "formatted": "School of The Art Institute of Chicago, 36 South Wabash Avenue, Chicago, IL 60603, United States of America",
+          "result_type": "amenity",
+          "lat": 41.8812522,
+          "lon": -87.6269745,
+          "confidence": 0.81
+        },
+        {
+          "name": "Ukrainian Institute of Modern Art",
+          "formatted": "Ukrainian Institute of Modern Art, 2320 West Chicago Avenue, Chicago, IL 60622, United States of America",
+          "result_type": "amenity",
+          "lat": 41.8959799,
+          "lon": -87.6851653,
+          "confidence": 0
+        }
+      ]
+    },
+    {
+      "stage": "forward",
+      "subject": "Chicago Architecture Center",
+      "key_role": "KEY1",
+      "endpoint": "/v1/geocode/search",
+      "status_code": 200,
+      "elapsed_ms": 735.85,
+      "request_shape": {
+        "method": "GET",
+        "parameter_names": [
+          "bias",
+          "format",
+          "lang",
+          "limit",
+          "text"
+        ]
+      },
+      "outcome": "response",
+      "candidate_count": 1,
+      "eligible_count": 1,
+      "candidates": [
+        {
+          "name": "Chicago Architecture Center",
+          "formatted": "Chicago Architecture Center, 111 East Upper Wacker Drive, Chicago, IL 60601, United States of America",
+          "result_type": "amenity",
+          "lat": 41.8880131,
+          "lon": -87.6236228,
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "stage": "forward",
+      "subject": "The Metropolitan Museum of Art",
+      "key_role": "KEY1",
+      "endpoint": "/v1/geocode/search",
+      "status_code": 200,
+      "elapsed_ms": 5371.66,
+      "request_shape": {
+        "method": "GET",
+        "parameter_names": [
+          "bias",
+          "format",
+          "lang",
+          "limit",
+          "text"
+        ]
+      },
+      "outcome": "response",
+      "candidate_count": 2,
+      "eligible_count": 1,
+      "candidates": [
+        {
+          "name": "The Metropolitan Museum of Art",
+          "formatted": "The Metropolitan Museum of Art, 1000 5th Avenue, New York, NY 10075, United States of America",
+          "result_type": "amenity",
+          "lat": 40.7794396,
+          "lon": -73.9633825,
+          "confidence": 1
+        },
+        {
+          "name": "New York",
+          "formatted": "New York, NY, United States of America",
+          "result_type": "city",
+          "lat": 40.7127281,
+          "lon": -74.0060152,
+          "confidence": 0.25
+        }
+      ]
+    },
+    {
+      "stage": "forward",
+      "subject": "Museum of Modern Art",
+      "key_role": "KEY1",
+      "endpoint": "/v1/geocode/search",
+      "status_code": 200,
+      "elapsed_ms": 7135.87,
+      "request_shape": {
+        "method": "GET",
+        "parameter_names": [
+          "bias",
+          "format",
+          "lang",
+          "limit",
+          "text"
+        ]
+      },
+      "outcome": "response",
+      "candidate_count": 10,
+      "eligible_count": 0,
+      "parse": "invalid_response",
+      "candidates": [
+        {
+          "name": "Museum of Modern Art (MoMA) films",
+          "formatted": "Museum of Modern Art (MoMA) films, New York, NY 10019, United States of America",
+          "result_type": "amenity",
+          "lat": 40.761634,
+          "lon": -73.977814,
+          "confidence": 0.81
+        },
+        {
+          "name": "Museum of Modern Art (MoMA) films",
+          "formatted": "Museum of Modern Art (MoMA) films, 11 West 53rd Street, New York, NY 10019, United States of America",
+          "result_type": "amenity",
+          "lat": 40.7616338,
+          "lon": -73.9778136,
+          "confidence": 0.81
+        },
+        {
+          "name": "New York",
+          "formatted": "New York, NY, United States of America",
+          "result_type": "city",
+          "lat": 40.7127281,
+          "lon": -74.0060152,
+          "confidence": 0.25
+        },
+        {
+          "name": "MoMA",
+          "formatted": "MoMA, 11 West 53rd Street, New York, NY 10019, United States of America",
+          "result_type": "amenity",
+          "lat": 40.7616124,
+          "lon": -73.9774992,
+          "confidence": 0
+        },
+        {
+          "name": "Museum of Modern Art",
+          "formatted": "Museum of Modern Art, South of Market, San Francisco, CA, United States of America",
+          "result_type": "amenity",
+          "lat": 37.7852,
+          "lon": -122.401,
+          "confidence": 0.14285714285714285
+        },
+        {
+          "name": "National Museum of Modern Art",
+          "formatted": "National Museum of Modern Art, Tokyo, Chiyoda, Japan",
+          "result_type": "amenity",
+          "lat": 35.69049,
+          "lon": 139.75461,
+          "confidence": 0.2571428571428571
+        },
+        {
+          "name": "Heide Museum of Modern Art",
+          "formatted": "Heide Museum of Modern Art, 7 Templestowe Road, Bulleen VIC 3105, Australia",
+          "result_type": "amenity",
+          "lat": -37.757358,
+          "lon": 145.0829805,
+          "confidence": 0.3
+        },
+        {
+          "name": "Museum of Modern Art",
+          "formatted": "Museum of Modern Art, AZ 1000 Baku, Azerbaijan",
+          "result_type": "amenity",
+          "lat": 40.378095,
+          "lon": 49.864607,
+          "confidence": 0.125
+        },
+        {
+          "name": "Museum of Modern Art",
+          "formatted": "Museum of Modern Art, La Barceloneta, Barcelona, CT, Spain",
+          "result_type": "amenity",
+          "lat": 41.38517,
+          "lon": 2.18045,
+          "confidence": 0.125
+        },
+        {
+          "name": "Bechtler Museum Of Modern Art",
+          "formatted": "Bechtler Museum Of Modern Art, 420 South Tryon Street, Charlotte, NC 28202, United States of America",
+          "result_type": "amenity",
+          "lat": 35.2245882,
+          "lon": -80.8474049,
+          "confidence": 0
+        }
+      ]
+    },
+    {
+      "stage": "route",
+      "subject": "Chicago",
+      "key_role": "KEY2",
+      "endpoint": "/v1/routing",
+      "status_code": 200,
+      "elapsed_ms": 213.46,
+      "request_shape": {
+        "method": "GET",
+        "parameter_names": [
+          "format",
+          "mode",
+          "waypoints"
+        ]
+      },
+      "outcome": "response",
+      "distance_m": 1177,
+      "duration_s": 1039.518
+    }
+  ],
+  "entities": [
+    {
+      "name": "Art Institute of Chicago",
+      "destination": "Chicago",
+      "http_status": 200,
+      "elapsed_ms": 847.71,
+      "canonical_name": "The Art Institute of Chicago",
+      "address": "The Art Institute of Chicago, 111 South Michigan Avenue, Chicago, IL 60603, United States of America",
+      "coordinates": [
+        41.879605,
+        -87.6230716
+      ],
+      "result_type": "amenity",
+      "confidence": 0.9,
+      "provenance": "geoapify_geocoding",
+      "candidate_count": 3,
+      "eligible_count": 1,
+      "identity_status": "resolved",
+      "navigable": true,
+      "reason": "Verified name, destination and geographic evidence.",
+      "reference": {
+        "status": "PASS",
+        "name_ok": true,
+        "address_ok": true,
+        "distance_km": 0.07
+      },
+      "registered": true
+    },
+    {
+      "name": "Chicago Architecture Center",
+      "destination": "Chicago",
+      "http_status": 200,
+      "elapsed_ms": 735.85,
+      "canonical_name": "Chicago Architecture Center",
+      "address": "Chicago Architecture Center, 111 East Upper Wacker Drive, Chicago, IL 60601, United States of America",
+      "coordinates": [
+        41.8880131,
+        -87.6236228
+      ],
+      "result_type": "amenity",
+      "confidence": 1,
+      "provenance": "geoapify_geocoding",
+      "candidate_count": 1,
+      "eligible_count": 1,
+      "identity_status": "resolved",
+      "navigable": true,
+      "reason": "Verified name, destination and geographic evidence.",
+      "reference": {
+        "status": "PASS",
+        "name_ok": true,
+        "address_ok": true,
+        "distance_km": 0.0
+      },
+      "registered": true
+    },
+    {
+      "name": "The Metropolitan Museum of Art",
+      "destination": "New York",
+      "http_status": 200,
+      "elapsed_ms": 5371.66,
+      "canonical_name": "The Metropolitan Museum of Art",
+      "address": "The Metropolitan Museum of Art, 1000 5th Avenue, New York, NY 10075, United States of America",
+      "coordinates": [
+        40.7794396,
+        -73.9633825
+      ],
+      "result_type": "amenity",
+      "confidence": 1,
+      "provenance": "geoapify_geocoding",
+      "candidate_count": 2,
+      "eligible_count": 1,
+      "identity_status": "resolved",
+      "navigable": true,
+      "reason": "Verified name, destination and geographic evidence.",
+      "reference": {
+        "status": "PASS",
+        "name_ok": true,
+        "address_ok": true,
+        "distance_km": 0.024
+      },
+      "registered": true
+    },
+    {
+      "name": "Museum of Modern Art",
+      "destination": "New York",
+      "http_status": 200,
+      "elapsed_ms": 7135.87,
+      "canonical_name": null,
+      "address": null,
+      "coordinates": null,
+      "result_type": null,
+      "confidence": null,
+      "provenance": null,
+      "candidate_count": 10,
+      "eligible_count": 0,
+      "identity_status": "web_only_unlocated",
+      "navigable": false,
+      "reason": "Insufficient geographic identity evidence.",
+      "reference": {
+        "status": "UNRESOLVED"
+      },
+      "registered": false
+    }
+  ],
+  "routes": [
+    {
+      "destination": "Chicago",
+      "status": "ok",
+      "http_status": 200,
+      "elapsed_ms": 213.46,
+      "distance_m": 1177,
+      "duration_s": 1039.518,
+      "endpoints_eligible": true,
+      "mode": "walk",
+      "geographically_plausible": true,
+      "straight_line_m": 936,
+      "provenance": "geoapify_routing"
+    },
+    {
+      "destination": "New York",
+      "status": "BLOCKED"
+    }
+  ],
+  "drafts": [
+    {
+      "destination": "Chicago",
+      "status": "draft_updated",
+      "unknown_prices": true,
+      "complete_validation": false
+    },
+    {
+      "destination": "New York",
+      "status": "BLOCKED"
+    }
+  ],
+  "real_llm_calls": 0,
+  "quota_evidence": {
+    "utc_date": "2026-12-18",
+    "owner_confirmed_available_credits": 3000,
+    "scope": "KEY1 forward and KEY2 walking routes",
+    "source": "Owner confirmation"
+  },
+  "stopped": false,
+  "finished_at": "2026-12-18T15:34:24.120539+00:00"
+}

@@ -118,3 +118,11 @@ The [V2 evidence](../../backend/evals/reports/pa05_provider_probe_v2/analysis.md
 ## PA-05B — Exact entity resolution
 
 The [offline implementation record](phases/PA-05B_EXACT_ENTITY_RESOLUTION.md) describes the explicitly selectable forward lookup, strict identity verification and regression evidence. Production remains on the existing path. Await Architect acceptance and separate Owner authorization for any live experiment.
+
+
+## PA-05C — Live verification
+
+[The bounded run](../../backend/evals/reports/pa05c_exact_lookup_live_v1/analysis.md)
+returned PARTIAL. Three identities and the Chicago route passed. MoMA's
+saturated response blocked New York routing. No further live execution or
+full L01 is authorized. Await Architect review.

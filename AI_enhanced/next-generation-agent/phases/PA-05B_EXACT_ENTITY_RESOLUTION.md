@@ -88,3 +88,16 @@ The Architect accepted the PA-05B.1 identity and routing remediation and identif
 The selected offline Planner, PA-05 and privacy suites passed 363 tests. The focused regression and projection checks passed 32 tests. External HTTP and DNS were blocked for the full offline selection. Pip check, Harness validation and the mapped Planner workspace check passed. Database integration is covered by GitHub CI.
 
 No real provider or LLM calls, live probes, full L01, production activation, key rotation, model, timeout or budget changes, merge or deployment occurred. Live provider behavior remains unverified. Await Architect acceptance before live execution.
+
+
+## PA-05C — Bounded live verification
+
+The [single authorized live run](../../../backend/evals/reports/pa05c_exact_lookup_live_v1/analysis.md)
+returned PARTIAL. Three of four identities passed independent review and
+Chicago produced a valid walking route and draft. MoMA returned a full
+ten-result batch, which the production parser rejected. New York routing
+was blocked. Five HTTP requests returned 200, with zero real model calls.
+
+The implementation and strict acceptance rules remain unchanged after the
+live run. A sanitized offline regression preserves the saturated-response
+rejection. Await Architect review before PA-05D or any further live requests.
