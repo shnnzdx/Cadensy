@@ -1,0 +1,30 @@
+{
+  "public_fact_query": {
+    "status": "PASS",
+    "router_status": "research_unavailable",
+    "error_codes": [],
+    "interest_filter_control": "research_unavailable"
+  },
+  "exact_public_place_query": {
+    "status": "PASS"
+  },
+  "private_query_guard": {
+    "status": "PASS"
+  },
+  "http_requests": 0,
+  "llm_calls": 0,
+  "code_sha": "9010f7e980ce36ae8699739110db85447c056c9b",
+  "mock_regression": {
+    "status": "PASS",
+    "tests_passed": 55,
+    "scope": [
+      "PA-02A",
+      "PA-02B",
+      "PA-05 research",
+      "provider probe",
+      "provider probe V2"
+    ],
+    "transport": "mock or local scripted",
+    "pip_check": "PASS"
+  }
+}

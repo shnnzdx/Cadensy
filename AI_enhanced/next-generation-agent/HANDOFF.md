@@ -110,3 +110,7 @@ The [probe preflight](../../backend/evals/reports/pa05_provider_probe_preflight_
 ## PA-05 — Minimal live provider probe result
 
 The Owner confirmed quota for the authorized probe. The [result](../../backend/evals/reports/pa05_provider_probe_live_v1/analysis.md) records six HTTP requests, no LLM calls, successful geocoding and Search/Fetch, and two Places timeouts. Details did not run. Routing remained blocked, and KEY2 was not verified. The public fact-query filter finding remains open. Await Architect review.
+
+## PA-05 — Provider Probe V2
+
+The [V2 evidence](../../backend/evals/reports/pa05_provider_probe_v2/analysis.md) records four authorized HTTP 200 responses, zero LLM calls, two resolved public entities, five Places features and a valid KEY2 route. The V1 named Places timeout cause remains OPEN. Public fact-template privacy checks and 55 targeted tests passed. No full L01 was run. Await Architect review.

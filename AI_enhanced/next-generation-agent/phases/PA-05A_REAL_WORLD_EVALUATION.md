@@ -393,3 +393,9 @@ The [preflight evidence](../../../backend/evals/reports/pa05_provider_probe_pref
 ## PA-05 — Minimal live provider probe result
 
 The [single authorized probe](../../../backend/evals/reports/pa05_provider_probe_live_v1/analysis.md) made six HTTP requests and no LLM calls. Both geocodes returned 200. Both named Places requests timed out after approximately 12 seconds. Details did not run and routing was blocked, so KEY2 was not verified. Search and Fetch passed for the tested public source. The public fact-query filter finding remains open. No runtime changes or full L01 run occurred.
+
+## PA-05 — Provider Probe V2
+
+The [authorized V2 probe](../../../backend/evals/reports/pa05_provider_probe_v2/analysis.md) made four HTTP requests and no LLM calls. Both forward geocodes matched the requested public entities, single-category Places discovery returned five features, and KEY2 returned a valid route. The original named Places timeout remains OPEN because V2 used a different request shape.
+
+Opt-in HTTP diagnostics now distinguish the four timeout types and record sanitized request structure. Public fact queries use exact templates derived from caller-approved public requirements. The [zero-paid checks](../../../backend/evals/reports/pa05_provider_probe_v2/zero_paid.json) and 55 targeted tests passed. Timeout thresholds and provider responsibilities remain unchanged.
