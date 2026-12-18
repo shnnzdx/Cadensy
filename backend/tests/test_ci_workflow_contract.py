@@ -123,7 +123,7 @@ def test_ci_remote_job_contract_has_pinned_runtimes_isolated_postgres_and_no_sof
         "classify-change-scope",
         "documentation-ci",
         "backend-full-regression-shard",
-        "backend-full-regression-shard",
+        "backend-full-regression",
         "backend-production-pydantic-image-proof",
         "backend-migration-runner-image-proof",
         "frontend-regression",
@@ -152,7 +152,7 @@ def test_ci_remote_job_contract_has_pinned_runtimes_isolated_postgres_and_no_sof
     assert "link escapes repository" in documentation_script
 
     code_jobs = {
-        "backend-full-regression",
+        "backend-full-regression-shard",
         "backend-production-pydantic-image-proof",
         "backend-migration-runner-image-proof",
         "frontend-regression",
@@ -197,7 +197,7 @@ def test_ci_remote_job_contract_has_pinned_runtimes_isolated_postgres_and_no_sof
 
 
 def test_backend_full_regression_installs_pydantic_and_runs_consolidated_suite():
-    steps = _workflow()["jobs"]["backend-full-regression"]["steps"]
+    steps = _workflow()["jobs"]["backend-full-regression-shard"]["steps"]
     install = next(
         step
         for step in steps
