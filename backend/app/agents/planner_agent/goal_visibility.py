@@ -27,6 +27,7 @@ def model_visible_goal(request, brief, registry, protected_secrets):
         except SecurityBoundaryError:
             continue
         registry.public_place_names.add(req.subject.casefold())
+        registry.public_place_guards[req.subject.casefold()] = sensitive
         if req.kind == "activity":
             lines.append(f"Activity location: {req.subject}")
         else:

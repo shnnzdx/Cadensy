@@ -193,6 +193,7 @@ class ProtectedDataRegistry:
     protected_literals: set[str] = field(default_factory=set)
     protected_numbers: set[str] = field(default_factory=set)
     public_place_names: set[str] = field(default_factory=set)
+    public_place_guards: dict[str, "ProtectedDataRegistry"] = field(default_factory=dict, repr=False)
     public_fact_guards: dict[str, "ProtectedDataRegistry"] = field(default_factory=dict, repr=False)
 
     def register(self, values: Iterable[str | None]) -> None:

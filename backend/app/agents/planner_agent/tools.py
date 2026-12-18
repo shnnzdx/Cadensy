@@ -858,7 +858,18 @@ def build_planner_tools(
         lookup_status: str | None,
     ) -> dict[str, Any]:
         def _write() -> PlaceEntityMatch:
+            if router.exact_lookup_enabled:
+                match = resolve_web_candidate_to_places(
+                    candidate_name=candidate_name, destination=brief.destination,
+                    known_places=(*workspace.evidence_by_place_id.values(), *fetched),
+                    source_url=source_url, require_entity_evidence=True,
+                )
+                if not match.navigable:
+                    workspace.entity_matches[candidate_name.strip().casefold()] = match
+                    return match
             for p in fetched:
+                if router.exact_lookup_enabled and p.place_id != match.matched_place_id:
+                    continue
                 workspace.evidence_by_place_id[p.place_id] = p
                 workspace.evidence_store.register_place_source(p)
             if fetched:
@@ -872,6 +883,7 @@ def build_planner_tools(
                 known_places=known,
                 address_hint=address_hint,
                 source_url=source_url,
+                require_entity_evidence=router.exact_lookup_enabled,
             )
             workspace.entity_matches[candidate_name.strip().casefold()] = match
             return match
@@ -900,6 +912,7 @@ def build_planner_tools(
             candidate_name=candidate_name.strip(), destination=brief.destination,
             known_places=tuple(workspace.evidence_by_place_id.values()),
             address_hint=address_hint, source_url=source_url,
+            require_entity_evidence=router.exact_lookup_enabled,
         )
         return match.navigable
 

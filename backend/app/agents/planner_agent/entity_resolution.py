@@ -14,12 +14,16 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from math import asin, cos, radians, sin, sqrt
+from math import isfinite
+import unicodedata
 from urllib.parse import urlparse
 
 from .contracts import (
     EntityResolutionStatus,
     PlaceEntityMatch,
     PlaceEvidence,
+    FactSourceKind,
+    FactProvenance,
 )
 
 
@@ -32,8 +36,11 @@ def resolve_web_candidate_to_places(
     latitude: float | None = None,
     longitude: float | None = None,
     source_url: str | None = None,
+    require_entity_evidence: bool = False,
 ) -> PlaceEntityMatch:
     """Resolve a web-discovered place name against verified geographic PlaceEvidence."""
+    if require_entity_evidence:
+        return _resolve_with_entity_evidence(candidate_name, destination, known_places, source_url)
     norm_target = _normalize_name(candidate_name)
     norm_dest = destination.strip().casefold()
     addr_tokens = _tokens(address_hint or "")
@@ -131,6 +138,95 @@ def resolve_web_candidate_to_places(
         source_url=source_url,
         reason=f"Resolved to {best_place.place_id} ({top_matches[0][2]}).",
     )
+
+
+def _identity_text(value: str | None) -> str:
+    if not isinstance(value, str):
+        return ""
+    return " ".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", value).casefold()))
+
+
+def _resolve_with_entity_evidence(name, destination, places, source_url):
+    """Resolve only independently identified POIs. Provider ranking never breaks ties."""
+    target = _identity_text(name).removeprefix("the ")
+    parts = [_identity_text(part) for part in destination.split(",")]
+    city = parts[0] if parts else ""
+    region = parts[1:] if len(parts) > 1 else []
+    identities = {}
+    matches = {}
+    conflicts = set()
+    incomplete = False
+    for place in places:
+        if not isinstance(place, PlaceEvidence):
+            continue
+        pid = place.place_id
+        if not isinstance(pid, str) or not pid.partition(":")[0] or not pid.partition(":")[2].strip():
+            continue
+        signature = (place.name, place.address, place.latitude, place.longitude,
+                     place.city, place.country, place.country_code, place.state, place.state_code,
+                     place.street, place.result_type)
+        if pid in identities and identities[pid] != signature:
+            conflicts.add(pid)
+        identities[pid] = signature
+        if (not isinstance(place.provenance, FactProvenance) or not place.provenance.verified or place.provenance.source not in
+                (FactSourceKind.GEOAPIFY_GEOCODING, FactSourceKind.GEOAPIFY_PLACES,
+                 FactSourceKind.GEOAPIFY_PLACE_DETAILS)
+                or place.provenance.source_ref != pid
+                or not pid.startswith("geoapify:")):
+            continue
+        if _identity_text(place.destination) != _identity_text(destination):
+            continue
+        names = (place.name, place.local_name, *place.aliases)
+        if not target or not any(_identity_text(n).removeprefix("the ") == target for n in names if n):
+            continue
+        if place.city and _identity_text(place.city) != city:
+            continue
+        if region and place.country and any(
+            part not in {_identity_text(place.country), _identity_text(place.country_code),
+                         _identity_text(place.state), _identity_text(place.state_code)} for part in region
+        ):
+            continue
+        if place.result_type == "city":
+            continue
+        if not city or _identity_text(place.city) != city:
+            incomplete = True
+            continue
+        if region and any(part not in {_identity_text(place.country), _identity_text(place.country_code),
+                                       _identity_text(place.state), _identity_text(place.state_code)}
+                          for part in region):
+            continue
+        if (place.result_type not in {"amenity", "building", "poi"} or
+                not _identity_text(place.address) or not _identity_text(place.street)
+                or _identity_text(place.street) == city
+                or _identity_text(place.street) not in _identity_text(place.address)
+                or city not in _identity_text(place.address)):
+            incomplete = True
+            continue
+        lat, lon = place.latitude, place.longitude
+        if (type(lat) not in (float, int) or type(lon) not in (float, int)
+                or not isfinite(lat) or not isfinite(lon)
+                or not -90 <= lat <= 90 or not -180 <= lon <= 180):
+            incomplete = True
+            continue
+        if not _identity_text(place.country) or not _identity_text(place.city):
+            incomplete = True
+            continue
+        if place.confidence is not None and (
+            type(place.confidence) not in (float, int) or not 0 <= place.confidence <= 1
+        ):
+            incomplete = True
+            continue
+        matches[pid] = place
+    ids = tuple(sorted(matches))
+    if len(ids) > 1 or any(pid in conflicts for pid in ids) or (ids and incomplete):
+        return PlaceEntityMatch(name, EntityResolutionStatus.AMBIGUOUS,
+                                candidate_place_ids=ids, source_url=source_url,
+                                reason="Conflicting or multiple matching geographic records.")
+    if not ids:
+        return PlaceEntityMatch(name, EntityResolutionStatus.WEB_ONLY_UNLOCATED,
+                                source_url=source_url, reason="Insufficient geographic identity evidence.")
+    return PlaceEntityMatch(name, EntityResolutionStatus.RESOLVED, ids[0], ids, True, True,
+                            source_url, "Verified name, destination and geographic evidence.")
 
 
 def _normalize_name(raw: str) -> str:

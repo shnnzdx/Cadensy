@@ -900,6 +900,86 @@ class GeoapifyPlacesAdapter:
         self._transport = transport
         self._async_transport = async_transport
 
+    @staticmethod
+    def _exact_params(entity_name: str, destination: str) -> dict[str, Any]:
+        return {"text": f"{entity_name}, {destination}", "limit": 10,
+                "format": "json", "lang": "en", "bias": "countrycode:none"}
+
+    def _parse_exact(self, response: httpx.Response, destination: str) -> tuple[PlaceEvidence, ...]:
+        _raise_for_provider_status(self.provider_name, response)
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise ProviderUnavailableError(self.provider_name, "invalid_json",
+                                           "Geoapify Geocoding returned invalid JSON.") from exc
+        rows = payload.get("results") if isinstance(payload, dict) else None
+        if (not isinstance(rows, list) or len(rows) >= 10
+                or any(not isinstance(row, dict) for row in rows)):
+            raise ProviderUnavailableError(self.provider_name, "invalid_response",
+                                           "Geoapify Geocoding returned incomplete results.")
+        now = datetime.now(timezone.utc).isoformat()
+        results = []
+        for row in rows:
+            raw_id = row.get("place_id")
+            name = row.get("name")
+            if not isinstance(raw_id, str) or not raw_id.strip() or not isinstance(name, str):
+                raise ProviderUnavailableError(self.provider_name, "invalid_response",
+                                               "Geoapify Geocoding returned an unidentified result.")
+            pid = f"geoapify:{raw_id.strip()}"
+            rank = row.get("rank")
+            confidence = rank.get("confidence") if isinstance(rank, dict) else None
+            aliases = tuple(v for k, v in row.items()
+                            if isinstance(k, str) and k.startswith("name:")
+                            and isinstance(v, str) and v.strip())
+            def string_field(key):
+                value = row.get(key)
+                return value.strip() if isinstance(value, str) and value.strip() else None
+            results.append(PlaceEvidence(
+                place_id=pid, name=name, destination=destination, category=None,
+                address=string_field("formatted"),
+                latitude=row.get("lat"), longitude=row.get("lon"),
+                price_per_person=None, duration_min=None, opens_hour=None, closes_hour=None,
+                opening_hours_text=None, is_meal_venue=False,
+                local_name=string_field("name:local"), aliases=aliases,
+                city=string_field("city"), country=string_field("country"),
+                country_code=string_field("country_code"), state=string_field("state"),
+                state_code=string_field("state_code"),
+                street=string_field("street"), result_type=string_field("result_type"),
+                confidence=confidence,
+                provenance=FactProvenance(FactSourceKind.GEOAPIFY_GEOCODING, pid, now, True),
+            ))
+        return tuple(results)
+
+    def lookup_exact(self, *, entity_name: str, destination: str,
+                     timeout_seconds: float = 12.0) -> tuple[PlaceEvidence, ...]:
+        if not self._api_key:
+            raise ProviderAuthError(self.provider_name, "missing_api_key", "Geoapify API key is missing.")
+        try:
+            with _make_client(timeout_seconds=timeout_seconds, transport=self._transport) as client:
+                response = client.get(self._geocode_url, headers={"x-api-key": self._api_key},
+                                      params=self._exact_params(entity_name, destination))
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(self.provider_name, "timeout", "Geoapify Geocoding timed out.") from exc
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailableError(self.provider_name, "network_error",
+                                           "Geoapify Geocoding network failure.") from exc
+        return self._parse_exact(response, destination)
+
+    async def alookup_exact(self, *, entity_name: str, destination: str,
+                            timeout_seconds: float = 12.0) -> tuple[PlaceEvidence, ...]:
+        if not self._api_key:
+            raise ProviderAuthError(self.provider_name, "missing_api_key", "Geoapify API key is missing.")
+        try:
+            async with _make_async_client(timeout_seconds=timeout_seconds, transport=self._async_transport) as client:
+                response = await client.get(self._geocode_url, headers={"x-api-key": self._api_key},
+                                            params=self._exact_params(entity_name, destination))
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(self.provider_name, "timeout", "Geoapify Geocoding timed out.") from exc
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailableError(self.provider_name, "network_error",
+                                           "Geoapify Geocoding network failure.") from exc
+        return self._parse_exact(response, destination)
+
     async def asearch_places(
         self,
         *,

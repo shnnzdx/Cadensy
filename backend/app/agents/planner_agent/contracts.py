@@ -42,6 +42,7 @@ class FactSourceKind(str, Enum):
     TAVILY_SEARCH = "tavily_search"
     TAVILY_EXTRACT = "tavily_extract"
     GEOAPIFY_PLACES = "geoapify_places"
+    GEOAPIFY_GEOCODING = "geoapify_geocoding"
     GEOAPIFY_PLACE_DETAILS = "geoapify_place_details"
     GEOAPIFY_ROUTING = "geoapify_routing"
     UNKNOWN = "unknown"
@@ -348,6 +349,15 @@ class PlaceEvidence:
             source_ref="place_cache",
         )
     )
+    city: str | None = None
+    country: str | None = None
+    country_code: str | None = None
+    state: str | None = None
+    state_code: str | None = None
+    street: str | None = None
+    result_type: str | None = None
+    confidence: float | None = None
+    aliases: tuple[str, ...] = ()
 
     @property
     def unknown_fields(self) -> tuple[str, ...]:

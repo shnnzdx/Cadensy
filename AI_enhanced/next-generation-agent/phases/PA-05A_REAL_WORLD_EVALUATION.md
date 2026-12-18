@@ -399,3 +399,7 @@ The [single authorized probe](../../../backend/evals/reports/pa05_provider_probe
 The [authorized V2 probe](../../../backend/evals/reports/pa05_provider_probe_v2/analysis.md) made four HTTP requests and no LLM calls. Both forward geocodes matched the requested public entities, single-category Places discovery returned five features, and KEY2 returned a valid route. The original named Places timeout remains OPEN because V2 used a different request shape.
 
 Opt-in HTTP diagnostics now distinguish the four timeout types and record sanitized request structure. Public fact queries use exact templates derived from caller-approved public requirements. The [zero-paid checks](../../../backend/evals/reports/pa05_provider_probe_v2/zero_paid.json) and 55 targeted tests passed. Timeout thresholds and provider responsibilities remain unchanged.
+
+## PA-05B offline follow-up
+
+The [exact entity resolution record](PA-05B_EXACT_ENTITY_RESOLUTION.md) documents the opt-in implementation and zero-paid verification. Earlier evaluation reports remain unchanged.

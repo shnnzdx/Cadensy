@@ -114,3 +114,7 @@ The Owner confirmed quota for the authorized probe. The [result](../../backend/e
 ## PA-05 — Provider Probe V2
 
 The [V2 evidence](../../backend/evals/reports/pa05_provider_probe_v2/analysis.md) records four authorized HTTP 200 responses, zero LLM calls, two resolved public entities, five Places features and a valid KEY2 route. The V1 named Places timeout cause remains OPEN. Public fact-template privacy checks and 55 targeted tests passed. No full L01 was run. Await Architect review.
+
+## PA-05B — Exact entity resolution
+
+The [offline implementation record](phases/PA-05B_EXACT_ENTITY_RESOLUTION.md) describes the explicitly selectable forward lookup, strict identity verification and regression evidence. Production remains on the existing path. Await Architect acceptance and separate Owner authorization for any live experiment.
