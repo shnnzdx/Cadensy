@@ -253,6 +253,7 @@ def export_run_snapshot(
                 }
                 if workspace.planning_skeleton else None
             ),
+            "invalidated_place_ids": sorted(workspace.evidence_store.invalidated_place_ids),
             "candidate_decisions": dict(workspace.candidate_decisions),
             "planning_events": list(workspace.planning_events),
             "repeated_empty_search_count": workspace.repeated_empty_search_count,
@@ -402,6 +403,9 @@ def restore_workspace_from_snapshot(
         ws.evidence_store.register_place_source(place)
 
     state = snapshot.planning_state or {}
+    ws.evidence_store.invalidate_places(
+        pid for pid in state.get("invalidated_place_ids", ()) if isinstance(pid, str)
+    )
     from .contracts import GoalRequirement
     from .completion import requirements_from_goal
     def _restore_requirement(row):

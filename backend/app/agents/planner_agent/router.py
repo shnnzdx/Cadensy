@@ -151,7 +151,6 @@ class AdaptiveResearchRouter:
         self._exact_observed: dict[tuple[str, str], tuple[PlaceEvidence, ...]] = {}
         self._exact_pending: dict[tuple[str, str], Future] = {}
         self._exact_reserved: set[tuple[str, str]] = set()
-        self._ambiguous_exact_ids: set[str] = set()
         # Track which providers already ran for a normalized query (for supplementary mode)
         self._providers_tried_by_query: dict[str, list[str]] = {}
         self.last_place_search_diagnostics: dict[str, Any] = {}
@@ -196,7 +195,7 @@ class AdaptiveResearchRouter:
             if match.status in (EntityResolutionStatus.RESOLVED, EntityResolutionStatus.AMBIGUOUS):
                 self._exact_observed[key] = observed
                 if match.status == EntityResolutionStatus.AMBIGUOUS:
-                    self._ambiguous_exact_ids.update(match.candidate_place_ids)
+                    self._evidence.invalidate_places(match.candidate_place_ids)
                     self._exact_cache.pop(key, None)
                 self.usage.cache_hits += 1
                 return False, observed
@@ -233,7 +232,7 @@ class AdaptiveResearchRouter:
             if status == "ok":
                 result = self._exact_immediate(observed, key)
             if match.status == EntityResolutionStatus.AMBIGUOUS:
-                self._ambiguous_exact_ids.update(match.candidate_place_ids)
+                self._evidence.invalidate_places(match.candidate_place_ids)
                 self._exact_cache.pop(key, None)
             if status == "ok" and result[2] == "ok" and self._can_commit():
                 self._exact_cache[key] = result[0]
@@ -267,10 +266,10 @@ class AdaptiveResearchRouter:
 
     def reject_exact_identity(self, place_ids):
         with self._lock:
-            self._ambiguous_exact_ids.update(place_ids)
+            self._evidence.invalidate_places(place_ids)
 
     def exact_identity_blocked(self, place_id):
-        return place_id in self._ambiguous_exact_ids
+        return not self._evidence.is_place_eligible(place_id)
 
     def _exact_error(self, exc):
         if isinstance(exc, ProviderAuthError):
@@ -280,8 +279,8 @@ class AdaptiveResearchRouter:
 
     def _valid_route_endpoints(self, origin_id, destination_id, *coordinates):
         return (bool(origin_id and destination_id and origin_id != destination_id)
-                and origin_id not in self._ambiguous_exact_ids
-                and destination_id not in self._ambiguous_exact_ids
+                and self._evidence.is_place_eligible(origin_id)
+                and self._evidence.is_place_eligible(destination_id)
                 and all(type(v) in (int, float) and isfinite(v) for v in coordinates)
                 and -90 <= coordinates[0] <= 90 and -180 <= coordinates[1] <= 180
                 and -90 <= coordinates[2] <= 90 and -180 <= coordinates[3] <= 180

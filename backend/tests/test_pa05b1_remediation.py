@@ -193,6 +193,7 @@ def test_runtime_public_requirement_to_draft(monkeypatch, asynchronous, destinat
     brief = TripPlanningBrief(trip_id="trip", trip_name="Trip", destination=destination,
         start_date=date(2026, 1, 1), end_date=date(2026, 1, 1), currency="USD", participant_count=1)
     reqs = (GoalRequirement("activity", first), GoalRequirement("activity", second),
+            GoalRequirement("discovery", first),
             GoalRequirement("fact", first, fact_type="price", audience="adult"))
     request = PlannerRequest(trip_id="trip", actor_membership_id="member", goal="Plan a visit",
         requirements=reqs, public_requirements=reqs)
@@ -213,6 +214,73 @@ def test_runtime_public_requirement_to_draft(monkeypatch, asynchronous, destinat
                 for d in ws.draft_itinerary.days for a in d.activities)
             seen["workspace"] = ws
             seen["usage"] = router.usage
+        def prepare():
+            from app.agents.planner_agent.completion import evaluate_requirements
+            ws.evidence_store.register_web_hit(title=first, url="https://example.org/visit",
+                snippet=first, source_provider="synthetic")
+            seen["before_checks"] = evaluate_requirements(reqs[:1] + reqs[2:3], ws)
+            ws.completion_binding = ("previously valid",)
+        def observe():
+            from app.agents.planner_agent.completion import evaluate_requirements
+            seen["stale_cleared"] = ws.last_validation is None and ws.completion_binding is None
+            seen["checks"] = evaluate_requirements(reqs[:1] + reqs[2:3], ws)
+            seen["old_draft"] = ws.draft_itinerary
+        def verify_propagation():
+            from app.agents.planner_agent.completion import evaluate_requirements, evidence_fingerprint
+            from app.agents.planner_agent.effective_facts import (
+                resolve_effective_activity_facts, current_fact_support, reproject_draft_with_effective_facts)
+            from app.agents.planner_agent.evidence import EvidenceStore
+            from app.agents.planner_agent.optimization import OptimizationProblem, optimize_itinerary
+            from app.agents.planner_agent.repair import report_for
+            store = ws.evidence_store
+            blocked, valid = "geoapify:1", "geoapify:2"
+            before = evidence_fingerprint(store)
+            router.reject_exact_identity((blocked,))
+            assert evidence_fingerprint(store) == before
+            assert store.invalidated_place_ids == frozenset({blocked})
+            assert EvidenceStore().is_place_eligible(blocked)
+            from app.agents.planner_agent.snapshot import (export_run_snapshot, serialize_run_snapshot,
+                deserialize_run_snapshot, restore_workspace_from_snapshot)
+            snapshot = deserialize_run_snapshot(serialize_run_snapshot(export_run_snapshot(workspace=ws, goal="Plan")))
+            restored, _ = restore_workspace_from_snapshot(snapshot, expected_trip_id="trip",
+                expected_actor_membership_id="member", trip_reader=trips)
+            assert not restored.evidence_store.is_place_eligible(blocked)
+            assert restored.evidence_store.is_place_eligible(valid)
+            assert store.is_place_eligible(valid)
+            historical = ws.evidence_by_place_id[blocked]
+            assert historical.provenance.verified
+            effective = resolve_effective_activity_facts(place=replace(historical, price_per_person=25),
+                day_date=brief.start_date, trip_currency="USD", evidence_store=store)
+            assert effective.cost.kind.value == "unknown" and not effective.active_evidence_ids
+            projected = reproject_draft_with_effective_facts(draft=ws.draft_itinerary,
+                brief=brief, verified_places=ws.evidence_by_place_id, evidence_store=store)
+            activity = next(a for d in projected.days for a in d.activities if a.place_id == blocked)
+            assert activity.source == "unverified" and activity.price_per_person is None
+            assert "invalidated_identity" in activity.unknown_fields
+            assert not current_fact_support(evidence_store=store, place_id=blocked,
+                fact_type="price", day_date=brief.start_date)
+            assert evaluate_requirements((reqs[1],), ws)[0].status.value == "satisfied"
+            problem = OptimizationProblem(brief, ws.evidence_by_place_id, ws.route_evidence_by_id,
+                ws.planning_skeleton, ws.candidate_decisions, store)
+            assert blocked not in problem.places and valid in problem.places
+            assert ws.route_evidence_by_id and not problem.routes
+            report = report_for(problem, ws.draft_itinerary, brief)
+            assert not report.is_valid and any(f.code == "INVALIDATED_ENTITY" for f in report.errors)
+            optimized = optimize_itinerary(problem, use_solver=False)
+            if optimized.draft:
+                assert all(a.place_id != blocked for d in optimized.draft.days for a in d.activities)
+            assert tools["get_place_details"].invoke({"place_id": valid})["verified"]
+            assert tools["get_place_details"].invoke({"place_id": blocked})["status"] == "invalidated"
+            fact = tools["record_research_fact"].invoke({"subject_place_id": blocked,
+                "fact_type": "price", "value": 25, "currency": "USD",
+                "unit": "per_person", "supporting_excerpt": "Synthetic price"})
+            assert fact["status"] == "rejected"
+            saved = ws.draft_itinerary
+            updated = tools["update_draft_itinerary"].invoke({"stops": [
+                {"day": 1, "place_id": valid, "start_hour": 9}]})
+            assert updated["status"] == "draft_updated"
+            ws.draft_itinerary = saved
+            tools["submit_planner_outcome"].invoke({"status": "completed", "summary": "Synthetic proposal"})
         class Agent:
             def invoke(self, inputs, **kw):
                 ids = []
@@ -224,11 +292,23 @@ def test_runtime_public_requirement_to_draft(monkeypatch, asynchronous, destinat
                 assert route["status"] == "ok"
                 tools["update_draft_itinerary"].invoke({"stops": [
                     {"day": 1, "place_id": ids[0], "start_hour": 9},
-                    {"day": 1, "place_id": ids[1], "start_hour": 11}]})
+                    {"day": 1, "place_id": ids[1], "start_hour": 11,
+                     "route_evidence_id": route["route_evidence_id"], "mode": "walk"}]})
+                tools["validate_draft_itinerary"].invoke({})
+                prepare()
                 bad = tools["get_place_details"].invoke({"candidate_name": first, "address_hint": "999 Mountain Street"})
                 assert not bad["navigable"]
+                observe()
+                stops = {"stops": [{"day": 1, "place_id": ids[0], "start_hour": 10}]}
+                seen["replace"] = tools["update_draft_itinerary"].invoke(stops)
+                saved = ws.draft_itinerary
+                ws.draft_itinerary = None
+                seen["create"] = tools["update_draft_itinerary"].invoke(stops)
+                ws.draft_itinerary = saved
+                seen["validation"] = tools["validate_draft_itinerary"].invoke({})
                 assert not tools["get_place_details"].invoke({"candidate_name": first})["navigable"]
                 assert tools["get_route"].invoke(dict(origin_place_id=ids[0], destination_place_id=ids[1]))["status"] == "invalid_request"
+                verify_propagation()
                 check()
                 return {"messages": [AIMessage(content="Offline verification complete")]}
             async def ainvoke(self, inputs, **kw):
@@ -241,13 +321,25 @@ def test_runtime_public_requirement_to_draft(monkeypatch, asynchronous, destinat
                 assert route["status"] == "ok"
                 await tools["update_draft_itinerary"].ainvoke({"stops": [
                     {"day": 1, "place_id": ids[0], "start_hour": 9},
-                    {"day": 1, "place_id": ids[1], "start_hour": 11}]})
+                    {"day": 1, "place_id": ids[1], "start_hour": 11,
+                     "route_evidence_id": route["route_evidence_id"], "mode": "walk"}]})
+                await tools["validate_draft_itinerary"].ainvoke({})
+                prepare()
                 bad = await tools["get_place_details"].ainvoke({"candidate_name": first,
                     "latitude_hint": -45, "longitude_hint": -120})
                 assert not bad["navigable"]
+                observe()
+                stops = {"stops": [{"day": 1, "place_id": ids[0], "start_hour": 10}]}
+                seen["replace"] = await tools["update_draft_itinerary"].ainvoke(stops)
+                saved = ws.draft_itinerary
+                ws.draft_itinerary = None
+                seen["create"] = await tools["update_draft_itinerary"].ainvoke(stops)
+                ws.draft_itinerary = saved
+                seen["validation"] = await tools["validate_draft_itinerary"].ainvoke({})
                 assert not (await tools["get_place_details"].ainvoke({"candidate_name": first}))["navigable"]
                 assert (await tools["get_route"].ainvoke(dict(origin_place_id=ids[0],
                     destination_place_id=ids[1])))["status"] == "invalid_request"
+                verify_propagation()
                 check()
                 return {"messages": [AIMessage(content="Offline verification complete")]}
         return Agent(), ()
@@ -255,11 +347,20 @@ def test_runtime_public_requirement_to_draft(monkeypatch, asynchronous, destinat
     kwargs = dict(model=None, trip_reader=trips, place_reader=reader, geo_provider=geo,
                   routing_provider=routing, protected_secrets=("protected-secret",), exact_lookup_enabled=True)
     if asynchronous:
-        asyncio.run(runtime.run_planner_agent_async(request, **kwargs))
+        result = asyncio.run(runtime.run_planner_agent_async(request, **kwargs))
     else:
-        runtime.run_planner_agent(request, **kwargs)
+        result = runtime.run_planner_agent(request, **kwargs)
     assert seen["usage"].place_queries == 2 and seen["usage"].route_queries == 1
     assert [r.url.path for r in calls] == ["/v1/geocode/search", "/v1/geocode/search", "/v1/routing"]
+    assert all(c.status.value == "satisfied" for c in seen["before_checks"])
+    assert seen["stale_cleared"] and seen["old_draft"] is not None
+    assert all(c.status.value != "satisfied" for c in seen["checks"])
+    for action in ("replace", "create"):
+        assert seen[action]["status"] == "rejected"
+        assert seen[action]["invalidated_place_ids"] == ["geoapify:1"]
+    assert not seen["validation"]["is_valid"]
+    assert any(e["code"] == "INVALIDATED_ENTITY" for e in seen["validation"]["errors"])
+    assert result.status.value != "completed"
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])

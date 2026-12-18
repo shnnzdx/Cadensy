@@ -703,8 +703,11 @@ def build_planner_tools(
         status: str,
         search_key: str,
     ) -> dict[str, Any]:
+        places = tuple(p for p in places if workspace.evidence_store.is_place_eligible(p.place_id))
         def _write() -> None:
             for place in places:
+                if not workspace.evidence_store.is_place_eligible(place.place_id):
+                    continue
                 workspace.evidence_by_place_id[place.place_id] = place
                 workspace.evidence_store.register_place_source(place)
             if places:
@@ -816,6 +819,9 @@ def build_planner_tools(
         errors: list[dict[str, str]],
         from_external: bool,
     ) -> dict[str, Any]:
+        if not workspace.evidence_store.is_place_eligible(place_id):
+            return {"status": "invalidated", "verified": False, "place_id": place_id,
+                    "message": "Identity evidence conflicts. Resolve the identity before using this place."}
         if place is not None and from_external:
             def _write() -> None:
                 workspace.evidence_by_place_id[place.place_id] = place
@@ -877,6 +883,13 @@ def build_planner_tools(
                         reason="Conflicting identity evidence was recorded during this run.")
                 if not match.navigable:
                     router.reject_exact_identity(match.candidate_place_ids)
+                    if match.candidate_place_ids:
+                        workspace.last_validation = None
+                        workspace.group_analysis = None
+                        workspace.optimization_fingerprint = None
+                        if workspace.completion_binding is not None:
+                            workspace.completion_binding = None
+                            workspace.proposed_outcome = None
                     workspace.entity_matches[candidate_name.strip().casefold()] = match
                     return match
             for p in fetched:
@@ -942,6 +955,9 @@ def build_planner_tools(
         brief = _ensure_brief()
 
         if place_id:
+            if not workspace.evidence_store.is_place_eligible(place_id):
+                return {"status": "invalidated", "verified": False, "place_id": place_id,
+                        "message": "Identity evidence conflicts. Resolve the identity before using this place."}
             place = workspace.evidence_by_place_id.get(place_id)
             errors: list[dict[str, str]] = []
             from_external = False
@@ -995,6 +1011,9 @@ def build_planner_tools(
         brief = _ensure_brief()
 
         if place_id:
+            if not workspace.evidence_store.is_place_eligible(place_id):
+                return {"status": "invalidated", "verified": False, "place_id": place_id,
+                        "message": "Identity evidence conflicts. Resolve the identity before using this place."}
             place = workspace.evidence_by_place_id.get(place_id)
             errors: list[dict[str, str]] = []
             from_external = False
@@ -1232,6 +1251,10 @@ def build_planner_tools(
                 metadata["applicable_date"], metadata["applicable_days"], metadata["is_free"]
             )
 
+        if not workspace.evidence_store.is_place_eligible(subject_place_id):
+            return {"status": "rejected", "invalidated_place_ids": [subject_place_id],
+                    "error": "Resolve the conflicting identity before recording facts."}
+
         # P03: Detect duplicate registration of an ALREADY verified & applicable fact
         # (from structured Place Cache / Geoapify or existing EvidenceStore) without
         # ever letting differing or unsourced values bypass verification/conflict rules.
@@ -1357,10 +1380,7 @@ def build_planner_tools(
         }
 
     def _route_endpoint(place_id: str) -> PlaceEvidence | Any | None:
-        if exact_lookup_enabled and any(
-            not match.navigable and place_id in match.candidate_place_ids
-            for match in workspace.entity_matches.values()
-        ):
+        if not workspace.evidence_store.is_place_eligible(place_id):
             return None
         place = workspace.evidence_by_place_id.get(place_id)
         if place is not None and place.provenance.verified:
@@ -1712,9 +1732,20 @@ def build_planner_tools(
             optimization_required_validation=bool(workspace.draft_itinerary and
                                                    workspace.draft_itinerary.optimization_required_validation),
         )
+        def invalidated_draft_ids():
+            return sorted({a.place_id for d in raw_draft.days for a in d.activities
+                           if not workspace.evidence_store.is_place_eligible(a.place_id)}
+                          | {pid for d in raw_draft.days for leg in d.planned_legs
+                             for pid in (leg.origin_place_id, leg.destination_place_id)
+                             if not workspace.evidence_store.is_place_eligible(pid)})
+
+        invalidated_ids = invalidated_draft_ids()
+        if invalidated_ids:
+            return {"status": "rejected", "invalidated_place_ids": invalidated_ids,
+                    "error": "Resolve conflicting identities or replace these stops and routes before updating."}
         # FIX-01 + FIX-03: Atomic state-commit fence for draft update
         def _commit_draft() -> DraftItinerary | None:
-            if workspace.repair_active:
+            if workspace.repair_active or invalidated_draft_ids():
                 return None
             proj = reproject_draft_with_effective_facts(
                 draft=raw_draft,
@@ -1738,7 +1769,8 @@ def build_planner_tools(
         if not committed or projected is None:
             return {
                 "status": "rejected",
-                "error": "Run is closed or cancelled; draft update ignored.",
+                "invalidated_place_ids": invalidated_draft_ids(),
+                "error": "Run closed or planning identity changed; draft update ignored.",
             }
 
         return {

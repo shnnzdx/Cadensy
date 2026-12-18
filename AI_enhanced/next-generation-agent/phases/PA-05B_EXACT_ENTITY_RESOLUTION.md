@@ -70,3 +70,21 @@ Conservative address matching and the 350 m threshold can reject valid hints. Li
 ### CI compatibility correction
 
 The first CI run reported one failure in the protected-anchor routing test. Its injected legacy router lacked the new selection attribute. Tool composition now treats an absent attribute as disabled. The failing test and 52 focused tests passed after the correction.
+
+## PA-05B.2 — Entity invalidation consistency
+
+The Architect accepted the PA-05B.1 identity and routing remediation and identified a downstream eligibility gap. Historical verified places could still satisfy draft and completion checks after their identity was blocked.
+
+### Responsibilities and evidence
+
+- The run-scoped EvidenceStore retains historical evidence and records invalidated place IDs separately. The router updates this set under its exact-resolution lock. Repeated invalidation is idempotent and separate runs have independent stores.
+- Draft updates reject invalidated stops and route endpoints with structured IDs. Identity conflicts clear cached validation and completion bindings while preserving the draft for repair.
+- Completion checks, effective facts, independent validation and optimization use current eligibility. Invalidated activities retain their position in the draft and project as unverified with unknown costs. Existing route evidence cannot authorize an invalidated endpoint.
+- Snapshot recovery preserves invalidations. Optimization and handoff fingerprints include invalidations when present. Repair diagnoses the new validation finding as requiring evidence review.
+- The original runtime reproduction failed in all four sync/async and destination combinations before the fix. The same matrix now passes, including cached lookups, unrelated entities, snapshot isolation, stale routes and forced completion proposals.
+
+### Verification and limits
+
+The selected offline Planner, PA-05 and privacy suites passed 363 tests. The focused regression and projection checks passed 32 tests. External HTTP and DNS were blocked for the full offline selection. Pip check, Harness validation and the mapped Planner workspace check passed. Database integration is covered by GitHub CI.
+
+No real provider or LLM calls, live probes, full L01, production activation, key rotation, model, timeout or budget changes, merge or deployment occurred. Live provider behavior remains unverified. Await Architect acceptance before live execution.

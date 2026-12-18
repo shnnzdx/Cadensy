@@ -12,7 +12,7 @@ import math
 import time
 import threading
 from functools import lru_cache
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from enum import Enum
 from typing import Callable, Mapping
@@ -57,6 +57,13 @@ class OptimizationProblem:
     group_aware: bool = True
     repair_bounds: RepairBounds | None = None
 
+    def __post_init__(self):
+        if self.evidence_store is not None and self.evidence_store.invalidated_place_ids:
+            eligible = self.evidence_store.is_place_eligible
+            object.__setattr__(self, "places", {k: p for k, p in self.places.items() if eligible(k)})
+            object.__setattr__(self, "routes", {k: r for k, r in self.routes.items()
+                               if eligible(r.origin_place_id) and eligible(r.destination_place_id)})
+
     @property
     def fingerprint(self) -> str:
         # A run-local revision token: source facts, route evidence, Plan revision,
@@ -66,6 +73,8 @@ class OptimizationProblem:
         payload = repr((self.brief, tuple(sorted(self.places.items())),
                         tuple(sorted(self.routes.items())), self.skeleton,
                         tuple(sorted(self.decisions.items())), fact_rows, self.group_aware))
+        if facts is not None and facts.invalidated_place_ids:
+            payload += repr(tuple(sorted(facts.invalidated_place_ids)))
         if self.repair_bounds is not None:
             payload += repr(self.repair_bounds)
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:20]
@@ -787,6 +796,8 @@ def _solve(problem: OptimizationProblem, options: list[_Option],
 
 def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None = None,
                        deadline_seconds: float = 2.0, cancel_event: object | None = None) -> OptimizationResult:
+    if problem.evidence_store is not None and problem.evidence_store.invalidated_place_ids:
+        problem = replace(problem)
     started = time.monotonic()
     deadline_at = started + max(0.0, deadline_seconds)
     def stopped() -> bool:
@@ -811,7 +822,6 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
                                   len(problem.places), 0, (), tuple(anchor_blockers))
     options, gaps = _options(problem, should_stop=stopped)
     if problem.repair_bounds:
-        from dataclasses import replace
         bounds = problem.repair_bounds
         frozen = {r[0]: r for r in bounds.frozen}
         original = {r[0]: r for r in bounds.original}

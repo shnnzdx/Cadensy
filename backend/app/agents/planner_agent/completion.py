@@ -57,6 +57,8 @@ def evidence_fingerprint(store=None, routes=None, matches=None, queries=None):
             tuple(sorted((k, repr(v)) for k, v in (routes or {}).items())),
             tuple(sorted((k, repr(v)) for k, v in (matches or {}).items())),
             tuple(sorted(queries or ())))
+    if store and store.invalidated_place_ids:
+        rows += (tuple(sorted(store.invalidated_place_ids)),)
     return hashlib.sha256(repr(rows).encode("utf8")).hexdigest()
 
 
@@ -125,7 +127,7 @@ def evaluate_requirements(requirements, workspace):
         if req.kind == "activity" and req.subject:
             code = "REQUIRED_ACTIVITY"
             ids = {p.place_id for p in places.values()
-                   if p.provenance.verified and _norm(req.subject) in
+                   if store.is_place_eligible(p.place_id) and p.provenance.verified and _norm(req.subject) in
                    {_norm(p.place_id), _norm(p.name), _norm(p.local_name)} - {""}}
             scheduled = {a.place_id for d in draft.days for a in d.activities} if draft else set()
             if ids & scheduled:
@@ -137,7 +139,7 @@ def evaluate_requirements(requirements, workspace):
             for match in workspace.entity_matches.values():
                 p = places.get(match.matched_place_id)
                 if (match.status is EntityResolutionStatus.RESOLVED and match.navigable
-                        and match.coordinates_verified and p and p.provenance.verified and p.place_id in scheduled
+                        and match.coordinates_verified and p and store.is_place_eligible(p.place_id) and p.provenance.verified and p.place_id in scheduled
                         and any(_norm(req.subject) in _norm(h.title + " " + h.snippet)
                                 and _norm(p.name) in _norm(h.title + " " + h.snippet)
                                 for h in store.web_hits_by_id.values())):
@@ -153,7 +155,7 @@ def evaluate_requirements(requirements, workspace):
         elif req.kind == "fact" and req.subject and req.fact_type in {"price", "opening_hours"}:
             from .effective_facts import current_fact_support, resolve_effective_activity_facts
             code = "REQUIRED_FACT"
-            ids = {p.place_id for p in places.values() if p.provenance.verified
+            ids = {p.place_id for p in places.values() if store.is_place_eligible(p.place_id) and p.provenance.verified
                    and _norm(req.subject) in {_norm(p.place_id), _norm(p.name), _norm(p.local_name)} - {""}}
             dates = workspace.brief.planned_dates if workspace.brief else ()
             def supported(place_id, day):

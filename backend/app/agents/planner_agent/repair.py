@@ -87,7 +87,7 @@ def _map(codes, value):
 
 _map("STALE_AUTHORIZED_TRIP_FACTS STALE_OPTIMIZATION_RESULT",
      ("authorization", "insufficient_data", "reauthorize", 0, False))
-_map("CONFLICTING_FACT_EVIDENCE FACT_NOT_SEMANTICALLY_VERIFIED FACT_MISMATCH",
+_map("CONFLICTING_FACT_EVIDENCE FACT_NOT_SEMANTICALLY_VERIFIED FACT_MISMATCH INVALIDATED_ENTITY",
      ("facts", "insufficient_data", "resolve_facts", 0, False))
 _map("UNVERIFIED_PLACE UNKNOWN_OPENING_HOURS UNKNOWN_PRICE UNKNOWN_DURATION ROUTE_EVIDENCE_MISSING "
      "PROTECTED_COST_UNKNOWN HARD_CONSTRAINT_UNVERIFIED_BUDGET HARD_CONSTRAINT_UNVERIFIED_WALK_LIMIT "
@@ -293,6 +293,8 @@ def _soft_gain(old, new):
 
 def assess(problem, before, candidate, bounds, current_brief, *, allow_partial=True, allow_improvement=False):
     """Compare both drafts against the same current facts. No workspace writes."""
+    if problem.evidence_store is not None and problem.evidence_store.invalidated_place_ids:
+        problem = replace(problem)
     old, new = report_for(problem, before, current_brief), report_for(problem, candidate, current_brief)
     diff = difference(before, candidate)
     frozen = set(bounds.frozen)
