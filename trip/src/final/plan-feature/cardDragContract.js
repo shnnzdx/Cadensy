@@ -93,3 +93,34 @@ export const previewCardMove = (snapshot, source, rawTarget) => {
     : row)
   return { ...snapshot, [field]: cards, projection }
 }
+
+
+// Geometry is captured before preview transforms or reordering begin.
+export const logicalDropTarget = ({ days, source, x, y, previous, hysteresis = 8 }) => {
+  const day = days.find(entry => y >= entry.top && y < entry.bottom && x >= entry.left && x <= entry.right)
+  if (!day) return null
+  const cards = day.cards.filter(card => card.id !== source.cardId)
+  const centers = cards.map(card => (card.top + card.bottom) / 2)
+  let index = centers.findIndex(center => y < center)
+  if (index < 0) index = cards.length
+  if (previous?.dayDate === day.dayDate) {
+    const old = previous.index
+    if (index > old && y < centers[old] + hysteresis) index = old
+    if (index < old && y > centers[old - 1] - hysteresis) index = old
+  }
+  const next = cards[index]
+  const last = cards.at(-1)
+  return {
+    dayDate: day.dayDate,
+    index,
+    target: next ? { cardType: source.cardType, dayDate: day.dayDate, cardId: next.id, edge: 'top' }
+      : last ? { cardType: source.cardType, dayDate: day.dayDate, cardId: last.id, edge: 'bottom' }
+      : { cardType: source.cardType, dayDate: day.dayDate, cardId: null },
+  }
+}
+
+export const dragLaneSignature = (snapshot, cardType) => JSON.stringify(
+  (cardType === 'time' ? snapshot?.time_cards || [] : snapshot?.activity_cards || [])
+    .map(card => [card.id, card.day_date, card.position_key, card.card_version])
+    .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+)

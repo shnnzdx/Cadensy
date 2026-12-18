@@ -105,9 +105,9 @@ export default function ActivityApprovalControl({ item, app }) {
   const showLocked = (copy.state === 'consensus' || !canApprove) && !state.recovery && !state.pending
   if (showLocked) {
     return (
-      <span className={`canvasApproval is-${copy.state}`} title={copy.hint}>
+      <span className={`canvasApproval is-${copy.state}`} title={`${copy.label}. ${copy.hint}`} aria-label={copy.label}>
         <CheckCircle />
-        <span>{copy.label}</span>
+        <span aria-hidden="true">{Number(item.approval?.count) || 0}</span>
       </span>
     )
   }
@@ -123,17 +123,17 @@ export default function ActivityApprovalControl({ item, app }) {
           className={`canvasAction canvasApproval is-${copy.state}`}
           aria-label={copy.name}
           aria-pressed={copy.state === 'approved'}
-          title={copy.state === 'approved' ? 'Withdraw approval' : copy.hint}
+          title={`${copy.label}. ${copy.state === 'approved' ? 'Withdraw approval' : copy.hint}`}
           disabled={actionDisabled}
           onClick={submit}
         >
           <CheckCircle />
-          <span>{copy.label}</span>
+          <span aria-hidden="true">{Number(item.approval?.count) || 0}</span>
         </button>
       ) : (
-        <span className={`canvasApproval is-${copy.state}`} title={copy.hint}>
+        <span className={`canvasApproval is-${copy.state}`} title={`${copy.label}. ${copy.hint}`} aria-label={copy.label}>
           <CheckCircle />
-          <span>{copy.label}</span>
+          <span aria-hidden="true">{Number(item.approval?.count) || 0}</span>
         </span>
       )}
       {state.recovery?.kind === 'retry' && (

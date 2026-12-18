@@ -684,18 +684,10 @@
 
 .dayCanvasViewport{
   position:relative;
-  max-height:62dvh;
-  overflow-x:hidden;
-  overflow-y:auto;
-  overscroll-behavior-y:contain;
-  scrollbar-width:thin;
-  padding:4px 12px 12px;
+  padding:12px clamp(10px, 2vw, 20px) 16px;
   touch-action:pan-y;
 }
-.dayCanvasViewport.isEmptyDay{
-  max-height:none;
-  padding:8px 12px 16px;
-}
+.dayCanvasViewport.isEmptyDay{padding-bottom:16px}
 .canvasEmptyDay{
   display:flex;
   align-items:center;
@@ -718,38 +710,32 @@
 /* Timeline Rail & Stop Rows */
 .independentCardLanes{
   display:grid;
-  grid-template-columns:124px minmax(0,1fr);
+  grid-template-columns: minmax(104px, 132px) minmax(0, 1fr);
   align-items:start;
-  gap:12px;
+  gap:10px 12px;
 }
-.timeCardLane,.activityCardLane{
+.timeCardLane,.activityCardLane{display:contents}
+.independentLaneLabel{display:none}
+.independentTimeCard{
+  grid-column:1;
+  grid-row:calc(var(--rank) + 1);
   display:grid;
   align-content:start;
-  min-width:0;
-  gap:10px;
-}
-.independentLaneLabel{
-  position:absolute;
-  width:1px;
-  height:1px;
-  padding:0;
-  margin:-1px;
-  overflow:hidden;
-  clip:rect(0,0,0,0);
-  white-space:nowrap;
-  border:0;
-}
-.independentTimeCard{
-  display:grid;
-  justify-items:center;
   gap:5px;
   min-width:0;
 }
-.cardMoveControls{display:flex;justify-content:center;gap:4px}
-.cardMoveControls button{border:0;background:transparent;color:var(--ink-secondary,#526775);font:inherit;font-size:.7rem;text-decoration:underline;cursor:pointer}
-.timeDragHandle,.dragHandle{touch-action:none}
-.independentTimeCard.isSource.is-time,.canvasStop.isSource.is-activity{opacity:.48}
-.timeCardLane[data-cw-lane],.activityCardLane[data-cw-lane]{min-height:28px}
+.canvasStop{
+  grid-column:2;
+  grid-row:calc(var(--rank) + 1);
+  min-width:0;
+  display:grid;
+  gap:4px;
+}
+.timeCardLane > .canvasEmptyDay{grid-column:1;grid-row:1}
+.activityCardLane > .canvasEmptyDay{grid-column:2;grid-row:1}
+.dayScheduleAdvisories{display:grid;gap:4px;margin-bottom:12px;color:var(--cadensy-muted);font-size:13px}
+.dayScheduleAdvisories summary,.cardIssueDetails summary{cursor:pointer}
+.cardIssueDetails{font-size:12px;color:var(--cadensy-muted)}
 .visuallyHidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
 .timeCardSaveFeedback{
@@ -798,32 +784,10 @@
   line-height:1.35;
 }
 .activityAdvisoryIssue{margin:0 0 0 44px}
-.canvasRowActivityOnly{
-  grid-template-columns:minmax(0,1fr)!important;
-  gap:8px!important;
-  padding-left:0!important;
-}
-.canvasStop.is-independent-activity::before{display:none}
-.canvasStop{position:relative;z-index:1;display:grid;gap:0}
-.canvasStop::before{
-  content:"";
-  position:absolute;
-  z-index:0;
-  top:22px;
-  bottom:0;
-  left:84px;
-  width:2px;
-  background:var(--cadensy-accent);
-  opacity:.65;
-  pointer-events:none;
-}
 .canvasRow{
-  position:relative;
-  display:grid!important;
-  grid-template-columns:124px minmax(0,1fr)!important;
-  gap:12px!important;
-  align-items:start!important;
-  padding-left:32px;
+  display:grid;
+  grid-template-columns:minmax(0, 1fr);
+  min-width:0;
 }
 .canvasActivity{
   border:1px solid var(--cadensy-border);
@@ -832,17 +796,18 @@
   box-shadow:none;
 }
 .timeBlock{
-  align-self:start;
   position:relative;
-  width:104px;
-  min-height:104px;
-  display:grid;
-  place-items:center;
-  padding:12px;
-  border:2px solid var(--day-accent,var(--cadensy-nav));
-  border-radius:50%;
+  width:100%;
+  min-height:54px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:4px;
+  padding:8px;
+  border:1px solid var(--cadensy-border);
+  border-left:3px solid var(--day-accent,var(--cadensy-nav));
+  border-radius:8px;
   background:var(--cadensy-surface);
-  text-align:center;
   cursor:default;
 }
 .timeBlock.isSelected,
@@ -893,8 +858,8 @@
   font-weight:500;
   padding:6px 8px;
 }
-.timeLabel{display:grid;place-items:center;gap:2px;min-width:0;width:100%}
-.timeEditButton,.timeNodeStart{color:var(--cadensy-ink);font-size:18px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.timeLabel{display:grid;gap:3px;min-width:0}
+.timeEditButton,.timeNodeStart{color:var(--cadensy-ink);font-size:15px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .timeEditButton{min-width:0;padding:2px 4px;border:0;border-radius:6px;background:transparent;font-family:var(--cadensy-font-sans);cursor:text}
 .timeEditButton:hover{background:var(--cadensy-accent-soft)}
 .timeEditButton:focus-visible{outline:2px solid var(--cadensy-nav);outline-offset:3px;background:var(--cadensy-accent-soft)}
@@ -921,23 +886,19 @@
 }
 .activityStartTime:focus-visible{outline:2px solid var(--cadensy-nav);outline-offset:3px;background:var(--cadensy-accent-soft)}
 .timeDragHandle{
-  position:absolute;
-  z-index:2;
-  top:-8px;
-  right:-8px;
-  width:30px;
-  height:30px;
+  order:2;
+  flex:none;
+  width:32px;
+  height:36px;
   display:grid;
   place-items:center;
   padding:0;
   border:1px solid var(--cadensy-border);
-  border-radius:50%;
+  border-radius:6px;
   background:var(--cadensy-surface);
-  color:#334A59;
-  box-shadow:0 2px 7px rgba(34,47,60,.12);
+  color:var(--cadensy-muted);
   touch-action:none;
   cursor:grab;
-  -webkit-user-select:none;
   user-select:none;
 }
 .timeDragHandle:hover,.timeDragHandle:focus-visible{background:var(--cadensy-accent-soft);border-color:var(--cadensy-accent);color:var(--cadensy-action)}
@@ -945,8 +906,8 @@
 .timeDragHandle:active{cursor:grabbing;background:#DCE8EC}
 .timeDragHandle .canvasIcon{stroke-width:2.4}
 .dragHandle{
-  width:28px;
-  height:26px;
+  width:36px;
+  height:36px;
   display:inline-grid;
   place-items:center;
   border:1px solid var(--cadensy-border);
@@ -997,7 +958,7 @@
   padding:13px 14px 14px;
   position:relative;
 }
-.canvasActivityBody{min-width:0;display:grid;gap:6px}
+.canvasActivityBody{min-width:0;display:grid;gap:6px;overflow-wrap:anywhere}
 .canvasTitleLine{
   display:flex;
   flex-wrap:wrap;
@@ -1006,8 +967,8 @@
   gap:4px 10px;
 }
 .canvasActivity > .dragHandle{position:absolute;top:10px;right:10px}
-.canvasActivityBody{padding-right:34px}
-.canvasTitleLine h3{display:flex;align-items:center;gap:8px}
+.canvasActivityBody{padding-right:36px}
+.canvasTitleLine h3{display:block;min-width:0;overflow-wrap:anywhere}
 .canvasActivityIndex{display:inline-grid;place-items:center;flex:none;width:21px;height:21px;border-radius:50%;background:var(--day-accent,var(--cadensy-nav));color:#fff;font-size:11px;font-variant-numeric:tabular-nums}
 .canvasTitleLine h3{
   margin:0;
@@ -1050,7 +1011,7 @@
   align-items:center;
   gap:5px;
   min-height:32px;
-  min-width:11.5rem;
+  min-width:0;
   padding:0 8px;
   border:1px solid var(--cadensy-border);
   border-radius:6px;
@@ -1136,7 +1097,7 @@
   display:inline-flex;
   align-items:center;
   gap:5px;
-  min-height:32px;
+  min-height:36px;
   padding:0 8px;
   border:1px solid var(--cadensy-border);
   border-radius:6px;
@@ -1217,7 +1178,7 @@
   align-items:center;
   justify-content:space-between;
   gap:8px;
-  margin:6px 0 10px 168px;
+  margin:8px 0 0;
   color:var(--cadensy-muted);
   font-size:12px;
 }
@@ -1257,7 +1218,7 @@
   padding:8px 9px;
 }
 .dragOverlay.is-time,.dragOverlay.is-activity{min-width:0;padding:0;border:0;background:transparent;box-shadow:none}
-.dragPreviewTimeNode{width:104px;height:104px;display:grid;place-content:center;gap:2px;border:2px solid var(--cadensy-nav);border-radius:50%;background:var(--cadensy-surface);box-shadow:0 14px 28px rgba(34,47,60,.2);text-align:center}
+.dragPreviewTimeNode{width:132px;min-height:54px;display:grid;place-content:center;gap:2px;border:1px solid var(--cadensy-nav);border-radius:8px;background:var(--cadensy-surface);box-shadow:0 14px 28px rgba(34,47,60,.2);text-align:center}
 .dragPreviewTimeNode span,.dragPreviewActivityCard span,.dragOverlayOutcome,.dragPreviewCount{display:block;color:var(--cadensy-muted);font-size:12px;font-weight:500}
 .dragPreviewTimeNode strong,.dragPreviewActivityCard strong{display:block;font-size:14px;font-weight:700}
 .dragPreviewTimeNode em{display:block;max-width:78px;color:var(--cadensy-muted);font-size:10px;font-style:normal;font-weight:650;line-height:1.25}
@@ -1302,13 +1263,6 @@
   }
   .workspaceContent:has(.itineraryWorkspace) .planSummaryIntro h1{font-size:30px!important}
 }
-@media (min-width:721px){
-  .canvasAction:not(.canvasApproval){width:34px;min-width:34px;justify-content:center;padding:0}
-  .canvasAction:not(.canvasApproval) .canvasActionLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  .canvasAction:not(.canvasApproval) .canvasIcon{width:17px;height:17px}
-  .canvasAction:not(.canvasApproval):disabled{opacity:.45}
-}
-
 /* Mobile Canvas (<=720px): stacked Time Block above Activity Block beside Left Timeline Rail.
    Global mobile header/tabs rules live in product-unification.css. */
 @media (max-width:720px){
@@ -1331,45 +1285,14 @@
   .dayCanvasViewport{
     padding:4px 10px 12px;
   }
-  .independentCardLanes{
-    grid-template-columns:88px minmax(0,1fr);
-    gap:8px;
-  }
-  .independentTimeCard .timeBlock{
-    width:78px;
-    min-height:78px;
-    padding:9px;
-    border-radius:50%;
-  }
-  .activityAdvisoryIssue{margin-left:0}
-  .canvasStop::before{
-    left:83px;
-    top:40px;
-  }
-  .canvasRow{
-    grid-template-columns:minmax(0,1fr)!important;
-    gap:8px!important;
-    padding-left:44px;
-  }
-  .timeBlock{
-    width:78px;
-    min-height:78px;
-    padding:9px;
-    border-radius:50%;
-  }
-  .timeEditButton,.timeNodeStart{font-size:15px}
-  .activityStartTime{width:52px;min-height:26px;font-size:15px}
-  .timeNodeEnd{max-width:62px;font-size:9px}
-  .timeDragHandle{top:2px;right:2px;width:28px;height:28px}
-  .canvasActivity > .dragHandle{
-    width:34px;
-    height:34px;
-  }
-  .canvasActivity{
-    grid-template-columns:minmax(0,1fr);
-    gap:6px;
-    padding:11px 12px 12px;
-  }
+  .independentCardLanes{grid-template-columns:minmax(0,1fr);gap:6px}
+  .independentTimeCard{grid-column:1;grid-row:calc(var(--rank) * 2 + 1)}
+  .canvasStop{grid-column:1;grid-row:calc(var(--rank) * 2 + 2);margin-bottom:8px}
+  .timeBlock{min-height:44px}
+  .timeLabel{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .timeDragHandle{width:36px;height:36px}
+  .canvasActivity{padding:11px 12px}
+  .canvasActivity > .dragHandle{width:36px;height:36px}
   .canvasFacts{
     display:grid;
     grid-template-columns:repeat(auto-fit,minmax(120px,1fr));
@@ -1383,26 +1306,47 @@
   .canvasFacts select{
     min-height:38px;
   }
-  .canvasConnector{
-    margin:6px 0 10px 44px;
-    flex-wrap:wrap;
-  }
-  .canvasConnector button{
-    min-height:36px;
-    padding:0 10px;
-  }
-  .canvasAction:hover::after,.canvasAction:focus-visible::after{display:none}
-  .canvasAction{
-    min-height:40px;
-    padding:0 10px;
-  }
-  .canvasApproval{
-    min-height:40px;
-    min-width:0;
-    flex:1 1 100%;
-    justify-content:center;
-  }
+  .canvasAction{min-height:36px;padding:0 8px}
+  .canvasApproval{min-height:36px;min-width:0}
   .canvasConfirm{
     grid-template-columns:1fr;
+  }
+}
+
+.itineraryCanvas.isDragging .independentTimeCard.isSource,
+.itineraryCanvas.isDragging .canvasStop.isSource{min-height:var(--source-height)}
+
+.canvasActions > .canvasAction:has(.canvasActionLabel) .canvasActionLabel,
+.canvasApproval > span:not(.canvasIcon){
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip:rect(0,0,0,0);
+  white-space:nowrap;
+}
+.canvasActions > .canvasAction:has(.canvasActionLabel){min-width:36px;justify-content:center}
+.canvasApproval{position:relative;min-height:36px}
+.canvasApproval > span:not(.canvasIcon){position:static;width:auto;height:auto;clip:auto}
+
+.crossDayPlaceholder{
+  grid-column:1;
+  grid-row:calc(var(--rank) + 1);
+  min-height:var(--source-height);
+  border:1px dashed var(--cadensy-accent);
+  border-radius:8px;
+  background:var(--cadensy-surface-subtle);
+}
+.crossDayPlaceholder.isActivity{grid-column:2}
+@media (max-width:720px){
+  .crossDayPlaceholder{grid-column:1;grid-row:calc(var(--rank) * 2 + 1)}
+  .crossDayPlaceholder.isActivity{grid-column:1;grid-row:calc(var(--rank) * 2 + 2)}
+}
+
+@media (max-width:720px){
+  .canvasActions > .canvasAction:has(.canvasActionLabel),
+  .canvasApproval,.canvasActivity > .dragHandle,.timeDragHandle{
+    min-width:44px;
+    min-height:44px;
   }
 }
