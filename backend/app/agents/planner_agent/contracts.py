@@ -569,6 +569,7 @@ class ValidationReport:
     known_cost_per_person: float = 0.0
     unknown_price_count: int = 0
     estimated_walk_km_by_day: dict[int, float | None] = field(default_factory=dict)
+    has_known_safety_conflict: bool = False
 
     @property
     def errors(self) -> tuple[ValidationFinding, ...]:

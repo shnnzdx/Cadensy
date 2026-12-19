@@ -1,0 +1,539 @@
+[
+  {
+    "case_id": "G01",
+    "turn": 1,
+    "model_attempt": 1,
+    "remaining_model_budget": 5,
+    "remaining_tool_budget": 11,
+    "model_latency_ms": 0,
+    "input_tokens": 900,
+    "output_tokens": 180,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "selected_tool_names": [
+      "update_planning_skeleton"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "update_planning_skeleton",
+        "args": {
+          "objectives": "list[1]",
+          "days": [
+            {
+              "day_date": "2027-05-15",
+              "candidate_place_ids": [
+                "geoapify:g01_art_institute"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "geoapify:g01_art_institute",
+                  "priority": 3,
+                  "estimated_duration_min": 150,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": null,
+                  "preferred_end_hour": null
+                }
+              ]
+            },
+            {
+              "day_date": "2027-05-16",
+              "candidate_place_ids": [
+                "geoapify:g01_arch_center"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "geoapify:g01_arch_center",
+                  "priority": 3,
+                  "estimated_duration_min": 100,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": null,
+                  "preferred_end_hour": null
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "sanitized_tool_result_codes": [
+      "semantic_intent_updated",
+      "readiness",
+      "draft_attempt",
+      "validation_executed",
+      "validation_executed",
+      "initial_candidate",
+      "required_hours_missing",
+      "unsupported_evidence",
+      "required_price_missing",
+      "empty",
+      "required_price_missing",
+      "blocked"
+    ],
+    "key_feedback_codes": [
+      "initial_candidate",
+      "required_hours_missing",
+      "required_price_missing",
+      "required_price_missing"
+    ],
+    "skeleton_updated": true,
+    "required_entity_coverage": 2,
+    "activity_intent_count": 2,
+    "placement_coverage": {
+      "supported": 2,
+      "missing_placement": 0,
+      "missing_duration": 0
+    },
+    "duration_decisions": [
+      {
+        "day_date": "2027-05-15",
+        "place_id": "geoapify:g01_art_institute",
+        "estimated_duration_min": 150
+      },
+      {
+        "day_date": "2027-05-16",
+        "place_id": "geoapify:g01_arch_center",
+        "estimated_duration_min": 100
+      }
+    ],
+    "duration_sources": [
+      "model_estimate",
+      "model_estimate"
+    ],
+    "estimate_uncertainty": [
+      "medium",
+      "medium"
+    ],
+    "research_progress": [
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "opening_hours",
+        "status": null
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "opening_hours",
+        "status": "unsupported_evidence"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "price",
+        "status": null
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "price",
+        "status": "empty"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "price",
+        "status": null
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "price",
+        "status": "blocked"
+      }
+    ],
+    "draft_event": {
+      "kind": "draft_installed",
+      "turn": 1,
+      "elapsed_ms": 153,
+      "origin": "program",
+      "valid": false,
+      "reason": "initial_candidate",
+      "replaced": false
+    },
+    "validation_findings": [],
+    "termination_reason": null
+  },
+  {
+    "case_id": "G01",
+    "turn": 2,
+    "model_attempt": 2,
+    "remaining_model_budget": 4,
+    "remaining_tool_budget": 11,
+    "model_latency_ms": 0,
+    "input_tokens": 900,
+    "output_tokens": 180,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "selected_tool_names": [],
+    "sanitized_tool_args": [],
+    "sanitized_tool_result_codes": [],
+    "key_feedback_codes": [],
+    "skeleton_updated": false,
+    "required_entity_coverage": 2,
+    "activity_intent_count": 0,
+    "placement_coverage": {
+      "supported": 0,
+      "missing_placement": 0,
+      "missing_duration": 0
+    },
+    "duration_decisions": [],
+    "duration_sources": [],
+    "estimate_uncertainty": [],
+    "research_progress": [],
+    "draft_event": null,
+    "validation_findings": [
+      "UNKNOWN_OPENING_HOURS",
+      "UNKNOWN_PRICE",
+      "UNKNOWN_PRICE",
+      "REQUIRED_CONSTRAINT_REVIEW"
+    ],
+    "termination_reason": "normal_completion"
+  },
+  {
+    "case_id": "G02",
+    "turn": 1,
+    "model_attempt": 1,
+    "remaining_model_budget": 5,
+    "remaining_tool_budget": 11,
+    "model_latency_ms": 0,
+    "input_tokens": 900,
+    "output_tokens": 180,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "selected_tool_names": [
+      "update_planning_skeleton"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "update_planning_skeleton",
+        "args": {
+          "objectives": "list[1]",
+          "days": [
+            {
+              "day_date": "2027-06-12",
+              "candidate_place_ids": [
+                "geoapify:g02_tile_museum"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "geoapify:g02_tile_museum",
+                  "priority": 3,
+                  "estimated_duration_min": 110,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": null,
+                  "preferred_end_hour": null
+                }
+              ]
+            },
+            {
+              "day_date": "2027-06-13",
+              "candidate_place_ids": [
+                "geoapify:g02_lx_factory"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "geoapify:g02_lx_factory",
+                  "priority": 3,
+                  "estimated_duration_min": 135,
+                  "uncertainty": "high",
+                  "preferred_start_hour": null,
+                  "preferred_end_hour": null
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "sanitized_tool_result_codes": [
+      "semantic_intent_updated",
+      "readiness",
+      "draft_attempt",
+      "validation_executed",
+      "validation_executed",
+      "initial_candidate",
+      "required_hours_missing",
+      "empty",
+      "required_hours_missing",
+      "empty",
+      "required_price_missing",
+      "empty",
+      "required_price_missing",
+      "empty"
+    ],
+    "key_feedback_codes": [
+      "initial_candidate",
+      "required_hours_missing",
+      "required_hours_missing",
+      "required_price_missing",
+      "required_price_missing"
+    ],
+    "skeleton_updated": true,
+    "required_entity_coverage": 2,
+    "activity_intent_count": 2,
+    "placement_coverage": {
+      "supported": 2,
+      "missing_placement": 0,
+      "missing_duration": 0
+    },
+    "duration_decisions": [
+      {
+        "day_date": "2027-06-12",
+        "place_id": "geoapify:g02_tile_museum",
+        "estimated_duration_min": 110
+      },
+      {
+        "day_date": "2027-06-13",
+        "place_id": "geoapify:g02_lx_factory",
+        "estimated_duration_min": 135
+      }
+    ],
+    "duration_sources": [
+      "model_estimate",
+      "model_estimate"
+    ],
+    "estimate_uncertainty": [
+      "medium",
+      "high"
+    ],
+    "research_progress": [
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "opening_hours",
+        "status": null
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "opening_hours",
+        "status": "empty"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "opening_hours",
+        "status": null
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "opening_hours",
+        "status": "empty"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "price",
+        "status": null
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "price",
+        "status": "empty"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "price",
+        "status": null
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "price",
+        "status": "empty"
+      }
+    ],
+    "draft_event": {
+      "kind": "draft_installed",
+      "turn": 1,
+      "elapsed_ms": 78,
+      "origin": "program",
+      "valid": false,
+      "reason": "initial_candidate",
+      "replaced": false
+    },
+    "validation_findings": [],
+    "termination_reason": null
+  },
+  {
+    "case_id": "G02",
+    "turn": 2,
+    "model_attempt": 2,
+    "remaining_model_budget": 4,
+    "remaining_tool_budget": 11,
+    "model_latency_ms": 0,
+    "input_tokens": 900,
+    "output_tokens": 180,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "selected_tool_names": [],
+    "sanitized_tool_args": [],
+    "sanitized_tool_result_codes": [],
+    "key_feedback_codes": [],
+    "skeleton_updated": false,
+    "required_entity_coverage": 2,
+    "activity_intent_count": 0,
+    "placement_coverage": {
+      "supported": 0,
+      "missing_placement": 0,
+      "missing_duration": 0
+    },
+    "duration_decisions": [],
+    "duration_sources": [],
+    "estimate_uncertainty": [],
+    "research_progress": [],
+    "draft_event": null,
+    "validation_findings": [
+      "UNKNOWN_OPENING_HOURS",
+      "UNKNOWN_PRICE",
+      "UNKNOWN_OPENING_HOURS",
+      "UNKNOWN_PRICE",
+      "REQUIRED_CONSTRAINT_REVIEW"
+    ],
+    "termination_reason": "normal_completion"
+  },
+  {
+    "case_id": "G03",
+    "turn": 1,
+    "model_attempt": 1,
+    "remaining_model_budget": 5,
+    "remaining_tool_budget": 11,
+    "model_latency_ms": 0,
+    "input_tokens": 900,
+    "output_tokens": 180,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "selected_tool_names": [
+      "update_planning_skeleton"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "update_planning_skeleton",
+        "args": {
+          "objectives": "list[1]",
+          "days": [
+            {
+              "day_date": "2027-07-10",
+              "candidate_place_ids": [
+                "geoapify:g03_mfa_boston",
+                "geoapify:g03_freedom_trail_tour"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "geoapify:g03_mfa_boston",
+                  "priority": 3,
+                  "estimated_duration_min": 120,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": null,
+                  "preferred_end_hour": null
+                },
+                {
+                  "place_id": "geoapify:g03_freedom_trail_tour",
+                  "priority": 3,
+                  "estimated_duration_min": null,
+                  "uncertainty": null,
+                  "preferred_start_hour": null,
+                  "preferred_end_hour": null
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "sanitized_tool_result_codes": [
+      "semantic_intent_updated",
+      "readiness",
+      "draft_attempt",
+      "validation_executed",
+      "validation_executed",
+      "initial_candidate",
+      "research_deduplicated",
+      "research_deduplicated",
+      "research_deduplicated"
+    ],
+    "key_feedback_codes": [
+      "initial_candidate"
+    ],
+    "skeleton_updated": true,
+    "required_entity_coverage": 2,
+    "activity_intent_count": 2,
+    "placement_coverage": {
+      "supported": 1,
+      "missing_placement": 0,
+      "missing_duration": 1
+    },
+    "duration_decisions": [
+      {
+        "day_date": "2027-07-10",
+        "place_id": "geoapify:g03_mfa_boston",
+        "estimated_duration_min": 120
+      },
+      {
+        "day_date": "2027-07-10",
+        "place_id": "geoapify:g03_freedom_trail_tour",
+        "estimated_duration_min": null
+      }
+    ],
+    "duration_sources": [
+      "model_estimate",
+      "unknown"
+    ],
+    "estimate_uncertainty": [
+      "medium",
+      null
+    ],
+    "research_progress": [
+      {
+        "kind": "research_deduplicated",
+        "gap_kind": null,
+        "status": null
+      },
+      {
+        "kind": "research_deduplicated",
+        "gap_kind": null,
+        "status": null
+      },
+      {
+        "kind": "research_deduplicated",
+        "gap_kind": null,
+        "status": null
+      }
+    ],
+    "draft_event": {
+      "kind": "draft_installed",
+      "turn": 1,
+      "elapsed_ms": 86,
+      "origin": "program",
+      "valid": false,
+      "reason": "initial_candidate",
+      "replaced": false
+    },
+    "validation_findings": [],
+    "termination_reason": null
+  },
+  {
+    "case_id": "G03",
+    "turn": 2,
+    "model_attempt": 2,
+    "remaining_model_budget": 4,
+    "remaining_tool_budget": 11,
+    "model_latency_ms": 0,
+    "input_tokens": 900,
+    "output_tokens": 180,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "selected_tool_names": [],
+    "sanitized_tool_args": [],
+    "sanitized_tool_result_codes": [],
+    "key_feedback_codes": [],
+    "skeleton_updated": false,
+    "required_entity_coverage": 2,
+    "activity_intent_count": 0,
+    "placement_coverage": {
+      "supported": 0,
+      "missing_placement": 0,
+      "missing_duration": 0
+    },
+    "duration_decisions": [],
+    "duration_sources": [],
+    "estimate_uncertainty": [],
+    "research_progress": [],
+    "draft_event": null,
+    "validation_findings": [
+      "UNKNOWN_PRICE",
+      "PROTECTED_ROUTE_UNVERIFIED",
+      "REQUIRED_CONSTRAINT_REVIEW"
+    ],
+    "termination_reason": "normal_completion"
+  }
+]

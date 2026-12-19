@@ -37,7 +37,14 @@ def project_validation(report):
             # Messages can contain interpolated facts. Codes are the shared contract.
             findings.append(replace(finding, message=f"Validation finding: {code}.",
                                     day_index=None, place_id=None))
-    return replace(report, findings=tuple(findings), constraint_evaluations=())
+    from .candidate_quality import _MISSING
+    has_known_conflict = any(f.code not in _MISSING for f in report.errors)
+    return replace(
+        report,
+        findings=tuple(findings),
+        constraint_evaluations=(),
+        has_known_safety_conflict=has_known_conflict,
+    )
 
 
 def private_seen_set(findings):
