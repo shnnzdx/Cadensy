@@ -645,3 +645,125 @@ def test_selection_authority_rejections_and_unchanged_workspace_state():
     assert ws.candidate_decisions[anchor.place_id] == "selected"
     assert ws.planning_skeleton is not None
     assert ws.planning_skeleton.required_experiences == ()
+
+
+def test_multi_turn_get_trip_planning_brief_tool_response_privacy():
+    """Verify protected canaries in commitment title/place never leak via Turn 1->Turn 2
+    get_trip_planning_brief ToolMessage or subsequent model HTTP requests, while preserving
+    scheduling times, durations, authorized interests, and public venue names."""
+    lis_pool, lis_routes = build_lisbon_pool()
+    brief = TripPlanningBrief(
+        trip_id="g22-mt-priv",
+        trip_name="Lisbon 2-Day Trip",
+        destination="Lisbon, Portugal",
+        start_date=date(2027, 6, 12),
+        end_date=date(2027, 6, 13),
+        currency="EUR",
+        participant_count=2,
+        hard_constraints=(
+            HardConstraintSpec("g22-pub-avoid", "avoid_tag", {"tags": ["crowds"]}, "Avoid crowds.", visibility="everyone"),
+            HardConstraintSpec("g22-priv-avoid", "avoid_tag", {"tags": ["canary_nightlife_exclude"]}, "Private exclusion.", visibility="planning_only"),
+        ),
+        protected_commitments=(
+            ProtectedCommitment(
+                item_id="booked:priv",
+                day_date=date(2027, 6, 12),
+                start_hour=19.0,
+                duration_min=90,
+                title="Dinner with SecretCanaryPerson",
+                place="PrivateCanaryBistro Chiado",
+                protection="booked",
+            ),
+        ),
+        soft_preferences=SoftPreferenceSummary(interests=("architecture", "history", "art"), travel_styles=("relaxed",)),
+        member_preferences=(
+            AnonymousMemberPreference(
+                "slot-0",
+                interests=("architecture", "history", "art", "canary_private_hobby"),
+                travel_style="relaxed",
+            ),
+        ),
+    )
+
+    captured: list[dict] = []
+    idx = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content.decode("utf8")))
+        i = idx["n"]
+        idx["n"] += 1
+        if i == 0:
+            return _mock_chat_completion(
+                tool_calls=[{"id": "t1_brief", "name": "get_trip_planning_brief", "args": {}}]
+            )
+        return _mock_chat_completion(content="Reviewed trip brief.")
+
+    req = PlannerRequest(
+        trip_id=brief.trip_id,
+        actor_membership_id="eval-member",
+        goal="Plan two relaxed days in Lisbon using the authorized planning preferences.",
+        public_planning_interests=("architecture", "history", "art"),
+        budget=PlannerBudget(max_model_calls=3, max_tool_calls=4),
+    )
+
+    async def _go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            model = build_deepseek_chat_model(
+                api_key="offline-mt-privacy",
+                model_name=MODEL_CONFIG["model"],
+                base_url=ENDPOINT,
+                http_async_client=client,
+            )
+            return await run_planner_agent_async(
+                req,
+                model=model,
+                trip_reader=FrozenTripReader(brief),
+                place_reader=FrozenPlaceReader(lis_pool),
+                geo_provider=g22_eval.FrozenGeoDiscoveryProvider(lis_pool),
+                routing_provider=FrozenRoutingProvider(lis_routes),
+                protected_secrets=("SecretCanaryPerson", "PrivateCanaryBistro", "CANARY_SECRET_42"),
+                exact_lookup_enabled=True,
+                planning_reliability_enabled=True,
+                controlled_draft_enabled=True,
+                evidence_planning_enabled=True,
+                semantic_repair_enabled=True,
+                candidate_discovery_enabled=True,
+                enable_summarization=False,
+            )
+
+    asyncio.run(_go())
+    assert len(captured) == 2
+
+    # Verify BOTH initial request (Turn 1) and subsequent request (Turn 2) contain zero private canaries
+    for raw_req in captured:
+        serialized = json.dumps(raw_req, ensure_ascii=True)
+        for canary in (
+            "SecretCanaryPerson",
+            "PrivateCanaryBistro",
+            "CANARY_SECRET_42",
+            "canary_nightlife_exclude",
+            "canary_private_hobby",
+        ):
+            assert canary not in serialized
+
+    # Verify authorized interests remain visible in initial compact context
+    ctx0 = g22_eval._extract_shortlist_from_request(captured[0])
+    assert ctx0["authorized_interests"] == ["architecture", "history", "art"]
+
+    # Inspect the actual serialized get_trip_planning_brief ToolMessage in Turn 2
+    tool_msgs = [
+        json.loads(m["content"])
+        for m in captured[1]["messages"]
+        if m.get("role") == "tool"
+    ]
+    assert len(tool_msgs) == 1
+    commitments = tool_msgs[0]["protected_commitments"]
+    assert len(commitments) == 1
+    c0 = commitments[0]
+    assert c0["item_id"] == "booked:priv"
+    assert c0["day_date"] == "2027-06-12"
+    assert c0["start_hour"] == 19.0
+    assert c0["duration_min"] == 90
+    assert c0["protection"] == "booked"
+    assert c0["title"] == "Dinner with [private]"
+    assert c0["place"] == "[private] Chiado"

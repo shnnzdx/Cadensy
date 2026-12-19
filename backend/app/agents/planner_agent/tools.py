@@ -669,7 +669,7 @@ def build_planner_tools(
         """Read authorized, privacy-safe trip facts, dates, anonymized hard constraints, and soft group preferences."""
         workspace.tool_call_names.append("get_trip_planning_brief")
         brief = _ensure_brief()
-        return _serialize_brief(brief)
+        return _serialize_brief(brief, protected_registry=workspace.protected_registry)
 
     @tool("update_planning_skeleton", args_schema=(SemanticSkeletonArgs if
           getattr(router, "draft_progression", None) is not None else UpdatePlanningSkeletonArgs))
@@ -2583,15 +2583,30 @@ def build_planner_tools(
     return [_wrap_observed(t) for t in raw_tools]
 
 
-def _serialize_brief(brief: TripPlanningBrief) -> dict[str, Any]:
+def _serialize_brief(
+    brief: TripPlanningBrief,
+    *,
+    protected_registry: ProtectedDataRegistry | None = None,
+) -> dict[str, Any]:
     from .group_intelligence import shared_preferences
     submitted = [p for p in brief.member_preferences if p.submitted]
     shared_budgets = [p.ideal_budget_per_person for p in submitted]
     share_budget = (bool(submitted) and all(p.budget_visibility == "everyone"
                     and (p.budget_currency or brief.currency) == brief.currency
                     and p.ideal_budget_per_person is not None for p in submitted))
+
+    def _redact(text: str) -> str:
+        return protected_registry.redact(text) if protected_registry is not None else text
+
+    def _redact_public(text: str) -> str:
+        return (
+            protected_registry.redact_public_entity_name(text)
+            if protected_registry is not None
+            else text
+        )
+
     return {
-        "trip_name": brief.trip_name,
+        "trip_name": _redact_public(brief.trip_name),
         "destination": brief.destination,
         "start_date": brief.start_date.isoformat() if brief.start_date else None,
         "end_date": brief.end_date.isoformat() if brief.end_date else None,
@@ -2608,8 +2623,8 @@ def _serialize_brief(brief: TripPlanningBrief) -> dict[str, Any]:
                 "day_date": c.day_date.isoformat(),
                 "start_hour": c.start_hour,
                 "duration_min": c.duration_min,
-                "title": c.title,
-                "place": c.place,
+                "title": _redact(c.title),
+                "place": _redact(c.place) if c.place is not None else None,
                 "protection": c.protection,
                 "cost_status": "verified" if c.price_per_person is not None and c.price_source == "verified" and c.currency == brief.currency else "unknown",
                 "route_coordinates_verified": c.latitude is not None and c.longitude is not None and c.price_source == "verified",
