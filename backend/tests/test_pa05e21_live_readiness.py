@@ -131,7 +131,12 @@ def frozen_clock(tmp_path):
         def now(cls, tz=None):
             return datetime(2026, 12, 18, 12, tzinfo=tz)
     # The historical live marker may already exist on an operator's machine.
-    with patch.object(runner, "datetime", FrozenClock), patch.object(runner, "OUTPUT", tmp_path / "unused"):
+    # Simulate the reviewed E.3 revision only inside historical gate tests.
+    import json
+    archived = json.loads(runner.MANIFEST.read_text(encoding="utf8"))
+    with (patch.object(runner, "datetime", FrozenClock),
+          patch.object(runner, "OUTPUT", tmp_path / "unused"),
+          patch.object(runner, "_runtime_source_sha256", return_value=archived["runtime_sha256"])):
         yield
 
 
@@ -200,3 +205,8 @@ def test_missing_evidence_is_distinct_from_known_violation_and_equal_is_preserve
     assert candidate_quality.assess(ws, problem, draft, draft, lambda _: missing) == (False, "preserve_existing")
     assert candidate_quality.assess(ws, problem, draft, draft, lambda _: ValidationReport(True)) == (False, "preserve_existing")
     assert candidate_quality.assess(ws, problem, None, draft, lambda _: missing) == (True, "initial_candidate")
+
+
+def test_historical_e3_manifest_blocks_changed_planner():
+    with pytest.raises(RuntimeError, match="manifest"):
+        verify_frozen()

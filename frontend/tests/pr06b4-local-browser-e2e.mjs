@@ -319,7 +319,11 @@ async function openPlanCanvas(session) {
     await session.frame.getByText('Review current plan', { exact: false }).first().click();
   }
   const canvas = session.frame.locator('.itineraryCanvas');
-  await canvas.waitFor({ state: 'visible', timeout: 20_000 });
+  try {
+    await canvas.waitFor({ state: 'visible', timeout: 20_000 });
+  } catch (error) {
+    throw new Error(`Plan canvas unavailable. Page errors: ${JSON.stringify(session.pageErrors)}. ${error.message}`)
+  }
   const firstClosedDay = session.frame.locator('button.accordionHead[aria-expanded="false"]').first();
   if (await firstClosedDay.count()) await firstClosedDay.click();
   await session.frame.locator('.dayCanvasViewport').first().waitFor({ state: 'visible', timeout: 20_000 });
@@ -508,6 +512,649 @@ async function exerciseCw07FinalizationAcceptance(browser) {
   await member.context.close()
 }
 
+
+async function exerciseCwOwnerUx(browser) {
+  const session = await login(browser, fixture.organizer)
+  const dir = process.env.CADENSY_CW_OWNER_ARTIFACTS
+  if (dir) mkdirSync(dir, { recursive: true })
+  const moves = []
+  try {
+    await openPlanCanvas(session)
+    const plan = await fetchCurrentPlan(session)
+    const read = async () => {
+      const result = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+      assert.equal(result.response.status, 200)
+      return result.body
+    }
+    const snapshot = body => ({
+      plan_id: body.plan_id, workspace_revision: body.workspace_revision,
+      time_cards: body.time_cards, activity_cards: body.activity_cards,
+      projection: body.projection, issues: body.issues,
+    })
+    const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0
+    const sorted = cards => [...cards].sort((a, b) => compare(a.day_date, b.day_date)
+      || compare(a.position_key, b.position_key) || compare(a.id, b.id))
+    const withoutVersion = ({ card_version, content_version, ...card }) => card
+    const content = ({ day_date, position_key, card_version, content_version, ...card }) => card
+    for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844]]) {
+      await session.page.setViewportSize({ width, height })
+      await session.frame.locator('.canvasActivity').first().evaluate(node => node.scrollIntoView({ block: 'center' }))
+      const layout = await session.frame.locator('.canvasActivity').first().evaluate(node => {
+        const title = node.querySelector('.canvasTitleLine h3').getBoundingClientRect()
+        const category = node.querySelector('.canvasTitleLine span').getBoundingClientRect()
+        const place = node.querySelector('.canvasPlace')?.getBoundingClientRect()
+        const handle = node.querySelector('[data-cw-draggable]').getBoundingClientRect()
+        const time = document.querySelector('.timeBlock')
+        const rect = time.getBoundingClientRect()
+        return {
+          titleRight: title.right, categoryLeft: category.left, titleTop: title.top, categoryTop: category.top,
+          placeTop: place?.top, categoryBottom: category.bottom,
+          overlap: category.left < handle.right && category.right > handle.left && category.top < handle.bottom && category.bottom > handle.top,
+          timeWidth: rect.width, timeHeight: rect.height, timeText: time.innerText,
+          timeHandleHeight: time.querySelector('.timeDragHandle')?.getBoundingClientRect().height,
+          timeEditHeight: time.querySelector('.timeEditButton')?.getBoundingClientRect().height,
+          overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+        }
+      })
+      assert.equal(layout.overlap, false)
+      assert.equal(layout.overflow, false)
+      if (name === 'desktop') {
+        assert.ok(layout.categoryLeft - layout.titleRight >= 8 && layout.categoryLeft - layout.titleRight <= 12, JSON.stringify(layout))
+        assert.ok(Math.abs(layout.titleTop - layout.categoryTop) <= 4, JSON.stringify(layout))
+        assert.ok(layout.timeWidth >= 80 && layout.timeWidth <= 96 && layout.timeHeight >= 40 && layout.timeHeight <= 44, JSON.stringify(layout))
+      }
+      if (name === 'mobile') {
+        assert.ok(layout.timeHeight <= 48 && layout.timeHandleHeight >= 44 && layout.timeEditHeight >= 44, JSON.stringify(layout))
+      }
+      assert.ok(!layout.timeText.includes('Ends'), 'TimeCard has no duration-derived end')
+      if (layout.placeTop != null) assert.ok(layout.placeTop >= layout.categoryBottom - 2)
+      if (dir) await session.page.screenshot({ path: path.join(dir, 'owner-plan-' + name + '.png') })
+      report('CW-OWNER-LAYOUT-' + name, 'PASS', JSON.stringify(layout))
+    }
+    await session.page.setViewportSize({ width: 1440, height: 900 })
+    const initial = await read()
+    const dates = (await session.frame.locator('button.accordionHead').evaluateAll(nodes => nodes.map(node => node.dataset.dayDate)))
+      .filter(date => date && !initial.projection.some(row => row.day_date === date && row.legacy_item?.protection?.protected))
+      .sort((a, b) => [...initial.time_cards, ...initial.activity_cards].filter(card => card.day_date === a).length
+        - [...initial.time_cards, ...initial.activity_cards].filter(card => card.day_date === b).length)
+    assert.ok(dates.length >= 2, 'fixture needs two unprotected days: ' + JSON.stringify(dates))
+    const [day, destination] = dates
+    const post = async operations => {
+      const result = await api(session.token, '/api/plans/' + plan.planId + '/card-operations', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'owner-ux-' + Date.now() + '-' + Math.random() },
+        body: JSON.stringify({ operations }),
+      })
+      assert.equal(result.response.status, 200, JSON.stringify(result.body))
+      return result.body.results
+    }
+    const created = await post([
+      { action: 'create_activity_card', day_date: day, title: 'Known duration fixture', place: 'Chicago' },
+      { action: 'create_activity_card', day_date: day, title: 'Unknown duration fixture', place: 'Chicago' },
+      { action: 'create_time_card', day_date: day, time_value: 9 },
+      { action: 'create_time_card', day_date: day, time_value: 11 },
+    ])
+    const [known, unknown, firstTime, secondTime] = created.map(result => result.card_id)
+    await post([{ action: 'replace_activity_card', card_id: known, expected_version: created[0].card_version, patch: { duration_min: 45 } }])
+    const openDay = async date => {
+      const head = session.frame.locator('button.accordionHead[data-day-date="' + date + '"]')
+      if (await head.getAttribute('aria-expanded') !== 'true') await head.click()
+    }
+    await openDay(day)
+    await openDay(destination)
+    const drag = async ({ type, id, date, anchor = null, label }) => {
+      const before = await read()
+      const field = type === 'time' ? 'time_cards' : 'activity_cards'
+      const opposite = type === 'time' ? 'activity_cards' : 'time_cards'
+      const sourceCard = before[field].find(card => card.id === id)
+      assert.ok(sourceCard)
+      const handle = session.frame.locator('[data-cw-card-id="' + id + '"] [data-cw-draggable]')
+      const laneElement = session.frame.locator('.' + (type === 'time' ? 'time' : 'activity') + 'CardLane[data-cw-day="' + date + '"]')
+      const laneCards = laneElement.locator('[data-cw-card-id]')
+      const target = anchor ? session.frame.locator('[data-cw-card-id="' + anchor + '"]')
+        : await laneCards.count() ? laneCards.last() : laneElement.locator('.canvasEmptyDay')
+      await handle.scrollIntoViewIfNeeded()
+      await handle.hover()
+      const start = await handle.boundingBox()
+      assert.ok(start)
+      await session.page.mouse.down()
+      await session.page.mouse.move(start.x + start.width / 2 + 12, start.y + start.height / 2 + 12, { steps: 4 })
+      await session.frame.locator('.itineraryCanvas.isDragging').waitFor()
+      await target.evaluate(node => node.scrollIntoView({ block: 'center' }))
+      let box = await target.boundingBox()
+      for (let attempt = 0; attempt < 15; attempt++) {
+        if (!anchor) box = await target.boundingBox()
+        assert.ok(box)
+        await session.page.mouse.move(box.x + box.width / 2 + (attempt % 2),
+          anchor ? box.y + 4 : box.y + box.height - Math.min(20, box.height / 4), { steps: attempt ? 1 : 10 })
+        await sleep(120)
+        if (!anchor && await laneElement.locator('[data-cw-drop-placeholder]').isVisible()) break
+      }
+      if (!anchor) assert.ok(await laneElement.locator('[data-cw-drop-placeholder]').isVisible(),
+        'cross-day preview must appear: ' + JSON.stringify({ box, date, type,
+          status: await session.frame.locator('.canvasStatus').innerText(),
+          dragging: await session.frame.locator('.itineraryCanvas.isDragging').count(),
+          target: await target.evaluate(node => { const r = node.getBoundingClientRect(); return {
+            x: r.x, y: r.y, width: r.width, height: r.height, scroll: window.scrollY,
+            atPoint: document.elementFromPoint(r.x + r.width / 2, r.bottom - 20)?.closest('[data-cw-card-id]')?.dataset.cwCardId,
+            id: node.dataset.cwCardId,
+          } }) }))
+      const responsePromise = session.page.waitForResponse(response => response.request().method() === 'POST'
+        && response.url().includes('/card-operations'), { timeout: 12000 })
+      await session.page.mouse.up()
+      const response = await responsePromise
+      assert.equal(response.status(), 200, 'semantic move accepted')
+      const operations = JSON.parse(response.request().postData() || '{}').operations
+      assert.equal(operations.length, 1)
+      const operation = operations[0]
+      assert.deepEqual(operation, {
+        action: 'move_' + type + '_card', card_id: id, expected_version: sourceCard.card_version,
+        day_date: date, before_card_id: anchor,
+      })
+      const after = await read()
+      assert.deepEqual(sorted(after[opposite]).map(withoutVersion), sorted(before[opposite]).map(withoutVersion),
+        'opposite lane IDs, rank, dates and content must remain unchanged')
+      if (type === 'activity') assert.deepEqual(sorted(after.time_cards), sorted(before.time_cards), 'TimeCards remain byte-equivalent')
+      const moved = after[field].find(card => card.id === id)
+      assert.equal(moved.day_date, date)
+      assert.deepEqual(content(moved), content(sourceCard), 'moving preserves card content and time value')
+      const lane = sorted(after[field].filter(card => card.day_date === date)).map(card => card.id)
+      if (anchor) assert.equal(lane.indexOf(id) + 1, lane.indexOf(anchor), 'saved immediately before anchor')
+      else assert.equal(lane.at(-1), id, 'saved at end of destination lane')
+      moves.push({ label, operation, before: snapshot(before), after: snapshot(after),
+        oppositeLaneUnchanged: true, activityVersionsMayReflectScheduleInvalidation: true })
+      report('CW-OWNER-' + label, 'PASS', JSON.stringify({ action: operation.action, cardId: id, date, anchor, oppositeLaneUnchanged: true }))
+      await sleep(500)
+    }
+    await drag({ type: 'activity', id: unknown, date: day, anchor: known, label: 'ACTIVITY-UNKNOWN-REORDER' })
+    await drag({ type: 'activity', id: known, date: destination, label: 'ACTIVITY-KNOWN-CROSS-DAY' })
+    await drag({ type: 'activity', id: unknown, date: destination, anchor: known, label: 'ACTIVITY-UNKNOWN-CROSS-DAY' })
+    await drag({ type: 'time', id: secondTime, date: day, anchor: firstTime, label: 'TIME-REORDER' })
+    await drag({ type: 'time', id: secondTime, date: destination, label: 'TIME-CROSS-DAY' })
+    await session.frame.getByRole('link', { name: 'Invite', exact: true }).click()
+    await session.frame.locator('.inviteManager').waitFor()
+    assert.ok(await session.frame.getByRole('button', { name: 'Copy for WeChat' }).isVisible())
+    await session.frame.getByRole('button', { name: 'Generate new link' }).waitFor({ timeout: 15000 })
+    const inviteText = await session.frame.locator('.inviteManager').innerText()
+    assert.doesNotMatch(inviteText, /[\u4e00-\u9fff]/, 'invite interface is English for the fixture')
+    await session.frame.locator('body').evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        writeText: async value => { window.__ownerCopiedText = value },
+      } })
+    })
+    const wechat = session.frame.getByRole('button', { name: 'Copy for WeChat' })
+    if (await wechat.isDisabled()) {
+      session.page.once('dialog', dialog => dialog.accept())
+      await session.frame.getByRole('button', { name: 'Generate new link' }).click()
+      await wechat.waitFor({ state: 'visible' })
+    }
+    await session.frame.getByRole('button', { name: 'Copy for WeChat' }).waitFor()
+    await wechat.click()
+    const clipboard = await session.frame.locator('body').evaluate(() => window.__ownerCopiedText || '')
+    assert.match(clipboard, /一起来规划/)
+    assert.match(clipboard, /打开链接加入/)
+    await session.frame.getByText('Copied', { exact: true }).first().waitFor()
+    if (dir) await session.page.screenshot({ path: path.join(dir, 'owner-invite.png'), mask: [session.frame.locator('.inviteLinkField')], maskColor: '#e8f0f3' })
+    report('CW-OWNER-INVITE', 'PASS', 'English labels and Chinese WeChat clipboard template verified; link masked in screenshot')
+    if (dir) writeFileSync(path.join(dir, 'owner-card-operations.json'), JSON.stringify({ moves }, null, 2) + '\n')
+    assert.deepEqual(session.pageErrors, [])
+  } finally { await session.context.close() }
+}
+
+async function exerciseCwFrontendUx(browser) {
+  const session = await login(browser, fixture.organizer)
+  try {
+    await openPlanCanvas(session)
+    const plan = await fetchCurrentPlan(session)
+    const workspace = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+    assert.equal(workspace.response.status, 200)
+    const baseline = process.env.CADENSY_CW_UX_ONLY === 'baseline'
+    const dir = process.env.CADENSY_CW_UX_ARTIFACTS || artifactDir
+    if (dir) mkdirSync(dir, { recursive: true })
+    for (const [name, width, height] of [['desktop', 1440, 900], ['tablet', 1024, 850], ['mobile', 390, 844]]) {
+      await session.page.setViewportSize({ width, height })
+      await session.frame.locator('.canvasActivity').first().evaluate(node => node.scrollIntoView({ block: 'center' }))
+      await sleep(250)
+      const layout = await session.frame.locator('.dayCanvasViewport').first().evaluate(node => {
+        const activity = node.querySelector('.canvasActivity')
+        const time = node.querySelector('.timeBlock')
+        const rect = el => el && ({ x: el.getBoundingClientRect().x, y: el.getBoundingClientRect().y,
+          width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height })
+        return { activity: rect(activity), time: rect(time), viewport: rect(node),
+          overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+          dayScroll: getComputedStyle(node).overflowY, timeRadius: time && getComputedStyle(time).borderRadius }
+      })
+      report('CW-UX-LAYOUT-' + name, 'OBSERVED', JSON.stringify(layout))
+      if (!baseline) {
+        assert.equal(layout.overflow, false, 'no horizontal document overflow')
+        assert.notEqual(layout.dayScroll, 'auto', 'day has no independent scrolling')
+        assert.ok(name === 'mobile' ? layout.activity.width >= layout.time.width - 1 : layout.activity.width > layout.time.width, 'activity has usable width')
+        assert.notEqual(layout.timeRadius, '50%')
+      }
+      if (dir) await session.page.screenshot({ path: path.join(dir, (baseline ? 'before' : 'after') + '-' + name + '.png') })
+    }
+    if (baseline) return
+    await session.page.setViewportSize({ width: 1440, height: 900 })
+    const distanceCards = session.frame.locator('.canvasActivity:has(.canvasDistance)')
+    const coordinateRows = workspace.body.projection.filter(row => Array.isArray(row.legacy_item?.coords)
+      && row.legacy_item.coords.length >= 2)
+    const coordinateDays = Map.groupBy(coordinateRows, row => row.day_date)
+    if ([...coordinateDays.values()].some(rows => rows.length >= 2)) {
+      assert.ok(await distanceCards.count() > 0, 'existing coordinates show straight-line distance')
+      assert.match(await distanceCards.first().locator('.canvasDistance').innerText(), /mi apart, straight line/)
+    }
+    const firstActivity = session.frame.locator('.canvasActivity').first()
+    const firstTime = session.frame.locator('.independentTimeCard').first()
+    await firstActivity.getByText('Schedule details', { exact: true }).click()
+    await firstActivity.locator('button[aria-expanded]').first().click()
+    const timeBounds = await firstTime.boundingBox()
+    const activityBounds = await firstActivity.boundingBox()
+    assert.ok(Math.abs(timeBounds.y - activityBounds.y) <= 2, 'expanded cards retain row alignment')
+    await firstActivity.locator('button[aria-expanded]').first().click()
+    await firstActivity.getByText('Schedule details', { exact: true }).click()
+    const cards = workspace.body.activity_cards.filter(card => card.settledness !== 'booked')
+    const groups = Map.groupBy(cards, card => card.day_date)
+    const group = [...groups].find(([, lane]) => lane.length >= 2)
+    assert.ok(group, 'fixture needs two editable activities')
+    const ordered = group[1].sort((a, b) => a.position_key < b.position_key ? -1 : 1)
+    const source = ordered[1], anchor = ordered[0]
+    const head = session.frame.locator('button.accordionHead[data-day-date="' + source.day_date + '"]')
+    if (await head.getAttribute('aria-expanded') !== 'true') await head.click()
+    const handle = session.frame.locator('[data-cw-card-id="' + source.id + '"] [data-cw-draggable]')
+    const target = session.frame.locator('[data-cw-card-id="' + anchor.id + '"]')
+    await handle.scrollIntoViewIfNeeded()
+    await target.evaluate(node => node.scrollIntoView({ block: 'center' }))
+    await handle.hover()
+    const start = await handle.boundingBox(), end = await target.boundingBox()
+    assert.ok(start && end)
+    const writes = () => session.requests.filter(r => r.method === 'POST' && r.url.includes('/card-operations')).length
+    const count = writes()
+    await session.page.mouse.down()
+    await session.page.mouse.move(start.x + start.width / 2, start.y + start.height / 2 + 12, { steps: 3 })
+    await sleep(250)
+    await session.page.mouse.move(start.x + start.width / 2 + 3, start.y + start.height / 2 + 15)
+    await sleep(400)
+    const order = () => session.frame.locator('[data-cw-card-type="activity"]').evaluateAll(nodes => nodes.slice().sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map(n => n.dataset.cwCardId))
+    const held = await order()
+    if (dir) await session.page.screenshot({ path: path.join(dir, 'drag-held.png') })
+    await sleep(450)
+    assert.deepEqual(await order(), held, 'stationary pointer must not reorder repeatedly')
+    const boundary = end.y + end.height / 2
+    // Native dragover events may be coalesced. Nudge within the target region
+    // until the preview has actually crossed the boundary.
+    let crossed = held
+    for (let attempt = 0; attempt < 12; attempt++) {
+      await session.page.mouse.move(end.x + end.width / 2, boundary - 20 + (attempt % 2), { steps: attempt ? 1 : 10 })
+      await sleep(120)
+      crossed = await order()
+      if (crossed.indexOf(source.id) < crossed.indexOf(anchor.id)) break
+    }
+    assert.ok(crossed.indexOf(source.id) < crossed.indexOf(anchor.id), 'preview crosses the anchor')
+    if (dir) await session.page.screenshot({ path: path.join(dir, 'drag-boundary.png') })
+    for (const offset of [-3, 3, -2, 2, 0]) {
+      await session.page.mouse.move(end.x + end.width / 2, boundary - 20 + offset)
+      await sleep(150)
+      assert.deepEqual(await order(), crossed, 'small boundary movements must remain stable')
+    }
+    assert.equal(writes(), count, 'preview must not write')
+    if (dir) await session.page.screenshot({ path: path.join(dir, 'drag-preview.png') })
+    await session.page.mouse.up()
+    await sleep(1200)
+    const after = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+    const saved = after.body.activity_cards.filter(c => c.day_date === source.day_date)
+      .sort((a, b) => a.position_key < b.position_key ? -1 : 1).map(c => c.id)
+    assert.equal(writes() - count, 1, 'one semantic write on drop')
+    assert.ok(saved.indexOf(source.id) < saved.indexOf(anchor.id), 'authoritative order matches intended anchor')
+    report('CW-UX-DRAG', 'PASS', JSON.stringify({ source: source.id, before: anchor.id, day: source.day_date,
+      writes: writes() - count, saved, stationaryStable: true, boundaryStable: true }))
+    const beforeKeyboard = writes()
+    await handle.focus()
+    await handle.press('ArrowDown')
+    await sleep(1000)
+    assert.equal(writes() - beforeKeyboard, 1, 'keyboard movement sends one operation')
+    report('CW-UX-KEYBOARD', 'PASS', JSON.stringify({ source: source.id, writes: writes() - beforeKeyboard }))
+
+    const begin = async (card, type) => {
+      const h = session.frame.locator('[data-cw-card-id="' + card.id + '"] [data-cw-draggable]')
+      await h.scrollIntoViewIfNeeded()
+      await h.hover()
+      const box = await h.boundingBox()
+      assert.ok(box)
+      await session.page.mouse.down()
+      await session.page.mouse.move(box.x + box.width / 2 + 12, box.y + box.height / 2 + 12, { steps: 4 })
+      await sleep(200)
+      return h
+    }
+    const invalidDrop = async (destination, label, previewDestination = null, card = source, type = 'activity') => {
+      await destination.scrollIntoViewIfNeeded()
+      await begin(card, type)
+      await session.frame.locator('.itineraryCanvas.isDragging').waitFor()
+      if (previewDestination) {
+        await previewDestination.evaluate(node => node.scrollIntoView({ block: 'center' }))
+        const previewBox = await previewDestination.boundingBox()
+        const placeholder = session.frame.locator('[data-cw-drop-placeholder="activity"]')
+        // Native dragover events can be coalesced after scrolling.
+        for (let attempt = 0; attempt < 12 && !await placeholder.isVisible(); attempt++) {
+          await session.page.mouse.move(previewBox.x + previewBox.width / 2 + (attempt % 2),
+            previewBox.y + previewBox.height / 2, { steps: attempt ? 1 : 12 })
+          await sleep(120)
+        }
+        await placeholder.waitFor({ timeout: 3000 })
+      }
+      await destination.evaluate(node => node.scrollIntoView({ block: 'center' }))
+      const box = await destination.boundingBox()
+      assert.ok(box)
+      const before = writes()
+      await session.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 10 })
+      await sleep(200)
+      await session.page.mouse.up()
+      await sleep(350)
+      assert.equal(writes(), before, label + ' must send no semantic operation')
+      report('CW-UX-INVALID-' + label, 'PASS', JSON.stringify({ source: card.id, writes: 0 }))
+    }
+    const oppositeTime = session.frame.locator('.timeCardLane[data-cw-day="' + source.day_date + '"] [data-cw-card-id]').first()
+    await invalidDrop(oppositeTime, 'OPPOSITE-LANE')
+    const oppositeTimeId = await oppositeTime.getAttribute('data-cw-card-id')
+    const reverseTime = workspace.body.time_cards.find(card => card.id === oppositeTimeId)
+    assert.ok(reverseTime)
+    await invalidDrop(target, 'OPPOSITE-ACTIVITY', null, reverseTime, 'time')
+    const collapsedDate = (await session.frame.locator('button.accordionHead').evaluateAll(nodes => nodes.map(n => n.dataset.dayDate)))
+      .find(date => date && date !== source.day_date)
+    const collapsedHead = session.frame.locator('button.accordionHead[data-day-date="' + collapsedDate + '"]')
+    if (await collapsedHead.getAttribute('aria-expanded') === 'true') await collapsedHead.click()
+    await invalidDrop(collapsedHead, 'COLLAPSED-HEADER')
+    await collapsedHead.click()
+    const previewActivity = session.frame.locator('.activityCardLane[data-cw-day="' + collapsedDate + '"] [data-cw-card-id]').last()
+    const previewTime = session.frame.locator('.timeCardLane[data-cw-day="' + collapsedDate + '"] [data-cw-card-id]').first()
+    await previewActivity.waitFor()
+    await previewTime.waitFor()
+    await invalidDrop(previewTime, 'CROSS-PREVIEW-OPPOSITE', previewActivity)
+
+    const cancelCount = writes()
+    await begin(source, 'activity')
+    await session.page.keyboard.press('Escape')
+    await session.page.mouse.up()
+    await sleep(300)
+    assert.equal(writes(), cancelCount, 'Escape sends no operation')
+    const timeGroups = Map.groupBy(workspace.body.time_cards, card => card.day_date)
+    const timeGroup = [...timeGroups].find(([, lane]) => lane.length >= 2)
+    assert.ok(timeGroup)
+    const timeLane = timeGroup[1].sort((a, b) => a.position_key < b.position_key ? -1 : 1)
+    const timeSource = timeLane[1], timeAnchor = timeLane[0]
+    const timeHead = session.frame.locator('button.accordionHead[data-day-date="' + timeSource.day_date + '"]')
+    if (await timeHead.getAttribute('aria-expanded') !== 'true') await timeHead.click()
+    const timeTarget = session.frame.locator('[data-cw-card-id="' + timeAnchor.id + '"]')
+    await timeTarget.scrollIntoViewIfNeeded()
+    const timeBox = await timeTarget.boundingBox()
+    const timeBefore = writes()
+    await begin(timeSource, 'time')
+    await session.page.mouse.move(timeBox.x + timeBox.width / 2, timeBox.y + 5, { steps: 12 })
+    await sleep(300)
+    await session.page.mouse.up()
+    await sleep(1000)
+    const timeSaved = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+    const timeOrder = timeSaved.body.time_cards.filter(c => c.day_date === timeSource.day_date)
+      .sort((a, b) => a.position_key < b.position_key ? -1 : 1).map(c => c.id)
+    assert.equal(writes() - timeBefore, 1, 'time move sends one operation')
+    assert.ok(timeOrder.indexOf(timeSource.id) < timeOrder.indexOf(timeAnchor.id))
+    report('CW-UX-TIME', 'PASS', JSON.stringify({ source: timeSource.id, before: timeAnchor.id, writes: 1, saved: timeOrder }))
+
+    const otherDay = (await session.frame.locator('button.accordionHead').evaluateAll(nodes => nodes.map(n => n.dataset.dayDate)))
+      .find(date => date && date !== source.day_date)
+    assert.ok(otherDay)
+    const otherHead = session.frame.locator('button.accordionHead[data-day-date="' + otherDay + '"]')
+    if (await otherHead.getAttribute('aria-expanded') !== 'true') await otherHead.click()
+    const created = await api(session.token, '/api/plans/' + plan.planId + '/card-operations', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'cw-ux-create-' + Date.now() },
+      body: JSON.stringify({ operations: [{ action: 'create_activity_card', day_date: source.day_date,
+        title: 'Cross-day test stop', place: 'Chicago' }] }),
+    })
+    assert.equal(created.response.status, 200)
+    const crossSource = { id: created.body.results[0].card_id }
+    await session.frame.locator('[data-cw-card-id="' + crossSource.id + '"]').waitFor()
+    await begin(crossSource, 'activity')
+    const otherLane = session.frame.locator('.activityCardLane[data-cw-day="' + otherDay + '"]')
+    const otherCards = otherLane.locator('[data-cw-card-id]')
+    const otherDestination = await otherCards.count() ? otherCards.last() : otherLane.locator('.canvasEmptyDay')
+    await otherDestination.evaluate(node => node.scrollIntoView({ block: 'center' }))
+    const otherBox = await otherDestination.boundingBox()
+    const crossBefore = writes()
+    await session.page.mouse.move(otherBox.x + otherBox.width / 2, otherBox.y + otherBox.height - 3, { steps: 15 })
+    await sleep(350)
+    const crossResponsePromise = session.page.waitForResponse(r => r.url().includes('/card-operations') && r.request().method() === 'POST')
+    await session.page.mouse.up()
+    const crossResponse = await crossResponsePromise
+    assert.equal(crossResponse.status(), 200)
+    await sleep(500)
+    const crossSaved = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+    const moved = crossSaved.body.activity_cards.find(c => c.id === crossSource.id)
+    assert.equal(writes() - crossBefore, 1, 'cross-day sends one operation')
+    assert.equal(moved.day_date, otherDay)
+    report('CW-UX-CROSS-DAY', 'PASS', JSON.stringify({ source: crossSource.id, day: otherDay, writes: 1, savedDay: moved.day_date }))
+
+    const newHead = session.frame.locator('button.accordionHead[data-day-date="' + otherDay + '"]')
+    if (await newHead.getAttribute('aria-expanded') !== 'true') await newHead.click()
+    const remoteBefore = writes()
+    await begin(moved, 'activity')
+    const remote = await api(session.token, '/api/plans/' + plan.planId + '/card-operations', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'cw-ux-remote-' + Date.now() },
+      body: JSON.stringify({ operations: [{ action: 'replace_activity_card', card_id: moved.id,
+        expected_version: moved.card_version, patch: { title: 'Remote updated activity with a long descriptive title that wraps across several lines on mobile screens' } }] }),
+    })
+    assert.equal(remote.response.status, 200)
+    await session.frame.getByRole('heading', { name: 'Remote updated activity with a long descriptive title that wraps across several lines on mobile screens', exact: true }).waitFor({ timeout: 12000 })
+    const longCard = session.frame.locator('[data-cw-card-id="' + moved.id + '"]')
+    const longLayout = await longCard.evaluate(node => ({ scroll: node.scrollWidth, client: node.clientWidth }))
+    assert.ok(longLayout.scroll <= longLayout.client + 1, 'long activity title does not overflow')
+    await session.page.mouse.up()
+    await sleep(300)
+    assert.equal(writes(), remoteBefore, 'remote update cancels frozen drag without a write')
+    report('CW-UX-CANCEL', 'PASS', JSON.stringify({ escapeWrites: 0, remoteWritesFromBrowser: 0, source: moved.id }))
+    await session.page.setViewportSize({ width: 390, height: 844 })
+    await longCard.scrollIntoViewIfNeeded()
+    const mobileLong = await longCard.evaluate(node => {
+      const category = node.querySelector('.canvasTitleLine span').getBoundingClientRect()
+      const handle = node.querySelector('[data-cw-draggable]').getBoundingClientRect()
+      const overlaps = category.left < handle.right && category.right > handle.left && category.top < handle.bottom && category.bottom > handle.top
+      const title = node.querySelector('h3')
+      const range = document.createRange()
+      range.selectNodeContents(title)
+      return {
+        lines: range.getClientRects().length, overlaps, scroll: node.scrollWidth, client: node.clientWidth,
+        controls: [...node.querySelectorAll('.canvasActivityBody > .canvasActions button, :scope > [data-cw-draggable]')].map(button => ({
+          name: button.getAttribute('aria-label') || button.textContent.trim(),
+          title: button.getAttribute('title'), width: button.getBoundingClientRect().width,
+          height: button.getBoundingClientRect().height,
+        })),
+      }
+    })
+    assert.ok(mobileLong.lines > 1 && mobileLong.scroll <= mobileLong.client + 1, 'long mobile title wraps')
+    assert.equal(mobileLong.overlaps, false, 'category does not overlap the drag handle')
+    const authoritative = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+    const approval = authoritative.body.projection.find(row => row.activity_card_id === moved.id)?.legacy_item?.approval
+    const ratio = [Number(approval?.count) || 0, Number(approval?.eligible_member_count) || 0].join('/')
+    assert.ok(approval && Number.isFinite(Number(approval.eligible_member_count)), 'approval eligibility is present')
+    assert.equal((await longCard.locator('.canvasApproval').innerText()).trim(), ratio, 'approval uses server count and eligibility')
+
+    assert.ok(mobileLong.controls.every(control => control.name && control.title && control.width >= 44 && control.height >= 44),
+      'mobile icon controls have names, tooltips and touch targets: ' + JSON.stringify(mobileLong.controls))
+    if (dir) await session.page.screenshot({ path: path.join(dir, 'review-mobile-detail.png') })
+    report('CW-UX-MOBILE-DETAIL', 'PASS', JSON.stringify({ lines: mobileLong.lines, controls: mobileLong.controls.length, approval: ratio, categoryOverlapsHandle: mobileLong.overlaps, distanceIndicators: await distanceCards.count() }))
+    await session.page.setViewportSize({ width: 1440, height: 900 })
+
+    await session.page.emulateMedia({ reducedMotion: 'reduce' })
+    assert.equal(await session.frame.locator('body').evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true)
+    const motionHandle = session.frame.locator('[data-cw-card-id="' + moved.id + '"] [data-cw-draggable]')
+    await begin(moved, 'activity')
+    const animations = await session.frame.locator('.itineraryCanvas').evaluate(node => node.getAnimations({ subtree: true }).length)
+    assert.equal(animations, 0, 'reduced motion skips FLIP animations')
+    await session.page.keyboard.press('Escape')
+    await session.page.mouse.up()
+    assert.equal(writes(), remoteBefore)
+    report('CW-UX-REDUCED-MOTION', 'PASS', 'No FLIP animations; Escape sent no operation')
+
+    const touch = await login(browser, fixture.organizer, { viewport: { width: 1024, height: 1800 }, hasTouch: true })
+    try {
+      await openPlanCanvas(touch)
+      const touchWorkspace = await browserApi(touch, '/api/plans/' + plan.planId + '/workspace')
+      const lanes = Map.groupBy(touchWorkspace.body.time_cards, card => card.day_date)
+      const lane = [...lanes].find(([, cards]) => cards.length >= 2)
+      const times = lane[1].sort((a, b) => a.position_key < b.position_key ? -1 : 1)
+      const head = touch.frame.locator('button.accordionHead[data-day-date="' + lane[0] + '"]')
+      if (await head.getAttribute('aria-expanded') !== 'true') await head.click()
+      const handle = touch.frame.locator('[data-cw-card-id="' + times[1].id + '"] [data-cw-draggable]')
+      const target = touch.frame.locator('[data-cw-card-id="' + times[0].id + '"]')
+      await handle.scrollIntoViewIfNeeded()
+      const touchWrites = () => touch.requests.filter(r => r.method === 'POST' && r.url.includes('/card-operations')).length
+      const gesture = await beginTouchDrag(touch, handle)
+      const box = await target.boundingBox()
+      await gesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: Math.round(box.x + 10), y: Math.round(box.y + 3), id: 1 }] })
+      await gesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+      await sleep(250)
+      assert.equal(touchWrites(), 0, 'pointer cancellation sends no operation')
+      await handle.scrollIntoViewIfNeeded()
+      const touchTargetBox = await target.boundingBox()
+      await dispatchTouchDrag(touch, handle, { x: Math.round(touchTargetBox.x + 10), y: Math.round(touchTargetBox.y + 3) })
+      await sleep(900)
+      const saved = await browserApi(touch, '/api/plans/' + plan.planId + '/workspace')
+      const order = saved.body.time_cards.filter(c => c.day_date === lane[0]).sort((a, b) => a.position_key < b.position_key ? -1 : 1).map(c => c.id)
+      assert.equal(touchWrites(), 1)
+      assert.ok(order.indexOf(times[1].id) < order.indexOf(times[0].id))
+      report('CW-UX-TOUCH', 'PASS', JSON.stringify({ source: times[1].id, before: times[0].id, writes: 1, saved: order, canceledWrites: 0 }))
+      const scrollGesture = await beginTouchDrag(touch, handle)
+      const scrollBefore = await touch.frame.locator('body').evaluate(() => window.scrollY)
+      await scrollGesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove',
+        touchPoints: [{ x: scrollGesture.startX, y: 1770, id: 1 }] })
+      await sleep(900)
+      const scrollAfter = await touch.frame.locator('body').evaluate(() => window.scrollY)
+      await scrollGesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+      assert.ok(scrollAfter > scrollBefore, 'touch edge scroll advances the itinerary')
+      assert.equal(touchWrites(), 1, 'cancel after autoscroll sends no additional operation')
+      report('CW-UX-AUTOSCROLL', 'PASS', JSON.stringify({ scrollBefore, scrollAfter, canceledWrites: 0 }))
+
+    } finally { await touch.context.close() }
+
+    // Empty an unprotected fixture time lane, then drag into it and back.
+    const latest = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+    const safeDay = [...new Set(latest.body.time_cards.map(c => c.day_date))].find(date =>
+      date !== source.day_date && latest.body.projection.filter(row => row.day_date === date)
+        .every(row => !row.legacy_item?.booked && !row.legacy_item?.protection?.protected))
+    assert.ok(safeDay, 'fixture needs an unprotected day for the empty-lane test')
+    const postOperations = async (operations, label) => {
+      const result = await api(session.token, '/api/plans/' + plan.planId + '/card-operations', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': label + '-' + Date.now() },
+        body: JSON.stringify({ operations }),
+      })
+      assert.equal(result.response.status, 200, JSON.stringify(result.body))
+      return result.body
+    }
+    await postOperations(latest.body.time_cards.filter(c => c.day_date === safeDay).map(c => ({
+      action: 'delete_time_card', card_id: c.id, expected_version: c.card_version,
+    })), 'cw-ux-empty')
+    const afterTimeDeletion = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+    const safeActivities = afterTimeDeletion.body.activity_cards.filter(c => c.day_date === safeDay)
+    if (safeActivities.length) await postOperations(safeActivities.map(c => ({
+      action: 'delete_activity_card', card_id: c.id, expected_version: c.card_version,
+    })), 'cw-ux-empty-activities')
+    await session.page.setViewportSize({ width: 390, height: 844 })
+    const mobileEmptyHead = session.frame.locator('button.accordionHead[data-day-date="' + safeDay + '"]')
+    if (await mobileEmptyHead.getAttribute('aria-expanded') !== 'true') await mobileEmptyHead.click()
+    const emptyLanes = session.frame.locator('.canvasDay[data-cw-day-section="' + safeDay + '"] .canvasEmptyDay')
+    await emptyLanes.nth(1).waitFor()
+    const mobileEmpty = await emptyLanes.evaluateAll(nodes =>
+      nodes.map(node => { const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } }))
+    assert.equal(mobileEmpty.length, 2, 'both empty lanes render')
+    assert.ok(Math.abs(mobileEmpty[0].x - mobileEmpty[1].x) < 2 && Math.abs(mobileEmpty[0].width - mobileEmpty[1].width) < 2
+      && mobileEmpty[0].y + mobileEmpty[0].height <= mobileEmpty[1].y, 'empty lanes stack in one mobile column')
+    if (dir) {
+      await mobileEmptyHead.scrollIntoViewIfNeeded()
+      await session.page.screenshot({ path: path.join(dir, 'review-mobile-empty.png') })
+    }
+    await session.page.setViewportSize({ width: 1440, height: 900 })
+    report('CW-UX-MOBILE-EMPTY', 'PASS', JSON.stringify({ lanes: mobileEmpty.length, stacked: true }))
+    const createdTime = await postOperations([
+      { action: 'create_time_card', day_date: source.day_date, time_value: 23 },
+      { action: 'create_time_card', day_date: source.day_date, time_value: 23.5 },
+    ], 'cw-ux-empty-source')
+    const emptySource = { id: createdTime.results[1].card_id }
+    const secondSource = { id: createdTime.results[0].card_id }
+    await session.frame.locator('[data-cw-card-id="' + emptySource.id + '"]').waitFor()
+    const emptyHead = session.frame.locator('button.accordionHead[data-day-date="' + safeDay + '"]')
+    if (await emptyHead.getAttribute('aria-expanded') !== 'true') await emptyHead.click()
+    await session.frame.locator('.timeCardLane[data-cw-day="' + safeDay + '"] .canvasEmptyDay').waitFor()
+    const emptyBefore = writes()
+    await begin(emptySource, 'time')
+    const emptyLane = session.frame.locator('.timeCardLane[data-cw-day="' + safeDay + '"]')
+    const emptyDestination = emptyLane.locator('.canvasEmptyDay')
+    await emptyDestination.evaluate(node => node.scrollIntoView({ block: 'center' }))
+    const emptyBox = await emptyDestination.boundingBox()
+    await session.page.mouse.move(emptyBox.x + emptyBox.width / 2, emptyBox.y + emptyBox.height / 2, { steps: 12 })
+    const emptyResponse = session.page.waitForResponse(r => r.url().includes('/card-operations') && r.request().method() === 'POST')
+    await session.page.mouse.up()
+    assert.equal((await emptyResponse).status(), 200)
+    let emptySaved = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+    assert.equal(emptySaved.body.time_cards.find(c => c.id === emptySource.id).day_date, safeDay)
+    assert.equal(writes() - emptyBefore, 1)
+    await begin(secondSource, 'time')
+    const secondDestination = emptyLane.locator('[data-cw-card-id]').last()
+    await secondDestination.evaluate(node => node.scrollIntoView({ block: 'center' }))
+    const secondBox = await secondDestination.boundingBox()
+    await session.page.mouse.move(secondBox.x + secondBox.width / 2, secondBox.y + secondBox.height / 2, { steps: 12 })
+    const returnResponse = session.page.waitForResponse(r => r.url().includes('/card-operations') && r.request().method() === 'POST')
+    await session.page.mouse.up()
+    assert.equal((await returnResponse).status(), 200)
+    emptySaved = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+    assert.equal(emptySaved.body.time_cards.find(c => c.id === secondSource.id).day_date, safeDay)
+    assert.equal(writes() - emptyBefore, 2)
+    report('CW-UX-EMPTY-CONSECUTIVE', 'PASS', JSON.stringify({ source: emptySource.id, destination: safeDay,
+      secondSource: secondSource.id, writes: 2, savedDay: safeDay }))
+    const createdActivity = await postOperations([
+      { action: 'create_activity_card', day_date: source.day_date, title: 'Empty activity lane test', place: 'Chicago' },
+    ], 'cw-ux-empty-activity-source')
+    const activitySource = { id: createdActivity.results[0].card_id }
+    await session.frame.locator('[data-cw-card-id="' + activitySource.id + '"]').waitFor()
+    const activityDestination = session.frame.locator('.activityCardLane[data-cw-day="' + safeDay + '"] .canvasEmptyDay')
+    await activityDestination.waitFor()
+    const activityBefore = writes()
+    await begin(activitySource, 'activity')
+    await activityDestination.evaluate(node => node.scrollIntoView({ block: 'center' }))
+    const activityBox = await activityDestination.boundingBox()
+    await session.page.mouse.move(activityBox.x + activityBox.width / 2, activityBox.y + activityBox.height / 2, { steps: 12 })
+    const activityResponse = session.page.waitForResponse(r => r.url().includes('/card-operations') && r.request().method() === 'POST')
+    await session.page.mouse.up()
+    assert.equal((await activityResponse).status(), 200)
+    const activitySaved = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+    assert.equal(activitySaved.body.activity_cards.find(c => c.id === activitySource.id).day_date, safeDay)
+    assert.equal(writes() - activityBefore, 1)
+    report('CW-UX-EMPTY-ACTIVITY', 'PASS', JSON.stringify({ writes: 1, savedDay: safeDay }))
+    await postOperations([
+      { action: 'create_time_card', day_date: safeDay, time_value: 23 },
+      { action: 'create_time_card', day_date: safeDay, time_value: 23 },
+    ], 'cw-ux-warnings')
+    const warningSnapshot = await browserApi(session, '/api/plans/' + plan.planId + '/workspace')
+    const duplicates = warningSnapshot.body.issues.filter(issue => issue.day_date === safeDay && issue.code === 'duplicate_time_value')
+    const affected = new Set(duplicates.flatMap(issue => issue.affected_card_ids || [])).size
+    assert.ok(affected >= 2, 'fixture has repeated duplicate-time warnings')
+    const warningDay = session.frame.locator('.canvasDay[data-cw-day-section="' + safeDay + '"]')
+    const warningSummary = warningDay.locator('.dayScheduleAdvisories summary').filter({ hasText: 'Duplicate time' })
+    await warningSummary.waitFor()
+    assert.equal(await warningSummary.count(), 1)
+    assert.match(await warningSummary.innerText(), new RegExp(affected + ' affected'))
+    await warningSummary.click()
+    assert.equal(await warningDay.locator('.dayScheduleAdvisories details[open]').count() >= 1, true)
+    report('CW-UX-WARNINGS', 'PASS', JSON.stringify({ categories: 1, affected, sourceIssues: duplicates.length }))
+    const unmountBefore = writes()
+    await begin(source, 'activity')
+    await session.frame.locator('.itineraryCanvas.isDragging').waitFor({ state: 'visible' })
+    await session.frame.getByRole('link', { name: 'Preferences', exact: true }).evaluate(node => node.click())
+    await session.frame.locator('.preferenceWrap').waitFor({ state: 'visible' })
+    await session.page.mouse.up()
+    await sleep(250)
+    assert.equal(writes(), unmountBefore, 'unmount during a drag sends no operation')
+    report('CW-UX-UNMOUNT', 'PASS', JSON.stringify({ source: source.id, writes: 0 }))
+    assert.deepEqual(session.pageErrors, [])
+  } finally { await session.context.close() }
+}
+
 async function pointerDrag(session, source, destination) {
   const box = await source.boundingBox();
   assert.ok(box, 'drag source must have a browser layout box');
@@ -571,7 +1218,13 @@ async function beginTouchDrag(session, source) {
     touchPoints: [{ x: startX, y: startY, id: 1 }],
   });
   await sleep(260); // Cadensy's configured 220ms long-press activation.
-  await session.frame.locator('.itineraryCanvas.isDragging').waitFor({ state: 'visible', timeout: 5_000 });
+  try {
+    await session.frame.locator('.itineraryCanvas.isDragging').waitFor({ state: 'visible', timeout: 5_000 });
+  } catch (error) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }).catch(() => {})
+    await cdp.detach().catch(() => {})
+    throw error
+  }
   return { cdp, startX, startY };
 }
 
@@ -586,7 +1239,7 @@ async function dispatchTouchDrag(session, source, destination, { onOverlayVisibl
   for (let step = 1; step <= steps; step += 1) {
     const nextX = Math.round(gesture.startX + ((end.x - gesture.startX) * step) / steps);
     const nextY = Math.round(gesture.startY + ((end.y - gesture.startY) * step) / steps);
-    await cdp.send('Input.dispatchTouchEvent', {
+    await gesture.cdp.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
       touchPoints: [{ x: nextX, y: nextY, id: 1 }],
     });
@@ -953,12 +1606,9 @@ async function exerciseCw05CanvasAcceptance(browser, owner) {
     const rect = node.getBoundingClientRect()
     return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
   })
-  const releaseTargetPoint = await timeTarget.evaluate(node => {
-    const rect = node.getBoundingClientRect()
-    const candidates = [0.6, 0.7, 0.8].map(fraction => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height * fraction }))
-    return candidates.find(point => document.elementFromPoint(point.x, point.y)?.closest?.('[data-cw-card-id]') === node) || candidates[0]
-  })
-  await owner.page.mouse.move(frameBox.x + releaseTargetPoint.x, frameBox.y + releaseTargetPoint.y, { steps: 2 })
+  // Cross the frozen midpoint by more than the drag hysteresis.
+  await owner.page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height - 3, { steps: 8 })
+  await sleep(160)
   await owner.page.mouse.up()
   const moveResponse = await Promise.race([moveResponsePromise, sleep(2_500).then(() => null)])
   if (!moveResponse || moveResponse.waitError) {
@@ -1001,7 +1651,7 @@ async function exerciseCw05CanvasAcceptance(browser, owner) {
   // The keyboard path shares the same semantic operation and is a no-op at a lane edge.
   const writeCountBeforeNoop = writes().length
   const firstTimeRoot = owner.frame.locator(`.timeCardLane[data-cw-day="${moveDate}"] [data-cw-card-id]`).first()
-  await firstTimeRoot.getByRole('button', { name: 'Move earlier' }).click()
+  await firstTimeRoot.locator('[data-cw-draggable]').press('ArrowUp')
   await sleep(100)
   assert.equal(writes().length, writeCountBeforeNoop, 'moving the first TimeCard earlier is a no-op with no server request')
 
@@ -1436,19 +2086,22 @@ async function exerciseCanvasBrowserAcceptance(session) {
   assert.ok(marqueeSelectedCount >= 2, 'marquee selection must select multiple blocks');
   assert.equal(session.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length, directWritesBeforePointerChecks, 'marquee selection must not enter Direct Edit');
 
-  // 10. Independent Day scrolling (guaranteed scrollable fixture height — never conditionally skipped).
-  await session.page.setViewportSize({ width: 1440, height: 640 });
-  await sleep(200);
-  const scrollTargetViewport = session.frame.locator('.dayCanvasViewport').first();
-  await scrollTargetViewport.evaluate(node => { node.scrollTop = 0; });
-  const internalScroll = await scrollTargetViewport.evaluate(node => ({ before: node.scrollTop, height: node.scrollHeight, client: node.clientHeight }));
-  assert.ok(internalScroll.height > internalScroll.client, `day canvas must be scrollable at 640px height (scrollHeight=${internalScroll.height}, clientHeight=${internalScroll.client})`);
-  const scrollBox = await scrollTargetViewport.boundingBox();
-  assert.ok(scrollBox);
-  await scrollTargetViewport.hover({ position: { x: scrollBox.width / 2, y: scrollBox.height / 2 } });
-  await session.page.mouse.wheel(0, 240);
-  await sleep(150);
-  assert.ok(await scrollTargetViewport.evaluate(node => node.scrollTop) > internalScroll.before, 'day canvas must scroll independently');
+  // 10. The itinerary uses the document scroll owner across days.
+  await session.page.setViewportSize({ width: 1440, height: 640 })
+  const scrollTargetViewport = session.frame.locator('.dayCanvasViewport').first()
+  await scrollTargetViewport.evaluate(node => node.scrollIntoView({ block: 'center' }))
+  const internalScroll = await scrollTargetViewport.evaluate(node => ({
+    day: node.scrollTop, document: window.scrollY, overflow: getComputedStyle(node).overflowY,
+  }))
+  assert.notEqual(internalScroll.overflow, 'auto', 'days must not own vertical scrolling')
+  const scrollBox = await scrollTargetViewport.boundingBox()
+  assert.ok(scrollBox)
+  await session.page.mouse.move(scrollBox.x + scrollBox.width / 2, Math.min(550, scrollBox.y + 100))
+  await session.page.mouse.wheel(0, 240)
+  await sleep(200)
+  const scrolled = await scrollTargetViewport.evaluate(node => ({ day: node.scrollTop, document: window.scrollY }))
+  assert.ok(scrolled.document > internalScroll.document, 'wheel must scroll the itinerary document')
+  assert.equal(scrolled.day, internalScroll.day, 'day must not scroll independently')
 
   // 11. Keyboard time edit hits authoritative API and advances revision.
   await session.page.setViewportSize({ width: 1440, height: 1080 });
@@ -1557,29 +2210,20 @@ async function exerciseCanvasBrowserAcceptance(session) {
 
   const mobileWrites = () => mobile.calls.filter(call => call.method === 'POST' && call.url.includes('/card-operations'));
   const postsBeforeTouchCancel = mobileWrites().length;
-  const touchViewport = mobile.frame.locator(`.dayCanvasViewport[data-day-date="${touchDate}"]`);
-  const touchScrollMetrics = await touchViewport.evaluate(node => {
-    node.scrollTop = 0;
-    return { before: node.scrollTop, scrollHeight: node.scrollHeight, clientHeight: node.clientHeight };
-  });
-  if (touchScrollMetrics.scrollHeight > touchScrollMetrics.clientHeight + 1) {
-    const gesture = await beginTouchDrag(mobile, touchSourceHandle);
-    const viewportBox = await touchViewport.boundingBox();
-    assert.ok(viewportBox);
-    await gesture.cdp.send('Input.dispatchTouchEvent', {
-      type: 'touchMove',
-      touchPoints: [{ x: Math.round(viewportBox.x + viewportBox.width / 2), y: Math.round(viewportBox.y + viewportBox.height - 12), id: 1 }],
-    });
-    await sleep(360);
-    const scrolled = await touchViewport.evaluate(node => node.scrollTop);
-    assert.ok(scrolled > touchScrollMetrics.before, 'long-press touch drag must auto-scroll its active day viewport');
-    await gesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
-    await gesture.cdp.detach();
-    await mobile.frame.locator('.itineraryCanvas.isDragging').waitFor({ state: 'hidden', timeout: 5_000 });
-    assert.equal(mobileWrites().length, postsBeforeTouchCancel, 'touch cancellation after auto-scroll must not submit a business mutation');
-  } else {
-    throw new Error(`Touch fixture must be scrollable for auto-scroll acceptance: ${JSON.stringify(touchScrollMetrics)}`);
-  }
+  await touchSourceHandle.scrollIntoViewIfNeeded()
+  const touchScrollBefore = await mobile.frame.locator('body').evaluate(() => ({ y: window.scrollY, height: window.innerHeight }))
+  const gesture = await beginTouchDrag(mobile, touchSourceHandle)
+  await gesture.cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{ x: gesture.startX, y: Math.round(frameBox.y + touchScrollBefore.height - 20), id: 1 }],
+  })
+  await sleep(700)
+  const touchScrollAfter = await mobile.frame.locator('body').evaluate(() => window.scrollY)
+  await gesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+  await gesture.cdp.detach()
+  await mobile.frame.locator('.itineraryCanvas.isDragging').waitFor({ state: 'hidden', timeout: 5_000 })
+  assert.ok(touchScrollAfter > touchScrollBefore.y, 'touch edge scroll must advance the itinerary')
+  assert.equal(mobileWrites().length, postsBeforeTouchCancel, 'touch cancellation after auto-scroll must not submit a mutation')
 
   const directWritesBeforeTouch = mobile.calls.filter(call => call.method === 'POST' && call.url.includes('/direct-edits')).length;
   const touchMoveResponsePromise = mobile.page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/card-operations'), { timeout: 8_000 }).catch(() => null);
@@ -1666,6 +2310,7 @@ async function exerciseCanvasBrowserAcceptance(session) {
   assert.equal(await unmatchedActivityNode.getAttribute('data-projected-time-card-id'), null);
   assert.equal(await unmatchedActivityNode.getByText('Activity has no paired time card.').count(), 0);
   const unmatchedActivityIssue = session.frame.locator(`.canvasStop:has([data-card-id="${unmatchedActivityId}"])`).getByText('Activity has no paired time card.');
+  await session.frame.locator(`.canvasStop:has([data-card-id="${unmatchedActivityId}"])`).getByText('Schedule advisory', { exact: true }).click()
   await unmatchedActivityIssue.waitFor({ state: 'visible', timeout: 10_000 });
   assert.equal(await unmatchedActivityNode.getByText('00:00').count(), 0, 'an unpaired ActivityCard must not fabricate a midnight time');
   assert.equal(await stableTimeNode.evaluate(node => node.isConnected), true, 'an unrelated Query refresh must preserve the TimeCard React node');
@@ -1850,37 +2495,124 @@ async function exerciseProductWideAcceptance(browser) {
   await desktop.frame.getByRole('link', { name: 'View activity →', exact: true }).first().click();
   await desktop.frame.locator('.itineraryCanvas').waitFor({ state: 'visible', timeout: 15_000 });
 
-  // 5. Preferences (Validation error + valid save + reload persistence + Complete later + Privacy box)
+  // 5. Preferences V2 Slice 2 (Experience cards + 3-cap + Currency switch confirm/cancel + Budget Guide & Sliders + Mandatory confirmation + reload persistence)
   await desktop.frame.getByRole('link', { name: 'Preferences', exact: true }).click();
   await desktop.frame.locator('.preferenceWrap').waitFor({ state: 'visible', timeout: 15_000 });
   await verifyShell(desktop, 'Preferences 1440', '.tripUnifiedHeader');
-  const idealInput = desktop.frame.getByLabel('Ideal total budget');
-  const maxInput = desktop.frame.getByLabel('Maximum acceptable budget');
+  // Seeded city (Chicago) renders compact experience cards + source-backed Budget Guide
+  await desktop.frame.locator('.pe2ExpCard').first().waitFor({ state: 'visible', timeout: 10_000 });
+  await desktop.frame.locator('.pe2GuideCard[data-guide-status="available"]').waitFor({ state: 'visible', timeout: 10_000 });
+  // Clear any pre-seeded interests first, then exercise unified 3-interest cap & remove/re-pick
+  while ((await desktop.frame.locator('.pe2PillRemove').count()) > 0) {
+    await desktop.frame.locator('.pe2PillRemove').first().click();
+  }
+  const expCards = desktop.frame.locator('.pe2ExpCard');
+  await expCards.nth(0).click();
+  await expCards.nth(1).click();
+  await expCards.nth(2).click();
+  assert.equal(await expCards.nth(3).isDisabled(), true, '4th experience card must be disabled at 3-interest cap');
+  await expCards.nth(2).click();
+  assert.equal(await expCards.nth(3).isDisabled(), false, 'Removing one interest must re-enable unselected cards');
+  await expCards.nth(3).click();
+  // FE-04: Incomplete limited availability shows daily-only guide (never falls back to full trip days)
+  await desktop.frame.getByText('Yes, all dates', { exact: true }).click();
+  await desktop.frame.getByText('No, I have limited availability', { exact: true }).click();
+  await desktop.frame.locator('.pe2GuideCard[data-guide-mode="daily_only"]').waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.getByText('Yes, all dates', { exact: true }).click();
+  await desktop.frame.locator('.pe2GuideCard[data-guide-mode="total"]').waitFor({ state: 'visible', timeout: 5_000 });
+  // FE-01 & FE-05: Invalid budget text blocks save; out-of-range exact amount is preserved; ideal > max rejected
+  const idealInput = desktop.frame.locator('#pe2-ideal-budget');
+  const maxInput = desktop.frame.locator('#pe2-max-budget');
+  await idealInput.fill('12abc');
+  await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await desktop.frame.getByText(/valid non-negative budget/i).waitFor({ state: 'visible', timeout: 5_000 });
   await idealInput.fill('900');
+  await maxInput.fill('9999');
+  await desktop.frame.locator('[data-testid="max-above-slider"]').waitFor({ state: 'visible', timeout: 5_000 });
+  assert.equal(await maxInput.inputValue(), '9999', 'Out-of-range exact amount must be preserved');
   await maxInput.fill('500');
   await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
   await desktop.frame.getByText('Ideal budget must be less than or equal to the maximum budget.', { exact: true }).waitFor({ state: 'visible', timeout: 5_000 });
+  // FE-06: Unresolved currency switch confirmation blocks save; cancel preserves amounts
+  await desktop.frame.getByLabel('Budget currency').selectOption('CAD');
+  await desktop.frame.locator('.pe2CurrencyConfirm').waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await desktop.frame.getByRole('alert').filter({ hasText: /Confirm or cancel switching your budget currency/i }).waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.getByRole('button', { name: /^Keep / }).click();
+  assert.equal(await idealInput.inputValue(), '900', 'Cancelling currency switch must preserve ideal budget');
+  // Confirming switch clears amounts; then switch back to USD and enter valid decimal amount (FE-01)
+  await desktop.frame.getByLabel('Budget currency').selectOption('CAD');
+  await desktop.frame.getByRole('button', { name: 'Switch & clear amounts', exact: true }).click();
+  assert.equal(await idealInput.inputValue(), '', 'Confirmed currency switch must clear ideal budget');
+  await desktop.frame.getByLabel('Budget currency').selectOption('USD');
+  await desktop.frame.locator('input[name="travelPace"][value="Relaxed"]').check();
   await desktop.frame.getByText('Yes, all dates', { exact: true }).click();
-  await idealInput.fill('450');
+  await idealInput.fill('450.5');
   await maxInput.fill('750');
-  const laterDetails = desktop.frame.locator('details.laterFields');
-  if (!(await laterDetails.evaluate(el => el.open))) await laterDetails.locator('summary').click();
+  // FE-06: Unresolved constraint draft blocks save; cancelling draft unblocks save
+  await desktop.frame.getByText('I have specific requirements', { exact: true }).click();
   await desktop.frame.getByText('Private by default', { exact: true }).waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.locator('.needAdd').click();
+  await desktop.frame.locator('.needPicker button').first().click();
+  await desktop.frame.locator('.needDraft').waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await desktop.frame.getByRole('alert').filter({ hasText: /Finish adding or cancel your in-progress requirement draft/i }).waitFor({ state: 'visible', timeout: 5_000 });
+  await desktop.frame.locator('.needDraftActions').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await desktop.frame.getByText('No additional requirements', { exact: true }).click();
   await capture(desktop.page, 'preferences-1440.png');
   await desktop.page.setViewportSize({ width: 1280, height: 800 });
   await sleep(120);
   await verifyShell(desktop, 'Preferences 1280', '.tripUnifiedHeader');
   await capture(desktop.page, 'preferences-1280.png');
+  // 390px mobile responsive & overflow check on Preferences V2
+  await desktop.page.setViewportSize({ width: 390, height: 844 });
+  await sleep(150);
+  await verifyShell(desktop, 'Preferences 390', '.tripUnifiedHeader');
+  await capture(desktop.page, 'preferences-390.png');
   await desktop.page.setViewportSize({ width: 1440, height: 900 });
   const prefSaveResponse = desktop.page.waitForResponse(r => ['PUT', 'POST'].includes(r.request().method()) && r.url().includes('/preferences'));
   await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
   assert.equal((await prefSaveResponse).status(), 200, 'Preferences save must return HTTP 200');
   await desktop.frame.locator('.itineraryCanvas').waitFor({ state: 'visible', timeout: 15_000 });
+
+  // FE-02 Regression: Delay initial GET /preferences/me; verify form is non-editable/non-saveable during load,
+  // hydrates saved budget + pace upon release, and editing only one interest preserves original budget & pace.
+  let releaseDelayedPrefGet = null;
+  const delayedPrefGate = new Promise(resolve => { releaseDelayedPrefGet = resolve; });
+  let delayedPrefIntercepted = false;
+  const delayRouteHandler = async route => {
+    if (route.request().method() === 'GET' && !delayedPrefIntercepted) {
+      delayedPrefIntercepted = true;
+      await delayedPrefGate;
+    }
+    await route.continue();
+  };
+  await desktop.page.route('**/preferences/me', delayRouteHandler);
   await desktop.frame.getByRole('link', { name: 'Preferences', exact: true }).click();
-  await desktop.frame.locator('.preferenceWrap').waitFor({ state: 'visible', timeout: 15_000 });
-  await sleep(400);
-  assert.equal(await desktop.frame.getByLabel('Ideal total budget').inputValue(), '450', 'Saved ideal budget must persist after reload/re-entry');
-  assert.equal(await desktop.frame.getByLabel('Maximum acceptable budget').inputValue(), '750', 'Saved max budget must persist after reload/re-entry');
+  await desktop.frame.locator('.pe2FormFieldset[data-hydrated="false"]').waitFor({ state: 'visible', timeout: 10_000 });
+  assert.equal(await desktop.frame.locator('#pe2-ideal-budget').isDisabled(), true, 'Budget input must be disabled during initial hydration');
+  assert.equal(await desktop.frame.locator('.pe2ExpCard').first().isDisabled(), true, 'Experience cards must be disabled during initial hydration');
+  assert.equal(await desktop.frame.locator('input[name="travelPace"][value="Relaxed"]').isDisabled(), true, 'Pace radios must be disabled during initial hydration');
+  assert.equal(await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).isDisabled(), true, 'Save must be disabled during initial hydration');
+  releaseDelayedPrefGet();
+  await desktop.frame.locator('.pe2FormFieldset[data-hydrated="true"]').waitFor({ state: 'visible', timeout: 10_000 });
+  await desktop.page.unroute('**/preferences/me', delayRouteHandler);
+  assert.equal(await desktop.frame.locator('#pe2-ideal-budget').inputValue(), '450.5', 'Saved decimal ideal budget must hydrate after delayed load');
+  assert.equal(await desktop.frame.locator('#pe2-max-budget').inputValue(), '750', 'Saved max budget must hydrate after delayed load');
+  assert.equal(await desktop.frame.locator('input[name="travelPace"][value="Relaxed"]').isChecked(), true, 'Saved travel pace must hydrate after delayed load');
+  assert.equal(await desktop.frame.locator('.pe2SelectedPill').count(), 3, 'Saved 3 structured interests must hydrate after delayed load');
+  // Modify ONLY one interest and save; verify original budget and pace remain unchanged.
+  await desktop.frame.locator('.pe2PillRemove').first().click();
+  await desktop.frame.locator('.pe2ExpCard[aria-pressed="false"]').first().click();
+  const secondPrefSave = desktop.page.waitForResponse(r => r.request().method() === 'PUT' && r.url().includes('/preferences/me'));
+  await desktop.frame.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  assert.equal((await secondPrefSave).status(), 200, 'Second preferences save after single-interest edit must return HTTP 200');
+  await desktop.frame.locator('.itineraryCanvas').waitFor({ state: 'visible', timeout: 15_000 });
+  await desktop.frame.getByRole('link', { name: 'Preferences', exact: true }).click();
+  await desktop.frame.locator('.pe2FormFieldset[data-hydrated="true"]').waitFor({ state: 'visible', timeout: 15_000 });
+  assert.equal(await desktop.frame.locator('#pe2-ideal-budget').inputValue(), '450.5', 'Original ideal budget must remain unchanged after single-interest edit');
+  assert.equal(await desktop.frame.locator('#pe2-max-budget').inputValue(), '750', 'Original max budget must remain unchanged after single-interest edit');
+  assert.equal(await desktop.frame.locator('input[name="travelPace"][value="Relaxed"]').isChecked(), true, 'Original travel pace must remain unchanged after single-interest edit');
 
   // 6. Members (Real roster + Remind + Organizer limits + 1440/1280)
   await desktop.frame.getByRole('link', { name: 'Members', exact: true }).click();
@@ -1992,6 +2724,264 @@ async function exerciseProductWideAcceptance(browser) {
   report('PRODUCT-WIDE-BROWSER', 'PASS', 'My Trips multi-trip Collection & Cartographic Placeholder, New Trip creation, Chat, Updates truthful filters & permissions, Preferences validation & persistence, Members, Invite & Guest Join, Account auxiliary page verified across 1440px, 1280px, and 390px');
 }
 
+async function exerciseAs03TargetedBrowserAcceptance(browser) {
+  // 1. BUG-07 & BUG-09: Dual-member real Chromium verification
+  const owner = await login(browser, fixture.organizer, { viewport: { width: 1440, height: 900 }, hasTouch: true })
+  const member = await login(browser, fixture.member, { viewport: { width: 1440, height: 900 } })
+  await openPlanCanvas(owner)
+  await openPlanCanvas(member)
+  const plan = await fetchCurrentPlan(owner)
+  const initialWorkspace = await browserApi(owner, `/api/plans/${plan.planId}/workspace`)
+  assert.equal(initialWorkspace.response.status, 200)
+
+  // Ensure Day 1 is open on both owner and member
+  const timeCardsByDate = new Map()
+  for (const card of initialWorkspace.body.time_cards || []) {
+    const lane = timeCardsByDate.get(card.day_date) || []
+    lane.push(card)
+    timeCardsByDate.set(card.day_date, lane)
+  }
+  const timeDateEntry = [...timeCardsByDate].find(([, cards]) => cards.length >= 2)
+  assert.ok(timeDateEntry, 'AS-03 verification needs a day with at least two TimeCards')
+  const [dayDate, dayTimeCards] = timeDateEntry
+  const orderedTimes = [...dayTimeCards].sort((a, b) => (a.position_key < b.position_key ? -1 : a.position_key > b.position_key ? 1 : 0))
+  const openDay = async session => {
+    const head = session.frame.locator(`button.accordionHead[data-day-date="${dayDate}"]`)
+    if (await head.count() && await head.getAttribute('aria-expanded') !== 'true') await head.click()
+  }
+  await openDay(owner)
+  await openDay(member)
+
+  // BUG-07: Real TimeCard edit via Enter -> ACK exits sending/editor state -> zero errors -> persists after reload
+  const bug07Card = orderedTimes[0]
+  const bug07Root = owner.frame.locator(`[data-cw-card-type="time"][data-cw-card-id="${bug07Card.id}"]`)
+  await bug07Root.getByRole('button', { name: /Edit start time/ }).click()
+  const bug07Input = bug07Root.locator('input[type="time"]')
+  await bug07Input.waitFor({ state: 'visible', timeout: 5_000 })
+  const bug07Old = await bug07Input.inputValue()
+  const [b07H, b07M] = bug07Old.split(':').map(Number)
+  const b07NextMin = (b07H * 60 + b07M + 15) % (24 * 60)
+  const b07NextVal = `${String(Math.floor(b07NextMin / 60)).padStart(2, '0')}:${String(b07NextMin % 60).padStart(2, '0')}`
+  const bug07AckPromise = owner.page.waitForResponse(res => res.request().method() === 'POST' && res.url().includes('/card-operations'))
+  await bug07Input.fill(b07NextVal)
+  await bug07Input.press('Enter')
+  const bug07Ack = await bug07AckPromise
+  assert.equal(bug07Ack.status(), 200, 'BUG-07 TimeCard edit must be acknowledged with 200')
+  await bug07Input.waitFor({ state: 'detached', timeout: 5_000 })
+  assert.deepEqual(owner.pageErrors, [], 'BUG-07 TimeCard ACK must not throw ReferenceError or unhandled rejection')
+  await reloadWorkspace(owner)
+  await openPlanCanvas(owner)
+  await openDay(owner)
+  const bug07Persisted = await owner.frame.locator(`[data-cw-card-type="time"][data-cw-card-id="${bug07Card.id}"]`).getAttribute('data-cw-time-value')
+  assert.equal(Number(bug07Persisted), b07NextMin / 60, 'BUG-07 edited TimeCard value must persist after reload')
+  report('AS03-BUG07-TIMECARD-BROWSER', 'PASS', JSON.stringify({
+    cardId: bug07Card.id,
+    editedTo: b07NextVal,
+    exitedSendingState: true,
+    persistedAfterReload: true,
+    pageErrors: 0,
+  }))
+
+  // BUG-09: Activity drag presence starts and ends without a mutation.
+  const replaceActivity = (initialWorkspace.body.activity_cards || []).find(card => card.day_date === dayDate && card.settledness !== 'booked')
+  assert.ok(replaceActivity)
+  const memberActivityHint = member.frame.locator(`[data-cw-card-id="${replaceActivity.id}"] .workspacePresenceHint`)
+  const startActivityPresence = async () => {
+    const handle = owner.frame.locator(`[data-cw-card-id="${replaceActivity.id}"] [data-cw-draggable]`)
+    await owner.page.bringToFront()
+    await handle.scrollIntoViewIfNeeded()
+    await sleep(400)
+    const gesture = await beginTouchDrag(owner, handle)
+    await memberActivityHint.filter({ hasText: /is moving/ }).waitFor({ state: 'visible', timeout: 8000 })
+    return gesture
+  }
+  const cancelActivityPresence = async gesture => {
+    await gesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+    await gesture.cdp.detach()
+  }
+  const firstPresence = await startActivityPresence()
+  const closeDeletePromise = owner.page.waitForResponse(res => res.request().method() === 'DELETE' && res.url().includes('/workspace-presence'))
+  await cancelActivityPresence(firstPresence)
+  assert.equal((await closeDeletePromise).status(), 200)
+  await memberActivityHint.waitFor({ state: 'detached', timeout: 5000 })
+
+  // Navigate to same-Trip Preferences while actively editing a TimeCard -> presence must end
+  const bug09TimeRoot = owner.frame.locator(`[data-cw-card-type="time"][data-cw-card-id="${bug07Card.id}"]`)
+  const memberTimeHint = member.frame.locator(`[data-cw-card-id="${bug07Card.id}"] .workspacePresenceHint`)
+  await bug09TimeRoot.getByRole('button', { name: /Edit start time/ }).click()
+  await memberTimeHint.getByText(/is editing/).waitFor({ state: 'visible', timeout: 5_000 })
+  const navDeletePromise = owner.page.waitForResponse(res => res.request().method() === 'DELETE' && res.url().includes('/workspace-presence'))
+  await owner.frame.getByRole('link', { name: 'Preferences', exact: true }).click()
+  await owner.frame.locator('.preferenceWrap').waitFor({ state: 'visible', timeout: 10_000 })
+  assert.equal((await navDeletePromise).status(), 200, 'navigating to same-Trip Preferences while editing must send DELETE /workspace-presence')
+  await memberTimeHint.waitFor({ state: 'detached', timeout: 5_000 })
+
+  // Return to Plan workspace and verify new presence can be established cleanly
+  await owner.frame.getByRole('link', { name: 'Plan', exact: true }).click()
+  await owner.frame.locator('.itineraryCanvas').waitFor({ state: 'visible', timeout: 10_000 })
+  await openDay(owner)
+  const secondPresence = await startActivityPresence()
+  await cancelActivityPresence(secondPresence)
+  await memberActivityHint.waitFor({ state: 'detached', timeout: 5_000 })
+  assert.deepEqual(owner.pageErrors, [])
+  assert.deepEqual(member.pageErrors, [])
+  report('AS03-BUG09-PRESENCE-BROWSER', 'PASS', JSON.stringify({
+    activityDragPresenceStartAndCancel: true,
+    sameTripPreferencesNavCleanup: true,
+    reenterWorkspaceNewPresence: true,
+    pageErrors: 0,
+  }))
+  await owner.context.close()
+  await member.context.close()
+
+  // 2. BUG-08: Chromium Touch Emulation (explicitly NOT physical handset evidence)
+  const mobile = await login(browser, fixture.organizer, {
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  await openPlanCanvas(mobile)
+  const touchPlan = await fetchCurrentPlan(mobile)
+  const touchWs = await browserApi(mobile, `/api/plans/${touchPlan.planId}/workspace`)
+  assert.equal(touchWs.response.status, 200)
+  const mobileWrites = () => mobile.calls.filter(call => call.method === 'POST' && call.url.includes('/card-operations'))
+  const frameBox = await mobile.page.locator('iframe[title="TripSync workspace"]').boundingBox()
+  assert.ok(frameBox)
+
+  // Group time cards by day
+  const touchDays = new Map()
+  for (const card of touchWs.body.time_cards || []) {
+    const lane = touchDays.get(card.day_date) || []
+    lane.push(card)
+    touchDays.set(card.day_date, lane)
+  }
+  const dayEntries = [...touchDays].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  const multiCardDay = dayEntries.find(([, cards]) => cards.length >= 2)
+  assert.ok(multiCardDay, 'BUG-08 touch emulation needs a day with at least 2 TimeCards')
+  const [sameLaneDate, sameLaneCards] = multiCardDay
+  const sortedSameLane = [...sameLaneCards].sort((a, b) => (a.position_key < b.position_key ? -1 : a.position_key > b.position_key ? 1 : 0))
+  const sameSource = sortedSameLane[0]
+  const sameTarget = sortedSameLane[1]
+  const sameDayHead = mobile.frame.locator(`button.accordionHead[data-day-date="${sameLaneDate}"]`)
+  if (await sameDayHead.getAttribute('aria-expanded') !== 'true') await sameDayHead.click()
+
+  // (a) Same-lane touch drag where FLIP preview moves source under finger -> pointerup submits move -> persists on reload
+  const sourceHandle = mobile.frame.locator(`[data-cw-card-id="${sameSource.id}"] [data-cw-draggable]`)
+  const targetCard = mobile.frame.locator(`[data-cw-card-id="${sameTarget.id}"]`)
+  await sourceHandle.scrollIntoViewIfNeeded()
+  await targetCard.evaluate(node => node.scrollIntoView({ block: 'center' }))
+  const targetBox = await targetCard.boundingBox()
+  assert.ok(targetBox)
+  const dropPoint = { x: Math.round(targetBox.x + targetBox.width / 2), y: Math.round(targetBox.y + targetBox.height * 0.78) }
+  let previewStable = false
+  const sameMovePromise = mobile.page.waitForResponse(res => res.request().method() === 'POST' && res.url().includes('/card-operations'), { timeout: 8_000 }).catch(() => null)
+  const sameGesture = await beginTouchDrag(mobile, sourceHandle)
+  for (let step = 1; step <= 6; step += 1) {
+    const nx = Math.round(sameGesture.startX + ((dropPoint.x - sameGesture.startX) * step) / 6)
+    const ny = Math.round(sameGesture.startY + ((dropPoint.y - sameGesture.startY) * step) / 6)
+    await sameGesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: nx, y: ny, id: 1 }] })
+    await sleep(35)
+  }
+  // Repeating the pointer coordinate must keep the same logical preview.
+  const previewOrder = () => mobile.frame.locator('[data-cw-card-type="time"]').evaluateAll(nodes =>
+    nodes.slice().sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map(n => n.dataset.cwCardId))
+  await sleep(250)
+  const beforeRepeat = await previewOrder()
+  await sameGesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: dropPoint.x, y: dropPoint.y, id: 1 }] })
+  await sleep(250)
+  previewStable = JSON.stringify(await previewOrder()) === JSON.stringify(beforeRepeat)
+  assert.equal(previewStable, true, 'stationary touch preview must remain stable')
+  await sameGesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await sameGesture.cdp.detach()
+  const sameMoveResp = await sameMovePromise
+  assert.ok(sameMoveResp, 'BUG-08 same-lane touch release over FLIP-previewed source must still submit Card Operations')
+  assert.equal(sameMoveResp.status(), 200)
+  await reloadWorkspace(mobile)
+  await openPlanCanvas(mobile)
+  const afterSameReload = await browserApi(mobile, `/api/plans/${touchPlan.planId}/workspace`)
+  const reloadedSameOrder = afterSameReload.body.time_cards
+    .filter(c => c.day_date === sameLaneDate)
+    .sort((a, b) => (a.position_key < b.position_key ? -1 : a.position_key > b.position_key ? 1 : 0))
+    .map(c => c.id)
+  assert.ok(reloadedSameOrder.indexOf(sameSource.id) > reloadedSameOrder.indexOf(sameTarget.id), `same-lane touch move must persist after reload; order=${JSON.stringify(reloadedSameOrder)}`)
+
+  // (b) Drag outside lane -> touchEnd must NOT submit a mutation
+  const sameHead2 = mobile.frame.locator(`button.accordionHead[data-day-date="${sameLaneDate}"]`)
+  if (await sameHead2.getAttribute('aria-expanded') !== 'true') await sameHead2.click()
+  const writesBeforeOutside = mobileWrites().length
+  const outsideHandle = mobile.frame.locator(`[data-cw-card-id="${sameSource.id}"] [data-cw-draggable]`)
+  await outsideHandle.scrollIntoViewIfNeeded()
+  const outsideGesture = await beginTouchDrag(mobile, outsideHandle)
+  await outsideGesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 10, y: 10, id: 1 }] })
+  await sleep(80)
+  await outsideGesture.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await outsideGesture.cdp.detach()
+  await mobile.frame.locator('.itineraryCanvas.isDragging').waitFor({ state: 'hidden', timeout: 5_000 })
+  await sleep(150)
+  assert.equal(mobileWrites().length, writesBeforeOutside, 'dragging outside all lanes must not submit a mutation')
+
+  // (c) Pointer cancel -> no mutation, no residual dragging class
+  const writesBeforeCancel = mobileWrites().length
+  await cancelTouchDrag(mobile, outsideHandle, { x: outsideHandle ? 100 : 100, y: 300 })
+  await mobile.frame.locator('.itineraryCanvas.isDragging').waitFor({ state: 'hidden', timeout: 5_000 })
+  await sleep(150)
+  assert.equal(mobileWrites().length, writesBeforeCancel, 'touchCancel must not submit a mutation')
+
+  // (d) Cross-day touch drag -> submits move_time_card to target day -> persists after reload
+  let crossDayVerified = false
+  const otherDayEntry = dayEntries.find(([d]) => d !== sameLaneDate)
+  assert.ok(otherDayEntry, 'BUG-08 cross-day touch verification requires a fixture with at least two days')
+  const [otherDate] = otherDayEntry
+  // Use a taller tablet-width touch viewport so Day 1 and Day 2 time lanes are both in-viewport simultaneously.
+  await mobile.page.setViewportSize({ width: 1024, height: 2100 })
+  await sleep(120)
+  const otherDayHead = mobile.frame.locator(`button.accordionHead[data-day-date="${otherDate}"]`)
+  if (await otherDayHead.getAttribute('aria-expanded') !== 'true') await otherDayHead.click()
+  await sleep(100)
+  // A new unmatched time avoids changing a booked activity when leaving Day 1.
+  const crossCreated = await api(mobile.token, `/api/plans/${touchPlan.planId}/card-operations`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'bug08-cross-' + Date.now() },
+    body: JSON.stringify({ operations: [{ action: 'create_time_card', day_date: sameLaneDate, time_value: 23 }] }),
+  })
+  assert.equal(crossCreated.response.status, 200)
+  const crossSource = { id: crossCreated.body.results[0].card_id }
+  await mobile.frame.locator(`[data-cw-card-id="${crossSource.id}"]`).waitFor()
+  const crossSourceHandle = mobile.frame.locator(`[data-cw-card-id="${crossSource.id}"] [data-cw-draggable]`)
+  const otherLane = mobile.frame.locator(`.canvasDay[data-cw-day-section="${otherDate}"] .dayCanvasViewport`)
+  await crossSourceHandle.scrollIntoViewIfNeeded()
+  await sleep(100)
+  const srcBox = await crossSourceHandle.boundingBox()
+  const otherLaneBox = await otherLane.boundingBox()
+  assert.ok(srcBox && otherLaneBox, `cross-day touch requires visible boxes: ${JSON.stringify({ srcBox, otherLaneBox })}`)
+  const lastTime = mobile.frame.locator(`[data-cw-card-type="time"][data-cw-day="${otherDate}"]`).last()
+  const lastTimeBox = await lastTime.boundingBox()
+  assert.ok(lastTimeBox)
+  const crossDrop = { x: Math.round(lastTimeBox.x + lastTimeBox.width / 2), y: Math.round(lastTimeBox.y + lastTimeBox.height - 3) }
+  const crossRespPromise = mobile.page.waitForResponse(res => res.request().method() === 'POST' && res.url().includes('/card-operations'), { timeout: 8_000 }).catch(() => null)
+  await dispatchTouchDrag(mobile, crossSourceHandle, crossDrop)
+  const crossResp = await crossRespPromise
+  const crossBody = crossResp ? await crossResp.text().catch(() => '') : ''
+  assert.ok(crossResp && crossResp.status() === 200, `BUG-08 cross-day touch drag must commit with 200: ${JSON.stringify({ srcBox, otherLaneBox, crossDrop, status: crossResp?.status() || null, body: crossBody })}`)
+  await reloadWorkspace(mobile)
+  await openPlanCanvas(mobile)
+  const afterCrossReload = await browserApi(mobile, `/api/plans/${touchPlan.planId}/workspace`)
+  const movedCard = afterCrossReload.body.time_cards.find(c => c.id === crossSource.id)
+  assert.equal(movedCard?.day_date, otherDate, 'BUG-08 cross-day touch move must persist target day_date after reload')
+  crossDayVerified = true
+  assert.equal(crossDayVerified, true, 'BUG-08 cross-day touch drag must execute and persist')
+  assert.deepEqual(mobile.pageErrors, [], 'BUG-08 Chromium Touch Emulation session must emit zero page errors')
+  report('AS03-BUG08-TOUCH-EMULATION', 'PASS', JSON.stringify({
+    environment: 'Chromium Touch Emulation (CDP Input.dispatchTouchEvent; distinct from physical mobile device)',
+    sameLaneMovePersisted: true,
+    previewStable,
+    outsideLaneNoMutation: true,
+    pointerCancelClean: true,
+    crossDayMovePersisted: crossDayVerified,
+    pageErrors: 0,
+  }))
+  await mobile.context.close()
+}
+
 await waitForHealth();
 await waitForFrontend();
 const browser = await chromium.launch({ headless: true, executablePath: installedChromium });
@@ -1999,10 +2989,17 @@ try {
   if (productWide) {
     await exercisePublicSignupToCreateTrip(browser);
     await exerciseProductWideAcceptance(browser);
+  } else if (canvasOnly && process.env.CADENSY_CW_UX_ONLY === 'owner') {
+    await exerciseCwOwnerUx(browser)
+  } else if (canvasOnly && process.env.CADENSY_CW_UX_ONLY === 'as03') {
+    await exerciseAs03TargetedBrowserAcceptance(browser)
+  } else if (canvasOnly && process.env.CADENSY_CW_UX_ONLY) {
+    await exerciseCwFrontendUx(browser);
   } else if (canvasOnly) {
     const session = await login(browser, fixture.organizer);
     await exerciseCw05CanvasAcceptance(browser, session);
     await session.context.close();
+    await exerciseAs03TargetedBrowserAcceptance(browser);
     await exerciseCw07FinalizationAcceptance(browser);
   } else if (runtimeOff) {
     const session = await login(browser, fixture.organizer);

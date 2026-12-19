@@ -205,16 +205,32 @@ class ProtectedDataRegistry:
                 self.protected_literals.add(cleaned.casefold())
 
     def contains_protected_value(self, text: str) -> bool:
-        """Return True if ``text`` contains any registered protected literal."""
-        if not text or not self.protected_literals:
+        """Return True if ``text`` contains any registered protected literal or number."""
+        if not text:
             return False
-        lowered = text.casefold()
-        return any(literal in lowered for literal in self.protected_literals)
+        if self.protected_literals:
+            lowered = text.casefold()
+            if any(literal in lowered for literal in self.protected_literals):
+                return True
+        if self.protected_numbers and self.redact(text) != text:
+            return True
+        return False
 
     def register_group(self, brief) -> None:
         """Guard private structured values at outbound and trace boundaries."""
-        interests = [str(i).strip().casefold() for p in brief.member_preferences
-                     if p.submitted for i in p.interests]
+        interests: list[str] = []
+        for p in brief.member_preferences:
+            if not p.submitted:
+                continue
+            member_terms: set[str] = {
+                str(i).strip().casefold() for i in p.interests if str(i).strip()
+            }
+            for sel in getattr(p, "interest_selections", ()) or ():
+                if isinstance(sel, dict):
+                    lbl = str(sel.get("label") or "").strip().casefold()
+                    if lbl:
+                        member_terms.add(lbl)
+            interests.extend(member_terms)
         self.register(i for i in interests if interests.count(i) == 1)
         for profile in brief.member_preferences:
             self.register((profile.member_slot,))
@@ -228,8 +244,10 @@ class ProtectedDataRegistry:
                 self.register((constraint.constraint_id,))
                 for value in constraint.params.values():
                     values = value if isinstance(value, (tuple, list)) else (value,)
-                    self.protected_numbers.update(f"{v:g}" for v in values
-                                                  if isinstance(v, (int, float)) and not isinstance(v, bool))
+                    nums = [v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)]
+                    self.protected_numbers.update(f"{v:g}" for v in nums)
+                    self.register(f"${v:g}" for v in nums)
+                    self.register(f"{profile.budget_currency or brief.currency} {v:g}" for v in nums)
                     self.register(str(v) for v in values if isinstance(v, (str, int, float)))
         for constraint in (*brief.hard_constraints, *brief.flexible_constraints):
             if constraint.visibility == "everyone":
@@ -237,8 +255,10 @@ class ProtectedDataRegistry:
             self.register((constraint.constraint_id,))
             for value in constraint.params.values():
                 values = value if isinstance(value, (tuple, list)) else (value,)
-                self.protected_numbers.update(f"{v:g}" for v in values
-                                              if isinstance(v, (int, float)) and not isinstance(v, bool))
+                nums = [v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)]
+                self.protected_numbers.update(f"{v:g}" for v in nums)
+                self.register(f"${v:g}" for v in nums)
+                self.register(f"{brief.currency} {v:g}" for v in nums)
                 self.register(str(v) for v in values if isinstance(v, str))
 
     def redact(self, text: str) -> str:

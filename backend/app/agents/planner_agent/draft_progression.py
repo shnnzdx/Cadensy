@@ -25,6 +25,36 @@ class DraftProgression:
             deepcopy(w.route_evidence_by_id), deepcopy(w.planning_skeleton),
             dict(w.candidate_decisions), deepcopy(w.evidence_store))
 
+    def scheduling_inputs(self, problem):
+        """Evaluate the same placement and duration rules under either controller's lock."""
+        w = self.ws
+        dates = problem.brief.planned_dates
+        days = [day for day in (problem.skeleton.days if problem.skeleton else ())
+                if day.day_date in dates]
+        required = {m.matched_place_id for m in w.entity_matches.values()
+                    if m.navigable and m.matched_place_id}
+        intended = {i.place_id for day in days for i in day.activity_intents}
+        selected = {pid for pid, decision in problem.decisions.items() if decision == "selected"}
+        eligible = {pid for pid in (required | intended | selected) & set(problem.places)
+                    if problem.decisions.get(pid) != "discarded"
+                    and w.evidence_store.is_place_eligible(pid) and problem.places[pid].provenance.verified}
+        placed = eligible
+        if len(dates) > 1:
+            placed = eligible & {pid for day in days for pid in day.candidate_place_ids}
+        estimates = {i.place_id for day in days for i in day.activity_intents
+                     if (len(dates) == 1 or i.place_id in day.candidate_place_ids)
+                     and i.duration_source == "model_estimate"
+                     and type(i.estimated_duration_min) is int and 15 <= i.estimated_duration_min <= 480
+                     and i.uncertainty in {"low", "medium", "high"}}
+        supported = set()
+        for pid in placed:
+            duration = problem.places[pid].duration_min
+            if (type(duration) is int and duration > 0) or (duration is None and pid in estimates):
+                supported.add(pid)
+        self.event("readiness", supported=len(supported), missing_placement=len(eligible - placed),
+                   missing_duration=len(placed - supported))
+        return required, placed, supported
+
     def check(self):
         w, life = self.ws, self.life
         if (not life.can_commit_state() or w.snapshot_stale or w.repair_active
@@ -39,31 +69,12 @@ class DraftProgression:
                 return
             problem = self.problem()
             original = w.draft_itinerary
-            required = {m.matched_place_id for m in w.entity_matches.values()
-                        if m.navigable and m.matched_place_id}
-            intended = {i.place_id for d in (problem.skeleton.days if problem.skeleton else ())
-                        for i in d.activity_intents}
-            allowed = (required | intended | {p for p, s in problem.decisions.items()
-                                             if s == "selected"}) & set(problem.places)
-            allowed = {p for p in allowed if problem.decisions.get(p) != "discarded"
-                       and w.evidence_store.is_place_eligible(p)
-                       and problem.places[p].provenance.verified}
-            if len(problem.brief.planned_dates) > 1:
-                assigned = {p for d in (problem.skeleton.days if problem.skeleton else ())
-                            if d.day_date in problem.brief.planned_dates for p in d.candidate_place_ids}
-                allowed &= assigned
+            required, allowed, supported = self.scheduling_inputs(problem)
             if not allowed:
                 return
             token = problem.fingerprint
             if token in self._attempted or len(self._attempted) >= 8:
                 return
-        supported = {p for p in allowed if (
-            type(problem.places[p].duration_min) is int and problem.places[p].duration_min > 0
-        ) or any(i.place_id == p and i.duration_source == "model_estimate"
-                 and type(i.estimated_duration_min) is int and 15 <= i.estimated_duration_min <= 480
-                 and i.uncertainty in {"low", "medium", "high"}
-                 for d in (problem.skeleton.days if problem.skeleton else ()) for i in d.activity_intents)}
-        self.event("readiness", supported=len(supported), missing_duration=len(allowed - supported))
         if not supported:
             self.event("deferred", reason="duration_missing")
             return

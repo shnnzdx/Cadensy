@@ -27,7 +27,7 @@ Historical pre-execution checkpoint. The contract was frozen before repairs. Pre
 
 ## Local acceptance closeout
 
-The [phase record](../../AI_enhanced/next-generation-agent/phases/PA-04D_PRODUCT_ACCEPTANCE.md) records the A–F results, repairs, evidence levels and remaining gates. The [browser manifest](pa04d-product-acceptance-evidence/acceptance.json) binds clean code `5e294f3b4c6c5e17e13336e5459d2bcf62af6704`. The backend regression ran at `cbdf57b7b3ce97950d0b130b505de79945f88e65` with 1,452 passes and zero skips. The intervening change removes preference inputs from test logging. Frontend and Trip passed 359 checks with one opt-in skip. Historical frozen evaluations remain unchanged.
+The [phase record](../phases/PA-04D_PRODUCT_ACCEPTANCE.md) records the A–F results, repairs, evidence levels and remaining gates. The [browser manifest](pa04d-product-acceptance-evidence/acceptance.json) binds clean code `5e294f3b4c6c5e17e13336e5459d2bcf62af6704`. The backend regression ran at `cbdf57b7b3ce97950d0b130b505de79945f88e65` with 1,452 passes and zero skips. The intervening change removes preference inputs from test logging. Frontend and Trip passed 359 checks with one opt-in skip. Historical frozen evaluations remain unchanged.
 
 ## Architect approval and merge preparation
 

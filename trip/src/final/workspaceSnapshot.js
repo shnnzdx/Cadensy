@@ -1,5 +1,10 @@
 import { onlineManager } from '@tanstack/react-query'
 
+export const formatDayCardCounts = (activities, timeSlots) => {
+  const label = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`
+  return `${label(activities, 'activity', 'activities')} · ${label(timeSlots, 'time slot', 'time slots')}`
+}
+
 export const workspaceWriteMutationPolicy = Object.freeze({ retry: false, networkMode: 'always' })
 
 export const workspaceSnapshotKey = ({ sessionIdentity, membershipId, tripId, planId }) => [

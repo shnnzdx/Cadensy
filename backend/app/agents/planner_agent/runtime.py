@@ -76,6 +76,17 @@ from .security import DnsResolver
 from .tools import PlanningWorkspace, _workspace_place_readiness, build_planner_tools
 from .validator import validate_draft_itinerary
 
+_DRAFT_GUIDANCE = (
+    "Use update_planning_skeleton with dated activity_intents for each resolved required visit "
+    "before optional research. Include candidate_place_ids, purpose, priority and optional soft windows. "
+    "For self-paced visits without a known length, recommend an editable estimated_duration_min "
+    "based on the activity, interests and time available. Include uncertainty. No official duration "
+    "is needed for this planning estimate. Leave the estimate unset if there is no responsible basis "
+    "or a fixed tour length is unknown. Preserve verified facts and protected commitments. "
+    "The application constructs and validates provisional drafts."
+)
+
+
 PLANNER_SYSTEM_PROMPT = """You are Cadensy's collaborative travel Planner Agent.
 
 Build a grounded multi-day candidate itinerary for one destination.
@@ -585,9 +596,10 @@ def create_planner_agent(
     if workspace.semantic_planning_enabled:
         prompt = prompt.replace(
             "Research the decisions in that structure, revising it as evidence arrives.",
-            "Use dated activity_intents for purpose, priority, optional soft windows and uncertain "
-            "visit-duration estimates. These are proposals and cannot change user constraints. "
-            "Revise them when feedback identifies a useful trade-off.")
+            "Recommend editable self-paced visit lengths with uncertainty in dated activity_intents. "
+            "Never override constraints or evidence. Revise soft preferences when feedback warrants it.")
+        prompt = prompt.replace("hours, durations, or dietary support.",
+                                "hours, official durations, or dietary support.")
         prompt = prompt.replace(
             "Use ordered compact stops for update_draft_itinerary.",
             "The application can construct a draft and research necessary public facts and routes. "
@@ -927,9 +939,7 @@ async def run_planner_agent_async(
                 message += reliability.model_context()
             if progression is not None:
                 await asyncio.to_thread(progression.check)
-                message += ("\nUse update_planning_skeleton with dated activity_intents to propose "
-                            "purpose, priority, preferred windows and optional uncertain visit estimates. "
-                            "The application constructs and validates supported candidates.")
+                message += "\n" + _DRAFT_GUIDANCE
             lifecycle.check_active()
             return await agent.ainvoke(
                 {"messages": [("user", message)]},
@@ -1238,9 +1248,7 @@ def run_planner_agent(
             user_message += reliability.model_context()
         if progression is not None:
             progression.check()
-            user_message += ("\nUse update_planning_skeleton with dated activity_intents to propose "
-                             "purpose, priority, preferred windows and optional uncertain visit estimates. "
-                             "The application constructs and validates supported candidates.")
+            user_message += "\n" + _DRAFT_GUIDANCE
         lifecycle.check_active()
         raw_state = agent.invoke(
             {"messages": [("user", user_message)]},

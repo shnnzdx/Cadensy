@@ -76,15 +76,14 @@ async function createTrip(session, city, size) {
 async function preferences(session, interest = 'Culture', budget = '100', shareBudget = false) {
   const { page } = session;
   await page.getByRole('link', { name: /preferences/i }).first().click();
-  await page.getByLabel('Maximum acceptable budget').fill(budget);
-  const later = page.locator('.laterFields');
-  if (!(await later.evaluate(el => el.open))) await later.locator('summary').click();
-  await page.getByRole('button', { name: new RegExp('^' + interest) }).click();
+  await page.locator('#pe2-max-budget').fill(budget);
+  await page.getByRole('button', { name: new RegExp('^' + interest) }).first().click();
   if (shareBudget) {
     const field = page.locator('.customSelectField').filter({ hasText: 'Who can see my budget' });
     await field.locator('button').first().click();
-    await field.getByRole('button', { name: 'Organizer too' }).click();
+    await field.getByRole('button', { name: 'Whole group' }).click();
   }
+  await page.getByText('No additional requirements', { exact: true }).click();
   const saved = page.waitForResponse(r => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith('/preferences/me'));
   await page.getByRole('button', { name: 'Save preferences' }).click();
   assert.equal((await saved).status(), 200);

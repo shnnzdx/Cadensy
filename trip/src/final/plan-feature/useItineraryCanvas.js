@@ -39,7 +39,7 @@ import {
   moveTimeCardOperation,
   updateTimeCardOperation,
 } from './cardOperationContract.js'
-import { cardLaneKey, cardMoveIsNoop, createCardMoveOperation, normalizeCardDropTarget, previewCardMove } from './cardDragContract.js'
+import { cardLaneKey, cardMoveIsNoop, createCardMoveOperation, dragLaneSignature, normalizeCardDropTarget, previewCardMove } from './cardDragContract.js'
 import { hasUnsubmittedTimeEdits } from './finalPlanPanelContract.js'
 
 const emptySelection = () => ({ times: [], activities: [] })
@@ -83,6 +83,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   const attemptRef = useRef(null)
   const timeDraftsRef = useRef(timeDrafts)
   const cardDragRef = useRef(null)
+  const replaceItemIdRef = useRef(replaceItemId)
   const timeSaveTimersRef = useRef(new Map())
   const submittingRef = useRef(false)
   const scrollTopsRef = useRef({})
@@ -92,6 +93,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   const scrollLoopRef = useRef(0)
   selectionRef.current = selection
   timeDraftsRef.current = timeDrafts
+  replaceItemIdRef.current = replaceItemId
   openDaysRef.current = openDays
   daysRef.current = days
 
@@ -167,7 +169,19 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   const workspaceRef = useRef(editingScopeFor(app))
   const appRef = useRef(app)
   appRef.current = app
+  const presenceOwnerRef = useRef(null)
   const scopeIsCurrent = scope => !workspaceIdentityChanged(scope, editingScopeFor(appRef.current))
+  const beginOwnedPresence = (liveApp, payload) => {
+    const owner = Symbol('workspace-presence')
+    presenceOwnerRef.current = owner
+    void liveApp.startWorkspacePresence?.({ ...payload, owner })
+    return owner
+  }
+  const endOwnedPresence = (owner = presenceOwnerRef.current) => {
+    if (!owner || presenceOwnerRef.current !== owner) return
+    presenceOwnerRef.current = null
+    void appRef.current.endWorkspacePresence?.(owner)
+  }
 
   const beginCardDrag = useCallback(data => {
     const liveApp = appRef.current
@@ -185,13 +199,13 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       cardVersion: Number(card.card_version),
       dayDate: card.day_date || null,
     }
-    cardDragRef.current = { source, target: null }
-    setCardDrag({ ...source, target: null })
-    void liveApp.startWorkspacePresence?.({
+    const presenceOwner = beginOwnedPresence(liveApp, {
       cardType: source.cardType,
       cardId: source.cardId,
       activityKind: 'moving',
     })
+    cardDragRef.current = { source, target: null, presenceOwner, signature: dragLaneSignature(snapshot, source.cardType), scope: editingScopeFor(liveApp) }
+    setCardDrag({ ...source, target: null })
     setFeedback(null)
     return true
   }, [])
@@ -226,7 +240,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     cardDragRef.current = null
     setCardDrag(null)
     if (!active) return null
-    void appRef.current.endWorkspacePresence?.()
+    endOwnedPresence(active.presenceOwner)
     if (canceled || !rawTarget || rawTarget.cardType !== active.source.cardType) {
       if (!canceled) setFeedback({ tone: 'preview', text: 'No valid lane target. The card stayed in place.' })
       return null
@@ -234,6 +248,11 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     const liveApp = appRef.current
     const operationScope = editingScopeFor(liveApp)
     const snapshot = liveApp.renderedWorkspaceSnapshot || liveApp.workspaceSnapshot
+    if (workspaceIdentityChanged(active.scope, editingScopeFor(liveApp))
+      || active.signature !== dragLaneSignature(snapshot, active.source.cardType)) {
+      setFeedback({ tone: 'rejected', text: 'The lane changed during the drag. Review the latest cards and try again.' })
+      return null
+    }
     const operation = createCardMoveOperation(snapshot, active.source, rawTarget)
     if (!operation) {
       setFeedback({ tone: 'preview', text: 'The card already has that position, or its version changed. No change was sent.' })
@@ -274,9 +293,10 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
   }, [])
 
   const cancelCardDrag = useCallback(() => {
-    void appRef.current.endWorkspacePresence?.()
+    const active = cardDragRef.current
     cardDragRef.current = null
     setCardDrag(null)
+    if (active?.presenceOwner) endOwnedPresence(active.presenceOwner)
   }, [])
 
   const moveCardBy = useCallback(async (cardType, cardId, delta) => {
@@ -385,13 +405,28 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     setFeedback(current => current?.tone === 'rejected' ? null : current)
   }, [cardConflict])
 
+  useEffect(() => {
+    const active = cardDragRef.current
+    const snapshot = app.renderedWorkspaceSnapshot || app.workspaceSnapshot
+    if (active && (workspaceIdentityChanged(active.scope, editingScopeFor(app))
+      || active.signature !== dragLaneSignature(snapshot, active.source.cardType))) {
+      cancelCardDrag()
+      setFeedback({ tone: 'rejected', text: 'The lane changed during the drag. Review the latest cards and try again.' })
+    }
+  }, [app.renderedWorkspaceSnapshot, app.workspaceSnapshot, app.activeTripId, app.planId, app.membershipId, cancelCardDrag])
+
   const previewSnapshot = useMemo(() => {
     if (!cardDrag?.target) return null
     const snapshot = app.renderedWorkspaceSnapshot || app.workspaceSnapshot
+    // Keep the native drag source mounted in its original lane until drop.
+    // Cross-day space is rendered by the Canvas using the frozen target.
+    if (cardDrag.target.dayDate !== cardDrag.dayDate) return snapshot
     return previewCardMove(snapshot, cardDrag, cardDrag.target)
   }, [app.renderedWorkspaceSnapshot, app.workspaceSnapshot, cardDrag])
   useEffect(() => () => {
+    const activeOwner = presenceOwnerRef.current
     cancelActiveGesture()
+    if (activeOwner) endOwnedPresence(activeOwner)
     timeSaveTimersRef.current.forEach(timer => window.clearTimeout(timer))
     timeSaveTimersRef.current.clear()
   }, [cancelActiveGesture])
@@ -400,6 +435,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     const previous = workspaceRef.current
     const next = editingScopeFor(app)
     if (workspaceIdentityChanged(previous, next)) {
+      presenceOwnerRef.current = null
       resetEditingSurfaces()
     }
     workspaceRef.current = next
@@ -715,8 +751,8 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
       && (current.status === 'conflict' || current.status === 'unknown')) return current
     const draft = beginTimeDraft(card)
     if (draft) {
-      writeTimeDraft(card.id, { ...draft, scope: currentScope })
-      void liveApp.startWorkspacePresence?.({ cardType: 'time', cardId: card.id, activityKind: 'editing' })
+      const presenceOwner = beginOwnedPresence(liveApp, { cardType: 'time', cardId: card.id, activityKind: 'editing' })
+      writeTimeDraft(card.id, { ...draft, scope: currentScope, presenceOwner })
     }
     return draft
   }, [writeTimeDraft])
@@ -752,12 +788,13 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     const current = timeDraftsRef.current[cardId]
     if (cancelTimeDraft(current).kind === 'cancel') {
       writeTimeDraft(cardId, null)
-      void appRef.current.endWorkspacePresence?.()
+      endOwnedPresence(current?.presenceOwner)
     }
   }, [writeTimeDraft])
 
   const commitTimeEdit = useCallback(async cardId => {
     const current = timeDraftsRef.current[cardId]
+    const presenceOwner = current?.presenceOwner || null
     const committed = commitTimeDraft(current)
     if (committed.kind === 'composing' || committed.kind === 'already_submitted' || committed.kind === 'missing') return committed
     if (committed.kind === 'invalid') {
@@ -766,7 +803,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     }
     if (committed.kind === 'unchanged') {
       writeTimeDraft(cardId, null)
-      void appRef.current.endWorkspacePresence?.()
+      endOwnedPresence(presenceOwner)
       return committed
     }
     writeTimeDraft(cardId, committed.draft)
@@ -793,12 +830,12 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     }
     writeTimeDraft(cardId, submitted)
     const outcome = await queued.result
-    void appRef.current.endWorkspacePresence?.()
     if (!scopeIsCurrent(operationScope)) return outcome
+    endOwnedPresence(presenceOwner)
     const latest = timeDraftsRef.current[cardId]
     if (!latest || latest.operationId !== queued.id) return outcome
     if (outcome.outcome === 'acknowledged') {
-      if (draft.operationId) app.dismissCardOperation?.(draft.operationId)
+      if (latest.operationId) app.dismissCardOperation?.(latest.operationId)
       writeTimeDraft(cardId, null)
       setSavedTimeCards(current => ({ ...current, [cardId]: true }))
       const timer = timeSaveTimersRef.current.get(cardId)
@@ -903,14 +940,17 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     return result
   }, [timeDraftFor, writeTimeDraft])
 
+  const replacePresenceOwnerRef = useRef(null)
   const openReplace = useCallback(itemId => {
     setReplaceItemId(itemId)
     if (!itemId) {
-      void appRef.current.endWorkspacePresence?.()
+      const owner = replacePresenceOwnerRef.current
+      replacePresenceOwnerRef.current = null
+      endOwnedPresence(owner)
       return
     }
     const item = itemsRef.current[itemId]
-    void appRef.current.startWorkspacePresence?.({
+    replacePresenceOwnerRef.current = beginOwnedPresence(appRef.current, {
       cardType: 'activity',
       cardId: item?.activityCardId || itemId,
       activityKind: 'editing',
@@ -1165,7 +1205,7 @@ export function useItineraryCanvas({ app, days, openDays, setOpenDays, selectPla
     requestRemove,
     confirmRemove,
     openReplace,
-    closeReplace: () => setReplaceItemId(null),
+    closeReplace: () => openReplace(null),
     openRequestChange: setRequestChangeItemId,
     dismissFeedback: () => setFeedback(null),
     reviewConflict,

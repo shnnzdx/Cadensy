@@ -101,7 +101,7 @@ jobs:
     # separately owner-gated and target d31f07b4c82a. This job does
     # not migrate or deploy.
     env:
-      BUILD_ALEMBIC_HEAD: d31f07b4c82a
+      BUILD_ALEMBIC_HEAD: pe0220261218
 
     steps:
       - name: Check out the selected immutable source
@@ -131,6 +131,10 @@ jobs:
           test -f backend/alembic/versions/d4e5f6a7b8c9_phase_b_realtime_collaboration.py
           test -f backend/alembic/versions/e5f6a7b8c9d0_v040_lean_schema_cleanup.py
           test -f backend/alembic/versions/d31f07b4c82a_cw07_bind_final_approval_to_plan.py
+          test -f backend/alembic/versions/e04b20261217_planner_publication.py
+          test -f backend/alembic/versions/c04c20261218_generation_runs.py
+          test -f backend/alembic/versions/pe0120261217_preference_hard_constraint_confirmation.py
+          test -f backend/alembic/versions/pe0220261218_destination_knowledge_fx_and_preference_v2.py
 
       - name: Configure AWS credentials from the Main environment
         uses: aws-actions/configure-aws-credentials@v6

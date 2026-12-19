@@ -139,7 +139,7 @@ def test_actual_dispatcher_idle_two_trips_and_recovery(product, monkeypatch):
         item = response.json()
         auth["X-Trip-Id"] = item["id"]
         response = client.put(f"/api/trips/{item['id']}/preferences/me", headers=auth,
-            json={"maximum_budget": 100, "currency": "USD", "top_interests": ["culture"]})
+            json={"maximum_budget": 100, "currency": "USD", "top_interests": ["culture"], "hard_constraints_confirmation": "none"})
         assert response.status_code == 200, response.text
         return item, auth
     second, second_headers = new_trip()

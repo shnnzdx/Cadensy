@@ -1,5 +1,37 @@
 # Planner evaluation evidence index
 
+## Editable draft evidence · 2026-12-18
+
+[Product target](PLANNER_AGENT_DESIGN.md#draft-first-refine-later) · [Duration comparison](tasks/pa05e42-duration-decision-ablation.md) · [Unmerged #139 snapshot](https://github.com/shnnzdx/Cadensy/tree/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b)
+
+| Evidence | What happened | What it establishes |
+| --- | --- | --- |
+| [E.1–E.2 offline progression](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/application_docs/tasks/pa05e2-evidence-driven-planning/README.md) and [two-day preflight](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/application_docs/tasks/pa05e21a-final-preflight/README.md) | With scripted dates and visit lengths, the program constructed a draft and the positive two-day fixture passed all six checks. | The scheduler can use sufficient inputs. The script supplied the decisions under investigation. |
+| [E.2.1 fact audit](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/backend/evals/reports/pa05e21_live_readiness_offline_v1/facts.json) | Two of eleven positive synthetic examples accepted and no false acceptances in 38 cases. | Real web coverage remains unknown. Keep factual verification separate from the value of a suggested stay. |
+| [E.3 full Chicago run](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/application_docs/tasks/pa05e4-isolated-semantic-planning/live-evidence.md) | Turn 2 accepted a skeleton update with zero retained activity intents or estimates. No construction attempt followed. The run used all 12 main calls and satisfied 0/6 checks. | Placement and duration were possible blockers. Missing raw arguments prevent a single-cause diagnosis. |
+| [E.4.1 V1](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/application_docs/tasks/pa05e41-isolated-semantic-probe/README.md) | Stopped after one request on a model identifier mismatch. | Excluded from V2. The exact returned identifier was not retained. |
+| [E.4.1 V2 isolated live probe](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/backend/evals/reports/pa05e41_semantic_probe_evidence_v2/summary.json) | Three requests reported `deepseek-flash`. All three passed structural and semantic validation and covered both dates. All six visit decisions were `insufficient_basis`. Zero of three proposals could be scheduled. | The optimizer never ran. No travel provider or tool selection was involved. Three responses cannot establish general reliability. |
+| [E.4.2 duration comparison](https://github.com/shnnzdx/Cadensy/blob/48b35bde6e970ee5a45b52609a95069f84c8c455/backend/evals/reports/pa05e42_duration_ablation_live_v1/summary.json) | B changed the guidance and C removed duration from unknown facts. Each produced three provisional drafts from three requests. | Independent validation still failed on opening hours and budget. No travel HTTP or full L01. |
+
+[Review notes](https://github.com/shnnzdx/Cadensy/blob/48b35bde6e970ee5a45b52609a95069f84c8c455/application_docs/tasks/pa05e42-duration-decision-ablation/README.md) report missing guidance on visit length in the original responses. No explicit requirement for an official duration was established. The comparison used a historical baseline and one synthetic itinerary. See the [task and limits](tasks/pa05e42-duration-decision-ablation.md).
+
+## Earlier PA-05E decision evidence · 2026-12-18
+
+These reports are pinned to the reviewed snapshot of unmerged [Draft #139](https://github.com/shnnzdx/Cadensy/pull/139). Each report identifies its own execution context.
+
+| Experiment | Observation | Interpretation |
+| --- | --- | --- |
+| [PA-05C live providers](https://github.com/shnnzdx/Cadensy/blob/4c19cd80eb187e11cd05d58ec9fe01a80af2371b/backend/evals/reports/pa05c_exact_lookup_live_v1/analysis.md) | 3/4 identities verified. Chicago routed and produced a draft with unknown prices. MoMA hit the candidate cap. | The bounded provider path worked for Chicago with scripted decisions. The original timeout cause is open. |
+| [PA-05D live L01](https://github.com/shnnzdx/Cadensy/blob/4c19cd80eb187e11cd05d58ec9fe01a80af2371b/backend/evals/reports/pa05d_chicago_l01_live_v1/analysis.md) | 12 main calls, 14 research HTTP requests, no draft. | Optional exploration could consume resources needed for exact lookup. |
+| [PA-05D.1 offline](https://github.com/shnnzdx/Cadensy/blob/4c19cd80eb187e11cd05d58ec9fe01a80af2371b/backend/evals/reports/pa05d1_offline_v1/analysis.md) | Both modified arms resolved 2/2. The scripted convergence arm drafted on turn 10. All arms remained incomplete. | A scripted draft action demonstrates reachability. It cannot predict voluntary model behavior. |
+| [PA-05D.1 live L01](https://github.com/shnnzdx/Cadensy/blob/4c19cd80eb187e11cd05d58ec9fe01a80af2371b/backend/evals/reports/pa05d1_chicago_l01_live_v1/analysis.md) | 2/2 identities, 3 successful HTTP responses, 5 sensitive-data blocks, 3 reserve blocks, 12/12 main calls, zero drafts. Final validation returned `MISSING_DRAFT`. | Resolving identities and reserving calls did not ensure drafting in this run. The trace cannot isolate a single cause or establish itinerary quality. |
+
+[PA-05E.1](tasks/pa05e1-controlled-draft-progression.md) separates controller behavior from the value of semantic decisions. No live improvement has been demonstrated.
+
+## Earlier evidence
+
+**Historical session evidence:** [PA-05 handoff and evidence map](phases/PA-05_SESSION_HANDOFF_2026-12-17.md) covers merged Pilots 04–06, Draft #139 Pilot 07, both failed L01 runs, and bounded provider probes V1/V2. Reports not yet in Main are linked at their immutable #139 evidence SHA; they are not promoted by this archive. See [Planner task acceptance evidence](tasks/README.md) for the relocated PA-04D artifacts.
+
 [Archive index](README.md) · [Evaluation source](../../backend/evals/) · [Previous optimization evidence](../archive/README.md)
 
 Keep original manifests, summaries, failure analyses, cases and traces immutable. Do not copy raw traces or local secrets into documentation.
@@ -11,7 +43,7 @@ Keep original manifests, summaries, failure analyses, cases and traces immutable
 | PA-03A | [PR #119](https://github.com/shnnzdx/Cadensy/pull/119) · [Phase record](phases/PA-03A_ADAPTIVE_PLANNING.md); 12/16 scripted offline |
 | PA-03B | [pa03b_offline_v1](../../backend/evals/reports/pa03b_offline_v1/) · [pa03b_offline_v2](../../backend/evals/reports/pa03b_offline_v2/) · [pa03b_offline_v3](../../backend/evals/reports/pa03b_offline_v3/) · [pa03b_offline_v4](../../backend/evals/reports/pa03b_offline_v4/) · [pa03b_offline_v5](../../backend/evals/reports/pa03b_offline_v5/) · [pa03b_synthetic_v1](../../backend/evals/reports/pa03b_synthetic_v1/) · [pa03b_synthetic_v2](../../backend/evals/reports/pa03b_synthetic_v2/) |
 | PA-03C initial | [pa03c_group_v1](../../backend/evals/reports/pa03c_group_v1/) · [pa03c_offline_v1](../../backend/evals/reports/pa03c_offline_v1/) · [pa03c_offline_v2](../../backend/evals/reports/pa03c_offline_v2/) · [pa03c_offline_v3](../../backend/evals/reports/pa03c_offline_v3/) · [pa03c_offline_v4](../../backend/evals/reports/pa03c_offline_v4/) · [pa03c_offline_v5](../../backend/evals/reports/pa03c_offline_v5/) |
-| PA-03C closeout | [pa03c_closeout_offline_v1](../../backend/evals/reports/pa03c_closeout_offline_v1/) · [pa03c_closeout_offline_v2](../../backend/evals/reports/pa03c_closeout_offline_v2/) · [pa03c_group_closeout_v2](../../backend/evals/reports/pa03c_group_closeout_v2/) · [pa03c_group_closeout_v3](../../backend/evals/reports/pa03c_group_closeout_v3/) · [Canonical closeout](../../application_docs/tasks/pa03c-integrity-closeout.md) |
+| PA-03C closeout | [pa03c_closeout_offline_v1](../../backend/evals/reports/pa03c_closeout_offline_v1/) · [pa03c_closeout_offline_v2](../../backend/evals/reports/pa03c_closeout_offline_v2/) · [pa03c_group_closeout_v2](../../backend/evals/reports/pa03c_group_closeout_v2/) · [pa03c_group_closeout_v3](../../backend/evals/reports/pa03c_group_closeout_v3/) · [Canonical closeout](tasks/pa03c-integrity-closeout.md) |
 | PA-03D local | [Repair cases](../../backend/evals/reports/pa03d_repair_v3/results.json) · [Offline](../../backend/evals/reports/pa03d_offline_v3/) · [Phase record](phases/PA-03D_ADAPTIVE_REPAIR.md) |
 | PA-03D integrity | [Repair](../../backend/evals/reports/pa03d_integrity_repair_v1/results.json) · [Integrated runtime](../../backend/evals/reports/pa03d_integrated_v1/results.json) · [Offline](../../backend/evals/reports/pa03d_integrity_offline_v1/) |
 | PA-04A local | [Frozen offline](../../backend/evals/reports/pa04a_offline_v1/) · [Contract and comparison](phases/PA-04A_PRODUCT_CONTRACT.md) |

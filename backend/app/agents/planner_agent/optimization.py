@@ -249,6 +249,7 @@ def _options(problem: OptimizationProblem, should_stop: Callable[[], bool] = lam
     dates = problem.brief.planned_dates
     earliest, latest = _hard_window(problem)
     interests = {t.casefold() for t in problem.brief.soft_preferences.interests}
+    soft_selections = getattr(problem.brief.soft_preferences, "interest_selections", ()) or ()
     options: list[_Option] = []
     gaps: list[str] = []
     step_min = _time_granularity(problem)
@@ -269,8 +270,14 @@ def _options(problem: OptimizationProblem, should_stop: Callable[[], bool] = lam
             if diets and not diets <= {t.casefold() for t in place.dietary_tags}:
                 gaps.append(f"dietary:{pid}")
                 continue
-        base_score = 100 + (0 if problem.group_aware and group.known_profiles(problem.brief)
-                            else 80 * min(3, len(tags & interests)))
+        if problem.group_aware and group.known_profiles(problem.brief):
+            interest_bonus = 0
+        elif soft_selections:
+            matched_soft = sum(1 for sel in soft_selections if group.match_interest(sel, place) > 0)
+            interest_bonus = 80 * min(3, matched_soft)
+        else:
+            interest_bonus = 80 * min(3, len(tags & interests))
+        base_score = 100 + interest_bonus
         if problem.decisions.get(pid) == "selected":
             base_score += 500
         elif problem.decisions.get(pid) == "shortlisted":

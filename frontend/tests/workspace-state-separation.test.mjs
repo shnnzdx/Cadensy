@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import {
   fetchWorkspaceSnapshot,
+  formatDayCardCounts,
   independentWorkspaceLanes,
   keepNewestWorkspaceRevision,
   normalizeWorkspacePlan,
@@ -151,4 +152,10 @@ test('Duration editing/display controls are absent from the card and add-stop su
   assert.match(canvas, /data-time-card-id=\{card\.id\}/)
   assert.doesNotMatch(planFeature, /<label[^>]*>Duration|label:\s*'Duration'/)
   assert.doesNotMatch(canvasHook, /onDurationChange|buildDurationOperation/)
+})
+
+test('day counts use English singular and plural labels', () => {
+  assert.equal(formatDayCardCounts(4, 4), '4 activities · 4 time slots')
+  assert.equal(formatDayCardCounts(1, 1), '1 activity · 1 time slot')
+  assert.equal(formatDayCardCounts(0, 2), '0 activities · 2 time slots')
 })

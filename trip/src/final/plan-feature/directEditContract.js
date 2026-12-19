@@ -769,10 +769,20 @@ export function interpretDirectEditError(error) {
     }
   }
   if (error.status === 409 && code === 'hard_constraint') {
+    const alternative = detail && typeof detail === 'object' && typeof detail.suggested_alternative === 'string'
+      ? detail.suggested_alternative.trim()
+      : ''
+    const baseMessage = serverMessage || 'This edit conflicts with a saved requirement. The plan was not changed.'
+    const combinedMessage = alternative && !baseMessage.includes(alternative)
+      ? `${baseMessage} ${alternative}`
+      : baseMessage
     return {
       kind: 'hard_constraint',
       code,
-      message: serverMessage || 'This edit conflicts with a saved requirement. The plan was not changed.',
+      category: detail && typeof detail === 'object' ? (detail.category || null) : null,
+      suggestedAlternative: alternative || null,
+      probingMitigated: Boolean(detail && typeof detail === 'object' && detail.probing_mitigated),
+      message: combinedMessage,
       retrySameKey: false,
       currentPlanRevision: null,
     }

@@ -51,9 +51,21 @@ class CardInvalid(CardOperationError):
 
 
 class CardConflict(CardOperationError):
-    def __init__(self, code: str, message: str, *, current_version: int | None = None):
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        current_version: int | None = None,
+        category: str | None = None,
+        suggested_alternative: str | None = None,
+        probing_mitigated: bool = False,
+    ):
         self.code = code
         self.current_version = current_version
+        self.category = category
+        self.suggested_alternative = suggested_alternative
+        self.probing_mitigated = probing_mitigated
         super().__init__(message)
 
 
@@ -710,7 +722,13 @@ def _require_directly_editable(
             check_schedule=False,
         )
     except direct_edits.DirectEditBlocked as exc:
-        raise CardConflict(exc.code, exc.message) from exc
+        raise CardConflict(
+            exc.code,
+            exc.message,
+            category=exc.category,
+            suggested_alternative=exc.suggested_alternative,
+            probing_mitigated=exc.probing_mitigated,
+        ) from exc
     except direct_edits.DirectEditNotFound as exc:
         raise CardNotFound(str(exc)) from exc
     except direct_edits.DirectEditError as exc:
@@ -719,7 +737,13 @@ def _require_directly_editable(
 
 def _translate_direct_edit_error(exc: direct_edits.DirectEditError) -> CardOperationError:
     if isinstance(exc, direct_edits.DirectEditBlocked):
-        return CardConflict(exc.code, exc.message)
+        return CardConflict(
+            exc.code,
+            exc.message,
+            category=exc.category,
+            suggested_alternative=exc.suggested_alternative,
+            probing_mitigated=exc.probing_mitigated,
+        )
     if isinstance(exc, direct_edits.DirectEditNotFound):
         return CardNotFound(str(exc))
     return CardInvalid(str(exc))

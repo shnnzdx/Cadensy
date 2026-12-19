@@ -10,8 +10,8 @@ This is the canonical AI engineering entry point. The research direction agreed 
 
 | Track | Read |
 | --- | --- |
-| **Active — Next-generation Agent research** | [Living research record](next-generation-agent/README.md). PA-01–PA-03C merged; next: PA-03D discussion. Split phase archives and continuation checkpoint. |
-| **Active — Planner Agent development** | [First-principles development plan](next-generation-agent/PLANNER_AGENT_DESIGN.md). Planner first, Chat enhancement later. |
+| **Active — Next-generation Agent research** | [Living research record](next-generation-agent/README.md). PA-04 complete; PA-05 Pilots 04–06 merged. Draft #139 Holdout and live diagnosis remain unmerged. [PA-05E handoff](next-generation-agent/HANDOFF.md) covers the proposed hybrid workflow and pending offline experiment. |
+| **Active — Planner Agent development** | [First-principles development plan](next-generation-agent/PLANNER_AGENT_DESIGN.md). Planner first, Chat enhancement later. [Planner task records and acceptance evidence](next-generation-agent/tasks/README.md). |
 | **Archive — Previous AI optimization** | [Historical engineering index](archive/README.md), audit, PR-00 through PR-09, evaluation artifacts and release evidence. |
 | Current application contracts | [v0.4.0 architecture decisions](../application_docs/tasks/lean-architecture-v040/01-architecture-decisions.md) and [agent source map](../backend/app/agents/AI_AGENT_SUMMARY.md). |
 | Research advisor | [AI Agent Research & Engineering Advisor skill](https://github.com/shnnzdx/Skills/tree/main/skills/ai-agent-research-advisor). |

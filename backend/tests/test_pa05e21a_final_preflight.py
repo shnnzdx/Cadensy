@@ -115,7 +115,12 @@ def test_frozen_manifest_and_clean_worktree_gate(tmp_path):
         def now(cls, tz=None):
             return datetime(2026, 12, 18, tzinfo=tz)
     # Exercise the unused-output gate without touching any historical live marker.
-    with patch.object(runner, "datetime", Clock), patch.object(runner, "OUTPUT", tmp_path / "unused"):
+    # Simulate the reviewed E.3 revision only inside historical gate tests.
+    import json
+    archived = json.loads(runner.MANIFEST.read_text(encoding="utf8"))
+    with (patch.object(runner, "datetime", Clock),
+          patch.object(runner, "OUTPUT", tmp_path / "unused"),
+          patch.object(runner, "_runtime_source_sha256", return_value=archived["runtime_sha256"])):
         assert verify_frozen()["authorization"] == "NOT_AUTHORIZED"
         with patch.object(runner, "_git_info", return_value=("sha", True)):
             with pytest.raises(RuntimeError, match="clean"):

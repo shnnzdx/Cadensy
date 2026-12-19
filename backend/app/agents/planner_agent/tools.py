@@ -475,7 +475,8 @@ class ActivityIntentInput(BaseModel):
     preferred_start_hour: float | None = Field(default=None, ge=0, le=24, description="Optional soft intent window start, local hour.")
     preferred_end_hour: float | None = Field(default=None, ge=0, le=24, description="Optional soft intent window end, local hour.")
     estimated_duration_min: int | None = Field(default=None, ge=15, le=480, strict=True,
-        description="Proposed visit duration when no verified duration exists. Leave unknown if unsupported.")
+        description="Editable self-paced visit estimate in minutes. No published length required. "
+                    "Omit for verified durations, unknown fixed lengths or insufficient basis.")
     uncertainty: Literal["low", "medium", "high"] = Field(default="high", description="Uncertainty of the duration estimate.")
 
     @model_validator(mode="after")

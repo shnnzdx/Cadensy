@@ -12,9 +12,9 @@ It is not an AI framework, the product's PydanticAI runtime, a replacement for C
 
 | Feature slices | Local browser flows | Source of truth |
 | :--- | :--- | :--- |
-| 7 | 4 | [`feature-map.json`](feature-map.json) |
+| 13 | 4 | [`feature-map.json`](feature-map.json) |
 
-*Repository baseline reviewed December 11, 2026. Counts describe mapped capabilities, not test results.*
+*Repository baseline reviewed December 18, 2026. Counts describe mapped capabilities, not test results.*
 
 ## How the Harness works
 
@@ -57,11 +57,12 @@ node harness/cli.mjs doctor
 
 | Command | What it does |
 | --- | --- |
-| `validate` | Checks the map structure, source/test anchors, declared command paths, and runtime safety metadata. |
-| `list` | Lists feature IDs, purposes, check IDs and runtime availability as JSON. |
-| `doctor` | Reports Node version and local dependency presence, including the Windows backend virtual environment. It does not read environment files or secrets, or establish database, browser, or provider readiness. |
-| `verify <feature-id>` | Prints declared targeted checks and their prerequisites. |
-| `verify <feature-id> --run` | Executes only those declared checks. |
+| `validate` | Checks the map structure, required metadata (`owner`, `task_home`, `evidence_tier`), source/test anchors, declared command paths, and runtime safety metadata. |
+| `list` | Lists feature IDs, owners, `task_home` links, `evidence_tier`, purposes, check IDs, and runtime availability as JSON. |
+| `impact [path ...]` | Previews affected features (with `owner`, `task_home`, `evidence_tier`, and deduplicated `required_evidence` derived from the highest matched tier) and reports unmapped paths separately. Never runs checks. |
+| `doctor` | Reports Node version and local dependency presence, including both Windows (`backend/.venv/Scripts/python.exe`) and POSIX (`backend/.venv/bin/python`) backend virtual environments. Never reads environment files or secrets, or establishes database, browser, or provider readiness. |
+| `verify <feature-id>` | Prints ownership, proportionate `required_evidence`, declared targeted checks, and their prerequisites without executing anything. |
+| `verify <feature-id> --run [--check <id>] [--fail-fast]` | Executes declared checks (or selected checks) and prints a dated JSON summary explicitly classifying every check as `PASSED`, `FAILED`, or `SKIPPED` with reasons. Exits non-zero if any check fails. |
 | `runtime <feature-id>` | Prints the mapped local browser driver and safety prerequisites. |
 | `runtime <feature-id> --run` | Executes the declared disposable browser runtime, where available. |
 
@@ -73,6 +74,20 @@ node harness/cli.mjs verify plan.direct-editing --run
 ```
 
 Review prerequisites before adding `--run`. The CLI does not install dependencies or establish their readiness. Python checks use the `python` executable on PATH; select the intended backend environment first. PostgreSQL-backed tests require a safe disposable `TEST_DATABASE_URL` as documented in the [local development guide](../backend/LOCAL_DEV.md).
+
+### Find checks for a change
+
+```bash
+node harness/cli.mjs impact
+node harness/cli.mjs impact trip/src/final/TripAppState.jsx
+node harness/cli.mjs verify plan.direct-editing
+```
+
+Without paths, `impact` reads tracked changes against Git HEAD, including staged
+and unstaged edits. Pass repository-relative paths explicitly for untracked
+files or committed changes. Explicit paths replace Git discovery.
+
+The JSON lists every matching feature (`id`, `owner`, `task_home`, `evidence_tier`, `matched`, `checks`, and `preview`), the `highest_evidence_tier`, and a deduplicated `required_evidence` checklist aligned with the four tiers in [Architecture North Star Section 4](../application_docs/tasks/architecture-north-star/README.md#4-engineering-workflow-and-harness). Review prerequisites with the preview command before choosing to run checks. Matching uses exact entrypoint and test paths only. Review `unmapped` paths and indirect dependencies separately. An empty result gives no assurance of coverage. This command never runs checks or starts a browser runtime.
 
 ## Feature Map
 
@@ -87,8 +102,31 @@ Every entry links a real implementation boundary to executable evidence.
 | `plan.canvas-browser-acceptance` | Canvas gesture contract | Available |
 | `frontend.product-browser-acceptance` | Embedded workspace integration | Available |
 | `planner.product-acceptance` | Next Planner product journey | Available |
+| `planner.intelligence-integrity` | Bounded optimization, group privacy, validation and repair | — |
+| `planner.publication-lifecycle` | Completion and export contracts, with PostgreSQL lifecycle test anchors | — |
+| `planner.evaluation-integrity` | Scripted evaluation, checkpoints and independent grading | — |
+| `planner.research-boundary` | Controlled provider contracts, entity resolution, routes and privacy | — |
+| `privacy.inference-protection` | PE-10 category-only public conflicts, caller-scoped self-view, probing mitigation, P3 copy and P4 server isolation | — |
+| `collaboration.group-activation` | North Star Section 1 weekly America/Chicago collaborative trip metric, activation privacy blacklist, and dual-session protection | — |
+
+Every feature entry declares an explicit `owner`, existing `task_home` path, and `evidence_tier` (`copy_or_narrow_bug`, `feature_or_ownership`, `planner_behavior`, or `identity_privacy_or_schema`), validated by `node harness/cli.mjs validate` in both code (`frontend-regression`) and documentation (`documentation-ci`) CI gates.
 
 The map additionally declares relevant source/test anchors, expected invariants and recovery guidance. A mapped test anchor is not necessarily a test invoked by `verify --run`; use the declared command list to determine execution scope. Direct editing has no dedicated runtime entry, although the separate Canvas browser flow exercises relevant direct-edit behavior.
+
+### Planner verification
+
+Use the intelligence slice for solver, evidence, privacy, deadline and repair changes. Use the publication slice for authorization and lifecycle changes, and the evaluation slice for checkpoint, measurement and grader changes.
+
+```bash
+node harness/cli.mjs verify planner.intelligence-integrity
+node harness/cli.mjs verify planner.publication-lifecycle
+node harness/cli.mjs verify planner.evaluation-integrity
+node harness/cli.mjs verify planner.research-boundary
+```
+
+The publication checks run scripted completion and export tests and the client generation lifecycle tests. Its PostgreSQL test anchors require separate verification with a disposable local test database. Browser acceptance remains under `planner.product-acceptance`. Check the [Planner handoff](../AI_enhanced/next-generation-agent/HANDOFF.md) for current branch and evidence status. The map describes files on the checked-out revision, so open-PR evidence may not be present on Main.
+
+Provider probes and paid evaluations require separate Owner authorization. The evaluation slice only runs local scripted tests. A successful probe does not establish full-trip success, and historical failures and unknown metrics remain preserved.
 
 ## Local browser acceptance
 

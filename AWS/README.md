@@ -6,14 +6,14 @@
 
 Cadensy runs on a compact AWS architecture designed for a small pre-launch product. Separate frontend and backend containers share a private PostgreSQL database through the backend, with controlled artifact publication, schema-aware releases and explicit operational authorization.
 
-> **Current state · 2026-12-17.** Cadensy migrated from ALB + ECS Fargate to a single `t3.small` EC2 host with Caddy (`i-09941dadfacc81c30`, EIP `3.230.124.156`) sharing the existing private RDS PostgreSQL 18 instance (`tripsync-postgres-pr06b-prod-20261020-01`). Legacy ALB and ECS services were deleted, and both EC2 and RDS are currently **stopped (standby)** pending Aliyun DNS cutover. See [EC2 + Caddy migration runbook](EC2_CADDY_MIGRATION_2026-12-17.md). TripSync names are retained where they identify existing resources or historical records.
+> **Current state · 2026-12-17.** Cadensy migrated from ALB + ECS Fargate to a single `t3.small` EC2 host with Caddy (`i-09941dadfacc81c30`, EIP `3.230.124.156`) sharing the existing private RDS PostgreSQL 18 instance (`tripsync-postgres-pr06b-prod-20261020-01`). Legacy ALB and ECS services were deleted. Aliyun DNS cutover (`app.cadensy.top` `A` → `3.230.124.156`) is complete, Caddy has issued the Let's Encrypt HTTPS certificate, and both EC2 and RDS are **live and verified over HTTPS**. See [EC2 + Caddy migration runbook](EC2_CADDY_MIGRATION_2026-12-17.md). TripSync names are retained where they identify existing resources or historical records.
 
 ## Start here
 
 | Goal | Entry point |
 | --- | --- |
-| Start, stop, or cut over DNS for current EC2 setup | [EC2 + Caddy migration and standby runbook](EC2_CADDY_MIGRATION_2026-12-17.md) |
-| Open the application (when started) | [app.cadensy.top](https://app.cadensy.top) · [API health](https://app.cadensy.top/api/health) |
+| Start, stop, or deploy current EC2 setup | [EC2 + Caddy migration and operations runbook](EC2_CADDY_MIGRATION_2026-12-17.md) |
+| Open the application | [app.cadensy.top](https://app.cadensy.top) · [API health](https://app.cadensy.top/api/health) |
 | Locate AWS resources and consoles | [URL and resource index](TRIPSYNC_AWS_URLS.md) |
 | Historical ALB / ACM domain setup | [Custom domain and HTTPS (archived)](archive/CUSTOM_DOMAIN_HTTPS_RESULT.md) |
 | Inspect release and CI contracts | [Active workflow inventory](../.github/workflows/README.md) |
@@ -58,8 +58,8 @@ flowchart TD
 | --- | --- |
 | Region | `us-east-1` |
 | Entry | Aliyun DNS (`A` → `3.230.124.156`), Caddy reverse proxy and automatic Let's Encrypt HTTPS |
-| Compute | Single EC2 `t3.small` (`i-09941dadfacc81c30`), Docker Compose (`caddy`, `frontend`, `backend`), currently **stopped (standby)** |
-| Persistence | Private, single-AZ RDS PostgreSQL 18 (`tripsync-postgres-pr06b-prod-20261020-01`, `db.t4g.micro`, 20 GB `gp3`, 1-day automated backups, KMS-encrypted), currently **stopped (standby)** |
+| Compute | Single EC2 `t3.small` (`i-09941dadfacc81c30`), Docker Compose (`caddy`, `frontend`, `backend`), **running** |
+| Persistence | Private, single-AZ RDS PostgreSQL 18 (`tripsync-postgres-pr06b-prod-20261020-01`, `db.t4g.micro`, 20 GB `gp3`, 1-day automated backups, KMS-encrypted), **available** |
 | Delivery | Immutable ECR digests pulled via `/opt/cadensy/deploy.sh` over AWS SSM (no SSH port 22 exposed) |
 | Operations | SSM Parameter Store (`/tripsync/backend/prod/*`), EC2 IAM Role (`cadensy-ec2-host-role`), start/stop standby controls |
 
@@ -111,7 +111,7 @@ flowchart TD
 | CI | [build-validation](../.github/workflows/build-validation.yml) | Validate source; documentation-only changes use the relative-link job |
 | Artifact | [backend images](../.github/workflows/artifact-backend-images.yml) | Publish runtime and migration images |
 | Artifact | [frontend images](../.github/workflows/artifact-frontend-images.yml) | Publish frontend image |
-| Release | [release-daily-v040](../.github/workflows/release-daily-v040.yml) | Single protected release entry point |
+| Release | [release-ec2](../.github/workflows/release-ec2.yml) | Single protected EC2 release entry point via SSM |
 | Acceptance | [public production E2E](../.github/workflows/operation-public-production-e2e.yml) | Separate public browser verification, not a deployment |
 
 All AWS mutation workflows must use `main` and the protected `Main` environment where specified. Artifact publication requires matching successful, non-skipped application CI, exact source SHA and main ancestry. Use digest-addressed artifacts; do not edit ECS task definitions manually. The [workflow inventory](../.github/workflows/README.md) owns the exact active contract.
@@ -191,7 +191,7 @@ ECR lifecycle protection is bounded: `keep-*` count 20, other tagged count 10, u
 | Operation | Approved entry point / reference |
 | --- | --- |
 | Start / stop / deploy EC2 host | [EC2 + Caddy migration runbook](EC2_CADDY_MIGRATION_2026-12-17.md) |
-| Release (legacy ECS V040) | [V040 release workflow](../.github/workflows/release-daily-v040.yml) |
+| Release (EC2 via SSM) | [EC2 release workflow](../.github/workflows/release-ec2.yml) |
 | Fixed cloud accounts | [Runbook](CLOUD_FIXED_ACCOUNTS_RUNBOOK.md) · [protected upsert workflow](../.github/workflows/cloud-fixed-accounts-upsert.yml) |
 | Obsolete demo data | [Protected demo purge workflow](../.github/workflows/cloud-demo-purge.yml) |
 | Historical ALB / ACM HTTPS | [Aliyun / ACM setup record (archived)](archive/CUSTOM_DOMAIN_HTTPS_RESULT.md) |

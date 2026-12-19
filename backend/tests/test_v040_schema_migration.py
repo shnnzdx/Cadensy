@@ -30,8 +30,21 @@ _POST_V040_COLUMNS = {
     "plan": {"workspace_cards_initialized", "planning_publication"},
     "plan_item": {"position_key", "card_version", "planning_evidence", "incoming_route"},
     "final_plan_approval": {"bound_plan_id"},
+    "preference": {
+        "hard_constraints_confirmation",
+        "hard_constraints_confirmed_at",
+        "interest_selections",
+        "budget_conversion_snapshot",
+    },
 }
-_POST_V040_TABLES = {"time_card", "workspace_presence", "planning_generation_run", "planning_generation_key"}
+_POST_V040_TABLES = {
+    "time_card",
+    "workspace_presence",
+    "planning_generation_run",
+    "planning_generation_key",
+    "destination_knowledge",
+    "fx_rate",
+}
 
 
 def _base_test_url():

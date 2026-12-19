@@ -151,6 +151,7 @@ def test_disabled_schema_and_sync_async_parity():
         schema = tools["update_planning_skeleton"].args_schema.model_json_schema()
         assert "activity_intents" not in str(schema)
         assert router.draft_progression is None
+        assert "self-paced visits" not in message
     fixture(driver=driver)
     sync = experiment.run("duration_gap", "C")
     asynchronous = experiment.run("duration_gap", "C", asynchronous=True)
@@ -197,3 +198,42 @@ def test_partial_semantic_projection_redacts_private_text():
     assert plan["review_only"] and "secret hobby" not in str(plan)
     assert plan["days"][0]["gaps"] == ["duration_missing"]
     assert out["result"].draft_itinerary is None
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("research", [False, True])
+def test_draft_first_guidance(asynchronous, research):
+    messages = []
+
+    def driver(tools, ws, router, life, message):
+        messages.append(message)
+
+    fixture(controlled=True, asynchronous=asynchronous, evidence_planning=research, driver=driver)
+    assert len(messages) == 1
+    assert "self-paced visits" in messages[0]
+    assert "estimated_duration_min" in messages[0]
+    assert "fixed tour length is unknown" in messages[0]
+
+
+def test_readiness_requires_same_day_placement_and_estimate():
+    from types import SimpleNamespace as Row
+    from app.agents.planner_agent.draft_progression import DraftProgression
+
+    events = []
+    controller = Row(ws=Row(entity_matches={}, evidence_store=Row(is_place_eligible=lambda pid: True)),
+                     event=lambda kind, **counts: events.append(counts))
+    place = Row(provenance=Row(verified=True), duration_min=None)
+    intent = Row(place_id="p", duration_source="model_estimate", estimated_duration_min=90,
+                 uncertainty="medium")
+    first = Row(day_date=1, candidate_place_ids=["p"], activity_intents=[])
+    second = Row(day_date=2, candidate_place_ids=[], activity_intents=[intent])
+    problem = Row(brief=Row(planned_dates=[1, 2]), skeleton=Row(days=[first, second]),
+                  places={"p": place}, decisions={"p": "selected"})
+    assert DraftProgression.scheduling_inputs(controller, problem)[2] == set()
+    assert events[-1]["missing_duration"] == 1
+    first.candidate_place_ids.clear()
+    assert DraftProgression.scheduling_inputs(controller, problem)[2] == set()
+    assert events[-1]["missing_placement"] == 1 and events[-1]["missing_duration"] == 0
+    second.candidate_place_ids.append("p")
+    assert DraftProgression.scheduling_inputs(controller, problem)[2] == {"p"}
+    assert place.duration_min is None

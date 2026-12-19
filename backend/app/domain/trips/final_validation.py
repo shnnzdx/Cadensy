@@ -8,11 +8,20 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...db.models import Plan, PlanItem, TimeCard, Trip, Preference, TripMembership
+from ...db.models import MemberConstraint, MemberConstraintPrivate, Plan, PlanItem, TimeCard, Trip, Preference, TripMembership
+from ..destination_knowledge.fx import resolve_effective_budget_for_trip
 from ..membership_policy import current_participant_membership_clause
 from ..plans.published_evidence import published_cost_bounds, current_route, current_opening_status
 from ...agents.planner_agent.contracts import OpeningHoursStatus
 from ..constraints.engine import SAFE_TEXT, violates
+from .probing_defense import (
+    CATEGORY_AVAILABILITY,
+    CATEGORY_BUDGET,
+    DEFAULT_PROBING_TRACKER,
+    PROBING_MITIGATED_MESSAGE,
+    feasible_alternative_for_category,
+    public_category_for_code,
+)
 from ..constraints.types import (
     ConstraintKind,
     Importance,
@@ -42,7 +51,8 @@ ISSUE_TEXT = {
     "time_without_activity": "A time card does not have a paired activity.",
     "missing_duration_evidence": "An activity duration is unknown, so this schedule cannot be fully checked.",
     "walking_distance_unknown": "Required walking-distance evidence is not available for this trip.",
-    "required_budget_exceeded": "The current itinerary exceeds a required budget.",
+    "required_budget_exceeded": "The current itinerary falls outside the group budget range.",
+    "required_budget_currency_unverified": "A required budget in another currency cannot be verified with current exchange rates.",
     "route_evidence_unavailable": "Current travel time between activities cannot be verified.",
     "place_closed": "An activity falls outside its verified opening hours.",
     "opening_hours_unverified": "Required opening hours cannot be verified for this activity.",
@@ -56,7 +66,13 @@ ISSUE_TEXT = {
 }
 
 
-def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, object]:
+def validate_current_plan(
+    db: Session,
+    trip: Trip,
+    plan: Plan,
+    *,
+    actor_membership_id: str | None = None,
+) -> dict[str, object]:
     """Validate current persisted cards and known facts; never inspect UI overlays."""
 
     activities = list(
@@ -96,6 +112,10 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
             "affected_card_ids": list(normalized_ids),
             "message": message or ISSUE_TEXT[code],
         }
+        category = public_category_for_code(code)
+        if category is not None:
+            issue["category"] = category
+            issue["suggested_alternative"] = feasible_alternative_for_category(category)
         if day_date is not None:
             issue["day_date"] = day_date
         issues.append(issue)
@@ -196,11 +216,18 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
             TripMembership.trip_id == trip.id, current_participant_membership_clause(),
             Preference.submitted_at.is_not(None), Preference.maximum_budget.is_not(None))))
         required_budget = required_budget or bool(prefs)
-        ceilings = [(p.maximum_budget, p.currency) for p in prefs] + [
-            (c.params.get("max_total_per_person"), plan.currency) for c in constraints
-            if c.kind is ConstraintKind.BUDGET_CEILING]
+        ceilings: list[tuple[float | None, str, bool]] = []
+        for p in prefs:
+            eff = resolve_effective_budget_for_trip(db, p, plan.currency)
+            if eff.conversion_status == "unresolved" or eff.maximum_budget is None:
+                add_issue("required_budget_currency_unverified", "blocking")
+            else:
+                ceilings.append((float(eff.maximum_budget), plan.currency, True))
+        for c in constraints:
+            if c.kind is ConstraintKind.BUDGET_CEILING:
+                ceilings.append((c.params.get("max_total_per_person"), plan.currency, True))
         unknown_budget = False
-        for ceiling, currency in ceilings:
+        for ceiling, currency, _verified in ceilings:
             if currency != plan.currency or ceiling is None:
                 unknown_budget = True
             elif lower is not None and lower > ceiling:
@@ -231,6 +258,19 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
                 elif walking is not None:
                     walking += distance / 1000
             walk_by_day[day] = walking
+    if not plan.planning_publication:
+        submitted_max_prefs = list(db.scalars(select(Preference).join(TripMembership,
+            TripMembership.id == Preference.trip_membership_id).where(
+            TripMembership.trip_id == trip.id, current_participant_membership_clause(),
+            Preference.submitted_at.is_not(None), Preference.maximum_budget.is_not(None))))
+        if submitted_max_prefs:
+            required_budget = True
+            for p in submitted_max_prefs:
+                eff = resolve_effective_budget_for_trip(db, p, plan.currency)
+                if eff.conversion_status == "unresolved" or eff.maximum_budget is None:
+                    add_issue("required_budget_currency_unverified", "blocking")
+                elif total is not None and total > float(eff.maximum_budget):
+                    add_issue("required_budget_exceeded", "blocking")
     if required_budget and total is None and not plan.planning_publication:
         add_issue(
             "trip_total_unknown",
@@ -368,6 +408,25 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
     )
     blocking = [row for row in issues if row["severity"] == "blocking"]
     warnings = [row for row in issues if row["severity"] == "warning"]
+    probing_mitigated = False
+    if actor_membership_id is not None and blocking:
+        mitigated_categories: set[str] = set()
+        for cat in sorted({str(row["category"]) for row in blocking if row.get("category")}):
+            probe_result = DEFAULT_PROBING_TRACKER.record_check(
+                trip_id=trip.id,
+                actor_membership_id=actor_membership_id,
+                category=cat,
+                blocked=True,
+                has_category_constraint=True,
+            )
+            if probe_result.probing_mitigated:
+                mitigated_categories.add(cat)
+        if mitigated_categories:
+            probing_mitigated = True
+            for row in blocking:
+                if row.get("category") in mitigated_categories:
+                    row["message"] = PROBING_MITIGATED_MESSAGE
+                    row["probing_mitigated"] = True
     missing = [
         row
         for row in blocking
@@ -381,7 +440,7 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
             "dietary_evidence_missing",
         }
     ]
-    return {
+    result: dict[str, object] = {
         "plan_id": plan.id,
         "itinerary_revision": plan.itinerary_revision,
         "validation_status": "blocked" if blocking else "passed",
@@ -391,6 +450,9 @@ def validate_current_plan(db: Session, trip: Trip, plan: Plan) -> dict[str, obje
         "missing_required_evidence": missing,
         "validated_at": datetime.now(timezone.utc).isoformat(),
     }
+    if probing_mitigated:
+        result["probing_mitigated"] = True
+    return result
 
 
 def export_projection(db: Session, plan: Plan) -> tuple[WorkspaceProjection, list[PlanItem], list[TimeCard]]:
@@ -411,3 +473,220 @@ def export_projection(db: Session, plan: Plan) -> tuple[WorkspaceProjection, lis
         ).all()
     )
     return project_workspace(time_cards, activities, plan_id=plan.id), activities, time_cards
+
+
+def validate_my_constraints(
+    db: Session, trip: Trip, plan: Plan | None, membership: TripMembership
+) -> dict[str, object]:
+    """Authorized private self-view: return ONLY the calling member's own triggered constraints.
+
+    Strictly scoped to membership.id (Organizer has zero extra access to others' constraints).
+    """
+    if plan is None:
+        return {"plan_id": None, "triggered_constraints": []}
+
+    activities = list(
+        db.scalars(
+            select(PlanItem)
+            .where(PlanItem.plan_id == plan.id, PlanItem.settledness != "removed")
+            .order_by(PlanItem.day_date, PlanItem.position_key, PlanItem.id)
+        ).all()
+    )
+    time_cards = list(
+        db.scalars(
+            select(TimeCard)
+            .where(TimeCard.plan_id == plan.id)
+            .order_by(TimeCard.day_date, TimeCard.position_key, TimeCard.id)
+        ).all()
+    )
+    projection = project_workspace(time_cards, activities, plan_id=plan.id)
+    activities_by_id = {item.id: item for item in activities}
+    time_by_id = {card.id: card for card in time_cards}
+
+    triggered: list[dict[str, object]] = []
+    trip_currency = (plan.currency or trip.currency or "USD").strip().upper()
+    total = plan.estimated_total_per_person
+    if plan.planning_publication:
+        lower, upper, _ = published_cost_bounds(activities, projection, trip_currency)
+        effective_total = lower if lower is not None else upper
+    else:
+        effective_total = total
+
+    my_pref = db.scalar(
+        select(Preference).where(Preference.trip_membership_id == membership.id)
+    )
+    if my_pref is not None and my_pref.submitted_at is not None:
+        if my_pref.maximum_budget is not None and my_pref.maximum_budget >= 0:
+            eff = resolve_effective_budget_for_trip(db, my_pref, trip_currency)
+            if eff.conversion_status == "unresolved" or eff.maximum_budget is None:
+                triggered.append(
+                    {
+                        "source": "preference_budget",
+                        "category": CATEGORY_BUDGET,
+                        "code": "required_budget_currency_unverified",
+                        "my_limit": float(my_pref.maximum_budget),
+                        "currency": (my_pref.currency or trip_currency).strip().upper(),
+                        "message": (
+                            f"Your maximum budget ({my_pref.maximum_budget:g} "
+                            f"{(my_pref.currency or trip_currency).strip().upper()}) "
+                            f"cannot currently be verified in {trip_currency}."
+                        ),
+                    }
+                )
+            elif effective_total is not None and effective_total > float(eff.maximum_budget):
+                triggered.append(
+                    {
+                        "source": "preference_budget",
+                        "category": CATEGORY_BUDGET,
+                        "code": "required_budget_exceeded",
+                        "my_limit": float(my_pref.maximum_budget),
+                        "effective_limit_in_trip_currency": float(eff.maximum_budget),
+                        "currency": (my_pref.currency or trip_currency).strip().upper(),
+                        "trip_currency": trip_currency,
+                        "plan_total": float(effective_total),
+                        "message": (
+                            f"The current plan exceeds your personal maximum budget of "
+                            f"{float(eff.maximum_budget):g} {trip_currency}."
+                        ),
+                    }
+                )
+        if my_pref.available_start_date is not None or my_pref.available_end_date is not None:
+            for item in activities:
+                out_of_window = (
+                    my_pref.available_start_date is not None
+                    and item.day_date < my_pref.available_start_date
+                ) or (
+                    my_pref.available_end_date is not None
+                    and item.day_date > my_pref.available_end_date
+                )
+                if out_of_window:
+                    triggered.append(
+                        {
+                            "source": "preference_availability",
+                            "category": CATEGORY_AVAILABILITY,
+                            "code": "date_range",
+                            "item_id": item.id,
+                            "day_date": item.day_date.isoformat(),
+                            "my_available_start": (
+                                my_pref.available_start_date.isoformat()
+                                if my_pref.available_start_date
+                                else None
+                            ),
+                            "my_available_end": (
+                                my_pref.available_end_date.isoformat()
+                                if my_pref.available_end_date
+                                else None
+                            ),
+                            "message": (
+                                f"Activity on {item.day_date.isoformat()} falls outside your "
+                                "personal availability window."
+                            ),
+                        }
+                    )
+
+    my_constraints = list(
+        db.scalars(
+            select(MemberConstraint)
+            .where(
+                MemberConstraint.trip_membership_id == membership.id,
+                MemberConstraint.importance == Importance.REQUIRED.value,
+            )
+            .order_by(MemberConstraint.created_at, MemberConstraint.id)
+        ).all()
+    )
+    from ..plans.classification import _constraint_params
+    from ..constraints.types import Constraint
+
+    for row in my_constraints:
+        private = db.get(MemberConstraintPrivate, row.id)
+        domain_constraint = Constraint(
+            id=row.id,
+            membership_id=row.trip_membership_id,
+            kind=ConstraintKind(row.kind),
+            importance=Importance.REQUIRED,
+            params=_constraint_params(row),
+        )
+        category = public_category_for_code(row.kind)
+        if domain_constraint.kind is ConstraintKind.BUDGET_CEILING:
+            sample = activities[0] if activities else None
+            if sample is not None:
+                view = ItemView(
+                    id=sample.id,
+                    day_date=sample.day_date,
+                    start_hour=sample.start_hour,
+                    duration_min=sample.duration_min,
+                    price_per_person=sample.price_per_person,
+                    tags=frozenset(sample.tags or ()),
+                    dietary_tags=frozenset(sample.dietary_tags or ()),
+                    is_meal=sample.is_meal,
+                    settledness=Settledness(sample.settledness),
+                )
+                change = ProposedChange(
+                    before=view,
+                    after=view,
+                    day_walk_km_after=None,
+                    trip_total_after=effective_total,
+                    requested_by_membership_id=membership.id,
+                )
+                if violates(domain_constraint, change):
+                    triggered.append(
+                        {
+                            "source": "member_constraint",
+                            "constraint_id": row.id,
+                            "category": category,
+                            "code": row.kind,
+                            "params": dict(row.params or {}),
+                            "original_text": private.original_text if private else "",
+                            "message": "The current plan exceeds your personal budget constraint.",
+                        }
+                    )
+            continue
+
+        for entry in projection.activities:
+            item = activities_by_id.get(entry.activity_card_id)
+            if item is None:
+                continue
+            time_card = time_by_id.get(entry.time_card_id or "")
+            start_hour = (
+                float(time_card.time_value)
+                if time_card is not None
+                else item.start_hour
+            )
+            view = ItemView(
+                id=item.id,
+                day_date=item.day_date,
+                start_hour=start_hour,
+                duration_min=item.duration_min,
+                price_per_person=item.price_per_person,
+                tags=frozenset(item.tags or ()),
+                dietary_tags=frozenset(item.dietary_tags or ()),
+                is_meal=item.is_meal,
+                settledness=Settledness(item.settledness),
+            )
+            change = ProposedChange(
+                before=view,
+                after=view,
+                day_walk_km_after=None,
+                trip_total_after=effective_total,
+                requested_by_membership_id=membership.id,
+            )
+            if violates(domain_constraint, change):
+                triggered.append(
+                    {
+                        "source": "member_constraint",
+                        "constraint_id": row.id,
+                        "category": category,
+                        "code": row.kind,
+                        "item_id": item.id,
+                        "day_date": item.day_date.isoformat(),
+                        "params": dict(row.params or {}),
+                        "original_text": private.original_text if private else "",
+                        "message": f"Activity conflicts with your personal {row.kind.replace('_', ' ')} requirement.",
+                    }
+                )
+
+    return {
+        "plan_id": plan.id,
+        "itinerary_revision": plan.itinerary_revision,
+        "triggered_constraints": triggered,
+    }

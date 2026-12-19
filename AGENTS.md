@@ -25,7 +25,8 @@ share the local disposable-PostgreSQL safety contract: run
 ## Canonical sources
 
 - Product source: `frontend/`, `trip/`, `backend/`, and `shared/`.
-- Current contracts and task evidence: `application_docs/`.
+- Current application contracts and non-Planner task evidence: `application_docs/`.
+- Planner engineering phases, tasks, acceptance evidence and handoffs: `AI_enhanced/next-generation-agent/`.
 - Product AI runtime (not coding-agent policy): `AI.md`,
   `AI_enhanced/README.md`, and `backend/app/agents/AI_AGENT_SUMMARY.md`.
 - Generated copies are not source: `frontend/dist/`, `trip/dist/`, and
@@ -60,9 +61,10 @@ that needs browser evidence. Never use production data or credentials for it.
 Agents may not merge, deploy, spend money, perform destructive cleanup, or
 change production infrastructure without explicit Owner authorization.
 
-Keep current contracts current in the same change. Put task records in
-`application_docs/tasks/`, architecture in `application_docs/architecture/`,
-and historical material in the established archive. Preserve evidence; do not
+Keep current contracts current in the same change. Put application task records in
+`application_docs/tasks/`, application architecture in `application_docs/architecture/`,
+and Planner-specific engineering records in `AI_enhanced/next-generation-agent/`.
+Keep historical material in the established archive. Preserve evidence; do not
 rewrite it to imply a newer state.
 ## GitHub Presentation
 

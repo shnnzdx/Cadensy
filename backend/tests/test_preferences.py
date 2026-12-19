@@ -101,7 +101,7 @@ def test_the_member_list_never_carries_wording_or_params(db, full_trip):
     """名单只回答"交没交"，绝不回答"交了什么"。"""
     secret = "Chemo makes mornings impossible"
     _add(db, full_trip["me"], "time_window", {"earliest_hour": 9.0}, text=secret)
-    pref.save_mine(db, full_trip["me"], pref.PreferenceData())
+    pref.save_mine(db, full_trip["me"], pref.PreferenceData(hard_constraints_confirmation="none"))
 
     blob = repr(pref.list_members(db, full_trip["members"][1]))
 
@@ -116,7 +116,7 @@ def test_the_member_list_never_carries_wording_or_params(db, full_trip):
 def test_saving_preferences_marks_you_as_submitted(db, full_trip):
     assert full_trip["me"].status != "preferences_submitted"
 
-    pref.save_mine(db, full_trip["me"], pref.PreferenceData())
+    pref.save_mine(db, full_trip["me"], pref.PreferenceData(hard_constraints_confirmation="none"))
 
     assert full_trip["me"].status == "preferences_submitted"
     roster = pref.list_members(db, full_trip["me"])
@@ -134,7 +134,7 @@ def test_saving_preferences_flags_but_does_not_rewrite_the_current_plan(db, full
     pref.save_mine(
         db,
         full_trip["me"],
-        pref.PreferenceData(top_interests=("nature", "history")),
+        pref.PreferenceData(top_interests=("nature", "history"), hard_constraints_confirmation="none"),
     )
 
     after = {
@@ -150,7 +150,7 @@ def test_ideal_budget_cannot_exceed_maximum_and_does_not_save(db, full_trip):
         pref.save_mine(
             db,
             full_trip["me"],
-            pref.PreferenceData(ideal_budget=800, maximum_budget=500),
+            pref.PreferenceData(ideal_budget=800, maximum_budget=500, hard_constraints_confirmation="none"),
         )
 
     assert str(caught.value) == "ideal_budget_exceeds_maximum"
@@ -170,7 +170,7 @@ def test_ideal_budget_cannot_exceed_maximum_and_does_not_save(db, full_trip):
     saved = pref.save_mine(
         db,
         full_trip["me"],
-        pref.PreferenceData(ideal_budget=500, maximum_budget=500),
+        pref.PreferenceData(ideal_budget=500, maximum_budget=500, hard_constraints_confirmation="none"),
     )
     assert saved["preference"]["ideal_budget"] == 500
     assert saved["preference"]["maximum_budget"] == 500
@@ -185,8 +185,8 @@ def test_edit_preferences_after_plan_keeps_items_and_decision_state(db, full_tri
         for item in db.scalars(select(PlanItem).where(PlanItem.plan_id == plan.id))
     }
 
-    pref.save_mine(db, full_trip["me"], pref.PreferenceData(ideal_budget=100, maximum_budget=200))
-    pref.save_mine(db, full_trip["me"], pref.PreferenceData(ideal_budget=150, maximum_budget=250))
+    pref.save_mine(db, full_trip["me"], pref.PreferenceData(ideal_budget=100, maximum_budget=200, hard_constraints_confirmation="none"))
+    pref.save_mine(db, full_trip["me"], pref.PreferenceData(ideal_budget=150, maximum_budget=250, hard_constraints_confirmation="none"))
 
     after = {
         item.id: (item.title, item.start_hour, item.settledness)
@@ -209,7 +209,7 @@ def test_top_interests_are_capped_at_three(db, full_trip):
     """什么都想要等于没有偏好。"""
     saved = pref.save_mine(
         db, full_trip["me"],
-        pref.PreferenceData(top_interests=("food", "art", "nature", "nightlife")),
+        pref.PreferenceData(top_interests=("food", "art", "nature", "nightlife"), hard_constraints_confirmation="none"),
     )
     assert len(saved["preference"]["top_interests"]) == 3
 

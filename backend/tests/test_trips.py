@@ -899,6 +899,7 @@ def test_preference_dates_are_saved_and_read_back(
             "preferred_end_date": end.isoformat(),
             "available_start_date": start.isoformat(),
             "available_end_date": end.isoformat(),
+            "hard_constraints_confirmation": "none",
         },
     )
     assert saved.status_code == 200
@@ -938,6 +939,7 @@ def test_preference_dates_outside_trip_window_are_rejected_for_any_role(
                 "preferred_end_date": end.isoformat(),
                 "available_start_date": start.isoformat(),
                 "available_end_date": (end + timedelta(days=1)).isoformat(),
+                "hard_constraints_confirmation": "none",
             },
         )
 
@@ -963,6 +965,7 @@ def test_foreign_preference_path_is_rejected_instead_of_using_my_trip(
             "preferred_end_date": end.isoformat(),
             "available_start_date": start.isoformat(),
             "available_end_date": end.isoformat(),
+            "hard_constraints_confirmation": "none",
         },
     )
     read = client.get(

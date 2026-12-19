@@ -76,12 +76,13 @@ def test_safe_context_cannot_carry_identity_or_wording():
 
 
 def test_safe_context_still_says_enough_to_be_useful():
-    """脱敏不能脱到没信息 —— 模型要知道被什么挡住了、影响几个人。"""
+    """脱敏不能脱到没信息 —— 模型要知道被什么类别挡住了，但绝不泄露私有成员计数。"""
     ctx = base.safe_context(_verdict())
 
     assert ctx.path == "confirm"
     assert any("required" in blocked.lower() for blocked in ctx.blocked_by)
-    assert ctx.affected_counts == (1,)
+    assert not hasattr(ctx, "affected_counts")
+    assert "affects 1 member" not in ctx.as_prompt_block().lower()
     assert "time window" in ctx.findings[0].lower()
 
 

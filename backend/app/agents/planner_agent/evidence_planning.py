@@ -246,29 +246,14 @@ class EvidencePlanning(DraftProgression):
                     return
                 problem = self.problem()
                 original = w.draft_itinerary
-                required = {m.matched_place_id for m in w.entity_matches.values() if m.navigable}
-                intended = {i.place_id for d in (problem.skeleton.days if problem.skeleton else ())
-                            for i in d.activity_intents}
-                allowed = (required | intended | {p for p, s in problem.decisions.items() if s == "selected"}) & set(problem.places)
-                allowed = {p for p in allowed if problem.decisions.get(p) != "discarded"
-                           and w.evidence_store.is_place_eligible(p) and problem.places[p].provenance.verified}
-                if len(problem.brief.planned_dates) > 1:
-                    assigned = {p for d in (problem.skeleton.days if problem.skeleton else ())
-                                if d.day_date in problem.brief.planned_dates for p in d.candidate_place_ids}
-                    allowed &= assigned
-                supported = {p for p in allowed if (type(problem.places[p].duration_min) is int
-                    and problem.places[p].duration_min > 0) or any(i.place_id == p and
-                    type(i.estimated_duration_min) is int and 15 <= i.estimated_duration_min <= 480
-                    and i.duration_source == "model_estimate" and i.uncertainty in {"low", "medium", "high"}
-                    for d in (problem.skeleton.days if problem.skeleton else ()) for i in d.activity_intents)}
+                required, allowed, supported = self.scheduling_inputs(problem)
                 token = self.scheduling_token(problem, allowed)
-            self.event("readiness", supported=len(supported), missing_duration=len(allowed - supported))
             if not self.authorized():
                 self.defer(token, "authorization_unavailable")
                 self.termination = "authorization_unavailable"
                 return
             if not supported:
-                self.defer(token, "duration_or_placement_missing")
+                self.defer(token, "duration_missing" if allowed else "placement_or_entity_missing")
             else:
                 def validate(draft):
                     rebound = replace(draft, optimization_source_fingerprint=problem.fingerprint) if (

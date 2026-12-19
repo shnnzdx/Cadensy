@@ -21,9 +21,14 @@ Start with [repository rules](../AGENTS.md), [documentation rules](AGENTS.md), [
 
 ## Task homes
 
+Planner-specific engineering, historical PA-03/04 tasks and acceptance evidence are maintained in the [Planner AI engineering task archive](../AI_enhanced/next-generation-agent/tasks/README.md). Application-wide contracts and other tasks remain here.
+
 | Task | Recorded status |
 | --- | --- |
+| [Architecture north star](tasks/architecture-north-star/README.md) | Proposed pre-launch priorities, pilot metrics and criteria for future changes |
 | [Collaborative Workspace V2](tasks/collaborative-workspace-v2/README.md) | CW-00–07 merged; maintenance; release readiness and deployment not established |
+| [Application Stability](tasks/application-stability/README.md) | Task 01 closed; AS-01–04 merged; 8 fixed, BUG-06 deferred; deployment not established |
+| [Preference Experience V2](tasks/preference-experience-v2/README.md) | Design 01–06 Owner-confirmed; technical design and implementation pending |
 | [Governed realtime collaboration](tasks/governed-realtime-collaboration/README.md) | v0.3.5 closed |
 | [Lean architecture](tasks/lean-architecture-v040/README.md) | v0.4.0 closed; single PydanticAI Chat Runtime |
 | [Product-wide visual unification](tasks/product-wide-visual-unification/README.md) | v0.4.1; [frontend release record](tasks/product-wide-visual-unification/archive/2026-12-11-frontend-experience-upgrade-release.md) |

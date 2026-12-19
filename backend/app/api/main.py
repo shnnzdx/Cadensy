@@ -56,10 +56,16 @@ from ..domain.plans import direct_edits
 from ..domain.plans import item_approvals
 from ..domain.plans import generator as plan_generator
 from ..domain.preferences import reminders as preference_reminders
+from ..domain.destination_knowledge import (
+    get_destination_knowledge_for_trip,
+    seed_destination_knowledge,
+    seed_fx_rates,
+)
 from ..domain.preferences import service as pref_service
 from ..domain.analytics.activation import InviteOpenContext
 from ..domain.trips import final_plan as final_plan_service
-from ..domain.trips.final_validation import export_projection
+from ..domain.trips.final_validation import export_projection, validate_current_plan, validate_my_constraints
+from ..domain.trips.probing_defense import public_finding_payload
 from ..domain.trips.final_export import activity_cost_label
 from ..domain.trips import service as trip_service
 from ..observability.invite_access_log import install_invite_access_log_redaction
@@ -128,6 +134,14 @@ async def lifespan(app: FastAPI):
         app.state.generation_runner = generation_runner
         generation_task = asyncio.create_task(generation_runner.serve())
     task = None
+    if os.getenv("CADENSY_SKIP_PUBLIC_KNOWLEDGE_SEED") != "1":
+        try:
+            with SessionLocal() as seed_db:
+                seed_destination_knowledge(seed_db)
+                seed_fx_rates(seed_db)
+                seed_db.commit()
+        except Exception:  # noqa: BLE001 - never block boot if tables are not migrated yet
+            pass
     if os.getenv("DISABLE_SCHEDULER") != "1":
         task = scheduler.start(app)
     try:
@@ -553,6 +567,15 @@ class CardOperationsRequest(BaseModel):
     operations: list[CardOperationRequest] = Field(min_length=1, max_length=50)
 
 
+class InterestSelectionRequest(BaseModel):
+    kind: str = Field(pattern="^(destination_experience|general|custom)$")
+    experience_id: str | None = None
+    semantic_key: str | None = None
+    label: str = ""
+    parent_categories: list[str] = Field(default_factory=list)
+    destination_key: str | None = None
+
+
 class PreferenceRequest(BaseModel):
     preferred_start_date: date | None = None
     preferred_end_date: date | None = None
@@ -560,12 +583,14 @@ class PreferenceRequest(BaseModel):
     available_end_date: date | None = None
     ideal_budget: float | None = Field(default=None, ge=0)
     maximum_budget: float | None = Field(default=None, ge=0)
-    currency: str = Field(default="USD", min_length=1, max_length=8)
+    currency: str | None = Field(default=None, min_length=1, max_length=8)
     budget_visibility: str = Field(
-        default="planning_only", pattern="^(planning_only|organizer|everyone)$"
+        default="planning_only", pattern="^(planning_only|everyone)$"
     )
     travel_style: str | None = None
     top_interests: list[str] = Field(default_factory=list)
+    interest_selections: list[InterestSelectionRequest] | None = None
+    hard_constraints_confirmation: str | None = None
 
 
 class ConstraintRequest(BaseModel):
@@ -577,13 +602,16 @@ class ConstraintRequest(BaseModel):
     importance: str = Field(default="required", pattern="^(required|flexible)$")
     original_text: str = ""
     visibility: str = Field(
-        default="planning_only", pattern="^(planning_only|organizer|everyone)$"
+        default="planning_only", pattern="^(planning_only|everyone)$"
     )
 
 
 class ConstraintPatch(BaseModel):
     params: dict | None = None
     importance: str | None = Field(default=None, pattern="^(required|flexible)$")
+    visibility: str | None = Field(
+        default=None, pattern="^(planning_only|everyone)$"
+    )
 
 
 class ActivationShareRequest(BaseModel):
@@ -848,7 +876,14 @@ def _raise_direct_edit_error(exc: direct_edits.DirectEditError) -> None:
             },
         ) from exc
     if isinstance(exc, direct_edits.DirectEditBlocked):
-        raise HTTPException(409, {"code": exc.code, "message": exc.message}) from exc
+        detail: dict[str, object] = {"code": exc.code, "message": exc.message}
+        if exc.category is not None:
+            detail["category"] = exc.category
+        if exc.suggested_alternative is not None:
+            detail["suggested_alternative"] = exc.suggested_alternative
+        if exc.probing_mitigated:
+            detail["probing_mitigated"] = True
+        raise HTTPException(409, detail) from exc
     if isinstance(exc, direct_edits.DirectEditIdempotencyConflict):
         raise HTTPException(409, {"code": "idempotency_key_conflict"}) from exc
     raise HTTPException(422, {"code": "invalid_direct_edit", "message": str(exc)}) from exc
@@ -878,7 +913,7 @@ def _classification_out(verdict) -> dict:
             for c in verdict.checks
         ],
         "findings": [
-            {"code": f.code, "text": f.safe_text, "affected_count": f.affected_count}
+            public_finding_payload(f.code, f.safe_text)
             for f in verdict.findings
         ],
     }
@@ -2130,8 +2165,9 @@ def validate_final_plan(
             "validation_status": "pending_approval",
             "issues": [],
         }
-    validation = status.get("validation") or {}
+    validation = validate_current_plan(db, _trip, plan, actor_membership_id=me.id)
     validation["approval_complete"] = status["approval_complete"]
+    validation["self_view"] = validate_my_constraints(db, _trip, plan, me)["triggered_constraints"]
     return validation
 
 
@@ -2661,6 +2697,12 @@ def submit_card_operations(
         detail: dict[str, object] = {"code": exc.code, "message": str(exc)}
         if exc.current_version is not None:
             detail["current_version"] = exc.current_version
+        if exc.category is not None:
+            detail["category"] = exc.category
+        if exc.suggested_alternative is not None:
+            detail["suggested_alternative"] = exc.suggested_alternative
+        if exc.probing_mitigated:
+            detail["probing_mitigated"] = True
         raise HTTPException(409, detail) from exc
     except card_operations.CardIdempotencyConflict as exc:
         db.rollback()
@@ -2799,6 +2841,19 @@ def _protected_trip_error(exc: Exception) -> None:
     raise exc
 
 
+@app.get("/api/trips/{trip_id}/destination-knowledge")
+def get_trip_destination_knowledge(
+    trip_id: str,
+    member_currency: str | None = None,
+    me: TripMembership = Depends(current_membership),
+    db: Session = Depends(get_session),
+) -> dict:
+    trip = _require_scoped_trip(db, me, trip_id)
+    return get_destination_knowledge_for_trip(
+        db, trip, member_currency=member_currency
+    )
+
+
 @app.get("/api/trips/{trip_id}/preferences/me")
 def get_my_preferences(
     trip_id: str,
@@ -2812,6 +2867,18 @@ def get_my_preferences(
     return pref_service.read_mine(db, me)
 
 
+@app.get("/api/trips/{trip_id}/preferences/me/conflicts")
+def get_my_preference_conflicts(
+    trip_id: str,
+    me: TripMembership = Depends(current_membership),
+    db: Session = Depends(get_session),
+) -> dict:
+    """Authorized private self-view of ONLY the calling member's triggered constraints."""
+    trip = _require_scoped_trip(db, me, trip_id)
+    plan = current_plan_for_trip(db, trip.id)
+    return validate_my_constraints(db, trip, plan, me)
+
+
 @app.put("/api/trips/{trip_id}/preferences/me")
 def save_my_preferences(
     trip_id: str,
@@ -2820,12 +2887,28 @@ def save_my_preferences(
     db: Session = Depends(get_session),
 ) -> dict:
     _require_scoped_trip(db, me, trip_id)
+    payload = body.model_dump()
+    if payload.get("interest_selections") is not None:
+        payload["interest_selections"] = tuple(payload["interest_selections"])
+    payload["top_interests"] = tuple(payload.get("top_interests") or ())
     try:
         result = pref_service.save_mine(
-            db, me, pref_service.PreferenceData(**body.model_dump())
+            db, me, pref_service.PreferenceData(**payload)
         )
+    except pref_service.MembershipNotAuthorized as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except pref_service.PreferenceBudgetInvalid as exc:
-        raise HTTPException(400, "ideal_budget_exceeds_maximum") from exc
+        raise HTTPException(400, str(exc)) from exc
+    except (
+        pref_service.PreferenceConfirmationInvalid,
+        pref_service.PreferenceCurrencyInvalid,
+        pref_service.InvalidInterestSelection,
+        pref_service.InvalidVisibility,
+    ) as exc:
+        raise HTTPException(
+            422, {"code": exc.code, "message": str(exc)}
+        ) from exc
     except pref_service.PreferenceDateOutOfTripRange as exc:
         raise HTTPException(422, str(exc)) from exc
     db.commit()
@@ -2842,9 +2925,13 @@ def add_my_constraint(
     _require_scoped_trip(db, me, trip_id)
     try:
         row, conflicts = pref_service.add_constraint(db, me, **body.model_dump())
+    except pref_service.MembershipNotAuthorized as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except (
         pref_service.UnknownConstraintKind,
         pref_service.InvalidConstraintParams,
+        pref_service.InvalidVisibility,
     ) as exc:
         raise HTTPException(422, str(exc)) from exc
     db.commit()
@@ -2860,9 +2947,20 @@ def patch_my_constraint(
 ) -> dict:
     try:
         row, conflicts = pref_service.update_constraint(
-            db, me, constraint_id, params=body.params, importance=body.importance
+            db,
+            me,
+            constraint_id,
+            params=body.params,
+            importance=body.importance,
+            visibility=body.visibility,
         )
-    except pref_service.InvalidConstraintParams as exc:
+    except pref_service.MembershipNotAuthorized as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
+    except (
+        pref_service.InvalidConstraintParams,
+        pref_service.InvalidVisibility,
+    ) as exc:
         raise HTTPException(422, str(exc)) from exc
     except pref_service.NotYours as exc:
         raise HTTPException(404, str(exc)) from exc
@@ -2878,6 +2976,9 @@ def delete_my_constraint(
 ) -> dict:
     try:
         pref_service.delete_constraint(db, me, constraint_id)
+    except pref_service.MembershipNotAuthorized as exc:
+        db.rollback()
+        raise HTTPException(403, str(exc)) from exc
     except pref_service.NotYours as exc:
         raise HTTPException(404, str(exc)) from exc
     db.commit()

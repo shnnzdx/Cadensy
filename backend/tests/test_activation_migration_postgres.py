@@ -20,7 +20,7 @@ from tests._db_test_harness import quote_ident, require_safe_test_database_name
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 PARENT_REVISION = "b7d3a1e9c642"
 ACTIVATION_REVISION = "c8e1d4a90b27"
-CURRENT_ALEMBIC_HEAD = "c04c20261218"
+CURRENT_ALEMBIC_HEAD = "pe0220261218"
 
 
 def _migration_database_url() -> URL:
