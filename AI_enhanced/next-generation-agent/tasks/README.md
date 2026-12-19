@@ -2,9 +2,9 @@
 
 [Planner archive](../README.md) · [Design](../PLANNER_AGENT_DESIGN.md) · [Architect handoff](../HANDOFF.md)
 
-## Next proposed experiment
+## Latest experiment
 
-[PA-05E.4.2 — Visit duration decisions](pa05e42-duration-decision-ablation.md) · Offline preparation only. [Reviewed evidence through E.4.1 V2](../EVALUATION_EVIDENCE.md).
+[PA-05E.4.2 — Visit duration decisions](pa05e42-duration-decision-ablation.md) · Isolated screening complete. [Evidence through E.4.2](../EVALUATION_EVIDENCE.md).
 
 ## Earlier experiments
 
