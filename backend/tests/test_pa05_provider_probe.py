@@ -69,7 +69,9 @@ def test_probe_full_path_with_mock_http_only(tmp_path, monkeypatch):
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", respond)
     report = execute_probe(tmp_path / "probe", owner_authorized=True)
     assert report["status"] == "PASS"
-    assert len(report["http_events"]) == 8
+    # Run-scoped city boundary reuse eliminates the redundant 2nd Chicago geocode (1 geocode + 2 places + 1 details + 1 routing + 1 search + 1 fetch = 7).
+    assert len(report["http_events"]) == 7
+    assert sum(e["stage"] == "geocoding" for e in report["http_events"]) == 1
     assert all(stage["status"] == "PASS" for stage in report["stages"].values())
     saved = (tmp_path / "probe" / "report.json").read_text(encoding="utf-8")
     assert "synthetic-" not in saved and json.loads(saved)["llm_calls"] == 0
