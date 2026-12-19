@@ -4,7 +4,7 @@
 
 ## Current handoff · PA-05G.2.1 (offline discovery & shortlisting implemented)
 
-PA-05G.2.1 implemented reusable candidate discovery and preference-aware shortlisting ([candidate_discovery.py](../../backend/app/agents/planner_agent/candidate_discovery.py)), hardened required-vs-optional separation in [draft_progression.py](../../backend/app/agents/planner_agent/draft_progression.py), and verified `G21-A` through `G21-F` offline with independent synthetic Chicago & Lisbon fixtures ([pa05g2_1_discovery_offline_v1](../../backend/evals/reports/pa05g2_1_discovery_offline_v1/)). Production defaults remain unchanged; zero live LLM or provider calls were made. Next step after Architect review: PA-05G.2.2 comparing deterministic Arm B vs LLM semantic selection Arm C over the identical compact shortlist.
+PA-05G.2.1 implemented reusable candidate discovery and preference-aware shortlisting ([candidate_discovery.py](../../backend/app/agents/planner_agent/candidate_discovery.py)), hardened required-vs-optional precedence in [draft_progression.py](../../backend/app/agents/planner_agent/draft_progression.py), and verified `G21-A` through `G21-F` offline via an offline scheduling adapter ([pa05g2_1_discovery_offline_v1](../../backend/evals/reports/pa05g2_1_discovery_offline_v1/)). Production defaults remain unchanged; zero live LLM or provider calls were made. Next step after Architect review: PA-05G.2.2 wiring semantic selection through the established `DraftProgression` path and comparing deterministic Arm B vs LLM semantic selection Arm C over the identical compact shortlist.
 
 ## Prior handoff · PA-05G.2
 

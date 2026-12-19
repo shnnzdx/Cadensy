@@ -25,29 +25,50 @@
       "r1_diversity_top5": 0.7962,
       "candidate_quality_decision": [
         true,
-        "removed_safety_conflict"
+        "better_experience"
       ],
+      "before_validation_errors": [
+        "HARD_CONSTRAINT_UNVERIFIED_BUDGET"
+      ],
+      "after_validation_errors": [
+        "HARD_CONSTRAINT_UNVERIFIED_BUDGET"
+      ],
+      "unrouted_expansion_probe": {
+        "candidate_quality_decision": [
+          false,
+          "worse_task_coverage"
+        ],
+        "before_validation_errors": [
+          "HARD_CONSTRAINT_UNVERIFIED_BUDGET"
+        ],
+        "after_validation_errors": [
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "HARD_CONSTRAINT_UNVERIFIED_BUDGET"
+        ],
+        "dropped_in_scheduling": {
+          "chi:chicago_riverwalk": "rejected_by_candidate_quality:worse_task_coverage",
+          "chi:millennium_park": "rejected_by_candidate_quality:worse_task_coverage",
+          "chi:mca_museum": "rejected_by_candidate_quality:worse_task_coverage",
+          "chi:river_cruise_fixed": "fixed_duration_unknown"
+        }
+      },
       "funnel": {
         "retrieved": 15,
         "eligible": 10,
         "visible": 9,
-        "selected": 4,
-        "scheduled": 3,
-        "retained": 3,
+        "selected": 2,
+        "scheduled": 2,
+        "retained": 2,
         "selected_optional_ids": [
           "chi:chicago_riverwalk",
-          "chi:millennium_park",
-          "chi:mca_museum",
-          "chi:river_cruise_fixed"
+          "chi:millennium_park"
         ],
         "retained_optional_ids": [
           "chi:millennium_park",
-          "chi:mca_museum",
           "chi:chicago_riverwalk"
         ],
-        "dropped_in_scheduling": {
-          "chi:river_cruise_fixed": "fixed_duration_unknown"
-        },
+        "dropped_in_scheduling": {},
         "rejected_before_shortlist": [
           {
             "place_id": "chi:arch_center",
@@ -260,6 +281,8 @@
       }
     },
     "G21-D": {
+      "explicit_cap_override": null,
+      "inferred_relaxed_pace_cap": 2,
       "activities_per_day": [
         2,
         2
@@ -269,7 +292,10 @@
         180,
         180
       ],
-      "has_intentional_open_time": true,
+      "unscheduled_window_minutes_per_day": [
+        480,
+        480
+      ],
       "funnel": {
         "retrieved": 15,
         "eligible": 13,
@@ -372,13 +398,14 @@
         "lis:timeout_market"
       ],
       "optional_jaccard_overlap": 0.1,
-      "identical_shortlist_top4_user_a": [
+      "fixed_eligible_pool_comparison_note": "Re-ranks identical shared eligible pool by User A vs User B preference scores; identical-shortlist model selection replay is reserved for PA-05G.2.2.",
+      "fixed_eligible_pool_top4_user_a": [
         "lis:carmo_convent",
         "lis:baixa_pombaline",
         "lis:guided_tile_workshop",
         "lis:tile_museum"
       ],
-      "identical_shortlist_top4_user_b": [
+      "fixed_eligible_pool_top4_user_b": [
         "lis:miradouro_santa_luzia",
         "lis:alfama_lanes",
         "lis:miradouro_graca",
@@ -390,7 +417,42 @@
     "G21-F": {
       "shortlist_empty": true,
       "selected_optional_empty": true,
+      "optimization_status": "preserved_existing_no_optional_selection",
       "existing_draft_preserved": true,
+      "preserved_signature_before": {
+        "activities": [
+          {
+            "day_date": "2027-05-15",
+            "place_id": "chi:art_institute",
+            "start_hour": 10.0,
+            "duration_min": 150
+          },
+          {
+            "day_date": "2027-05-16",
+            "place_id": "chi:arch_center",
+            "start_hour": 9.0,
+            "duration_min": 120
+          }
+        ],
+        "protected_commitments": []
+      },
+      "preserved_signature_after": {
+        "activities": [
+          {
+            "day_date": "2027-05-15",
+            "place_id": "chi:art_institute",
+            "start_hour": 10.0,
+            "duration_min": 150
+          },
+          {
+            "day_date": "2027-05-16",
+            "place_id": "chi:arch_center",
+            "start_hour": 9.0,
+            "duration_min": 120
+          }
+        ],
+        "protected_commitments": []
+      },
       "funnel": {
         "retrieved": 15,
         "eligible": 9,

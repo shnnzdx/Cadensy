@@ -848,12 +848,14 @@ def deterministic_select_optional_candidates(
     brief: TripPlanningBrief,
     discovery: DiscoveryResult,
     required_anchors: Sequence[PlaceEvidence] = (),
+    existing_draft: Any = None,
     max_per_day_override: int | None = None,
     default_self_paced_min: int = 90,
 ) -> tuple[dict[date, list[tuple[str, ActivityIntent]]], tuple[str, ...]]:
     """Deterministic baseline selector (Arm B) respecting pace caps and duration safety.
 
-    - Assigns required anchors first across planned dates.
+    - Preserves existing anchor dates and durations from ``existing_draft`` when supplied.
+    - Otherwise assigns required anchors across planned dates.
     - Fills remaining daily capacity (capped by pace or ``max_per_day_override``)
       from ``discovery.shortlist`` in ranked order, skipping fixed-duration-unknown
       places for scheduling (while still allowing them to be logged).
@@ -870,12 +872,27 @@ def deterministic_select_optional_candidates(
     }
     day_intents: dict[date, list[tuple[str, ActivityIntent]]] = {d: [] for d in dates}
 
-    # 1. Place required anchors across days (balanced)
+    existing_anchor_info: dict[str, tuple[date, int | None, str | None]] = {}
+    if existing_draft is not None:
+        for d_obj in existing_draft.days:
+            for act in d_obj.activities:
+                existing_anchor_info[act.place_id] = (
+                    d_obj.day_date, act.duration_min, act.duration_uncertainty
+                )
+
+    # 1. Place required anchors across days (preserving existing draft day & duration if present)
     for idx, anchor in enumerate(required_anchors):
-        d = dates[idx % len(dates)]
-        est = None if anchor.duration_min is not None else (
-            None if getattr(anchor, "duration_type", "unknown") == "fixed" else default_self_paced_min
-        )
+        prior = existing_anchor_info.get(anchor.place_id)
+        d = prior[0] if (prior is not None and prior[0] in day_intents) else dates[idx % len(dates)]
+        if anchor.duration_min is not None:
+            est = None
+        elif getattr(anchor, "duration_type", "unknown") == "fixed":
+            est = None
+        elif prior is not None and prior[1] is not None:
+            est = prior[1]
+        else:
+            est = default_self_paced_min
+        unc = (prior[2] if (prior is not None and prior[2] in {"low", "medium", "high"}) else "medium")
         day_intents[d].append((
             anchor.place_id,
             ActivityIntent(
@@ -883,7 +900,7 @@ def deterministic_select_optional_candidates(
                 purpose="Required trip anchor",
                 priority=3,
                 estimated_duration_min=est,
-                uncertainty="medium",
+                uncertainty=unc,
             ),
         ))
         day_counts[d] += 1
@@ -932,7 +949,7 @@ def deterministic_select_optional_candidates(
 
 @dataclass(frozen=True)
 class ScheduledDiscoveryResult:
-    """Result of integrating discovered optional candidates into the existing scheduler & validator."""
+    """Result of the PA-05G.2.1 offline scheduling adapter."""
 
     draft: Any  # DraftItinerary | None
     validation: Any  # ValidationReport
@@ -943,6 +960,8 @@ class ScheduledDiscoveryResult:
     retained_optional_ids: tuple[str, ...]
     dropped_optional_reasons: dict[str, str]
     rejected_unapproved_ids: tuple[str, ...]
+    before_validation_errors: tuple[str, ...] = ()
+    after_validation_errors: tuple[str, ...] = ()
 
 
 def schedule_discovered_selection(
@@ -955,13 +974,26 @@ def schedule_discovered_selection(
     selected_optional_ids: Sequence[str],
     existing_draft: Any = None,
 ) -> ScheduledDiscoveryResult:
-    """Install eligible optional candidates as 'shortlisted' and run existing optimizer & validator.
+    """Offline evaluation adapter integrating discovered optional candidates with existing optimizer & validator.
 
+    Scope boundary: this helper is intentionally scoped to offline evaluation and
+    controlled regression verification (PA-05G.2.1). It does NOT replace
+    ``DraftProgression``; future production semantic-selection integration
+    (PA-05G.2.2+) must execute through the established ``DraftProgression``
+    lifecycle and commit fence.
+
+    Invariants:
     - Enforces shortlist allowlist: unapproved IDs are rejected before touching workspace.
+    - Limits optimizer place inputs to the authorized allowlist for this operation
+      (required anchors, approved optional candidates, and applicable existing draft
+      activities), excluding unrelated, discarded, or invalidated workspace places.
     - Required anchors are marked 'selected'; optional candidates are marked 'shortlisted'
       (NEVER 'selected', NEVER added to ``workspace.entity_matches``).
-    - Preserves ``existing_draft`` when optional scheduling fails or produces an unsafe draft.
+    - When optional selection is empty and ``existing_draft`` remains valid under the
+      current authorized state, preserves ``existing_draft`` without rebuilding it.
+    - A rejected unsafe candidate is NEVER installed or returned as a usable draft.
     """
+    from dataclasses import replace as dc_replace
     from . import candidate_quality
     from .optimization import OptimizationProblem, optimize_itinerary
     from .validator import validate_draft_itinerary
@@ -971,6 +1003,10 @@ def schedule_discovered_selection(
     )
     approved_set = set(approved_optional)
     required_ids = {a.place_id for a in required_anchors}
+    existing_ids = (
+        {a.place_id for d in existing_draft.days for a in d.activities}
+        if existing_draft is not None else set()
+    )
 
     # Register required anchors and approved optional places in workspace evidence
     for place in required_anchors:
@@ -986,6 +1022,65 @@ def schedule_discovered_selection(
         if workspace.candidate_decisions.get(pid) != "selected":
             workspace.candidate_decisions[pid] = "shortlisted"
 
+    # Strict scheduling allowlist: only required anchors, approved optionals, and
+    # applicable existing draft activities (excluding discarded/invalidated places).
+    allowed_ids = {
+        pid for pid in (required_ids | approved_set | existing_ids)
+        if pid in workspace.evidence_by_place_id
+        and workspace.candidate_decisions.get(pid) != "discarded"
+        and workspace.evidence_store.is_place_eligible(pid)
+    }
+    allowed_places = {pid: workspace.evidence_by_place_id[pid] for pid in allowed_ids}
+    allowed_decisions = {
+        pid: workspace.candidate_decisions[pid]
+        for pid in allowed_ids if pid in workspace.candidate_decisions
+    }
+    allowed_routes = {
+        rid: r for rid, r in workspace.route_evidence_by_id.items()
+        if r.origin_place_id in allowed_ids and r.destination_place_id in allowed_ids
+    }
+
+    # Fast-path preservation when no optional additions are requested and existing_draft
+    # remains valid (no safety/invalidation/stale-brief errors) under current authorized state.
+    if not approved_optional and existing_draft is not None:
+        existing_problem = OptimizationProblem(
+            brief=brief,
+            places=allowed_places,
+            routes=allowed_routes,
+            skeleton=workspace.planning_skeleton,
+            decisions=allowed_decisions,
+            evidence_store=workspace.evidence_store,
+        )
+        existing_val = validate_draft_itinerary(
+            brief=brief,
+            draft=existing_draft,
+            verified_places=allowed_places,
+            evidence_store=workspace.evidence_store,
+            route_evidence_by_id=allowed_routes,
+            planning_skeleton=workspace.planning_skeleton,
+            candidate_decisions=allowed_decisions,
+            current_optimization_fingerprint=existing_draft.optimization_source_fingerprint or existing_problem.fingerprint,
+            current_brief=brief,
+            require_current_brief=True,
+        )
+        severe_existing = [f.code for f in existing_val.errors if f.code not in candidate_quality._MISSING]
+        if not severe_existing:
+            workspace.draft_itinerary = existing_draft
+            workspace.last_validation = existing_val
+            return ScheduledDiscoveryResult(
+                draft=existing_draft,
+                validation=existing_val,
+                optimization_status="preserved_existing_no_optional_selection",
+                candidate_quality_decision=(False, "no_optional_selection_preserved_existing"),
+                selected_optional_ids=(),
+                scheduled_optional_ids=(),
+                retained_optional_ids=(),
+                dropped_optional_reasons={},
+                rejected_unapproved_ids=unapproved,
+                before_validation_errors=tuple(f.code for f in existing_val.errors),
+                after_validation_errors=tuple(f.code for f in existing_val.errors),
+            )
+
     # Build dated PlanningSkeleton with ActivityIntents (filtering out any unapproved IDs)
     skeleton_days: list[PlanningDayIntent] = []
     for d in brief.planned_dates:
@@ -993,9 +1088,9 @@ def schedule_discovered_selection(
         cand_ids: list[str] = []
         intents: list[ActivityIntent] = []
         for pid, intent in raw_items:
-            if pid not in required_ids and pid not in approved_set:
+            if pid not in allowed_ids:
                 continue
-            place = workspace.evidence_by_place_id.get(pid)
+            place = allowed_places.get(pid)
             if place is None:
                 continue
             # Enforce fixed-duration protection: strip model_estimate on unknown fixed-duration
@@ -1027,53 +1122,82 @@ def schedule_discovered_selection(
             )
         )
 
+    prior_skeleton = workspace.planning_skeleton
     skeleton = PlanningSkeleton(
         objectives=("Build an editable preference-aware draft itinerary.",),
         days=tuple(skeleton_days),
         fixed_commitments=brief.protected_commitments,
-        revision=(workspace.planning_skeleton.revision + 1) if workspace.planning_skeleton else 1,
+        revision=(prior_skeleton.revision + 1) if prior_skeleton else 1,
     )
     workspace.planning_skeleton = skeleton
 
     problem = OptimizationProblem(
         brief=brief,
-        places=dict(workspace.evidence_by_place_id),
-        routes=dict(workspace.route_evidence_by_id),
+        places=allowed_places,
+        routes=allowed_routes,
         skeleton=skeleton,
-        decisions=dict(workspace.candidate_decisions),
+        decisions=allowed_decisions,
         evidence_store=workspace.evidence_store,
     )
     opt_res = optimize_itinerary(problem, use_solver=False)
     candidate_draft = opt_res.draft
 
-    def _validate(d_obj: Any):
+    def _validate(d_obj: Any, *, rebind_for_comparison: bool = False):
+        target = (
+            dc_replace(d_obj, optimization_source_fingerprint=problem.fingerprint)
+            if (rebind_for_comparison and d_obj is not None and d_obj.optimization_source_fingerprint is not None)
+            else d_obj
+        )
         return validate_draft_itinerary(
             brief=brief,
-            draft=d_obj,
-            verified_places=workspace.evidence_by_place_id,
+            draft=target,
+            verified_places=allowed_places,
             evidence_store=workspace.evidence_store,
-            route_evidence_by_id=workspace.route_evidence_by_id,
+            route_evidence_by_id=allowed_routes,
             planning_skeleton=skeleton,
-            candidate_decisions=workspace.candidate_decisions,
+            candidate_decisions=allowed_decisions,
             current_optimization_fingerprint=problem.fingerprint,
             current_brief=brief,
             require_current_brief=True,
         )
 
+    before_errors: tuple[str, ...] = ()
+    after_errors: tuple[str, ...] = ()
+
     if candidate_draft is None:
-        # Preserve existing valid draft if optional scheduling failed
         final_draft = existing_draft
+        if existing_draft is not None:
+            workspace.planning_skeleton = prior_skeleton
         final_val = _validate(final_draft)
-        cq_decision = (False, "optimizer_no_candidate_preserved_existing") if existing_draft is not None else None
+        cq_decision = (False, "optimizer_no_candidate_preserved_existing") if existing_draft is not None else (False, "optimizer_no_candidate")
     else:
+        # Compare before vs after under the same comparable fingerprint context used by
+        # DraftProgression._validate(..., rebind_fingerprint=True), while keeping
+        # require_current_brief=True and all safety/invalidation checks intact.
+        if existing_draft is not None:
+            before_rep = _validate(existing_draft, rebind_for_comparison=True)
+            before_errors = tuple(f.code for f in before_rep.errors)
+        after_rep = _validate(candidate_draft)
+        after_errors = tuple(f.code for f in after_rep.errors)
+
         cq_decision = candidate_quality.assess(
-            workspace, problem, existing_draft, candidate_draft, _validate
+            workspace,
+            problem,
+            existing_draft,
+            candidate_draft,
+            lambda d_obj: _validate(d_obj, rebind_for_comparison=(d_obj is existing_draft)),
         )
         if cq_decision[0]:
             final_draft = candidate_draft
+            final_val = after_rep
+        elif existing_draft is not None:
+            final_draft = existing_draft
+            workspace.planning_skeleton = prior_skeleton
+            final_val = _validate(existing_draft, rebind_for_comparison=True)
         else:
-            final_draft = existing_draft if existing_draft is not None else candidate_draft
-        final_val = _validate(final_draft)
+            # P0: Never install or return a rejected unsafe candidate when no prior draft exists.
+            final_draft = None
+            final_val = after_rep
 
     workspace.draft_itinerary = final_draft
     workspace.last_validation = final_val
@@ -1113,5 +1237,7 @@ def schedule_discovered_selection(
         retained_optional_ids=retained_ids,
         dropped_optional_reasons=dropped,
         rejected_unapproved_ids=unapproved,
+        before_validation_errors=before_errors,
+        after_validation_errors=after_errors,
     )
 

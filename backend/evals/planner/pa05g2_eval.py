@@ -23,6 +23,7 @@ from app.agents.planner_agent.candidate_discovery import (
     deterministic_select_optional_candidates,
     discover_and_shortlist,
     jaccard_similarity,
+    max_primary_activities_per_day,
     schedule_discovered_selection,
 )
 from app.agents.planner_agent.contracts import ActivityIntent, GoalRequirement
@@ -89,6 +90,30 @@ def _format_itinerary(title: str, scheduled: ScheduledDiscoveryResult, required_
     return "\n".join(lines)
 
 
+def _draft_user_visible_signature(draft: Any, brief: TripPlanningBrief) -> dict[str, Any]:
+    """Extract user-visible itinerary fields to verify exact draft preservation."""
+    activities = [
+        {
+            "day_date": d.day_date.isoformat(),
+            "place_id": a.place_id,
+            "start_hour": a.start_hour,
+            "duration_min": a.duration_min,
+        }
+        for d in (draft.days if draft is not None else ())
+        for a in d.activities
+    ]
+    commitments = [
+        {
+            "item_id": c.item_id,
+            "day_date": c.day_date.isoformat(),
+            "start_hour": c.start_hour,
+            "duration_min": c.duration_min,
+        }
+        for c in brief.protected_commitments
+    ]
+    return {"activities": activities, "protected_commitments": commitments}
+
+
 def _funnel_summary(disc: DiscoveryResult, sched: ScheduledDiscoveryResult) -> dict[str, Any]:
     rejected = [
         {"place_id": t.place_id, "name": t.name, "reason": t.rejection_reason, "merged_into": t.merged_into}
@@ -148,13 +173,30 @@ def run_all_cases(*, write_report: bool = False, output_dir: Path | None = None)
         workspace=ws_a, brief=brief_a, discovery=r1_a,
         required_anchors=chi_anchors, day_intents=anchor_intents, selected_optional_ids=(),
     )
+    # 1. Controlled routed optional expansion (2/day cap -> adds Millennium Park & Riverwalk with verified routes)
     day_intents_a, sel_opt_a = deterministic_select_optional_candidates(
-        brief=brief_a, discovery=r1_a, required_anchors=chi_anchors, max_per_day_override=3,
+        brief=brief_a, discovery=r1_a, required_anchors=chi_anchors,
+        existing_draft=base_sched_a.draft, max_per_day_override=2,
     )
     sched_a = schedule_discovered_selection(
         workspace=ws_a, brief=brief_a, discovery=r1_a,
         required_anchors=chi_anchors, day_intents=day_intents_a,
         selected_optional_ids=sel_opt_a, existing_draft=base_sched_a.draft,
+    )
+    # 2. Unrouted expansion probe (3/day cap -> also adds unrouted MCA + unknown fixed river cruise)
+    ws_a_probe = _make_workspace(brief_a, chi_routes, reqs_a)
+    base_probe = schedule_discovered_selection(
+        workspace=ws_a_probe, brief=brief_a, discovery=r1_a,
+        required_anchors=chi_anchors, day_intents=anchor_intents, selected_optional_ids=(),
+    )
+    di_probe, sel_probe = deterministic_select_optional_candidates(
+        brief=brief_a, discovery=r1_a, required_anchors=chi_anchors,
+        existing_draft=base_probe.draft, max_per_day_override=3,
+    )
+    sched_a_probe = schedule_discovered_selection(
+        workspace=ws_a_probe, brief=brief_a, discovery=r1_a,
+        required_anchors=chi_anchors, day_intents=di_probe,
+        selected_optional_ids=sel_probe, existing_draft=base_probe.draft,
     )
     rel_a = EXPECTED_RELEVANT_IDS["G21-A"]
     results["G21-A"] = {
@@ -164,7 +206,15 @@ def run_all_cases(*, write_report: bool = False, output_dir: Path | None = None)
         "r1_top5": list(r1_a.visible_ids[:5]),
         "r0_diversity_top5": _shortlist_diversity(r0_a, 5),
         "r1_diversity_top5": _shortlist_diversity(r1_a, 5),
-        "candidate_quality_decision": sched_a.candidate_quality_decision,
+        "candidate_quality_decision": list(sched_a.candidate_quality_decision) if sched_a.candidate_quality_decision else None,
+        "before_validation_errors": list(sched_a.before_validation_errors),
+        "after_validation_errors": list(sched_a.after_validation_errors),
+        "unrouted_expansion_probe": {
+            "candidate_quality_decision": list(sched_a_probe.candidate_quality_decision) if sched_a_probe.candidate_quality_decision else None,
+            "before_validation_errors": list(sched_a_probe.before_validation_errors),
+            "after_validation_errors": list(sched_a_probe.after_validation_errors),
+            "dropped_in_scheduling": dict(sched_a_probe.dropped_optional_reasons),
+        },
         "funnel": _funnel_summary(r1_a, sched_a),
     }
     itinerary_sections.append(_format_itinerary("G21-A — Anchored Chicago (R1 MMR)", sched_a, {a.place_id for a in chi_anchors}))
@@ -236,7 +286,7 @@ def run_all_cases(*, write_report: bool = False, output_dir: Path | None = None)
     }
 
     # ------------------------------------------------------------------
-    # G21-D — Relaxed pacing (<= 3 primary activities/day, allow open time)
+    # G21-D — Relaxed pacing (inferred from travel_style="relaxed", no manual override)
     # ------------------------------------------------------------------
     brief_d = TripPlanningBrief(
         trip_id="g21-d", trip_name="Lisbon Relaxed Pace", destination="Lisbon, Portugal",
@@ -247,18 +297,25 @@ def run_all_cases(*, write_report: bool = False, output_dir: Path | None = None)
     )
     disc_d = discover_and_shortlist(brief=brief_d, retriever=FrozenDiscoveryRetriever(lis_pool), strategy="R1")
     ws_d = _make_workspace(brief_d, lis_routes, ())
-    day_intents_d, sel_opt_d = deterministic_select_optional_candidates(brief=brief_d, discovery=disc_d, max_per_day_override=2)
+    inferred_cap_d = max_primary_activities_per_day(brief_d)
+    day_intents_d, sel_opt_d = deterministic_select_optional_candidates(
+        brief=brief_d, discovery=disc_d, max_per_day_override=None,
+    )
     sched_d = schedule_discovered_selection(
         workspace=ws_d, brief=brief_d, discovery=disc_d,
         required_anchors=(), day_intents=day_intents_d, selected_optional_ids=sel_opt_d,
     )
     per_day_counts_d = [len(d.activities) for d in (sched_d.draft.days if sched_d.draft else ())]
     per_day_busy_min_d = [sum((a.duration_min or 0) for a in d.activities) for d in (sched_d.draft.days if sched_d.draft else ())]
+    # Default planning window is 09:00-20:00 (660 min/day); report raw unscheduled minutes honestly.
+    per_day_unscheduled_min_d = [max(0, 660 - m) for m in per_day_busy_min_d]
     results["G21-D"] = {
+        "explicit_cap_override": None,
+        "inferred_relaxed_pace_cap": inferred_cap_d,
         "activities_per_day": per_day_counts_d,
         "within_max_3_per_day": all(c <= 3 for c in per_day_counts_d) and bool(per_day_counts_d),
         "busy_minutes_per_day": per_day_busy_min_d,
-        "has_intentional_open_time": all(m <= 360 for m in per_day_busy_min_d),
+        "unscheduled_window_minutes_per_day": per_day_unscheduled_min_d,
         "funnel": _funnel_summary(disc_d, sched_d),
     }
 
@@ -295,7 +352,7 @@ def run_all_cases(*, write_report: bool = False, output_dir: Path | None = None)
     di_eb_rel, sel_eb_rel = deterministic_select_optional_candidates(brief=brief_eb_relaxed, discovery=disc_eb_rel)
     sched_eb_rel = schedule_discovered_selection(workspace=ws_eb_rel, brief=brief_eb_relaxed, discovery=disc_eb_rel, required_anchors=(), day_intents=di_eb_rel, selected_optional_ids=sel_eb_rel)
 
-    # Identical ordered candidate shortlist exposure test (isolating preference scoring over fixed exposure)
+    # Fixed eligible-pool preference-scoring comparison (full identical-shortlist model replay is PA-05G.2.2)
     shared_pool_ids = tuple(sorted(set(disc_ea.eligible_places) & set(disc_eb.eligible_places)))
     top4_a_fixed = sorted(shared_pool_ids, key=lambda pid: (-disc_ea.scores[pid].total, pid))[:4]
     top4_b_fixed = sorted(shared_pool_ids, key=lambda pid: (-disc_eb.scores[pid].total, pid))[:4]
@@ -308,8 +365,12 @@ def run_all_cases(*, write_report: bool = False, output_dir: Path | None = None)
         "user_a_only": sorted(set_ea - set_eb),
         "user_b_only": sorted(set_eb - set_ea),
         "optional_jaccard_overlap": jaccard_ab,
-        "identical_shortlist_top4_user_a": top4_a_fixed,
-        "identical_shortlist_top4_user_b": top4_b_fixed,
+        "fixed_eligible_pool_comparison_note": (
+            "Re-ranks identical shared eligible pool by User A vs User B preference scores; "
+            "identical-shortlist model selection replay is reserved for PA-05G.2.2."
+        ),
+        "fixed_eligible_pool_top4_user_a": top4_a_fixed,
+        "fixed_eligible_pool_top4_user_b": top4_b_fixed,
         "pace_counterfactual_balanced_count": len(sched_eb.retained_optional_ids),
         "pace_counterfactual_relaxed_count": len(sched_eb_rel.retained_optional_ids),
     }
@@ -336,16 +397,24 @@ def run_all_cases(*, write_report: bool = False, output_dir: Path | None = None)
         workspace=ws_f, brief=brief_f, discovery=disc_f,
         required_anchors=chi_anchors, day_intents=anchor_intents, selected_optional_ids=(),
     )
-    di_f, sel_f = deterministic_select_optional_candidates(brief=brief_f, discovery=disc_f, required_anchors=chi_anchors)
+    di_f, sel_f = deterministic_select_optional_candidates(
+        brief=brief_f, discovery=disc_f, required_anchors=chi_anchors,
+        existing_draft=base_f.draft,
+    )
     sched_f = schedule_discovered_selection(
         workspace=ws_f, brief=brief_f, discovery=disc_f,
         required_anchors=chi_anchors, day_intents=di_f,
         selected_optional_ids=sel_f, existing_draft=base_f.draft,
     )
+    before_sig_f = _draft_user_visible_signature(base_f.draft, brief_f)
+    after_sig_f = _draft_user_visible_signature(sched_f.draft, brief_f)
     results["G21-F"] = {
         "shortlist_empty": len(disc_f.shortlist) == 0,
         "selected_optional_empty": len(sched_f.selected_optional_ids) == 0,
-        "existing_draft_preserved": sched_f.draft is not None and {a.place_id for a in chi_anchors} <= {a.place_id for d in sched_f.draft.days for a in d.activities},
+        "optimization_status": sched_f.optimization_status,
+        "existing_draft_preserved": (sched_f.draft is not None and before_sig_f == after_sig_f),
+        "preserved_signature_before": before_sig_f,
+        "preserved_signature_after": after_sig_f,
         "funnel": _funnel_summary(disc_f, sched_f),
     }
 

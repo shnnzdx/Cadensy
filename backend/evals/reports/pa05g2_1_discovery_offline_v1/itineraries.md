@@ -5,10 +5,9 @@
 | Day | Time | Activity | Role | Duration | Source | Unknowns |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2027-05-15 | 09:00 | Millennium Park | optional | 90 min | model_estimate | none |
-| 2027-05-15 | 12:45 | Art Institute of Chicago | required | 90 min | model_estimate | price |
-| 2027-05-16 | 09:00 | Chicago Architecture Center | required | 90 min | model_estimate | price |
-| 2027-05-16 | 12:45 | Museum of Contemporary Art Chicago | optional | 90 min | model_estimate | none |
-| 2027-05-16 | 18:25 | Chicago Riverwalk Promenade | optional | 90 min | model_estimate | none |
+| 2027-05-15 | 12:15 | Art Institute of Chicago | required | 150 min | model_estimate | price |
+| 2027-05-16 | 09:00 | Chicago Architecture Center | required | 120 min | model_estimate | price |
+| 2027-05-16 | 13:45 | Chicago Riverwalk Promenade | optional | 90 min | model_estimate | none |
 
 ### G21-B — Open-ended Lisbon (Relaxed, R1 MMR)
 

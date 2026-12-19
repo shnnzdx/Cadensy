@@ -197,6 +197,17 @@ def test_required_vs_optional_separation_in_draft_progression():
     assert opt_place.place_id not in required
     assert opt_place.place_id in supported
 
+    # P1 precedence: an explicit user activity requirement MUST stay required
+    # even if its candidate_decision was marked "shortlisted".
+    ws.candidate_decisions[anchors[0].place_id] = "shortlisted"
+    problem_shortlisted_req = OptimizationProblem(
+        brief=brief, places=ws.evidence_by_place_id, routes={},
+        skeleton=skeleton, decisions=ws.candidate_decisions, evidence_store=ws.evidence_store,
+    )
+    req_after, _, _ = prog.scheduling_inputs(problem_shortlisted_req)
+    assert req_after == {anchors[0].place_id}
+    assert opt_place.place_id not in req_after
+
 
 def test_stable_ranking_r0_vs_r1_and_broad_recall_never_certifies():
     lis_pool, _ = build_lisbon_pool()
@@ -303,6 +314,120 @@ def test_optional_scheduling_failure_preserves_existing_valid_draft():
     assert "chi:late_night_only" in after.dropped_optional_reasons
 
 
+def test_p0_initial_unsafe_candidate_never_installed_when_no_prior_draft():
+    anchors, pool, routes = build_chicago_pool()
+    # Brief with an unsupported required constraint kind -> validator always emits
+    # UNSUPPORTED_REQUIRED_CONSTRAINT (a severe safety error not in _MISSING).
+    brief = TripPlanningBrief(
+        trip_id="t-unsafe",
+        trip_name="Unsafe Initial Candidate",
+        destination="Chicago, IL",
+        start_date=date(2027, 5, 15),
+        end_date=date(2027, 5, 15),
+        currency="USD",
+        participant_count=2,
+        hard_constraints=(
+            HardConstraintSpec("c-bad", "unsupported_custom_rule", {}, "Unsupported required rule."),
+        ),
+        soft_preferences=SoftPreferenceSummary(interests=("photography", "architecture")),
+        member_preferences=(AnonymousMemberPreference("slot-0", interests=("photography", "architecture")),),
+    )
+    disc = discover_and_shortlist(
+        brief=brief,
+        retriever=FrozenDiscoveryRetriever(pool),
+        required_anchors=(anchors[0],),
+        strategy="R0",
+    )
+    ws = g2_eval._make_workspace(brief, routes, (GoalRequirement("activity", "Art Institute of Chicago"),))
+    intents = {
+        date(2027, 5, 15): [
+            (anchors[0].place_id, ActivityIntent(anchors[0].place_id, "Req", 3, estimated_duration_min=120, uncertainty="medium")),
+            ("chi:millennium_park", ActivityIntent("chi:millennium_park", "Opt", 1, estimated_duration_min=60, uncertainty="medium")),
+        ],
+    }
+    res = schedule_discovered_selection(
+        workspace=ws,
+        brief=brief,
+        discovery=disc,
+        required_anchors=(anchors[0],),
+        day_intents=intents,
+        selected_optional_ids=("chi:millennium_park",),
+        existing_draft=None,
+    )
+    assert res.candidate_quality_decision == (False, "unsafe_candidate")
+    assert res.draft is None
+    assert ws.draft_itinerary is None
+    assert not res.validation.is_valid
+    assert any(f.code == "UNSUPPORTED_REQUIRED_CONSTRAINT" for f in res.validation.errors)
+
+
+def test_p1_scheduling_allowlist_excludes_unrelated_workspace_place():
+    anchors, pool, routes = build_chicago_pool()
+    unrelated = PlaceEvidence(
+        place_id="chi:unrelated_preexisting",
+        name="Preexisting Unrelated Venue",
+        destination="Chicago, IL",
+        category="museum",
+        address="500 N Michigan Ave, Chicago, IL",
+        latitude=41.8905,
+        longitude=-87.6242,
+        price_per_person=0.0,
+        duration_min=60,
+        opens_hour=9.0,
+        closes_hour=20.0,
+        opening_hours_text="09:00-20:00",
+        is_meal_venue=False,
+        tags=("architecture", "photography", "local food"),
+        city="Chicago",
+        country="United States",
+        country_code="US",
+        duration_type="self_paced",
+        provenance=FactProvenance(FactSourceKind.DETERMINISTIC_FIXTURE, "synthetic:unrelated", verified=True),
+    )
+    brief = TripPlanningBrief(
+        trip_id="t-allowlist",
+        trip_name="Allowlist Test",
+        destination="Chicago, IL",
+        start_date=date(2027, 5, 15),
+        end_date=date(2027, 5, 15),
+        currency="USD",
+        participant_count=2,
+        soft_preferences=SoftPreferenceSummary(interests=("photography", "architecture")),
+        member_preferences=(AnonymousMemberPreference("slot-0", interests=("photography", "architecture")),),
+    )
+    disc = discover_and_shortlist(
+        brief=brief,
+        retriever=FrozenDiscoveryRetriever((anchors[0], pool[3])),
+        required_anchors=(anchors[0],),
+        strategy="R0",
+    )
+    ws = g2_eval._make_workspace(brief, routes, (GoalRequirement("activity", "Art Institute of Chicago"),))
+    # Pre-populate workspace with an unrelated, valid, known-duration venue
+    ws.evidence_by_place_id[unrelated.place_id] = unrelated
+    ws.evidence_store.register_place_source(unrelated)
+    ws.candidate_decisions[unrelated.place_id] = "shortlisted"
+
+    intents = {
+        date(2027, 5, 15): [
+            (anchors[0].place_id, ActivityIntent(anchors[0].place_id, "Req", 3, estimated_duration_min=120, uncertainty="medium")),
+            ("chi:millennium_park", ActivityIntent("chi:millennium_park", "Opt", 1, estimated_duration_min=60, uncertainty="medium")),
+        ],
+    }
+    res = schedule_discovered_selection(
+        workspace=ws,
+        brief=brief,
+        discovery=disc,
+        required_anchors=(anchors[0],),
+        day_intents=intents,
+        selected_optional_ids=("chi:millennium_park",),
+    )
+    assert res.draft is not None
+    scheduled_ids = {a.place_id for d in res.draft.days for a in d.activities}
+    assert anchors[0].place_id in scheduled_ids
+    assert "chi:millennium_park" in scheduled_ids
+    assert unrelated.place_id not in scheduled_ids
+
+
 def test_g21_a_through_f_end_to_end_under_network_fence():
     with network_fence() as blocked:
         out = g2_eval.run_all_cases(write_report=False)
@@ -313,10 +438,16 @@ def test_g21_a_through_f_end_to_end_under_network_fence():
     assert summary["paid_cost"] == 0
     cases = summary["cases"]
 
-    # G21-A: Anchored Chicago preserves anchors, retains >= 1 optional, drops unknown fixed tour
+    # G21-A: Anchored Chicago preserves anchors, accepts routed optional additions via better_experience,
+    # and probes unrouted expansion (worse_task_coverage + fixed_duration_unknown)
     assert cases["G21-A"]["required_anchors_preserved"] is True
+    assert cases["G21-A"]["candidate_quality_decision"] == [True, "better_experience"]
+    assert cases["G21-A"]["before_validation_errors"] == ["HARD_CONSTRAINT_UNVERIFIED_BUDGET"]
+    assert cases["G21-A"]["after_validation_errors"] == ["HARD_CONSTRAINT_UNVERIFIED_BUDGET"]
     assert cases["G21-A"]["funnel"]["retained"] >= 1
-    assert cases["G21-A"]["funnel"]["dropped_in_scheduling"].get("chi:river_cruise_fixed") == "fixed_duration_unknown"
+    probe = cases["G21-A"]["unrouted_expansion_probe"]
+    assert probe["candidate_quality_decision"] == [False, "worse_task_coverage"]
+    assert probe["dropped_in_scheduling"].get("chi:river_cruise_fixed") == "fixed_duration_unknown"
 
     # G21-B: Open-ended Lisbon builds draft without anchors
     assert cases["G21-B"]["draft_produced_without_anchors"] is True
@@ -327,16 +458,21 @@ def test_g21_a_through_f_end_to_end_under_network_fence():
     assert cases["G21-C"]["zero_museums_in_draft"] is True
     assert "chi:mca_museum" in cases["G21-C"]["excluded_museum_ids"]
 
-    # G21-D: Relaxed pacing <= 3/day with open time
+    # G21-D: Relaxed pacing inferred from travel_style="relaxed" (no explicit override)
+    assert cases["G21-D"]["explicit_cap_override"] is None
+    assert cases["G21-D"]["inferred_relaxed_pace_cap"] == 2
     assert cases["G21-D"]["within_max_3_per_day"] is True
-    assert cases["G21-D"]["has_intentional_open_time"] is True
+    assert cases["G21-D"]["unscheduled_window_minutes_per_day"] == [480, 480]
 
     # G21-E: Counterfactual preferences & pace produce explainable differences
     assert cases["G21-E"]["optional_jaccard_overlap"] < 0.5
-    assert cases["G21-E"]["identical_shortlist_top4_user_a"] != cases["G21-E"]["identical_shortlist_top4_user_b"]
+    assert cases["G21-E"]["fixed_eligible_pool_top4_user_a"] != cases["G21-E"]["fixed_eligible_pool_top4_user_b"]
     assert cases["G21-E"]["pace_counterfactual_relaxed_count"] < cases["G21-E"]["pace_counterfactual_balanced_count"]
 
-    # G21-F: Negative control returns empty optional selection & preserves existing draft
+    # G21-F: Negative control returns empty optional selection & preserves exact original draft fields
     assert cases["G21-F"]["shortlist_empty"] is True
     assert cases["G21-F"]["selected_optional_empty"] is True
+    assert cases["G21-F"]["optimization_status"] == "preserved_existing_no_optional_selection"
     assert cases["G21-F"]["existing_draft_preserved"] is True
+    assert cases["G21-F"]["preserved_signature_before"] == cases["G21-F"]["preserved_signature_after"]
+    assert [a["duration_min"] for a in cases["G21-F"]["preserved_signature_after"]["activities"]] == [150, 120]

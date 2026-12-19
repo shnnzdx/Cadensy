@@ -74,12 +74,14 @@ class DraftProgression:
         reqs = getattr(w, "completion_requirements", None)
         if reqs is not None:
             req_subjects = {r.subject.strip().casefold() for r in reqs if getattr(r, "kind", None) == "activity"}
+            # Explicit user activity requirements always retain precedence even if
+            # candidate_decisions was marked "shortlisted"; optional candidates not
+            # in req_subjects never become mandatory.
             required = {
                 m.matched_place_id
                 for key, m in w.entity_matches.items()
                 if m.navigable and m.matched_place_id
                 and key.strip().casefold() in req_subjects
-                and problem.decisions.get(m.matched_place_id) != "shortlisted"
             }
         else:
             required = {
