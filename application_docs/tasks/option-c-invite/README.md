@@ -10,3 +10,10 @@ Current contracts: [Product](../../product/PRODUCT.md), [Final Plan](../../archi
 - [Original design index](archive/DESIGN-INDEX.md) and [delivery index](archive/DELIVERY-INDEX.md)
 
 PR #66 integrated PRs #63–65 and security work. Historical evidence does not authorize operations or establish fresh production state.
+
+## North Star Section 1 Continuation (2026-12-18)
+
+Group activation and weekly collaboration measurement building on the Option C invite and approval lifecycle is recorded in the [Section 01 — Group Activation & Collaboration Delivery Archive](../architecture-north-star/01-group-activation-collaboration/README.md) ([PR #165](https://github.com/shnnzdx/Cadensy/pull/165), Harness slice `collaboration.group-activation`):
+
+- Read-only `America/Chicago` weekly collaborative trip evaluator ([`weekly_collaboration.py`](../../../backend/app/domain/analytics/weekly_collaboration.py)) and `activation.py` `FORBIDDEN_METADATA_KEYS` privacy hardening.
+- Guest-to-account identity linking remains unimplemented (`unknown_guest_to_account_unlinked`); live production pilot observation remains `NOT RUN`.

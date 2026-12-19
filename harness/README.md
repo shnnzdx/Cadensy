@@ -12,7 +12,7 @@ It is not an AI framework, the product's PydanticAI runtime, a replacement for C
 
 | Feature slices | Local browser flows | Source of truth |
 | :--- | :--- | :--- |
-| 12 | 4 | [`feature-map.json`](feature-map.json) |
+| 13 | 4 | [`feature-map.json`](feature-map.json) |
 
 *Repository baseline reviewed December 18, 2026. Counts describe mapped capabilities, not test results.*
 
@@ -107,6 +107,7 @@ Every entry links a real implementation boundary to executable evidence.
 | `planner.evaluation-integrity` | Scripted evaluation, checkpoints and independent grading | — |
 | `planner.research-boundary` | Controlled provider contracts, entity resolution, routes and privacy | — |
 | `privacy.inference-protection` | PE-10 category-only public conflicts, caller-scoped self-view, probing mitigation, P3 copy and P4 server isolation | — |
+| `collaboration.group-activation` | North Star Section 1 weekly America/Chicago collaborative trip metric, activation privacy blacklist, and dual-session protection | — |
 
 Every feature entry declares an explicit `owner`, existing `task_home` path, and `evidence_tier` (`copy_or_narrow_bug`, `feature_or_ownership`, `planner_behavior`, or `identity_privacy_or_schema`), validated by `node harness/cli.mjs validate` in both code (`frontend-regression`) and documentation (`documentation-ci`) CI gates.
 

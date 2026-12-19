@@ -96,6 +96,39 @@ _REQUIRED_METADATA = {
 
 SAMPLE_THRESHOLD = 20
 
+# Application-level privacy blacklist (defense-in-depth alongside the DB
+# CheckConstraint and strict per-event allowlist). Explicitly blocks prompts,
+# invite links, private preferences, and PII without requiring a schema change.
+FORBIDDEN_METADATA_KEYS = frozenset(
+    {
+        "token",
+        "token_hash",
+        "invite_token",
+        "invite_link",
+        "invite_url",
+        "url",
+        "email",
+        "name",
+        "display_name",
+        "ip",
+        "user_agent",
+        "original_text",
+        "private_note",
+        "prompt",
+        "prompts",
+        "ideal_budget",
+        "maximum_budget",
+        "budget",
+        "password",
+        "authorization",
+        "preference",
+        "preferences",
+        "params",
+        "constraint",
+        "constraints",
+    }
+)
+
 
 class ActivationEventRejected(Exception):
     """The event would break isolation, privacy, or the reserved-name rule."""
@@ -364,6 +397,8 @@ def _metadata_for(event_name: str, metadata: dict | None) -> dict:
     raw = {} if metadata is None else metadata
     if not isinstance(raw, dict):
         raise ActivationEventRejected("Invalid metadata")
+    if any(str(key).strip().lower() in FORBIDDEN_METADATA_KEYS for key in raw):
+        raise ActivationEventRejected("Forbidden privacy-sensitive metadata key")
     if set(raw) - set(allowed):
         raise ActivationEventRejected("Invalid metadata")
     if not required.issubset(raw):
