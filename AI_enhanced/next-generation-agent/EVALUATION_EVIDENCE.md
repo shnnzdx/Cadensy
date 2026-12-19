@@ -1,5 +1,18 @@
 # Planner evaluation evidence index
 
+## PA-05G.2.4 · Offline draft experience, route retention & bounded termination replay
+
+[Summary](../../backend/evals/reports/pa05g2_4_draft_experience_offline_v1/summary.json) · [Runner](../../backend/evals/planner/pa05g24_offline_eval.py) · [Regressions](../../backend/tests/test_pa05g24_draft_experience_termination.py)
+
+Strictly offline replay (`0` live LLM calls, `0` real travel provider calls, `$0.00` spent) of V2's sanitized `update_planning_skeleton` decisions (converting V2's deliberate rest/meal `unfilled_slots` to typed `intentional_free_time`) through the PA-05G.2.4 runtime. Simulated offline calls are deterministic verification only—not measured live LLM latency or provider token telemetry.
+
+| Case | V2 Live Baseline (`G23` Arm C) | PA-05G.2.4 Offline Replay | Key Change |
+| --- | --- | --- | --- |
+| `G23-A` Anchored Chicago (balanced) | `3` calls (`1` post-draft), `4/3` stops, **`0/5` verified legs**, `UNFILLED_PLANNING_NEEDS=True`, `budget_exhausted` | `1` simulated call (`0` post-draft), `4/3` stops, **`1/4` verified legs**, `4` `intentional_free_time`, `UNFILLED_PLANNING_NEEDS=False`, `normal_completion` | Resolved `arch_center -> riverwalk` leg retained; both anchors preserved; fixed cruise omitted (`fixed_duration_unknown`) |
+| `G23-B` Open-ended Lisbon (relaxed) | `3` calls (`2` post-draft), `4/3` stops (`7`), `UNFILLED_PLANNING_NEEDS=True`, `budget_exhausted` | `1` simulated call (`0` post-draft), **`3/2` stops (`5`)**, `4` `intentional_free_time`, `UNFILLED_PLANNING_NEEDS=False`, `normal_completion` | Relaxed soft pace trims 2 stops with omission reasons; clean exit |
+| `G23-C` Lisbon Profile A (relaxed) | `3` calls (`2` post-draft), `5/4` stops (`9`), `UNFILLED_PLANNING_NEEDS=True`, `budget_exhausted` | `2` simulated calls (`1` bounded repair turn), **`3/3` stops (`6`)**, `4` `intentional_free_time`, `UNFILLED_PLANNING_NEEDS=False`, `normal_completion` | Actionable repair preserved, then clean exit; Profile A museums (`tile_museum`, `gulbenkian_museum`) retained |
+| `G23-D` Lisbon Profile B (relaxed) | `3` calls (`1` post-draft), `4/3` stops (`7`), `UNFILLED_PLANNING_NEEDS=True`, `budget_exhausted` | `1` simulated call (`0` post-draft), **`3/3` stops (`6`)**, `4` `intentional_free_time`, `UNFILLED_PLANNING_NEEDS=False`, `normal_completion` | Relaxed soft pace trims 1 stop; Profile B food/neighborhoods retained; `G23-C` vs `G23-D` Jaccard `0.3333` |
+
 ## PA-05G.2.3 · Real semantic experience selection screen (Arm B vs Real Arm C)
 
 [Summary](../../backend/evals/reports/pa05g2_3_semantic_selection_live_v2/summary.json) · [Turns](../../backend/evals/reports/pa05g2_3_semantic_selection_live_v2/turns.json) · [Itineraries](../../backend/evals/reports/pa05g2_3_semantic_selection_live_v2/itineraries.md) · [Blind review](../../backend/evals/reports/pa05g2_3_semantic_selection_live_v2/blind_review.md) · [Frozen manifest](../../backend/evals/reports/pa05g2_3_semantic_selection_live_v2/frozen_manifest.json) · [Preserved V1 pre-DNS stop](../../backend/evals/reports/pa05g2_3_semantic_selection_live_v1/failure_analysis.json)

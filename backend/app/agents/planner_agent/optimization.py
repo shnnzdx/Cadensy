@@ -109,6 +109,7 @@ class OptimizationResult:
     provisional_reasons: tuple[str, ...] = ()
     objective_components: tuple[tuple[str, int], ...] = ()
     time_granularity_min: int = 15
+    omitted_optional_reasons: tuple[tuple[str, str], ...] = ()
 
 
 def _distance_km(a: PlaceEvidence | ProtectedCommitment, b: PlaceEvidence | ProtectedCommitment) -> float | None:
@@ -141,13 +142,101 @@ def _hard_window(problem: OptimizationProblem) -> tuple[int, int]:
 
 
 def _pace_target(problem: OptimizationProblem) -> int:
-    paces = [(m.travel_style or "").casefold() for m in problem.brief.member_preferences]
+    paces = [(m.travel_style or "").casefold() for m in problem.brief.member_preferences if m.submitted]
+    if not paces:
+        paces = [s.strip().casefold() for s in problem.brief.soft_preferences.travel_styles if s.strip()]
     # A preliminary group compromise, never a group-utility or fairness score.
     if "relaxed" in paces:
         return 2
-    if paces and all(p == "full schedule" for p in paces):
+    if paces and all(p in {"full schedule", "full"} for p in paces):
         return 4
     return 3
+
+
+def _soft_pace_spec(problem: OptimizationProblem) -> tuple[str, int, int, int] | None:
+    """Return (style, soft_primary_target, soft_total_target, soft_active_min) when explicit pace is set."""
+    paces = [
+        (m.travel_style or "").strip().casefold()
+        for m in problem.brief.member_preferences
+        if m.submitted and (m.travel_style or "").strip()
+    ]
+    if not paces:
+        paces = [s.strip().casefold() for s in problem.brief.soft_preferences.travel_styles if s.strip()]
+    if not paces:
+        return None
+    if "relaxed" in paces:
+        return ("relaxed", 2, 3, 225)
+    if all(p in {"full schedule", "full"} for p in paces):
+        return ("full", 4, 5, 450)
+    if "balanced" in paces:
+        return ("balanced", 3, 4, 330)
+    return None
+
+
+def _semantic_optional_pace_penalty(
+    problem: OptimizationProblem,
+    *,
+    day_index: int,
+    existing_rows: list[_Option],
+    anchors_on_day: list[tuple[str, int, int]],
+    candidate: _Option,
+    intent_priorities: dict[tuple[int, str], int],
+    known_travel_min: int,
+    spec: tuple[str, int, int, int],
+) -> float:
+    """Soft pace penalty for adding an optional (non-'selected') activity on a paced day.
+
+    Never drops required ('selected') activities or protected commitments. Low-priority
+    optional/backup stops yield first; short complementary stops (<45m) and a single meal
+    weigh less than primary experiences; duplicate same-day meals are gently discouraged on
+    relaxed/balanced days.
+    """
+    if problem.decisions.get(candidate.place_id) == "selected":
+        return 0.0
+    style, primary_target, total_target, active_min_target = spec
+    day_rows = [r for r in existing_rows if r.day_index == day_index]
+    place = problem.places.get(candidate.place_id)
+    if place is None:
+        return 0.0
+
+    def _classify(pid: str, dur: int) -> tuple[bool, bool, bool]:
+        p = problem.places.get(pid)
+        is_meal = bool(p and p.is_meal_venue)
+        is_short = dur < 45
+        is_primary = not is_meal and not is_short
+        return is_primary, is_meal, is_short
+
+    existing_primary = 0
+    existing_meals = 0
+    existing_active = sum(end - start for _, start, end in anchors_on_day)
+    existing_primary += sum(1 for _, start, end in anchors_on_day if (end - start) >= 45)
+    for row in day_rows:
+        pr, ml, _ = _classify(row.place_id, row.duration_min)
+        existing_primary += int(pr)
+        existing_meals += int(ml)
+        existing_active += row.duration_min
+
+    cand_primary, cand_meal, cand_short = _classify(candidate.place_id, candidate.duration_min)
+    new_primary = existing_primary + int(cand_primary)
+    new_total = len(day_rows) + len(anchors_on_day) + 1
+    new_active = existing_active + candidate.duration_min + known_travel_min
+
+    priority = intent_priorities.get((day_index, candidate.place_id), 1)
+    # Low-priority optional backups (p0/p1) yield first; p3 primary picks resist unless clearly dense.
+    factor = 1.65 if priority <= 1 else (1.15 if priority == 2 else 0.75)
+
+    penalty = 0.0
+    if cand_meal and existing_meals >= 1 and style in {"relaxed", "balanced"}:
+        penalty += (260.0 if style == "relaxed" else 150.0) * factor
+    if new_primary > primary_target:
+        penalty += 240.0 * (new_primary - primary_target) * factor
+    if new_total > total_target:
+        stop_weight = 0.55 if cand_short else 1.0
+        penalty += 210.0 * (new_total - total_target) * stop_weight * factor
+    if new_active > active_min_target:
+        over_min = new_active - active_min_target
+        penalty += (over_min * (3.2 if style == "relaxed" else 2.2)) * factor
+    return penalty
 
 
 def _time_granularity(problem: OptimizationProblem) -> int:
@@ -496,6 +585,16 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
                             and c.price_per_person >= 0 and c.price_source == "verified"
                             and c.currency == problem.brief.currency)
     required = {t.casefold() for t in (problem.skeleton.required_experiences if problem.skeleton else ())}
+    has_semantic_intents = bool(problem.skeleton and any(d.activity_intents for d in problem.skeleton.days))
+    pace_spec = _soft_pace_spec(problem) if has_semantic_intents else None
+    intent_priorities: dict[tuple[int, str], int] = {}
+    if problem.skeleton:
+        date_to_idx = {d: i for i, d in enumerate(problem.brief.planned_dates, 1)}
+        for day_intent in problem.skeleton.days:
+            d_idx = date_to_idx.get(day_intent.day_date)
+            if d_idx is not None:
+                for intent in day_intent.activity_intents:
+                    intent_priorities[(d_idx, intent.place_id)] = intent.priority
     # Greedy cross-day insertion evaluates every day for each candidate. A
     # small geographic penalty favors clusters without overriding experience.
     while True:
@@ -531,10 +630,25 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
                     if edge is not None:
                         travel_minutes += math.ceil(edge.estimated_duration_sec / 60)
                     distance += _distance_km(a, b) or 0.0
+            sem_pace_pen = (
+                _semantic_optional_pace_penalty(
+                    problem,
+                    day_index=opt.day_index,
+                    existing_rows=chosen,
+                    anchors_on_day=anchors.get(opt.day_index, []),
+                    candidate=opt,
+                    intent_priorities=intent_priorities,
+                    known_travel_min=travel_minutes,
+                    spec=pace_spec,
+                )
+                if pace_spec is not None
+                else 0.0
+            )
             utility = (opt.score + 100000 * len((_place_terms(problem.places[opt.place_id]) & required) - covered)
                        + (100000 if not by_day[opt.day_index] else 0)
                        - travel_minutes * 4 - distance * 0.5
                        - (0 if group_pace else max(0, len(neighbors) - target + 1) * 130)
+                       - sem_pace_pen
                        + group_adjustment(chosen + [opt]) - group_adjustment(chosen))
             if flexible_budgets and opt.cost_upper_cents is not None:
                 current_cents = anchor_cost_cents + sum((row.cost_upper_cents or row.cost_lower_cents) for row in chosen)
@@ -971,6 +1085,38 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
             and (i := intents.get((day.day_date, a.place_id))) is not None else a
             for a in day.activities)) for day in draft.days))
     selected_ids = {o.place_id for o in chosen}
+    omitted_optional: list[tuple[str, str]] = []
+    pace_tradeoffs: list[str] = []
+    pace_spec_out = _soft_pace_spec(problem)
+    if problem.skeleton and pace_spec_out is not None:
+        style, primary_target, total_target, active_min_target = pace_spec_out
+        intended_optional = [
+            i.place_id
+            for d in problem.skeleton.days
+            for i in d.activity_intents
+            if problem.decisions.get(i.place_id) != "selected"
+            and i.place_id in problem.places
+            and i.place_id not in selected_ids
+        ]
+        for pid in dict.fromkeys(intended_optional):
+            if any(o.place_id == pid for o in options):
+                omitted_optional.append((pid, f"omitted_for_{style}_pace_or_fit"))
+        if omitted_optional:
+            pace_tradeoffs.append(
+                f"Omitted {len(omitted_optional)} lower-priority optional stop(s) to preserve a {style} pace."
+            )
+        # Expose honest tradeoff if mandatory/required stops alone already exceed soft pace targets.
+        for day in draft.days:
+            req_acts = [a for a in day.activities if problem.decisions.get(a.place_id) == "selected"]
+            if (
+                len(req_acts) > total_target
+                or sum(a.duration_min or 0 for a in req_acts) > active_min_target
+            ):
+                pace_tradeoffs.append(
+                    f"Required activities on {day.day_date.isoformat()} exceed the preferred {style} pace and were retained."
+                )
+        if pace_tradeoffs:
+            draft = replace(draft, tradeoffs=tuple(dict.fromkeys((*draft.tradeoffs, *pace_tradeoffs))))
     active_gaps = [gap for gap in gaps if gap == "solver_option_limit" or any(
         f":{pid}" in gap for pid in selected_ids)]
     provisional = tuple(active_gaps) + tuple(f"route:{a}->{b}" for a, b in needs)
@@ -994,4 +1140,4 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
                               round((time.monotonic() - started) * 1000), len(problem.places),
                               route_edges, tuple(needs), (), tuple(sorted(set(provisional))),
                               (("selected_count", len(chosen)), ("model_score", sum(o.score for o in chosen))),
-                              _time_granularity(problem))
+                              _time_granularity(problem), tuple(omitted_optional))

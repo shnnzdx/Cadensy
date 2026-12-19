@@ -16,15 +16,17 @@ _MISSING = {
 
 
 def experience(problem, draft):
-    """Keep unmeasured travel and idle time unknown."""
+    """Keep unmeasured travel and idle time unknown while tracking verified vs unverified legs."""
     if not draft:
         return {"window_misses": 0, "priority_misses": 0, "travel_minutes": None,
                 "rest_minutes": 0, "meal_minutes": 0, "idle_minutes": None,
-                "estimated_durations": 0, "gap_minutes": 0, "exploration_minutes": 0}
+                "estimated_durations": 0, "gap_minutes": 0, "exploration_minutes": 0,
+                "verified_legs": 0, "unverified_legs": 0}
     intents = {(d.day_date, i.place_id): i for d in (problem.skeleton.days if problem.skeleton else ())
                for i in d.activity_intents}
     scheduled = {(d.day_date, a.place_id) for d in draft.days for a in d.activities}
     misses = priority = rest = meals = exploration = estimates = gaps = travel = idle = 0
+    verified_legs = unverified_legs = 0
     unknown = False
     for day in draft.days:
         acts = sorted(day.activities, key=lambda a: a.start_hour)
@@ -49,17 +51,21 @@ def experience(problem, draft):
             route = problem.routes.get(leg.route_evidence_id) if leg else None
             from .contracts import route_evidence_applies
             if (not route or route.status != EvidenceStatus.SUPPORTED or a.duration_min is None
+                    or route.origin_place_id != a.place_id or route.destination_place_id != b.place_id
                     or not route_evidence_applies(route, day_date=day.day_date,
                         departure_hour=a.start_hour + a.duration_min / 60)):
                 unknown = True
+                unverified_legs += 1
             else:
+                verified_legs += 1
                 minutes = round(route.estimated_duration_sec / 60)
                 travel += minutes
                 idle += max(0, gap - minutes - (leg.buffer_min or 0))
     priority = sum(i.priority for key, i in intents.items() if key not in scheduled)
     return {"window_misses": misses, "priority_misses": priority, "travel_minutes": None if unknown else travel,
             "rest_minutes": rest, "meal_minutes": meals, "idle_minutes": None if unknown else idle,
-            "estimated_durations": estimates, "gap_minutes": gaps, "exploration_minutes": exploration}
+            "estimated_durations": estimates, "gap_minutes": gaps, "exploration_minutes": exploration,
+            "verified_legs": verified_legs, "unverified_legs": unverified_legs}
 
 
 def assess(workspace, problem, before, after, validate):
@@ -86,17 +92,21 @@ def assess(workspace, problem, before, after, validate):
     a, b = task(before, old), task(after, new)
     if a != b:
         return (b < a, "better_task_coverage" if b < a else "worse_task_coverage")
-    def score(draft):
+    def score(draft, report):
         e = experience(problem, draft)
         activities = [a for d in draft.days for a in d.activities]
         unknown_facts = sum(len(set(a.unknown_fields) & {"opening_hours", "price_per_person"})
                             for a in activities)
+        missing_count = sum(1 for f in report.errors if f.code in _MISSING)
+        # Keep priority/window quality ahead of evidence counts so a weaker draft
+        # never replaces a superior one merely by dropping stops to lower missing legs,
+        # while partial verified route/evidence reductions break ties honestly.
         return (e["priority_misses"], e["window_misses"], e["estimated_durations"],
-                unknown_facts,
+                unknown_facts, e["unverified_legs"], missing_count,
                 e["travel_minutes"] if e["travel_minutes"] is not None else float("inf"),
                 e["idle_minutes"] if e["idle_minutes"] is not None else float("inf"))
     # Avoid treating a missing route as zero travel or idle.
-    return (True, "better_experience") if score(after) < score(before) else (False, "preserve_existing")
+    return (True, "better_experience") if score(after, new) < score(before, old) else (False, "preserve_existing")
 
 
 def classify_result(result) -> str:

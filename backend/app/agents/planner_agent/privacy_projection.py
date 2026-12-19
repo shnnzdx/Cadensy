@@ -102,7 +102,21 @@ def project_outcome(result, workspace):
                 gaps.append("unfilled_slots")
             if any(c["duration_source"] == "unknown" for c in choices):
                 gaps.append("duration_missing")
-            days.append({"date": day.day_date.isoformat(), "activities": choices, "gaps": gaps})
+            free_time = [
+                {
+                    "kind": s.kind,
+                    "window_label": "" if private else redact(s.window_label),
+                    "duration_min": s.duration_min,
+                    "note": "" if private else redact(s.note),
+                }
+                for s in getattr(day, "intentional_free_time", ())
+            ]
+            days.append({
+                "date": day.day_date.isoformat(),
+                "activities": choices,
+                "gaps": gaps,
+                **({"intentional_free_time": free_time} if free_time else {}),
+            })
         semantic_plan = {"days": days, "review_only": True}
     if stale:
         from .contracts import PlannerOutcomeStatus
@@ -112,9 +126,22 @@ def project_outcome(result, workspace):
         draft = None
     elif draft is not None:
         draft = replace(draft, days=tuple(
-            replace(day, theme="" if private else redact(day.theme), activities=tuple(
-                replace(a, place_name=_project_place_name(a, workspace, redact), rationale="" if private else redact(a.rationale))
-                for a in day.activities)) for day in draft.days),
+            replace(
+                day,
+                theme="" if private else redact(day.theme),
+                activities=tuple(
+                    replace(a, place_name=_project_place_name(a, workspace, redact), rationale="" if private else redact(a.rationale))
+                    for a in day.activities
+                ),
+                intentional_free_time=tuple(
+                    replace(
+                        s,
+                        window_label="" if private else redact(s.window_label),
+                        note="" if private else redact(s.note),
+                    )
+                    for s in getattr(day, "intentional_free_time", ())
+                ),
+            ) for day in draft.days),
             assumptions=() if private else tuple(map(redact, draft.assumptions)),
             tradeoffs=() if private else tuple(map(redact, draft.tradeoffs)))
     # Free-form model text can paraphrase private requirements. Use bounded messages
@@ -122,7 +149,8 @@ def project_outcome(result, workspace):
     return replace(result, draft_itinerary=draft, semantic_plan=semantic_plan,
                    validation=project_validation(result.validation),
                    summary=("Candidate itinerary ready for review." if result.status.value == "completed"
-                            else "Planning requires further review.") if private and not stale else redact(result.summary),
+                            else ("Provisional draft itinerary ready for review and editing." if draft is not None
+                                  else "Planning requires further review.")) if private and not stale else redact(result.summary),
                    task_plan=tuple(replace(t, content="Planning task" if private else redact(t.content))
                                    for t in result.task_plan),
                    blockers=tuple("A planning requirement needs review." for _ in result.blockers)

@@ -109,7 +109,7 @@ def requirements_from_goal(goal: str) -> tuple[GoalRequirement, ...]:
                 2 if cross else 1))
         consumed.append(match.span())
     for match in re.finditer(r"\b(?:visiting|must visit|must include)\s+([^.;]+)", goal, re.I):
-        names = re.split(r"\s+(?:with|on|during|under)\s+", match.group(1), maxsplit=1, flags=re.I)[0]
+        names = re.split(r"\s+(?:with|on|during|under|using)\s+", match.group(1), maxsplit=1, flags=re.I)[0]
         subjects = [s.strip(" ,") for s in re.split(r"\s+and\s+|,\s*", names) if s.strip(" ,")]
         if subjects:
             requirements.extend(GoalRequirement("activity", s) for s in subjects)
