@@ -1,6 +1,6 @@
 # PA-05G.2.1 · Candidate discovery and shortlisting
 
-**Approved scope · Pending implementation.** [Decision](../decisions/05c-discovery.md) · [Beta requirements](../PLANNER_AGENT_DESIGN.md#planner-beta) · [Previous evidence](../EVALUATION_EVIDENCE.md)
+**PA-05G.2.1 offline baseline implemented (pending Architect review).** [Decision](../decisions/05c-discovery.md) · [Beta requirements](../PLANNER_AGENT_DESIGN.md#planner-beta) · [Previous evidence](../EVALUATION_EVIDENCE.md)
 
 Can a traveler get a useful suggestion beyond their own list? Build the smallest reusable retrieval and shortlisting functions alongside a frozen evaluation. Keep production defaults unchanged. No live calls are authorized by this record.
 
@@ -41,3 +41,19 @@ Record per-place progression from retrieval through eligibility, model visibilit
 - Demonstrate retrieval, duplicate handling, open-ended construction, optional rejection and traceable retention offline. Report failures by stage. Show actual day-by-day output and one rejected alternative with its reason.
 - Carry the best-supported option into a separately approved model screen. Try 8–14 visible candidates, 2–3 primary calls, 7K–16K total input tokens and at most one targeted revision as efficiency hypotheses. Record exceptions rather than sacrificing quality to meet them.
 - If C gives no discernible benefit over B, retain the simpler selection path for that case. Before beta, verify the chosen path against live providers and through user edits. No new service, persistence layer, full route matrix or replacement solver is planned.
+
+## PA-05G.2.1 offline implementation results
+
+- **Module:** [candidate_discovery.py](../../../backend/app/agents/planner_agent/candidate_discovery.py) implements privacy-safe retrieval (`retrieve_candidates`), conservative alias deduplication & explicit exclusion filtering (`filter_and_deduplicate_candidates`), lightweight proximity grouping (`assign_geographic_groups`), normalized explainable P/G/C/F scoring (`wp=0.45, wg=0.25, wc=0.20, wf=0.10`, hypotheses), R0 vs R1 MMR reranking (`lambda=0.70`), compact shortlist projection (`project_compact_shortlist`), allowlist ID validation (`validate_selected_candidate_ids`), and an offline evaluation scheduling adapter (`schedule_discovered_selection`).
+- **Integration boundary:** `schedule_discovered_selection` is scoped strictly to offline evaluation and controlled regression verification; it does not replace `DraftProgression`. Future production semantic-selection integration (PA-05G.2.2+) must execute through the established `DraftProgression` lifecycle and commit fence.
+- **Required vs optional boundary:** [draft_progression.py](../../../backend/app/agents/planner_agent/draft_progression.py) intersects `entity_matches` with `completion_requirements` (`kind == "activity"`) so explicit user requirements retain precedence even if marked `"shortlisted"`, while optional discoveries never become mandatory requirements.
+- **Candidate Quality finding:** Under a comparable validation context (preserving existing anchor durations and rebinding the `before` fingerprint as in `DraftProgression._validate`), routed optional additions (`chi:millennium_park`, `chi:chicago_riverwalk`) are accepted via `(True, "better_experience")` (`before`/`after` errors both `["HARD_CONSTRAINT_UNVERIFIED_BUDGET"]`). Adding an unrouted optional stop (`chi:mca_museum`) introduces `ROUTE_EVIDENCE_MISSING` (increasing distinct `_MISSING` codes from 1 to 2), so `candidate_quality.assess` rejects replacement with `(False, "worse_task_coverage")`.
+- **R0 vs R1 comparison:** On anchored Chicago (`G21-A`), R0 and R1 produced identical top-5 diversity (`0.7962`). On open-ended Lisbon (`G21-B`), R1 MMR improved top-5 pairwise diversity from `0.6268` to `0.6929` by demoting a near-duplicate second viewpoint (`lis:miradouro_graca`) in favor of `lis:lx_factory`.
+- **Controlled offline cases ([pa05g2_1_discovery_offline_v1](../../../backend/evals/reports/pa05g2_1_discovery_offline_v1/)):**
+  - `G21-A` (Anchored Chicago): both required anchors preserved; routed expansion retains `2` optional stops via `(True, "better_experience")`; unrouted 3/day probe records `(False, "worse_task_coverage")` and drops unknown fixed tour `chi:river_cruise_fixed` (`fixed_duration_unknown`).
+  - `G21-B` (Open-ended Lisbon): 2-day relaxed draft built without anchors (`<= 2` activities/day, honest unknowns).
+  - `G21-C` (Negative preferences): `0` museums in shortlist or draft (`chi:mca_museum` rejected via `explicit_exclusion:museum`).
+  - `G21-D` (Relaxed pacing): inferred relaxed pace cap (`2` activities/day, `explicit_cap_override=None`), `180 min/day` scheduled (`480 min/day` unscheduled within default 09:00–20:00 window).
+  - `G21-E` (Counterfactuals): identical Lisbon pool/dates/budget/pace yielded optional Jaccard overlap `0.10` between User A and User B, distinct fixed-eligible-pool preference-scoring top-4 (`0.0` overlap; full identical-shortlist model replay reserved for PA-05G.2.2), and `6` vs `4` activities for balanced vs relaxed pace.
+  - `G21-F` (Negative control): empty optional shortlist (`0` selected), existing 2-anchor draft preserved without rebuild (`preserved_existing_no_optional_selection`, exact place/date/start/duration `150` & `120 min` unchanged).
+- **Limitations & next step:** Offline synthetic pools only; real provider recall/latency and LLM semantic selection through `DraftProgression` (Arm C vs Arm B in PA-05G.2.2) remain to be evaluated separately.

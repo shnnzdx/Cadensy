@@ -2,7 +2,11 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
-## Current handoff · PA-05G.2
+## Current handoff · PA-05G.2.1 (offline discovery & shortlisting implemented)
+
+PA-05G.2.1 implemented reusable candidate discovery and preference-aware shortlisting ([candidate_discovery.py](../../backend/app/agents/planner_agent/candidate_discovery.py)), hardened required-vs-optional precedence in [draft_progression.py](../../backend/app/agents/planner_agent/draft_progression.py), and verified `G21-A` through `G21-F` offline via an offline scheduling adapter ([pa05g2_1_discovery_offline_v1](../../backend/evals/reports/pa05g2_1_discovery_offline_v1/)). Production defaults remain unchanged; zero live LLM or provider calls were made. Next step after Architect review: PA-05G.2.2 wiring semantic selection through the established `DraftProgression` path and comparing deterministic Arm B vs LLM semantic selection Arm C over the identical compact shortlist.
+
+## Prior handoff · PA-05G.2
 
 Start from [#167](https://github.com/shnnzdx/Cadensy/pull/167), merged at [2e50c12](https://github.com/shnnzdx/Cadensy/commit/2e50c12a14e2873f83dfcb68f421bbb8a0983630). Read the [decision history](decisions/README.md), [Beta gates](PLANNER_AGENT_DESIGN.md#planner-beta) and [G.2.1 task](tasks/pa05g2-discovery-and-shortlisting.md).
 
