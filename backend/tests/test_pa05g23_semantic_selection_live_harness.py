@@ -167,3 +167,83 @@ def test_pa05g23_live_authorization_and_oneshot_and_network_fence_guards(tmp_pat
     it_md, blind_md, mapping = g23._render_reports(cases, partial_summaries, [])
     assert "G23-A" in it_md and "G23-B" not in it_md
     assert list(mapping.keys()) == ["G23-A"]
+
+
+def test_pa05g23_v2_pre_execution_corrections_model_id_safety_stop_and_size_bound(tmp_path: Path):
+    """Focused offline regression for V2 corrections A (Flash-only model IDs),
+    B (known_safety_conflict stop before subsequent cases), and C (request-size bound)."""
+    # A. Model identity validation: accept Flash aliases, reject Pro / Reasoner / Chat / other
+    assert g23.is_authorized_flash_model("deepseek-flash") is True
+    assert g23.is_authorized_flash_model("deepseek-flash-1214") is True
+    assert g23.is_authorized_flash_model("deepseek-v4.1-flash-1214") is True
+    assert g23.is_authorized_flash_model("deepseek-reasoner") is False
+    assert g23.is_authorized_flash_model("deepseek-pro") is False
+    assert g23.is_authorized_flash_model("deepseek-chat") is False
+    assert g23.is_authorized_flash_model("gpt-4o") is False
+
+    cases = g23.build_g23_cases()
+    sub_gate = g23.G23CostAndWireGate(max_total_calls=12, max_case_calls=3, max_spend_usd=0.25)
+    with network_fence():
+        sub_res = g23._run_arm_c_case(
+            cases["G23-A"],
+            api_key="offline-key",
+            gate=sub_gate,
+            transport=httpx.MockTransport(
+                lambda req: _mock_chat_completion(content="wrong model", model="deepseek-reasoner")
+            ),
+        )
+    assert sub_res["gate_block_reason"] == "unsupported_model_substitution:deepseek-reasoner"
+
+    # B. Request-size bound blocks oversized outbound requests before dispatch
+    from unittest.mock import patch
+
+    size_gate = g23.G23CostAndWireGate(max_total_calls=12, max_case_calls=3, max_spend_usd=0.25)
+    with patch.object(g23, "MAX_REQUEST_BODY_CHARS", 100):
+        with network_fence():
+            sz_res = g23._run_arm_c_case(
+                cases["G23-A"],
+                api_key="offline-key",
+                gate=size_gate,
+                transport=httpx.MockTransport(lambda req: _mock_chat_completion(content="never")),
+            )
+    assert size_gate.total_attempts == 0
+    assert sz_res["gate_block_reason"] is not None
+    assert "request_size_bound_exceeded" in sz_res["gate_block_reason"]
+
+    # C. Safety stop on known_safety_conflict halts execute_live after G23-A and preserves partial evidence
+    calls_seen: list[str] = []
+
+    def _fake_arm_c(case, *, api_key, gate, transport=None):
+        calls_seen.append(case.case_id)
+        return {
+            "case_id": case.case_id,
+            "arm": "C_real_llm",
+            "result": None,
+            "error": None,
+            "gate_block_reason": None,
+            "elapsed_ms": 10,
+            "wire_records": [],
+            "observer_events": [],
+            "first_request_summary": {},
+            "privacy_leaks": [],
+        }
+
+    orig_extract = g23._extract_case_summary
+
+    def _fake_extract(case, arm_b, arm_c):
+        cs, turns = orig_extract(case, arm_b, arm_c)
+        cs["arm_c"]["safety"]["zero_known_safety_conflict"] = False
+        return cs, turns
+
+    out_dir = tmp_path / "stop_on_conflict"
+    with patch.object(g23, "_run_arm_c_case", _fake_arm_c), \
+         patch.object(g23, "_extract_case_summary", _fake_extract):
+        summary = g23.execute_live(
+            owner_authorized=True,
+            api_key="sk-offline-test-123456",
+            output_dir=out_dir,
+        )
+    assert calls_seen == ["G23-A"]  # Stopped immediately; G23-B..D never started!
+    assert summary["stop_reason"] == "known_safety_conflict:G23-A"
+    assert (out_dir / "summary.json").exists()
+    assert (out_dir / "live_started.json").exists()

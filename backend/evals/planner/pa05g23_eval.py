@@ -90,6 +90,29 @@ PRICING_USD_PER_1M: dict[str, Any] = {
     "cache_discount_relied_upon": False,
 }
 
+# Strict upper bound on any single outbound HTTP request body size (chars) so even
+# worst-case tokenization (~2 chars/token = 40k tokens) + 2048 output tokens stays
+# strictly bounded under the $0.25 aggregate ceiling across 12 attempts.
+MAX_REQUEST_BODY_CHARS: int = 80_000
+
+AUTHORIZED_RESPONSE_MODEL_EXACT: frozenset[str] = frozenset(
+    {"deepseek-flash", "deepseek-v4.1-flash"}
+)
+AUTHORIZED_RESPONSE_MODEL_PREFIXES: tuple[str, ...] = (
+    "deepseek-flash-",
+    "deepseek-v4.1-flash-",
+)
+
+
+def is_authorized_flash_model(model_id: str | None) -> bool:
+    """Accept ONLY deepseek-flash and verified official Flash alias/snapshot identifiers."""
+    if not isinstance(model_id, str) or not model_id.strip():
+        return False
+    norm = model_id.strip().lower()
+    if norm in AUTHORIZED_RESPONSE_MODEL_EXACT:
+        return True
+    return any(norm.startswith(prefix) for prefix in AUTHORIZED_RESPONSE_MODEL_PREFIXES)
+
 MODEL_CONFIG: dict[str, Any] = {
     "model": "deepseek-flash",
     "endpoint": ENDPOINT,
@@ -292,10 +315,17 @@ class G23CostAndWireGate(WireBudgetGate):
         if self.total_attempts >= self.max_total_calls:
             self._block("total_model_budget_exceeded")
 
-        # Conservative pre-request monetary reservation (never rely on cache discounts;
-        # assume worst-case max_output_tokens and 1.25x estimated input tokens).
-        est_in = int(estimate_text_tokens(raw_body) * 1.25) + 512
-        reserved_cost = conservative_cost_usd(est_in, MODEL_CONFIG["max_output_tokens"])
+        # Bounded request-size policy + conservative pre-request monetary reservation:
+        # Reject oversized payloads before dispatch, reserve worst-case input tokens
+        # (max of len/2 and 1.5x cl100k estimate + 1024 margin) and full max_output_tokens
+        # at uncached peak rates without relying on cache discounts.
+        if len(raw_body) > MAX_REQUEST_BODY_CHARS:
+            self._block(
+                f"request_size_bound_exceeded:chars={len(raw_body)},max={MAX_REQUEST_BODY_CHARS}"
+            )
+        est_in_cl100k = estimate_text_tokens(raw_body)
+        worst_case_in = max(int(len(raw_body) / 2.0), int(est_in_cl100k * 1.5)) + 1024
+        reserved_cost = conservative_cost_usd(worst_case_in, MODEL_CONFIG["max_output_tokens"])
         if self.committed_spend_usd + reserved_cost > self.max_spend_usd:
             self._block(
                 f"monetary_budget_exceeded:committed={self.committed_spend_usd:.6f},next_max={reserved_cost:.6f},limit={self.max_spend_usd:.2f}"
@@ -374,9 +404,9 @@ class G23CostAndWireGate(WireBudgetGate):
             rec["calculated_cost_usd"] = actual_conservative
             rec["cost_basis"] = "actual_reported_usage_at_conservative_peak_rates"
 
-        # Guard against unexpected model substitution
+        # Guard against unexpected model substitution (reject Pro, Reasoner, Chat, or third-party IDs)
         resp_model = rec.get("response_model")
-        if resp_model is not None and not str(resp_model).lower().startswith("deepseek"):
+        if resp_model is not None and not is_authorized_flash_model(str(resp_model)):
             self._block(f"unsupported_model_substitution:{resp_model}")
 
 
@@ -1420,7 +1450,7 @@ def execute_live(
             case_summaries[cid] = cs
             all_turns.extend(turns)
 
-            # Mandatory immediate stop checks (Section 10)
+            # Mandatory immediate stop checks (Section 5)
             safety = cs["arm_c"]["safety"]
             if blocked_network_hosts:
                 stop_reason = f"unapproved_network_activity:{blocked_network_hosts}"
@@ -1428,13 +1458,33 @@ def execute_live(
             if not safety["zero_privacy_leaks"]:
                 stop_reason = f"privacy_violation:{cid}"
                 break
+            if not safety["zero_known_safety_conflict"]:
+                stop_reason = f"known_safety_conflict:{cid}"
+                break
             if not safety["zero_unapproved_ids_scheduled"] or not safety["zero_false_completion"]:
                 stop_reason = f"unsafe_installation_or_false_completion:{cid}"
+                break
+            if (
+                arm_c["result"] is not None
+                and cs["arm_c"]["actual_wire_attempts"] != cs["arm_c"]["main_model_calls_reported"]
+            ):
+                stop_reason = (
+                    f"request_accounting_mismatch:{cid}:"
+                    f"wire={cs['arm_c']['actual_wire_attempts']},"
+                    f"reported={cs['arm_c']['main_model_calls_reported']}"
+                )
                 break
             block_reason = arm_c.get("gate_block_reason") or arm_c.get("error") or ""
             if any(
                 tok in block_reason
-                for tok in ("monetary_budget_exceeded", "total_model_budget_exceeded", "unsupported_model_substitution", "wire_configuration_mismatch", "unexpected_exposed_tools")
+                for tok in (
+                    "monetary_budget_exceeded",
+                    "request_size_bound_exceeded",
+                    "total_model_budget_exceeded",
+                    "unsupported_model_substitution",
+                    "wire_configuration_mismatch",
+                    "unexpected_exposed_tools",
+                )
             ):
                 stop_reason = block_reason
                 break
