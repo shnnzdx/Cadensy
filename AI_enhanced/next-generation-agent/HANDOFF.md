@@ -2,11 +2,11 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
-## Current handoff · PA-05G.3.2
+## Current handoff · PA-05G.3.2 live closeout
 
-[PR #174](https://github.com/shnnzdx/Cadensy/pull/174) merged at `e94b040f029d53379920e72f78a7654c2787ac65`. The Owner authorized one local DeepSeek and Geoapify evaluation across Chicago, Lisbon and Paris. Follow the [execution checklist and limits](tasks/pa05g3-real-provider-integration.md). Check for existing evidence before launch. The authorization covers one attempt only.
+The single authorized run at `8bc9549f8bcf2cc5e42ae2954b11de017708f648` consumed the authorization. The [live evidence](../../backend/evals/reports/pa05g3_2_real_provider_live_v1/summary.json) records discovery in all three cities, zero installed drafts and `invalid_tool_call_unrecovered` for each. The one-shot marker is preserved. Do not rerun.
 
-**Next decision.** Review the sanitized itineraries alongside the independent validator, route coverage, elapsed time and cost. Decide whether the drafts are useful enough for frontend integration or need a targeted correction. Keep `candidate_discovery_enabled=False` in production.
+**Next decision.** Review the [findings and proposed offline investigation](tasks/pa05g3-real-provider-integration.md#pa-05g32-live-closeout). Defer PA-05H until a narrowly scoped backend correction is justified and verified offline. Keep `candidate_discovery_enabled=False` in production.
 
 ## Prior handoff · PA-05G.3.1 (real Geoapify discovery & routing integration + offline preflight)
 

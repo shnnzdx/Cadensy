@@ -47,6 +47,71 @@ Review safety and usefulness independently. Flag privacy violations, lost requir
 
 All four degraded controls (`routing_timeout`, `routing_rate_limit_429`, `routing_invalid_json`, `places_partial_timeout`) degraded honestly to `provisional_draft` (`incomplete`, `0` privacy violations, required anchors preserved).
 
+## PA-05G.3.2 live closeout
+
+The one-shot run on 2026-12-19 used implementation SHA `8bc9549f8bcf2cc5e42ae2954b11de017708f648`. The [marker](../../../backend/evals/reports/pa05g3_2_real_provider_live_v1/live_started.json) records the execution SHA and start time. The [frozen manifest](../../../backend/evals/reports/pa05g3_2_real_provider_live_v1/frozen_manifest.json) has configuration digest `7db97083ef20b52627ca118f3d4a15647ddf578ba6de560be7ac2b8d607ce447`. Its historical authorization fields remain unchanged. The [summary](../../../backend/evals/reports/pa05g3_2_real_provider_live_v1/summary.json) and [itinerary output](../../../backend/evals/reports/pa05g3_2_real_provider_live_v1/itineraries.md) preserve the actual results. No itinerary was installed in any city. There are no day schedules to display.
+
+### Preflight and accounting
+
+The branch started at origin/main after #174 and #175. No prior G.3.2 live directory or marker was found in local reports or Git history. The unrelated untracked smoke document was left alone. Windows CRLF conversion changed the runner's raw digest. Restoring the exact Git blob produced the required runner SHA `b4a8f92b9cb035bdb2aa8fc6396bf36d384a3ce86ad5f42ade3b2611a102149d` with no Git content change. The runtime digest matched `df365e92aefe0355927398745278c165b170a18f455fd79063ae5e85cb3ee684`. Existing credential loading reported both providers configured without exposing values. The committed manifest passed `verify_frozen_manifest`.
+
+The focused integration suite passed 9 tests, including the full temporary-output MockTransport success path and one-shot/partial-evidence checks. The network fence recorded zero external attempts. Harness validation and doctor passed, as did the research check (28 tests) and evaluation check (33 tests). The first evaluation check failed because local dotenv supplied credentials to a test expecting none. It passed with dotenv disabled and provider variables isolated for that check. No separate credential probe was performed.
+
+| Case | Live HTTP geo / places / details / routing / model | Input / output tokens | Cache hit / miss | Conservative USD | Elapsed |
+| --- | --- | --- | --- | --- | --- |
+| Chicago | 3 / 6 / 0 / 0 / 2 | 16,436 / 4,096 | 4,864 / 11,572 | 0.009846 | 56.315 s |
+| Lisbon | 1 / 4 / 0 / 0 / 2 | 13,618 / 4,096 | 4,608 / 9,010 | 0.0090006 | 23.909 s |
+| Paris | 1 / 4 / 0 / 0 / 2 | 13,799 / 4,096 | 4,352 / 9,447 | 0.0090549 | 40.453 s |
+| Total | 5 / 14 / 0 / 0 / 6 | 43,853 / 12,288 | 13,824 / 30,029 | 0.0279015 | 120.677 s summed |
+
+There were 25 actual external attempts, including 19 provider HTTP calls, and zero blocked attempts. The six recorded model responses had HTTP 200. The summary does not report provider HTTP failure statuses or Geoapify credits. Discovery recorded provider error counts of 1, 0 and 2 respectively. No post-draft calls or time to first draft were recorded. No planning tool executed according to the recorded tool-name lists. The model cost is a conservative estimate at the frozen peak rates, below the $0.20 cap.
+
+### Discovery and actual product results
+
+| City | Raw / unique / eligible / shortlist | Recorded category distribution | Geographic groups | Result |
+| --- | --- | --- | --- | --- |
+| Chicago | 75 / 59 / 34 / 12 | heritage 1, entertainment 4, building 4, accommodation 2, natural 1 | near Art Institute 7, near Architecture Center 2, other areas 3 | incomplete, tier none |
+| Lisbon | 60 / 57 / 54 / 12 | highway 1, catering 7, access 1, entertainment 1, fee 1, leisure 1 | areas 2 / 1 / 4 contain 10 / 1 / 1 | incomplete, tier none |
+| Paris | 30 / 29 / 24 / 12 | entertainment 10, building 2 | areas 1 / 2 contain 7 / 5 | incomplete, tier none |
+
+Chicago resolved the Chicago Architecture Center in the recorded required-anchor list. The Art Institute appears in geographic group labels, but the required-anchor list does not show it as resolved. Neither anchor was scheduled. Chicago recorded 36 rejections, including 11 below relevance threshold, 2 duplicate anchors and radius exclusions. Lisbon recorded 28, including 25 below threshold, 1 duplicate alias and 2 radius exclusions. Paris recorded 16, including 11 below threshold and 5 radius exclusions. Counts are the observer's values and need not form a simple partition of unique candidates.
+
+The public shortlists were as follows. These are candidates shown to the model, with no selected experiences.
+
+- Chicago — Grant Park, Art of Imagination, Chicago Theatre, Residence Inn Chicago Downtown/Loop, South Side Community Art Center (SSCAC), Field Museum, Iarca, Crown Fountain, Pritzker Military Museum & Library, The Drake Hotel, Chicago Union Station, Bridgeport Art Center.
+- Lisbon — Miradouro Sophia de Mello Breyner Andresen, Verso Coffee, Jardim do Caracol da Penha, Museu Miguel Bombarda, Ola Nepal House, Farol, Martinho da Arcada, Jardim Botânico de Lisboa, Pepe & Oliva, Favela Lx, Tapada das Necessidades, O germano.
+- Paris — Centre Paris Animé Musidora, Centre Paris Anim' Bessie Smith (ex Reuilly), Maison des ensembles, Espace Louise Michel, La Manufacture 111, La Fab., 2.13pm, L'aiguillage, Ateliers d'Artistes de Belleville, Galerie Keller, Ellia art gallery, L Galerie.
+
+Each case records empty semantic intents, no omitted-selection reasons, `MISSING_DRAFT`, `validation_is_valid=false` and `invalid_tool_call_unrecovered`. Both model turns named `update_planning_skeleton` and reported 2,048 output tokens each. All shortlist entries remain unscheduled. There are no recorded visit durations, priorities, free intervals, meal breaks, start or end times, preference-aligned selections or claims to assess. No route legs were required by an installed schedule, bound or verified. The zero recorded walking minutes cannot establish walking burden or route coverage. No routing calls were made. Unknown price and hours counts are zero on empty drafts and do not establish factual coverage.
+
+The privacy audit recorded zero provider or model outbound violations. No unexposed selected IDs or false completions were recorded. Chicago's required anchors were not preserved. Independent validation rejected all three missing drafts. Protected commitments, fixed durations, scheduling conflicts and practical opening hours cannot be assessed from absent schedules. No Geoapify credit telemetry was reported.
+
+### Offline comparison
+
+| City | Offline attempts / model | Offline shortlist / verified legs / walk | Offline result | Live attempts / model | Live shortlist / verified legs | Live result |
+| --- | --- | --- | --- | --- | --- | --- |
+| Chicago | 14 / 1 | 5 / 4 of 4 / 37 min | provisional draft | 11 / 2 | 12 / none scheduled | missing draft |
+| Lisbon | 8 / 1 | 6 / 2 of 2 / 8 min | provisional draft | 7 / 2 | 12 / none scheduled | missing draft |
+| Paris | 12 / 3 | 7 / 4 of 4 / 111 min | completed | 7 / 2 | 12 / none scheduled | missing draft |
+
+The [offline preflight](../../../backend/evals/reports/pa05g3_1_real_provider_preflight_v1/summary.json) used mocked provider and model responses. Live discovery produced larger shortlists, with accommodation and transport entries in Chicago, food-heavy Lisbon results and entertainment-heavy Paris results. No live semantic selection or scheduling occurred, so schedule density and route quality cannot be compared. The live run used more model calls in Chicago and Lisbon, fewer in Paris, and no routing requests. The offline validator had drafts to evaluate. This comparison cannot isolate causal effects of provider data or model behavior.
+
+### Product review and causes
+
+Engineering judgment classifies all three as **weak starting point**. The lists contain plausible public places, but a traveler received no usable schedule. These are qualitative judgments from the recorded shortlist, with no measured satisfaction or verified visit details.
+
+| City | Strongest candidate | Weakest candidate | Most important missing experience | Most important unresolved fact | Suggested improvement |
+| --- | --- | --- | --- | --- | --- |
+| Chicago | Grant Park complements the requested art visit | The Drake Hotel is weakly aligned with the stated interests | Both required visits in a usable two-day plan | Art Institute anchor resolution | Check anchor resolution and compact draft installation offline |
+| Lisbon | Miradouro Sophia de Mello Breyner Andresen suggests a photography stop | A food-heavy list offers limited historic neighborhood variety | A paced neighborhood walk with a local meal and rest | Whether candidates fit a coherent walking route | Verify diversity and relaxed scheduling after draft installation |
+| Paris | Ateliers d'Artistes de Belleville suggests local art discovery | Generic gallery entries provide weak differentiation | An architecture visit and neighborhood exploration | Whether the shortlisted buildings are relevant public visits | Check category ranking and public-visit relevance offline |
+
+No scheduling decision was installed in any city, so the most inconvenient outcome is the missing schedule itself. Visit lengths, meal timing, walking burden, backtracking and editing effort remain unmeasured. The listed candidates are suggestions from provider labels, without verified hours, prices or suitability.
+
+The confirmed failure is runtime progression after unrecovered invalid tool calls (I). Both model turns hit the output-token ceiling while naming the planning-skeleton tool, with no tool execution or draft. Truncated JSON is a plausible model or tool-argument size explanation (E/I), but the live summary does not record finish reasons or argument diagnostics, so the precise cause is unresolved. Provider coverage and ranking (A/D) warrant review given category concentration and recorded provider errors. Chicago anchor resolution (B) is incomplete in the observer. There is no evidence of a scheduling, routing or validation defect after draft creation (F/G/H), since those stages were not reached. No quota, latency deadline or runner defect is established (J/K).
+
+Priorities are to reproduce invalid tool arguments offline using the existing schema and token limit, verify bounded recovery and compact draft progression offline, then inspect anchor resolution and candidate diversity using controlled tests. Defer PA-05H pending a narrowly justified backend correction and offline evidence. No further live attempt or production activation is authorized.
+
 ## PA-05G.3.2 frozen limits
 
 - **Models & providers:** `deepseek-flash` (`thinking=disabled`, `temperature=0.2`, `max_output_tokens=2048`), Geoapify Places v2 / Geocoding v1 (`GEOAPIFY_API_KEY0` or `GEOAPIFY_API_KEY`), Geoapify Routing v1 (`GEOAPIFY_API_KEY1` or `GEOAPIFY_API_KEY`); web search & fetch disabled (`0` calls).
