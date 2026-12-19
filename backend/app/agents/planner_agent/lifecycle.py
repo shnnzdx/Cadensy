@@ -83,6 +83,7 @@ class ModelUsageAccounting:
     main_model_attempts: int = 0
     summary_model_attempts: int = 0
     failed_model_attempts: int = 0
+    blocked_model_attempts: int = 0
     successful_model_calls: int = 0
     input_tokens_reported: int | None = None
     output_tokens_reported: int | None = None
@@ -103,6 +104,7 @@ class ModelUsageAccounting:
         with self._lock:
             total_attempts = self.main_model_attempts + self.summary_model_attempts
             if max_total_calls is not None and total_attempts >= max_total_calls:
+                self.blocked_model_attempts += 1
                 raise ModelCallBudgetExceededError(
                     f"Total model call budget exhausted ({max_total_calls} attempts across main+summary)."
                 )
@@ -110,6 +112,7 @@ class ModelUsageAccounting:
                 self.summary_model_attempts if role == "summary" else self.main_model_attempts
             )
             if max_role_calls is not None and role_attempts >= max_role_calls:
+                self.blocked_model_attempts += 1
                 raise ModelCallBudgetExceededError(
                     f"{role.capitalize()} model call budget exhausted ({max_role_calls} attempts)."
                 )

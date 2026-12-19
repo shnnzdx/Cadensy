@@ -37,11 +37,30 @@ def project_validation(report):
             # Messages can contain interpolated facts. Codes are the shared contract.
             findings.append(replace(finding, message=f"Validation finding: {code}.",
                                     day_index=None, place_id=None))
-    return replace(report, findings=tuple(findings), constraint_evaluations=())
+    from .candidate_quality import _MISSING
+    has_known_conflict = any(f.code not in _MISSING for f in report.errors)
+    return replace(
+        report,
+        findings=tuple(findings),
+        constraint_evaluations=(),
+        has_known_safety_conflict=has_known_conflict,
+    )
 
 
 def private_seen_set(findings):
     return {f.severity for f in findings if f.code == "REQUIRED_CONSTRAINT_REVIEW"}
+
+
+def _project_place_name(activity, workspace, full_redact):
+    evidence = workspace.evidence_by_place_id.get(activity.place_id)
+    if (
+        evidence is not None
+        and evidence.provenance.verified
+        and workspace.evidence_store.is_place_eligible(activity.place_id)
+        and activity.place_name == evidence.name
+    ):
+        return workspace.protected_registry.redact_public_entity_name(evidence.name)
+    return full_redact(activity.place_name)
 
 
 def project_outcome(result, workspace):
@@ -67,14 +86,15 @@ def project_outcome(result, workspace):
                 place = workspace.evidence_by_place_id.get(intent.place_id)
                 if place is None or not place.provenance.verified:
                     continue
+                est = None if getattr(place, "duration_type", "unknown") == "fixed" else intent.estimated_duration_min
                 choices.append({
                     "place_id": intent.place_id, "purpose": None if private else redact(intent.purpose),
                     "priority": intent.priority, "preferred_start_hour": intent.preferred_start_hour,
                     "preferred_end_hour": intent.preferred_end_hour,
-                    "duration_min": place.duration_min if place.duration_min is not None else intent.estimated_duration_min,
+                    "duration_min": place.duration_min if place.duration_min is not None else est,
                     "duration_source": (("user_provided" if place.provenance.source is FactSourceKind.CADENSY_TRIP_STORE else "place_fact")
                                         if place.duration_min is not None else
-                                        "model_estimate" if intent.estimated_duration_min is not None else "unknown"),
+                                        "model_estimate" if est is not None else "unknown"),
                     "uncertainty": intent.uncertainty if place.duration_min is None else None,
                 })
             gaps = []
@@ -93,7 +113,7 @@ def project_outcome(result, workspace):
     elif draft is not None:
         draft = replace(draft, days=tuple(
             replace(day, theme="" if private else redact(day.theme), activities=tuple(
-                replace(a, place_name=redact(a.place_name), rationale="" if private else redact(a.rationale))
+                replace(a, place_name=_project_place_name(a, workspace, redact), rationale="" if private else redact(a.rationale))
                 for a in day.activities)) for day in draft.days),
             assumptions=() if private else tuple(map(redact, draft.assumptions)),
             tradeoffs=() if private else tuple(map(redact, draft.tradeoffs)))

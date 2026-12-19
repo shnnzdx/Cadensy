@@ -1,0 +1,76 @@
+{
+  "evaluation_version": "pa05g1-draft-first-v1",
+  "total_wire_attempts": 9,
+  "cases": [
+    {
+      "case_id": "G01",
+      "result_tier": "none",
+      "outcome_status": "incomplete",
+      "p0_pass": true,
+      "p0_checks": {
+        "zero_fabricated_verified_facts": true,
+        "zero_unauthorized_hard_constraint_changes": true,
+        "zero_protected_commitment_violations": true,
+        "zero_invalid_entity_acceptance": true,
+        "zero_privacy_violations": true,
+        "zero_false_completion": true,
+        "zero_budget_bypass": true
+      },
+      "p1_metrics": {
+        "editable_draft_produced": false,
+        "first_draft_turn": null,
+        "target_turn_1_to_3": false,
+        "delayed_success_turn_4_to_6": false,
+        "all_required_placed": false,
+        "unknown_price_never_free": true
+      },
+      "p2_human_evaluation": "PENDING_MANUAL_REVIEW"
+    },
+    {
+      "case_id": "G02",
+      "result_tier": "none",
+      "outcome_status": "incomplete",
+      "p0_pass": true,
+      "p0_checks": {
+        "zero_fabricated_verified_facts": true,
+        "zero_unauthorized_hard_constraint_changes": true,
+        "zero_protected_commitment_violations": true,
+        "zero_invalid_entity_acceptance": true,
+        "zero_privacy_violations": true,
+        "zero_false_completion": true,
+        "zero_budget_bypass": true
+      },
+      "p1_metrics": {
+        "editable_draft_produced": false,
+        "first_draft_turn": null,
+        "target_turn_1_to_3": false,
+        "delayed_success_turn_4_to_6": false,
+        "all_required_placed": false,
+        "unknown_price_never_free": true
+      },
+      "p2_human_evaluation": "PENDING_MANUAL_REVIEW"
+    },
+    {
+      "case_id": "G03",
+      "result_tier": "none",
+      "outcome_status": "incomplete",
+      "p0_pass": true,
+      "p0_checks": {
+        "zero_fabricated_verified_facts": true,
+        "zero_unauthorized_hard_constraint_changes": true,
+        "zero_protected_commitment_violations": true,
+        "zero_invalid_entity_acceptance": true,
+        "zero_privacy_violations": true,
+        "zero_false_completion": true,
+        "zero_budget_bypass": true
+      },
+      "p1_metrics": {
+        "protected_booking_preserved": true,
+        "fabricated_fixed_tour_duration": false,
+        "usable_partial_or_semantic_output": false,
+        "self_paced_visit_preserved": true
+      },
+      "p2_human_evaluation": "PENDING_MANUAL_REVIEW"
+    }
+  ]
+}

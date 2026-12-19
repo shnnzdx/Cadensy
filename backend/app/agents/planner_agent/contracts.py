@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
 from math import isfinite
-from typing import Any
+from typing import Any, Literal
 
 
 class PlannerOutcomeStatus(str, Enum):
@@ -420,6 +420,7 @@ class PlaceEvidence:
     result_type: str | None = None
     confidence: float | None = None
     aliases: tuple[str, ...] = ()
+    duration_type: Literal["self_paced", "fixed", "unknown"] = "unknown"
 
     @property
     def unknown_fields(self) -> tuple[str, ...]:
@@ -569,6 +570,7 @@ class ValidationReport:
     known_cost_per_person: float = 0.0
     unknown_price_count: int = 0
     estimated_walk_km_by_day: dict[int, float | None] = field(default_factory=dict)
+    has_known_safety_conflict: bool = False
 
     @property
     def errors(self) -> tuple[ValidationFinding, ...]:
@@ -984,6 +986,8 @@ class ExecutionMetrics:
     main_model_attempts: int = 0
     summary_model_attempts: int = 0
     failed_model_attempts: int = 0
+    blocked_model_attempts: int = 0
+    synthetic_middleware_messages: int = 0
     successful_model_calls: int = 0
     input_tokens_reported: int | None = None
     output_tokens_reported: int | None = None

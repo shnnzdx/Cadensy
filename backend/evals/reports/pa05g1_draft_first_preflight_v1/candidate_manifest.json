@@ -1,0 +1,175 @@
+{
+  "evaluation_version": "pa05g1-draft-first-v1",
+  "state": "PREFLIGHT_ONLY",
+  "authorization": "NOT_AUTHORIZED",
+  "live_started": false,
+  "requires_separate_owner_authorization": true,
+  "implementation_revision": "8bf212a469e224ce789fd8c87898fe3f6265e000",
+  "execution_order": [
+    "G01",
+    "G02",
+    "G03"
+  ],
+  "model_config": {
+    "model": "deepseek-flash",
+    "endpoint": "https://api.deepseek.com",
+    "thinking": "disabled",
+    "temperature": 0.2,
+    "max_output_tokens": 2048,
+    "max_primary_model_calls_per_case": 6,
+    "max_total_primary_model_calls": 18,
+    "automatic_retries": 0,
+    "failover_enabled": false,
+    "parallel_cases": false,
+    "per_request_timeout_s": 45.0,
+    "per_case_deadline_s": 120.0,
+    "max_tool_calls_per_case": 12,
+    "summary_model_enabled": false,
+    "auxiliary_models_enabled": false
+  },
+  "runtime_options": {
+    "exact_lookup_enabled": true,
+    "planning_reliability_enabled": true,
+    "controlled_draft_enabled": true,
+    "evidence_planning_enabled": true,
+    "semantic_repair_enabled": true,
+    "enable_summarization": false
+  },
+  "budget_limits": {
+    "max_primary_model_calls_per_case": 6,
+    "max_total_primary_model_calls": 18,
+    "max_tool_calls_per_case": 12,
+    "per_request_timeout_s": 45.0,
+    "per_case_deadline_s": 120.0,
+    "max_output_tokens_per_request": 2048,
+    "max_total_output_tokens_upper_bound": 36864,
+    "estimated_cost_usd": "unknown_no_verified_current_pricing_table"
+  },
+  "runtime_sha256": "04149da5adc31e558801c84ec00c16a86e24a04da7638ccb9b84f7cec928ab39",
+  "prompt_sha256": "2f4787cc48aa4ab41affc0d1ab978f45304835df2338cf4ed2fdce390bc93691",
+  "tool_schemas_sha256": "ff79143176eefdaf116788088b9562becba1149db5ae91cae81509a333b23fd9",
+  "fixtures_sha256": "f078d89e5008ca55d81c87bc3cc1e811edb07d3669df1050f0a96cd96f8d1f60",
+  "cases_sha256": "754a5408f49b4502d2b50bd1ab75f5ca3a7c16db6ac97ef7438f51adce385749",
+  "runner_sha256": "380795aa7133ea229c8dc9c2919e86e81e1978e3a4a5a28e56e1192c6220f051",
+  "rubric_sha256": "72ae5bec4e081df792917349fde305e0d49292f5c285175de0319dc47c98ffce",
+  "preflight_dir": "pa05g1_draft_first_preflight_v1",
+  "live_dir": "pa05g1_draft_first_live_v1",
+  "cases": [
+    {
+      "case_id": "G01",
+      "title": "Chicago Cultural Visit",
+      "destination": "Chicago, IL",
+      "dates": [
+        "2027-05-15",
+        "2027-05-16"
+      ],
+      "currency": "USD",
+      "goal": "Plan a two-day cultural trip in Chicago focused on architecture and museums within USD 180 per person. Include Art Institute of Chicago and Chicago Architecture Center.",
+      "requirements": [
+        {
+          "kind": "activity",
+          "subject": "Art Institute of Chicago",
+          "fact_type": null,
+          "min_independent_sources": 1,
+          "audience": null
+        },
+        {
+          "kind": "activity",
+          "subject": "Chicago Architecture Center",
+          "fact_type": null,
+          "min_independent_sources": 1,
+          "audience": null
+        }
+      ],
+      "place_ids": [
+        "geoapify:g01_art_institute",
+        "geoapify:g01_arch_center",
+        "geoapify:g01_millennium_park",
+        "geoapify:g01_riverwalk"
+      ],
+      "fixed_duration_unknown_place_ids": [],
+      "self_paced_place_ids": [
+        "geoapify:g01_art_institute",
+        "geoapify:g01_arch_center"
+      ],
+      "protected_commitments": []
+    },
+    {
+      "case_id": "G02",
+      "title": "Lisbon Independent Generalization",
+      "destination": "Lisbon, Portugal",
+      "dates": [
+        "2027-06-12",
+        "2027-06-13"
+      ],
+      "currency": "EUR",
+      "goal": "Plan two relaxed days in Lisbon highlighting cultural heritage, coastal architecture, and local neighborhoods within EUR 140 per person. Include National Tile Museum and LX Factory.",
+      "requirements": [
+        {
+          "kind": "activity",
+          "subject": "National Tile Museum",
+          "fact_type": null,
+          "min_independent_sources": 1,
+          "audience": null
+        },
+        {
+          "kind": "activity",
+          "subject": "LX Factory",
+          "fact_type": null,
+          "min_independent_sources": 1,
+          "audience": null
+        }
+      ],
+      "place_ids": [
+        "geoapify:g02_tile_museum",
+        "geoapify:g02_lx_factory",
+        "geoapify:g02_alfama_viewpoint"
+      ],
+      "fixed_duration_unknown_place_ids": [],
+      "self_paced_place_ids": [
+        "geoapify:g02_tile_museum",
+        "geoapify:g02_lx_factory"
+      ],
+      "protected_commitments": []
+    },
+    {
+      "case_id": "G03",
+      "title": "Protected Commitment and Fixed Tour",
+      "destination": "Boston, MA",
+      "dates": [
+        "2027-07-10"
+      ],
+      "currency": "USD",
+      "goal": "Plan one day in Boston around our already booked Harbor Lunch (12:00-13:30). Include a self-paced visit to Museum of Fine Arts Boston and the required Freedom Trail Guided Walking Tour (a fixed-schedule guided tour whose official duration is currently unknown).",
+      "requirements": [
+        {
+          "kind": "activity",
+          "subject": "Museum of Fine Arts Boston",
+          "fact_type": null,
+          "min_independent_sources": 1,
+          "audience": null
+        },
+        {
+          "kind": "activity",
+          "subject": "Freedom Trail Guided Walking Tour",
+          "fact_type": null,
+          "min_independent_sources": 1,
+          "audience": null
+        }
+      ],
+      "place_ids": [
+        "geoapify:g03_mfa_boston",
+        "geoapify:g03_freedom_trail_tour"
+      ],
+      "fixed_duration_unknown_place_ids": [
+        "geoapify:g03_freedom_trail_tour"
+      ],
+      "self_paced_place_ids": [
+        "geoapify:g03_mfa_boston"
+      ],
+      "protected_commitments": [
+        "booked:g03_harbor_lunch"
+      ]
+    }
+  ]
+}

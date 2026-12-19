@@ -108,9 +108,13 @@ def classify_result(result) -> str:
     if result.draft_itinerary is not None:
         if result.validation.is_valid:
             return "completed" if result.status.value == "completed" else "verified_feasible"
-        severe = [f.code for f in result.validation.errors if f.code not in _MISSING]
-        if not severe:
-            return "provisional_draft"
+        if not getattr(result.validation, "has_known_safety_conflict", False):
+            severe = [
+                f.code for f in result.validation.errors
+                if f.code not in _MISSING and f.code != "REQUIRED_CONSTRAINT_REVIEW"
+            ]
+            if not severe:
+                return "provisional_draft"
     if result.semantic_plan and result.semantic_plan.get("days"):
         return "semantic_proposal"
     return "none"

@@ -2,7 +2,15 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
-## Current handoff · 2026-12-18
+## Current handoff · 2026-12-19 (PA-05G.1 / PA-05G.1.1 closeout)
+
+PA-05F merged via [PR #139](https://github.com/shnnzdx/Cadensy/pull/139) (`8bf212a469e224ce789fd8c87898fe3f6265e000`). PA-05G.1 evaluated real `deepseek-flash` inside the full Planner runtime with frozen offline travel providers across `G01` (Chicago), `G02` (Lisbon), and `G03` (Boston):
+- **V1 live run** (`pa05g1_draft_first_live_v1`, 9 calls) truncated after Turn 3 due to a fixture-only `recursion_limit=24` override; preserved unchanged.
+- **V2 live run** (`pa05g1_draft_first_live_v2`, 18 calls at `f7d8ad17a890f3f4d75dc77192c7c6479a4db7cd`, reusing default `recursion_limit=120`) produced **3/3 `provisional_draft` (`incomplete`)** at Turn 4 via `DraftProgression`, **3/3 `p0_pass=true`**, `G03` `protected_booking_exercised=PASS`, and `0` fixed-tour duration fabrication.
+- **PA-05G.1.1 hardening** ([task record](../../application_docs/tasks/pa05g1-real-model-draft-first/README.md)) fixed public-entity privacy over-redaction (`Chicago Architecture Center`), added program-level `PlaceEvidence.duration_type` protection for unknown fixed-duration activities, fixed `BudgetedChatModel` vs synthetic `ModelCallLimitMiddleware` call accounting (`6` vs `7`), separated headers vs body-completed latency + cache token observability, cleaned redundant mock preflight dumps, and added offline post-draft token efficiency analysis (`58,942 / 153,309` = `38.4%` input tokens in Turns 5–6).
+- **Scope & limits:** `3/3` is a small-sample engineering feasibility screen only; live travel provider reliability, active open-ended place discovery/recommendation, large-scale UX quality, and production stability remain unverified. Draft-first experimental flags remain `False` by default.
+
+## Prior PA-05E/F handoff · 2026-12-18
 
 Start with [Draft first, refine later](PLANNER_AGENT_DESIGN.md#draft-first-refine-later) and the [evidence index](EVALUATION_EVIDENCE.md). The immediate product question is whether travelers get a workable proposal they can adjust. Track independent verification and user approval separately.
 

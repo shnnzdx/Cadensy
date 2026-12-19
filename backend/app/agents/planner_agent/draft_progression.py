@@ -79,7 +79,9 @@ class DraftProgression:
                     and w.evidence_store.is_place_eligible(pid) and problem.places[pid].provenance.verified}
         placed = eligible if len(dates) <= 1 else eligible & {pid for d in days for pid in d.candidate_place_ids}
         estimates = {i.place_id for d in days for i in d.activity_intents
-                     if (len(dates) == 1 or i.place_id in d.candidate_place_ids)
+                     if i.place_id in problem.places
+                     and getattr(problem.places[i.place_id], "duration_type", "unknown") != "fixed"
+                     and (len(dates) == 1 or i.place_id in d.candidate_place_ids)
                      and i.duration_source == "model_estimate"
                      and type(i.estimated_duration_min) is int and 15 <= i.estimated_duration_min <= 480
                      and i.uncertainty in {"low", "medium", "high"}}

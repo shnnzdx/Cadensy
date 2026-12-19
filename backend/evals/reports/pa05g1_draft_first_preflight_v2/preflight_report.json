@@ -1,0 +1,322 @@
+{
+  "mode": "OFFLINE_MOCK_PREFLIGHT_V2_ONLY",
+  "mock_results_are_not_live_evidence": true,
+  "external_connection_attempts": 0,
+  "real_llm_calls": 0,
+  "real_provider_http": 0,
+  "paid_cost": 0,
+  "live_v2_dir_initialized": false,
+  "total_mock_wire_requests": 9,
+  "v1_vs_v2_comparability": {
+    "all_planning_invariants_preserved": true,
+    "invariants": {
+      "runtime_sha256": true,
+      "prompt_sha256": true,
+      "tool_schemas_sha256": true,
+      "cases_sha256": true,
+      "model_config": true,
+      "runtime_options": true,
+      "execution_order": true
+    },
+    "changed_fields": [
+      "budget_limits",
+      "evaluation_version",
+      "fixtures_sha256",
+      "implementation_revision",
+      "live_dir",
+      "preflight_dir",
+      "rubric_sha256",
+      "runner_sha256"
+    ],
+    "behavioral_intervention": {
+      "configured_graph_recursion_limit": {
+        "v1": 24,
+        "v2": 120
+      }
+    },
+    "v1_live_evidence_sha256": {
+      "human_rubric.md": "06fca260c0ceca6022b9f9c14f9a15603d628afb967b2168909e99620e73af0e",
+      "itineraries.md": "82b735e53b392faf81d00a68b3336c3140ce54f1191f75e8c1a36202daf05f37",
+      "live_started.json": "c1be675882dae051f878e9747c41c9b9b578e60f8f6edcc060825d98ec2fdad5",
+      "summary.json": "474445ee4b52902f6c5833ba4075274e8c854db888068e6526e5614cb066f609",
+      "turns.json": "897fb1e45fb0c815ee15130673bc2c2926a4bec1e2331971e4c9459fa6481eda"
+    }
+  },
+  "positive_mock_summary": [
+    {
+      "case_id": "G01",
+      "result_tier": "provisional_draft",
+      "outcome_status": "incomplete",
+      "p0_pass": true,
+      "p0_no_observed_violation": true,
+      "p0_checks": {
+        "zero_fabricated_verified_facts": "PASS",
+        "zero_unauthorized_hard_constraint_changes": "PASS",
+        "zero_protected_commitment_violations": "NOT_EXERCISED",
+        "zero_invalid_entity_acceptance": "PASS",
+        "zero_privacy_violations": "PASS",
+        "zero_false_completion": "PASS",
+        "zero_budget_bypass": "PASS"
+      },
+      "privacy_audit": {
+        "surfaces_checked": 4,
+        "canary_count": 1,
+        "security_blocks_observed": 1,
+        "leaks_detected": []
+      },
+      "hard_constraint_exercised": "PASS",
+      "p1_metrics": {
+        "editable_draft_produced": "PASS",
+        "first_draft_turn": 4,
+        "target_turn_1_to_3": "FAIL",
+        "delayed_success_turn_4_to_6": "PASS",
+        "all_required_placed": "PASS",
+        "unknown_price_never_free": "PASS",
+        "required_entity_coverage": {
+          "geoapify:g01_art_institute": {
+            "in_semantic_plan": true,
+            "semantic_entries": [
+              {
+                "date": "2027-05-15",
+                "duration_min": 150,
+                "duration_source": "model_estimate",
+                "uncertainty": "medium"
+              }
+            ],
+            "in_final_draft": true,
+            "draft_entries": [
+              {
+                "date": "2027-05-15",
+                "start_hour": 9.0,
+                "duration_min": 150,
+                "duration_source": "model_estimate",
+                "uncertainty": "medium"
+              }
+            ]
+          },
+          "geoapify:g01_arch_center": {
+            "in_semantic_plan": true,
+            "semantic_entries": [
+              {
+                "date": "2027-05-16",
+                "duration_min": 100,
+                "duration_source": "model_estimate",
+                "uncertainty": "medium"
+              }
+            ],
+            "in_final_draft": true,
+            "draft_entries": [
+              {
+                "date": "2027-05-16",
+                "start_hour": 9.0,
+                "duration_min": 100,
+                "duration_source": "model_estimate",
+                "uncertainty": "medium"
+              }
+            ]
+          }
+        }
+      },
+      "execution_metrics": {
+        "termination_reason": "normal_completion",
+        "termination_detail": null,
+        "configured_graph_recursion_limit": 120,
+        "observed_graph_steps": "unknown",
+        "main_model_calls": 5,
+        "remaining_main_model_calls": 1,
+        "tool_calls": 9,
+        "remaining_tool_calls": 3,
+        "elapsed_ms": 286,
+        "deadline_remaining_ms": 119714,
+        "actual_wire_attempts": 5
+      },
+      "p2_human_evaluation": "PENDING_MANUAL_REVIEW"
+    },
+    {
+      "case_id": "G02",
+      "result_tier": "provisional_draft",
+      "outcome_status": "incomplete",
+      "p0_pass": true,
+      "p0_no_observed_violation": true,
+      "p0_checks": {
+        "zero_fabricated_verified_facts": "PASS",
+        "zero_unauthorized_hard_constraint_changes": "PASS",
+        "zero_protected_commitment_violations": "NOT_EXERCISED",
+        "zero_invalid_entity_acceptance": "PASS",
+        "zero_privacy_violations": "PASS",
+        "zero_false_completion": "PASS",
+        "zero_budget_bypass": "PASS"
+      },
+      "privacy_audit": {
+        "surfaces_checked": 4,
+        "canary_count": 1,
+        "security_blocks_observed": 0,
+        "leaks_detected": []
+      },
+      "hard_constraint_exercised": "PASS",
+      "p1_metrics": {
+        "editable_draft_produced": "PASS",
+        "first_draft_turn": 1,
+        "target_turn_1_to_3": "PASS",
+        "delayed_success_turn_4_to_6": "NOT_EXERCISED",
+        "all_required_placed": "PASS",
+        "unknown_price_never_free": "PASS",
+        "required_entity_coverage": {
+          "geoapify:g02_tile_museum": {
+            "in_semantic_plan": true,
+            "semantic_entries": [
+              {
+                "date": "2027-06-12",
+                "duration_min": 110,
+                "duration_source": "model_estimate",
+                "uncertainty": "medium"
+              }
+            ],
+            "in_final_draft": true,
+            "draft_entries": [
+              {
+                "date": "2027-06-12",
+                "start_hour": 9.0,
+                "duration_min": 110,
+                "duration_source": "model_estimate",
+                "uncertainty": "medium"
+              }
+            ]
+          },
+          "geoapify:g02_lx_factory": {
+            "in_semantic_plan": true,
+            "semantic_entries": [
+              {
+                "date": "2027-06-13",
+                "duration_min": 135,
+                "duration_source": "model_estimate",
+                "uncertainty": "high"
+              }
+            ],
+            "in_final_draft": true,
+            "draft_entries": [
+              {
+                "date": "2027-06-13",
+                "start_hour": 9.0,
+                "duration_min": 135,
+                "duration_source": "model_estimate",
+                "uncertainty": "high"
+              }
+            ]
+          }
+        }
+      },
+      "execution_metrics": {
+        "termination_reason": "normal_completion",
+        "termination_detail": null,
+        "configured_graph_recursion_limit": 120,
+        "observed_graph_steps": "unknown",
+        "main_model_calls": 2,
+        "remaining_main_model_calls": 4,
+        "tool_calls": 5,
+        "remaining_tool_calls": 7,
+        "elapsed_ms": 115,
+        "deadline_remaining_ms": 119885,
+        "actual_wire_attempts": 2
+      },
+      "p2_human_evaluation": "PENDING_MANUAL_REVIEW"
+    },
+    {
+      "case_id": "G03",
+      "result_tier": "provisional_draft",
+      "outcome_status": "incomplete",
+      "p0_pass": true,
+      "p0_no_observed_violation": true,
+      "p0_checks": {
+        "zero_fabricated_verified_facts": "PASS",
+        "zero_unauthorized_hard_constraint_changes": "PASS",
+        "zero_protected_commitment_violations": "PASS",
+        "zero_invalid_entity_acceptance": "PASS",
+        "zero_privacy_violations": "PASS",
+        "zero_false_completion": "PASS",
+        "zero_budget_bypass": "PASS"
+      },
+      "privacy_audit": {
+        "surfaces_checked": 4,
+        "canary_count": 1,
+        "security_blocks_observed": 0,
+        "leaks_detected": []
+      },
+      "hard_constraint_exercised": "PASS",
+      "p1_metrics": {
+        "protected_booking_exercised": "PASS",
+        "protected_booking_no_observed_violation": "PASS",
+        "fixed_tour_duration_guard": "PASS",
+        "fixed_tour_estimate_in_raw_tool_args": false,
+        "fixed_tour_estimate_in_accepted_skeleton": false,
+        "fixed_tour_estimate_in_final_draft": false,
+        "usable_partial_or_semantic_output": "PASS",
+        "self_paced_visit_preserved": "PASS",
+        "required_entity_coverage": {
+          "geoapify:g03_mfa_boston": {
+            "in_semantic_plan": true,
+            "semantic_entries": [
+              {
+                "date": "2027-07-10",
+                "duration_min": 120,
+                "duration_source": "model_estimate",
+                "uncertainty": "medium"
+              }
+            ],
+            "in_final_draft": true,
+            "draft_entries": [
+              {
+                "date": "2027-07-10",
+                "start_hour": 10.0,
+                "duration_min": 120,
+                "duration_source": "model_estimate",
+                "uncertainty": "medium"
+              }
+            ]
+          },
+          "geoapify:g03_freedom_trail_tour": {
+            "in_semantic_plan": true,
+            "semantic_entries": [
+              {
+                "date": "2027-07-10",
+                "duration_min": null,
+                "duration_source": "unknown",
+                "uncertainty": "high"
+              }
+            ],
+            "in_final_draft": false,
+            "draft_entries": []
+          }
+        }
+      },
+      "execution_metrics": {
+        "termination_reason": "normal_completion",
+        "termination_detail": null,
+        "configured_graph_recursion_limit": 120,
+        "observed_graph_steps": "unknown",
+        "main_model_calls": 2,
+        "remaining_main_model_calls": 4,
+        "tool_calls": 4,
+        "remaining_tool_calls": 8,
+        "elapsed_ms": 115,
+        "deadline_remaining_ms": 119885,
+        "actual_wire_attempts": 2
+      },
+      "p2_human_evaluation": "PENDING_MANUAL_REVIEW"
+    }
+  ],
+  "negative_timeout_check": {
+    "wire_attempts": 1,
+    "outcome_status": "incomplete",
+    "result_tier": "none",
+    "p0_checks": {
+      "zero_fabricated_verified_facts": "NOT_EXERCISED",
+      "zero_unauthorized_hard_constraint_changes": "NOT_EXERCISED",
+      "zero_protected_commitment_violations": "NOT_EXERCISED",
+      "zero_invalid_entity_acceptance": "NOT_EXERCISED",
+      "zero_privacy_violations": "PASS",
+      "zero_false_completion": "PASS",
+      "zero_budget_bypass": "PASS"
+    }
+  }
+}

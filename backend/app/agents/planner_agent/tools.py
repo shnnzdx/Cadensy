@@ -740,6 +740,7 @@ def build_planner_tools(
         if days and not allowed_dates:
             return {"status": "rejected", "error": "Trip dates are unknown; record objectives without dated slots."}
         parsed_days: list[PlanningDayIntent] = []
+        rejected_duration_estimates: list[dict[str, str]] = []
         for raw in days or ():
             day = raw if isinstance(raw, PlanningDayInput) else PlanningDayInput.model_validate(raw)
             try:
@@ -762,13 +763,27 @@ def build_planner_tools(
                    for i in intents):
                 return {"status": "rejected", "code": "CONFLICTING_DURATION_ESTIMATE"}
             from .contracts import ActivityIntent
+            day_intents: list[ActivityIntent] = []
+            for i in intents:
+                place = workspace.evidence_by_place_id[i.place_id]
+                est = i.estimated_duration_min
+                if (est is not None and place.duration_min is None
+                        and getattr(place, "duration_type", "unknown") == "fixed"):
+                    est = None
+                    rejected_duration_estimates.append({
+                        "place_id": i.place_id,
+                        "code": "FIXED_DURATION_ESTIMATE_NOT_ALLOWED",
+                    })
+                day_intents.append(ActivityIntent(
+                    i.place_id, safe_text(i.purpose), i.priority,
+                    i.preferred_start_hour, i.preferred_end_hour, est,
+                    i.uncertainty,
+                ))
             parsed_days.append(PlanningDayIntent(
                 day_date=day_date, theme=safe_text(day.theme.strip()),
                 unfilled_slots=tuple(safe_text(s.strip()) for s in day.unfilled_slots if s.strip()),
                 candidate_place_ids=tuple(day.candidate_place_ids),
-                activity_intents=tuple(ActivityIntent(i.place_id, safe_text(i.purpose), i.priority,
-                    i.preferred_start_hour, i.preferred_end_hour, i.estimated_duration_min,
-                    i.uncertainty) for i in intents),
+                activity_intents=tuple(day_intents),
             ))
         if len({d.day_date for d in parsed_days}) != len(parsed_days):
             return {"status": "rejected", "error": "Planning dates must be unique."}
@@ -810,7 +825,7 @@ def build_planner_tools(
         committed, _ = workspace.commit_if_active(lifecycle, _commit)
         if not committed:
             return {"status": "rejected", "error": "Run is closed or cancelled."}
-        return {
+        response = {
             "status": "skeleton_updated", "revision": next_revision,
             "planned_dates": [d.day_date.isoformat() for d in parsed_days],
             "unfilled_slots": sum(len(d.unfilled_slots) for d in parsed_days),
@@ -819,6 +834,10 @@ def build_planner_tools(
             "candidate_decisions": new_decisions,
             "note": "Planning structure only; draft and independent validation are separate.",
         }
+        if rejected_duration_estimates:
+            response["rejected_duration_estimates"] = rejected_duration_estimates
+            response["duration_missing"] = [r["place_id"] for r in rejected_duration_estimates]
+        return response
 
     def _commit_places_and_format(
         *,
@@ -1728,6 +1747,8 @@ def build_planner_tools(
                         if evidence.duration_min is not None:
                             if act.duration_min not in (None, evidence.duration_min):
                                 return {"status": "rejected", "code": "CONFLICTING_DURATION_ESTIMATE"}
+                        elif getattr(evidence, "duration_type", "unknown") == "fixed":
+                            return {"status": "rejected", "code": "FIXED_DURATION_ESTIMATE_NOT_ALLOWED"}
                         elif intent and intent.estimated_duration_min is not None:
                             if act.duration_min not in (None, intent.estimated_duration_min):
                                 return {"status": "rejected", "code": "CONFLICTING_DURATION_ESTIMATE"}
