@@ -198,3 +198,9 @@ The Owner authorized one sequential three-city run on 2026-12-19. The [frozen pr
 All three cases installed provisional drafts. The model supplied 21 duration recommendations and 17 activities were scheduled. All 11 scheduled route legs were verified. Independent validation retained unknown opening hours and a Chicago constraint review. The duration repair opportunity was not needed in this run.
 
 The run used 7 model calls and 31 provider requests. Conservative model cost was USD 0.0135894. No privacy violations or blocked requests were recorded. Provider credit charges remain unmeasured. Further live execution requires separate authorization.
+
+### G.3.6 evidence delivery
+
+The [full daily itineraries](../../../backend/evals/reports/pa05g3_6_duration_live_v1/itineraries.md) and [evidence analysis](../../../backend/evals/reports/pa05g3_6_duration_live_v1/evidence_analysis.md) retain the observed durations, incoming walks, unknown facts, latency and gap bounds. Chicago's projected required-constraint review includes an unverified public budget ceiling. The original constraint code was not retained.
+
+The frozen manifest and one-shot marker remain unchanged. All three drafts are provisional. Model claims about prices and proximity need independent verification. Production behavior is unchanged, the live authorization is consumed, and PA-05H remains deferred.
