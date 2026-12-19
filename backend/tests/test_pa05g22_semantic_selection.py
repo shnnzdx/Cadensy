@@ -164,6 +164,7 @@ def test_draft_progression_route_gap_research_for_optional_addition_and_missing_
             lambda: _mock_chat_completion(tool_calls=[{"id": "r3", "name": "update_planning_skeleton", "args": t3_args}]),
             lambda: _mock_chat_completion(content="Done."),
         ],
+        early_provisional_exit=False,
         max_model_calls=4,
     )
     res = out["result"]

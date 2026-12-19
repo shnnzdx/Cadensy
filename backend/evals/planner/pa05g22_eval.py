@@ -120,6 +120,7 @@ def _run_scripted_arm_c(
     fixed_shortlist: DiscoveryResult | None = None,
     neutral_exposure: bool = False,
     candidate_discovery_enabled: bool = True,
+    early_provisional_exit: bool | None = None,
     max_model_calls: int = 4,
 ) -> dict[str, Any]:
     """Run a scripted submission through the real async Planner runtime + DraftProgression."""
@@ -172,6 +173,7 @@ def _run_scripted_arm_c(
                 candidate_discovery_enabled=candidate_discovery_enabled,
                 fixed_shortlist_override=fixed_shortlist,
                 neutral_shortlist_exposure=neutral_exposure,
+                early_provisional_exit=early_provisional_exit,
                 enable_summarization=False,
             )
 

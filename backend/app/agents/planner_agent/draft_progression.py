@@ -21,13 +21,16 @@ def _default_duration_source(place):
 
 class DraftProgression:
     def __init__(self, workspace, lifecycle, trip_reader, budget, router=None, *,
-                 evidence_research: bool = False, semantic_repair: bool = False):
+                 evidence_research: bool = False, semantic_repair: bool = False,
+                 early_provisional_exit: bool = False):
         self.ws, self.life, self.reader, self.budget = workspace, lifecycle, trip_reader, budget
         self.router, self.evidence_research, self.semantic_repair = router, evidence_research, semantic_repair
+        self.early_provisional_exit = early_provisional_exit
         self.events, self._attempted, self._running = [], set(), threading.Lock()
         self._research, self._reported_dedup, self._requests, self._deferred = {}, set(), set(), set()
         self._last_schedule = self._last_candidate = self._last_skeleton = self.feedback = self.termination = None
         self._validated, self._semantic_requests = set(), set()
+        self._repair_rejected = False
         self.readiness_checks = self.attempts = 0
 
     def event(self, kind, **fields):
@@ -270,8 +273,18 @@ class DraftProgression:
         result = optimize_itinerary(search, use_solver=False, cancel_event=Stop())
         if result.draft is None:
             return None
+        if result.omitted_optional_reasons:
+            self.event(
+                "optional_omitted_for_pace",
+                count=len(result.omitted_optional_reasons),
+                omitted=list(result.omitted_optional_reasons),
+            )
         intents = {(d.day_date, i.place_id): i for d in (problem.skeleton.days if problem.skeleton else ())
                    for i in d.activity_intents}
+        free_by_date = {
+            d.day_date: getattr(d, "intentional_free_time", ())
+            for d in (problem.skeleton.days if problem.skeleton else ())
+        }
         compromises, days = [], []
         for day in result.draft.days:
             activities = []
@@ -284,7 +297,11 @@ class DraftProgression:
                     compromises.append("A preferred time window could not be met.")
                 activities.append(replace(act, rationale=intent.purpose if intent else act.rationale,
                     duration_source=act.duration_source or _default_duration_source(problem.places.get(act.place_id))))
-            days.append(replace(day, activities=tuple(activities)))
+            days.append(replace(
+                day,
+                activities=tuple(activities),
+                intentional_free_time=free_by_date.get(day.day_date, ()),
+            ))
         return replace(result.draft, days=tuple(days), optimization_source_fingerprint=problem.fingerprint,
             assumptions=result.draft.assumptions + ("Start times are proposals pending review.",),
             tradeoffs=tuple(dict.fromkeys((*result.draft.tradeoffs, *compromises))))
@@ -441,6 +458,8 @@ class DraftProgression:
                                            replaced=original is not None)
                         else:
                             self.event("preserved", reason=reason)
+                            if self._semantic_requests and reason == "preserve_existing":
+                                self._repair_rejected = True
                             cand_exp = candidate_quality.experience(problem, candidate) if original else None
                             orig_exp = candidate_quality.experience(problem, original) if original else None
                             if (original and reason == "worse_task_coverage"
@@ -471,7 +490,8 @@ class DraftProgression:
                     break
             if not changed:
                 self.termination = "no_actionable_gap" if not gaps else "unresolved_evidence"
-                if self.semantic_repair and w.draft_itinerary and w.planning_skeleton:
+                if (self.semantic_repair and not self._repair_rejected
+                        and w.draft_itinerary and w.planning_skeleton):
                     quality = candidate_quality.experience(self.problem(), w.draft_itinerary)
                     if quality["window_misses"] and self.attempts < 8:
                         key = self.scheduling_token(self.problem(), set(w.evidence_by_place_id))
@@ -491,5 +511,32 @@ class DraftProgression:
                                     and w.evidence_store.is_place_eligible(f.subject_place_id)}),
                                 "constraint_kinds": sorted({c.kind for c in w.brief.hard_constraints})}
                             self.event("semantic_repair_requested", count=len(self._semantic_requests))
+                if (self.early_provisional_exit
+                        and self.feedback is None
+                        and w.discovery_shortlist_ids is not None
+                        and w.draft_itinerary is not None
+                        and w.last_validation is not None
+                        and w.proposed_outcome is None
+                        and not w.snapshot_stale):
+                    severe = [
+                        f.code for f in w.last_validation.errors
+                        if f.code not in candidate_quality._MISSING
+                    ]
+                    if not severe and not w.last_validation.has_known_safety_conflict:
+                        from .completion import evaluate_requirements
+                        from .contracts import ConstraintEvaluationStatus
+                        req_checks = evaluate_requirements(w.completion_requirements or (), w)
+                        all_reqs_met = all(
+                            c.status is ConstraintEvaluationStatus.SATISFIED
+                            for c in req_checks
+                        )
+                        if all_reqs_met:
+                            from .tools import completion_state_binding
+                            def _bind_provisional():
+                                w.provisional_ready_binding = completion_state_binding(w)
+                                return True
+                            active, bound = w.commit_if_active(self.life, _bind_provisional)
+                            if active and bound:
+                                self.event("provisional_ready_early_exit")
                 return
         self.termination = "round_limit"

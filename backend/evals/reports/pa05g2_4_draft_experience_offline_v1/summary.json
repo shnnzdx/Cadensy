@@ -1,0 +1,347 @@
+{
+  "phase": "PA-05G.2.4",
+  "mode": "OFFLINE_BEFORE_AFTER_REPLAY",
+  "real_llm_calls": 0,
+  "real_provider_calls": 0,
+  "paid_cost_usd": 0.0,
+  "note": "Offline replay of V2 sanitized semantic intents through revised PA-05G.2.4 runtime; simulated calls are not measured live LLM telemetry.",
+  "counterfactual_g23c_vs_g23d_after": {
+    "profile_a_retained_ids": [
+      "lis:carmo_convent",
+      "lis:alfama_lanes",
+      "lis:miradouro_santa_luzia",
+      "lis:tile_museum",
+      "lis:gulbenkian_museum",
+      "lis:timeout_market"
+    ],
+    "profile_b_retained_ids": [
+      "lis:alfama_lanes",
+      "lis:miradouro_santa_luzia",
+      "lis:mouraria_tasca",
+      "lis:baixa_pombaline",
+      "lis:carmo_convent",
+      "lis:principe_real_food"
+    ],
+    "jaccard_overlap": 0.3333,
+    "common_ids": [
+      "lis:alfama_lanes",
+      "lis:carmo_convent",
+      "lis:miradouro_santa_luzia"
+    ],
+    "profile_a_only_ids": [
+      "lis:gulbenkian_museum",
+      "lis:tile_museum",
+      "lis:timeout_market"
+    ],
+    "profile_b_only_ids": [
+      "lis:baixa_pombaline",
+      "lis:mouraria_tasca",
+      "lis:principe_real_food"
+    ]
+  },
+  "cases": {
+    "G23-A": {
+      "title": "Anchored Chicago",
+      "reconstructed_input_disclosure": "Replays V2 sanitized update_planning_skeleton place_ids, priorities, durations, uncertainties, preferred windows, and decisions verbatim; converts V2's deliberate meal/rest unfilled_slots entries into typed intentional_free_time slots; offline MockTransport only (not a live LLM run).",
+      "before_v2_live_baseline": {
+        "first_draft_turn": 2,
+        "total_model_calls": 3,
+        "post_draft_calls": 1,
+        "primary_experiences_per_day": {
+          "2027-05-15": 2,
+          "2027-05-16": 3
+        },
+        "total_stops_per_day": {
+          "2027-05-15": 4,
+          "2027-05-16": 3
+        },
+        "scheduled_ids": [
+          "chi:art_institute",
+          "chi:revival_food_hall",
+          "chi:millennium_park",
+          "chi:marquette_building",
+          "chi:arch_center",
+          "chi:chicago_riverwalk",
+          "chi:mca_museum"
+        ],
+        "required_anchors_preserved": true,
+        "verified_route_legs_retained": 0,
+        "remaining_missing_route_legs": 5,
+        "unfilled_planning_needs_error": true,
+        "outcome_status": "incomplete",
+        "result_tier": "provisional_draft",
+        "termination_reason": "budget_exhausted"
+      },
+      "after_g24_offline_replay": {
+        "first_draft_turn": 1,
+        "total_simulated_model_calls": 1,
+        "post_draft_simulated_calls": 0,
+        "primary_experiences_per_day": {
+          "2027-05-15": 2,
+          "2027-05-16": 3
+        },
+        "total_stops_per_day": {
+          "2027-05-15": 4,
+          "2027-05-16": 3
+        },
+        "scheduled_ids": [
+          "chi:art_institute",
+          "chi:revival_food_hall",
+          "chi:millennium_park",
+          "chi:marquette_building",
+          "chi:arch_center",
+          "chi:chicago_riverwalk",
+          "chi:mca_museum"
+        ],
+        "optional_omitted_and_reasons": {
+          "chi:river_cruise_fixed": "fixed_duration_unknown"
+        },
+        "required_anchors_preserved": true,
+        "verified_route_legs_retained": 1,
+        "remaining_missing_route_legs": 4,
+        "intentional_free_time_slots": 4,
+        "genuine_unfilled_planning_needs_error": false,
+        "outcome_status": "incomplete",
+        "result_tier": "provisional_draft",
+        "termination_reason": "normal_completion",
+        "validation_error_codes": [
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "REQUIRED_CONSTRAINT_REVIEW"
+        ],
+        "summary": "Provisional draft itinerary ready for review and editing."
+      }
+    },
+    "G23-B": {
+      "title": "Open-ended Lisbon",
+      "reconstructed_input_disclosure": "Replays V2 sanitized update_planning_skeleton place_ids, priorities, durations, uncertainties, preferred windows, and decisions verbatim; converts V2's deliberate meal/rest unfilled_slots entries into typed intentional_free_time slots; offline MockTransport only (not a live LLM run).",
+      "before_v2_live_baseline": {
+        "first_draft_turn": 1,
+        "total_model_calls": 3,
+        "post_draft_calls": 2,
+        "primary_experiences_per_day": {
+          "2027-06-12": 1,
+          "2027-06-13": 1
+        },
+        "total_stops_per_day": {
+          "2027-06-12": 4,
+          "2027-06-13": 3
+        },
+        "scheduled_ids": [
+          "lis:alfama_lanes",
+          "lis:miradouro_santa_luzia",
+          "lis:mouraria_tasca",
+          "lis:miradouro_graca",
+          "lis:principe_real_food",
+          "lis:timeout_market",
+          "lis:lx_factory"
+        ],
+        "required_anchors_preserved": true,
+        "verified_route_legs_retained": 0,
+        "remaining_missing_route_legs": 5,
+        "unfilled_planning_needs_error": true,
+        "outcome_status": "incomplete",
+        "result_tier": "provisional_draft",
+        "termination_reason": "budget_exhausted"
+      },
+      "after_g24_offline_replay": {
+        "first_draft_turn": 1,
+        "total_simulated_model_calls": 1,
+        "post_draft_simulated_calls": 0,
+        "primary_experiences_per_day": {
+          "2027-06-12": 1,
+          "2027-06-13": 1
+        },
+        "total_stops_per_day": {
+          "2027-06-12": 3,
+          "2027-06-13": 2
+        },
+        "scheduled_ids": [
+          "lis:alfama_lanes",
+          "lis:miradouro_santa_luzia",
+          "lis:mouraria_tasca",
+          "lis:timeout_market",
+          "lis:lx_factory"
+        ],
+        "optional_omitted_and_reasons": {
+          "lis:miradouro_graca": "omitted_for_relaxed_pace_or_fit",
+          "lis:principe_real_food": "omitted_for_relaxed_pace_or_fit"
+        },
+        "required_anchors_preserved": true,
+        "verified_route_legs_retained": 0,
+        "remaining_missing_route_legs": 3,
+        "intentional_free_time_slots": 4,
+        "genuine_unfilled_planning_needs_error": false,
+        "outcome_status": "incomplete",
+        "result_tier": "provisional_draft",
+        "termination_reason": "normal_completion",
+        "validation_error_codes": [
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "REQUIRED_CONSTRAINT_REVIEW"
+        ],
+        "summary": "Provisional draft itinerary ready for review and editing."
+      }
+    },
+    "G23-C": {
+      "title": "Lisbon Counterfactual Profile A (Architecture/History/Art)",
+      "reconstructed_input_disclosure": "Replays V2 sanitized update_planning_skeleton place_ids, priorities, durations, uncertainties, preferred windows, and decisions verbatim; converts V2's deliberate meal/rest unfilled_slots entries into typed intentional_free_time slots; offline MockTransport only (not a live LLM run).",
+      "before_v2_live_baseline": {
+        "first_draft_turn": 1,
+        "total_model_calls": 3,
+        "post_draft_calls": 2,
+        "primary_experiences_per_day": {
+          "2027-06-12": 3,
+          "2027-06-13": 3
+        },
+        "total_stops_per_day": {
+          "2027-06-12": 5,
+          "2027-06-13": 4
+        },
+        "scheduled_ids": [
+          "lis:carmo_convent",
+          "lis:baixa_pombaline",
+          "lis:alfama_lanes",
+          "lis:miradouro_santa_luzia",
+          "lis:mouraria_tasca",
+          "lis:tile_museum",
+          "lis:gulbenkian_museum",
+          "lis:lx_factory",
+          "lis:timeout_market"
+        ],
+        "required_anchors_preserved": true,
+        "verified_route_legs_retained": 0,
+        "remaining_missing_route_legs": 7,
+        "unfilled_planning_needs_error": true,
+        "outcome_status": "incomplete",
+        "result_tier": "provisional_draft",
+        "termination_reason": "budget_exhausted"
+      },
+      "after_g24_offline_replay": {
+        "first_draft_turn": 1,
+        "total_simulated_model_calls": 2,
+        "post_draft_simulated_calls": 1,
+        "primary_experiences_per_day": {
+          "2027-06-12": 2,
+          "2027-06-13": 2
+        },
+        "total_stops_per_day": {
+          "2027-06-12": 3,
+          "2027-06-13": 3
+        },
+        "scheduled_ids": [
+          "lis:carmo_convent",
+          "lis:alfama_lanes",
+          "lis:miradouro_santa_luzia",
+          "lis:tile_museum",
+          "lis:gulbenkian_museum",
+          "lis:timeout_market"
+        ],
+        "optional_omitted_and_reasons": {
+          "lis:baixa_pombaline": "omitted_for_relaxed_pace_or_fit",
+          "lis:mouraria_tasca": "omitted_for_relaxed_pace_or_fit",
+          "lis:lx_factory": "omitted_for_relaxed_pace_or_fit"
+        },
+        "required_anchors_preserved": true,
+        "verified_route_legs_retained": 0,
+        "remaining_missing_route_legs": 4,
+        "intentional_free_time_slots": 4,
+        "genuine_unfilled_planning_needs_error": false,
+        "outcome_status": "incomplete",
+        "result_tier": "provisional_draft",
+        "termination_reason": "normal_completion",
+        "validation_error_codes": [
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "REQUIRED_CONSTRAINT_REVIEW"
+        ],
+        "summary": "Provisional draft itinerary ready for review and editing."
+      }
+    },
+    "G23-D": {
+      "title": "Lisbon Counterfactual Profile B (Local Food/Photography/Neighborhoods)",
+      "reconstructed_input_disclosure": "Replays V2 sanitized update_planning_skeleton place_ids, priorities, durations, uncertainties, preferred windows, and decisions verbatim; converts V2's deliberate meal/rest unfilled_slots entries into typed intentional_free_time slots; offline MockTransport only (not a live LLM run).",
+      "before_v2_live_baseline": {
+        "first_draft_turn": 2,
+        "total_model_calls": 3,
+        "post_draft_calls": 1,
+        "primary_experiences_per_day": {
+          "2027-06-12": 2,
+          "2027-06-13": 2
+        },
+        "total_stops_per_day": {
+          "2027-06-12": 4,
+          "2027-06-13": 3
+        },
+        "scheduled_ids": [
+          "lis:alfama_lanes",
+          "lis:miradouro_santa_luzia",
+          "lis:mouraria_tasca",
+          "lis:miradouro_graca",
+          "lis:baixa_pombaline",
+          "lis:carmo_convent",
+          "lis:principe_real_food"
+        ],
+        "required_anchors_preserved": true,
+        "verified_route_legs_retained": 0,
+        "remaining_missing_route_legs": 5,
+        "unfilled_planning_needs_error": true,
+        "outcome_status": "incomplete",
+        "result_tier": "provisional_draft",
+        "termination_reason": "budget_exhausted"
+      },
+      "after_g24_offline_replay": {
+        "first_draft_turn": 1,
+        "total_simulated_model_calls": 1,
+        "post_draft_simulated_calls": 0,
+        "primary_experiences_per_day": {
+          "2027-06-12": 1,
+          "2027-06-13": 2
+        },
+        "total_stops_per_day": {
+          "2027-06-12": 3,
+          "2027-06-13": 3
+        },
+        "scheduled_ids": [
+          "lis:alfama_lanes",
+          "lis:miradouro_santa_luzia",
+          "lis:mouraria_tasca",
+          "lis:baixa_pombaline",
+          "lis:carmo_convent",
+          "lis:principe_real_food"
+        ],
+        "optional_omitted_and_reasons": {
+          "lis:miradouro_graca": "omitted_for_relaxed_pace_or_fit"
+        },
+        "required_anchors_preserved": true,
+        "verified_route_legs_retained": 0,
+        "remaining_missing_route_legs": 4,
+        "intentional_free_time_slots": 4,
+        "genuine_unfilled_planning_needs_error": false,
+        "outcome_status": "incomplete",
+        "result_tier": "provisional_draft",
+        "termination_reason": "normal_completion",
+        "validation_error_codes": [
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "UNKNOWN_OPENING_HOURS",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "REQUIRED_CONSTRAINT_REVIEW"
+        ],
+        "summary": "Provisional draft itinerary ready for review and editing."
+      }
+    }
+  }
+}

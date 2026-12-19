@@ -459,12 +459,23 @@ class ActivityIntent:
 
 
 @dataclass(frozen=True)
+class IntentionalFreeTimeSlot:
+    """Deliberate unbooked time (meal, rest, flexible exploration, buffer) distinct from unfilled requirements."""
+
+    kind: str  # meal_open | rest | flexible_exploration | buffer
+    window_label: str = ""
+    duration_min: int | None = None
+    note: str = ""
+
+
+@dataclass(frozen=True)
 class PlanningDayIntent:
     day_date: date
     theme: str = ""
     unfilled_slots: tuple[str, ...] = ()
     candidate_place_ids: tuple[str, ...] = ()
     activity_intents: tuple[ActivityIntent, ...] = ()
+    intentional_free_time: tuple[IntentionalFreeTimeSlot, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -511,6 +522,7 @@ class DraftDay:
     theme: str
     activities: tuple[DraftActivity, ...]
     planned_legs: tuple[PlannedLeg, ...] = ()
+    intentional_free_time: tuple[IntentionalFreeTimeSlot, ...] = ()
 
 
 @dataclass(frozen=True)

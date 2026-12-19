@@ -87,15 +87,21 @@ _DRAFT_GUIDANCE = (
 )
 
 _SEMANTIC_SELECTION_GUIDANCE = (
-    "Design a coherent multi-day experience using ONLY approved place_ids from required_anchors "
-    "and optional_shortlist below (or decline all optional stops if unsuitable). Call "
-    "update_planning_skeleton with dated days, coherent daily themes, candidate_place_ids, and "
-    "activity_intents (purpose/rationale, priority 1-3, optional soft windows, and varied self-paced "
-    "estimated_duration_min + uncertainty based on venue type, interests, pace, and available time—"
-    "avoid a blanket 90-minute default). Never estimate unknown fixed-duration tours or override "
-    "trusted durations. Leave open time when pace or schedule warrants it; express unscheduled "
-    "meal/rest opportunities via unfilled_slots without inventing venues. When draft_status.installed "
-    "is true and no planning_feedback is returned, finalize concisely via submit_planner_outcome."
+    "Treat optional_shortlist as a choice set—select only the best-fitting experiences rather than "
+    "scheduling every option (soft targets: relaxed 2-3 primary stops/day, balanced 3-4, full 4-5; "
+    "short stops <45m and one meal are lighter complements; avoid back-to-back meals). Use ONLY "
+    "approved place_ids from required_anchors and optional_shortlist (or decline all optional stops "
+    "if unsuitable). Call update_planning_skeleton directly on Turn 1 when destination, dates, "
+    "authorized_interests, and candidates are already present—do NOT call get_trip_planning_brief "
+    "redundantly. Provide dated days, coherent daily themes, candidate_place_ids, and activity_intents "
+    "(purpose/rationale, priority 1-3 where priority=1 marks optional backups that may be omitted for "
+    "pace, optional soft windows, and varied self-paced estimated_duration_min + uncertainty based on "
+    "venue type, interests, pace, and available time—avoid a blanket 90-minute default). Never estimate "
+    "unknown fixed-duration tours or override trusted durations. Express deliberate open meals, rest, "
+    "or flexible exploration via intentional_free_time (kind: meal_open|rest|flexible_exploration|buffer) "
+    "rather than unfilled_slots; reserve unfilled_slots strictly for genuine unresolved requirements. "
+    "When draft_status.installed is true and no planning_feedback is returned, finalize concisely via "
+    "submit_planner_outcome."
 )
 
 SEMANTIC_SELECTION_TOOL_NAMES: frozenset[str] = frozenset(
@@ -112,15 +118,15 @@ The application has already retrieved, verified, and filtered an authorized cand
 
 Core rules:
 1. Use ONLY your available tools: `update_planning_skeleton`, `get_trip_planning_brief`, and `submit_planner_outcome`.
-2. When sufficient authorized context is already provided in the user message, submit a dated semantic skeleton via `update_planning_skeleton` immediately. Call `get_trip_planning_brief` only if additional trip details are needed.
-3. Select experiences ONLY from the approved `required_anchors` and `optional_shortlist` place IDs (or decline all optional stops if none fit).
+2. When destination, dates, authorized_interests, required_anchors, and optional_shortlist are already provided in the user message, submit a dated semantic skeleton via `update_planning_skeleton` directly on Turn 1. Do NOT call `get_trip_planning_brief` redundantly; call it only if required trip dates or constraints are missing.
+3. Treat `optional_shortlist` as a choice set—choose only the experiences that fit the traveler's interests and pace (soft targets: relaxed 2-3 primary experiences/day, balanced 3-4, full 4-5; short stops and one meal are lighter complements; avoid back-to-back meals). Select ONLY from approved `required_anchors` and `optional_shortlist` place IDs (or decline all optional stops if none fit).
    - Preserve all `required_anchors` and `protected_commitments`.
-   - Required constraints are hard; pace, `authorized_interests`, and ideal budget are soft preferences.
+   - Required constraints are hard; pace, `authorized_interests`, and ideal budget are soft preferences. Use `priority=1` for optional backup stops that may be omitted to protect pace.
    - Never invent places, prices, hours, official durations, or dietary support. Unknown price is never free.
    - Never estimate unknown fixed-duration tours and never override verified or user-specified durations.
    - For self-paced visits without a known duration, recommend editable `estimated_duration_min` with explicit `uncertainty` tailored to venue type, interests, pace, and available time.
-   - Leave intentional open time when pace or schedule warrants it, using `unfilled_slots` for unscheduled meal or rest opportunities without inventing venues.
-4. The application owns scheduling, route lookup, and independent validation. You cannot mutate the Authoritative Plan.
+   - Express deliberate open meals, rest, or flexible exploration via `intentional_free_time` (`kind`: `meal_open`, `rest`, `flexible_exploration`, `buffer`) without inventing venues or reservations. Reserve `unfilled_slots` and `outstanding_blockers` strictly for genuine unresolved requirements.
+4. The application owns scheduling, route lookup, independent validation, and bounded termination. You cannot mutate the Authoritative Plan.
    - Treat `planning_feedback` (if returned) as a bounded request to revise soft preferences only.
    - When `draft_status.installed` is true and no further semantic decision is needed, finalize honestly via `submit_planner_outcome`.
    - When blocked by missing required trip information or unsatisfiable hard constraints, call `submit_planner_outcome` honestly with `needs_clarification`, `infeasible`, or `incomplete` and clear blockers.
@@ -332,6 +338,11 @@ class _PlannerModelCallLimit(ModelCallLimitMiddleware):
                     return {"jump_to": "end"}
                 ws.completion_binding = None
                 ws.proposed_outcome = None
+            if ws.provisional_ready_binding is not None:
+                if ((self.lifecycle is None or self.lifecycle.can_commit_state())
+                        and ws.provisional_ready_binding == completion_state_binding(ws)):
+                    return {"jump_to": "end"}
+                ws.provisional_ready_binding = None
         limit = super().before_model(state, runtime)
         if limit:
             return limit
@@ -570,6 +581,7 @@ def create_planner_agent(
         research_budget=budget.research,
         lifecycle=lifecycle,
         observer=observer,
+        candidate_discovery_enabled=candidate_discovery_enabled,
     )
     if candidate_discovery_enabled:
         domain_tools = [t for t in domain_tools if t.name in SEMANTIC_SELECTION_TOOL_NAMES]
@@ -940,6 +952,7 @@ def _create_progression(
     controlled_draft_enabled: bool,
     evidence_planning_enabled: bool,
     semantic_repair_enabled: bool,
+    early_provisional_exit: bool = False,
 ):
     if not controlled_draft_enabled:
         return None
@@ -953,6 +966,7 @@ def _create_progression(
             research_router,
             evidence_research=True,
             semantic_repair=semantic_repair_enabled,
+            early_provisional_exit=early_provisional_exit,
         )
     return draft_progression.DraftProgression(workspace, lifecycle, trip_reader, budget)
 
@@ -1003,6 +1017,7 @@ async def run_planner_agent_async(
     candidate_discovery_enabled: bool = False,
     fixed_shortlist_override: Any = None,
     neutral_shortlist_exposure: bool = False,
+    early_provisional_exit: bool | None = None,
     routing_provider: RoutingProvider | None = None,
     protected_secrets: Iterable[str] = (),
     resolve_dns_on_extract: bool = False,
@@ -1133,6 +1148,11 @@ async def run_planner_agent_async(
         controlled_draft_enabled=controlled_draft_enabled,
         evidence_planning_enabled=evidence_planning_enabled,
         semantic_repair_enabled=semantic_repair_enabled,
+        early_provisional_exit=(
+            candidate_discovery_enabled
+            if early_provisional_exit is None
+            else early_provisional_exit
+        ),
     )
     research_router.draft_progression = progression
 
@@ -1409,6 +1429,7 @@ def run_planner_agent(
     candidate_discovery_enabled: bool = False,
     fixed_shortlist_override: Any = None,
     neutral_shortlist_exposure: bool = False,
+    early_provisional_exit: bool | None = None,
     routing_provider: RoutingProvider | None = None,
     protected_secrets: Iterable[str] = (),
     resolve_dns_on_extract: bool = False,
@@ -1490,6 +1511,11 @@ def run_planner_agent(
         controlled_draft_enabled=controlled_draft_enabled,
         evidence_planning_enabled=evidence_planning_enabled,
         semantic_repair_enabled=semantic_repair_enabled,
+        early_provisional_exit=(
+            candidate_discovery_enabled
+            if early_provisional_exit is None
+            else early_provisional_exit
+        ),
     )
     research_router.draft_progression = progression
 
@@ -1937,7 +1963,12 @@ def _decide_outcome(
         summary=(
             (proposed.summary if proposed and proposed.summary else None)
             or fallback_text
-            or "Planner could not complete a validated candidate itinerary."
+            or (
+                "Provisional draft itinerary ready for review and editing; "
+                "remaining unverified facts or gaps are listed for follow-up."
+                if workspace.draft_itinerary is not None
+                else "Planner could not complete a validated candidate itinerary."
+            )
         ),
         draft_itinerary=workspace.draft_itinerary,
         validation=final_validation,

@@ -137,6 +137,7 @@ class PlanningWorkspace:
     repair_active: bool = False
     proposed_outcome: ProposedOutcome | None = None
     completion_binding: tuple | None = None
+    provisional_ready_binding: tuple | None = None
     tool_call_names: list[str] = field(default_factory=list)
     evidence_recovery_counts: dict[str, int] = field(default_factory=dict)
     repeated_evidence_recoveries: int = 0
@@ -489,6 +490,30 @@ class ActivityIntentInput(BaseModel):
         return self
 
 
+class IntentionalFreeTimeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    kind: Literal["meal_open", "rest", "flexible_exploration", "buffer"] = Field(
+        description="Typed category of deliberate unbooked time (not an unmet planning requirement)."
+    )
+    window_label: str = Field(
+        default="",
+        max_length=60,
+        description="Optional coarse time label such as 'midday', 'afternoon', or 'evening'.",
+    )
+    duration_min: int | None = Field(
+        default=None,
+        ge=15,
+        le=480,
+        strict=True,
+        description="Optional approximate open window duration in minutes.",
+    )
+    note: str = Field(
+        default="",
+        max_length=160,
+        description="Optional brief traveler-safe note (never a fabricated venue or reservation).",
+    )
+
+
 class SemanticDayInput(PlanningDayInput):
     activity_intents: list[ActivityIntentInput] = Field(default_factory=list, max_length=30,
         description="Proposed purposes, priorities, soft windows and uncertain durations for discovered IDs.")
@@ -496,6 +521,22 @@ class SemanticDayInput(PlanningDayInput):
 
 class SemanticSkeletonArgs(UpdatePlanningSkeletonArgs):
     days: list[SemanticDayInput] = Field(default_factory=list)
+
+
+class DiscoverySemanticDayInput(SemanticDayInput):
+    intentional_free_time: list[IntentionalFreeTimeInput] = Field(
+        default_factory=list,
+        max_length=6,
+        description=(
+            "Deliberate open time (unbooked meals, rest, flexible exploration, travel buffer). "
+            "Use this instead of unfilled_slots for intentional free time; reserve unfilled_slots "
+            "only for genuine unresolved requirements."
+        ),
+    )
+
+
+class DiscoverySemanticSkeletonArgs(SemanticSkeletonArgs):
+    days: list[DiscoverySemanticDayInput] = Field(default_factory=list)
 
 
 class SubmitOutcomeArgs(BaseModel):
@@ -610,6 +651,7 @@ def build_planner_tools(
     research_budget: ResearchBudget | None = None,
     lifecycle: Any = None,
     observer: Any = None,
+    candidate_discovery_enabled: bool = False,
 ) -> list[BaseTool]:
     """Create the exact set of travel-scoped tools for a single Planner run."""
     budget = research_budget or ResearchBudget()
@@ -671,8 +713,18 @@ def build_planner_tools(
         brief = _ensure_brief()
         return _serialize_brief(brief, protected_registry=workspace.protected_registry)
 
-    @tool("update_planning_skeleton", args_schema=(SemanticSkeletonArgs if
-          getattr(router, "draft_progression", None) is not None else UpdatePlanningSkeletonArgs))
+    @tool(
+        "update_planning_skeleton",
+        args_schema=(
+            DiscoverySemanticSkeletonArgs
+            if candidate_discovery_enabled and getattr(router, "draft_progression", None) is not None
+            else (
+                SemanticSkeletonArgs
+                if getattr(router, "draft_progression", None) is not None
+                else UpdatePlanningSkeletonArgs
+            )
+        ),
+    )
     def update_planning_skeleton(
         objectives: list[str],
         days: list[PlanningDayInput] | None = None,
@@ -791,7 +843,7 @@ def build_planner_tools(
                    and i.estimated_duration_min != workspace.evidence_by_place_id[i.place_id].duration_min
                    for i in intents):
                 return {"status": "rejected", "code": "CONFLICTING_DURATION_ESTIMATE"}
-            from .contracts import ActivityIntent
+            from .contracts import ActivityIntent, IntentionalFreeTimeSlot
             day_intents: list[ActivityIntent] = []
             for i in intents:
                 place = workspace.evidence_by_place_id[i.place_id]
@@ -808,11 +860,21 @@ def build_planner_tools(
                     i.preferred_start_hour, i.preferred_end_hour, est,
                     i.uncertainty,
                 ))
+            free_slots = tuple(
+                IntentionalFreeTimeSlot(
+                    kind=slot.kind,
+                    window_label=safe_text(slot.window_label.strip()),
+                    duration_min=slot.duration_min,
+                    note=safe_text(slot.note.strip()),
+                )
+                for slot in getattr(day, "intentional_free_time", ())
+            )
             parsed_days.append(PlanningDayIntent(
                 day_date=day_date, theme=safe_text(day.theme.strip()),
                 unfilled_slots=tuple(safe_text(s.strip()) for s in day.unfilled_slots if s.strip()),
                 candidate_place_ids=tuple(day.candidate_place_ids),
                 activity_intents=tuple(day_intents),
+                intentional_free_time=free_slots,
             ))
         if len({d.day_date for d in parsed_days}) != len(parsed_days):
             return {"status": "rejected", "error": "Planning dates must be unique."}
@@ -873,6 +935,7 @@ def build_planner_tools(
             workspace.last_validation = None
             workspace.group_analysis = None
             workspace.optimization_fingerprint = None
+            workspace.provisional_ready_binding = None
             if workspace.first_skeleton_turn is None:
                 workspace.first_skeleton_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0
             workspace.last_progress_turn = lifecycle.model_usage.main_model_attempts if lifecycle else 0

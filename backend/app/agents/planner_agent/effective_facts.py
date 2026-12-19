@@ -143,6 +143,7 @@ def reproject_draft_with_effective_facts(
                 theme=day.theme,
                 activities=tuple(projected_acts),
                 planned_legs=day.planned_legs,
+                intentional_free_time=day.intentional_free_time,
             )
         )
 
