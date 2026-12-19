@@ -142,8 +142,28 @@ def test_pa05g23_live_authorization_and_oneshot_and_network_fence_guards(tmp_pat
     with pytest.raises(FileExistsError):
         g23.execute_live(owner_authorized=True, api_key="sk-fake-1234567890", output_dir=existing)
 
-    # live_deepseek_network_fence blocks unapproved external host (e.g. Geoapify)
-    with g23.live_deepseek_network_fence() as blocked:
-        with pytest.raises(AssertionError, match="Unapproved external network destination"):
-            socket.getaddrinfo("api.geoapify.com", 443)
+    # live_deepseek_network_fence allows bytes host b"api.deepseek.com" (matching anyio.getaddrinfo)
+    # and blocks unapproved external hosts (str and bytes) completely offline
+    from unittest.mock import patch
+
+    def _stub_getaddrinfo(host, port, *a, **kw):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("203.0.113.10", 443))]
+
+    with patch.object(socket, "getaddrinfo", _stub_getaddrinfo):
+        with g23.live_deepseek_network_fence() as blocked:
+            res_bytes = socket.getaddrinfo(b"api.deepseek.com", 443)
+            assert res_bytes[0][4][0] == "203.0.113.10"
+            with pytest.raises(AssertionError, match="Unapproved external network destination"):
+                socket.getaddrinfo("api.geoapify.com", 443)
+            with pytest.raises(AssertionError, match="Unapproved external network destination"):
+                socket.getaddrinfo(b"api.tavily.com", 443)
     assert "api.geoapify.com" in blocked
+    assert "api.tavily.com" in blocked
+
+    # Partial early-stop reporting does not raise KeyError when only a subset of cases ran
+    preflight = g23.run_preflight()
+    cases = g23.build_g23_cases()
+    partial_summaries = {"G23-A": preflight["cases"]["G23-A"]}
+    it_md, blind_md, mapping = g23._render_reports(cases, partial_summaries, [])
+    assert "G23-A" in it_md and "G23-B" not in it_md
+    assert list(mapping.keys()) == ["G23-A"]

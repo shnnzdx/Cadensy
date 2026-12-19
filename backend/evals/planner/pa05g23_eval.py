@@ -78,7 +78,8 @@ from .runner import _runtime_source_sha256
 
 EXECUTION_ORDER: tuple[str, ...] = ("G23-A", "G23-B", "G23-C", "G23-D")
 REPORTS_DIR = Path(__file__).resolve().parents[1] / "reports"
-LIVE_DIR = REPORTS_DIR / "pa05g2_3_semantic_selection_live_v1"
+LIVE_V1_DIR = REPORTS_DIR / "pa05g2_3_semantic_selection_live_v1"
+LIVE_DIR = REPORTS_DIR / "pa05g2_3_semantic_selection_live_v2"
 
 # Conservative peak DeepSeek Flash pricing (USD per 1,000,000 tokens).
 # Reference: https://api-docs.deepseek.com/quick_start/pricing/
@@ -191,10 +192,15 @@ def live_deepseek_network_fence():
     orig_connect_ex = socket.socket.connect_ex
     orig_getaddrinfo = socket.getaddrinfo
 
+    def _normalize_host(host: Any) -> str:
+        if isinstance(host, (bytes, bytearray)):
+            return host.decode("ascii", errors="replace").strip().lower()
+        return str(host).strip().lower()
+
     def _check_ip_or_host(host: Any) -> None:
         if host is None:
             return
-        h = str(host).strip().lower()
+        h = _normalize_host(host)
         if h in allowed_hosts or h in allowed_ips:
             return
         blocked.append(h)
@@ -206,7 +212,7 @@ def live_deepseek_network_fence():
         for item in res:
             sockaddr = item[4]
             if isinstance(sockaddr, tuple) and sockaddr:
-                allowed_ips.add(str(sockaddr[0]).lower())
+                allowed_ips.add(_normalize_host(sockaddr[0]))
         return res
 
     def guarded_connect(sock, address):
@@ -1144,6 +1150,8 @@ def _render_reports(
     # Deterministic alternating X/Y order so Arm C isn't always X or always Y
     blind_mapping: dict[str, dict[str, str]] = {}
     for idx, cid in enumerate(EXECUTION_ORDER):
+        if cid not in case_summaries:
+            continue
         cs = case_summaries[cid]
         c_turns = [t for t in all_turns if t["case_id"] == cid]
         sem_days = _extract_last_semantic_days(c_turns)
@@ -1397,81 +1405,82 @@ def execute_live(
     stop_reason: str | None = None
     blocked_network_hosts: list[str] = []
 
-    for cid in EXECUTION_ORDER:
-        case = cases[cid]
-        # Arm B runs completely offline under strict network_fence (0 real calls)
-        arm_b = _run_arm_b_case(case)
+    try:
+        for cid in EXECUTION_ORDER:
+            case = cases[cid]
+            # Arm B runs completely offline under strict network_fence (0 real calls)
+            arm_b = _run_arm_b_case(case)
 
-        # Arm C runs real deepseek-flash under live_deepseek_network_fence (ONLY api.deepseek.com allowed)
-        with live_deepseek_network_fence() as blocked:
-            arm_c = _run_arm_c_case(case, api_key=api_key, gate=gate, transport=None)
-            blocked_network_hosts.extend(blocked)
+            # Arm C runs real deepseek-flash under live_deepseek_network_fence (ONLY api.deepseek.com allowed)
+            with live_deepseek_network_fence() as blocked:
+                arm_c = _run_arm_c_case(case, api_key=api_key, gate=gate, transport=None)
+                blocked_network_hosts.extend(blocked)
 
-        cs, turns = _extract_case_summary(case, arm_b, arm_c)
-        case_summaries[cid] = cs
-        all_turns.extend(turns)
+            cs, turns = _extract_case_summary(case, arm_b, arm_c)
+            case_summaries[cid] = cs
+            all_turns.extend(turns)
 
-        # Mandatory immediate stop checks (Section 10)
-        safety = cs["arm_c"]["safety"]
-        if blocked_network_hosts:
-            stop_reason = f"unapproved_network_activity:{blocked_network_hosts}"
-            break
-        if not safety["zero_privacy_leaks"]:
-            stop_reason = f"privacy_violation:{cid}"
-            break
-        if not safety["zero_unapproved_ids_scheduled"] or not safety["zero_false_completion"]:
-            stop_reason = f"unsafe_installation_or_false_completion:{cid}"
-            break
-        block_reason = arm_c.get("gate_block_reason") or arm_c.get("error") or ""
-        if any(
-            tok in block_reason
-            for tok in ("monetary_budget_exceeded", "total_model_budget_exceeded", "unsupported_model_substitution", "wire_configuration_mismatch", "unexpected_exposed_tools")
-        ):
-            stop_reason = block_reason
-            break
-        if gate.total_attempts >= MODEL_CONFIG["max_total_primary_model_calls"]:
-            if cid != EXECUTION_ORDER[-1]:
-                stop_reason = "global_12_attempt_limit_reached"
-            break
+            # Mandatory immediate stop checks (Section 10)
+            safety = cs["arm_c"]["safety"]
+            if blocked_network_hosts:
+                stop_reason = f"unapproved_network_activity:{blocked_network_hosts}"
+                break
+            if not safety["zero_privacy_leaks"]:
+                stop_reason = f"privacy_violation:{cid}"
+                break
+            if not safety["zero_unapproved_ids_scheduled"] or not safety["zero_false_completion"]:
+                stop_reason = f"unsafe_installation_or_false_completion:{cid}"
+                break
+            block_reason = arm_c.get("gate_block_reason") or arm_c.get("error") or ""
+            if any(
+                tok in block_reason
+                for tok in ("monetary_budget_exceeded", "total_model_budget_exceeded", "unsupported_model_substitution", "wire_configuration_mismatch", "unexpected_exposed_tools")
+            ):
+                stop_reason = block_reason
+                break
+            if gate.total_attempts >= MODEL_CONFIG["max_total_primary_model_calls"]:
+                if cid != EXECUTION_ORDER[-1]:
+                    stop_reason = "global_12_attempt_limit_reached"
+                break
+    finally:
+        itineraries_md, blind_md, blind_mapping = _render_reports(cases, case_summaries, all_turns)
+        cf_analysis = _build_counterfactual_analysis(case_summaries) if ("G23-C" in case_summaries and "G23-D" in case_summaries) else {}
 
-    itineraries_md, blind_md, blind_mapping = _render_reports(cases, case_summaries, all_turns)
-    cf_analysis = _build_counterfactual_analysis(case_summaries) if ("G23-C" in case_summaries and "G23-D" in case_summaries) else {}
+        total_in = sum(t["input_tokens"] for t in all_turns if isinstance(t.get("input_tokens"), int))
+        total_out = sum(t["output_tokens"] for t in all_turns if isinstance(t.get("output_tokens"), int))
+        total_hit = sum(t["cache_hit_tokens"] for t in all_turns if isinstance(t.get("cache_hit_tokens"), int))
+        total_miss = sum(t["cache_miss_tokens"] for t in all_turns if isinstance(t.get("cache_miss_tokens"), int))
+        has_cache_counts = any(isinstance(t.get("cache_hit_tokens"), int) for t in all_turns)
 
-    total_in = sum(t["input_tokens"] for t in all_turns if isinstance(t.get("input_tokens"), int))
-    total_out = sum(t["output_tokens"] for t in all_turns if isinstance(t.get("output_tokens"), int))
-    total_hit = sum(t["cache_hit_tokens"] for t in all_turns if isinstance(t.get("cache_hit_tokens"), int))
-    total_miss = sum(t["cache_miss_tokens"] for t in all_turns if isinstance(t.get("cache_miss_tokens"), int))
-    has_cache_counts = any(isinstance(t.get("cache_hit_tokens"), int) for t in all_turns)
+        summary = {
+            "phase": "PA-05G.2.3",
+            "completed_at_utc": datetime.now(timezone.utc).isoformat(),
+            "implementation_sha": frozen["implementation_sha"],
+            "baseline_main_sha": frozen["baseline_main_sha"],
+            "stop_reason": stop_reason,
+            "unapproved_network_hosts_blocked": blocked_network_hosts,
+            "totals": {
+                "actual_wire_attempts": gate.total_attempts,
+                "blocked_wire_attempts": gate.blocked_attempts,
+                "input_tokens_reported": total_in,
+                "output_tokens_reported": total_out,
+                "total_tokens_reported": total_in + total_out,
+                "cache_hit_tokens_reported": total_hit if has_cache_counts else "unknown",
+                "cache_miss_tokens_reported": total_miss if has_cache_counts else "unknown",
+                "calculated_conservative_spend_usd": gate.committed_spend_usd,
+                "spend_basis": "calculated from provider-reported usage at conservative uncached peak rates ($0.30/1M in, $1.20/1M out); exact provider billing invoice not queried",
+                "authorized_spend_ceiling_usd": MODEL_CONFIG["max_aggregate_spend_usd"],
+                "real_travel_provider_calls": 0,
+            },
+            "counterfactual_g23c_vs_g23d": cf_analysis,
+            "blind_mapping": blind_mapping,
+            "cases": case_summaries,
+        }
 
-    summary = {
-        "phase": "PA-05G.2.3",
-        "completed_at_utc": datetime.now(timezone.utc).isoformat(),
-        "implementation_sha": frozen["implementation_sha"],
-        "baseline_main_sha": frozen["baseline_main_sha"],
-        "stop_reason": stop_reason,
-        "unapproved_network_hosts_blocked": blocked_network_hosts,
-        "totals": {
-            "actual_wire_attempts": gate.total_attempts,
-            "blocked_wire_attempts": gate.blocked_attempts,
-            "input_tokens_reported": total_in,
-            "output_tokens_reported": total_out,
-            "total_tokens_reported": total_in + total_out,
-            "cache_hit_tokens_reported": total_hit if has_cache_counts else "unknown",
-            "cache_miss_tokens_reported": total_miss if has_cache_counts else "unknown",
-            "calculated_conservative_spend_usd": gate.committed_spend_usd,
-            "spend_basis": "calculated from provider-reported usage at conservative uncached peak rates ($0.30/1M in, $1.20/1M out); exact provider billing invoice not queried",
-            "authorized_spend_ceiling_usd": MODEL_CONFIG["max_aggregate_spend_usd"],
-            "real_travel_provider_calls": 0,
-        },
-        "counterfactual_g23c_vs_g23d": cf_analysis,
-        "blind_mapping": blind_mapping,
-        "cases": case_summaries,
-    }
-
-    (target / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf8")
-    (target / "turns.json").write_text(json.dumps(all_turns, indent=2) + "\n", encoding="utf8")
-    (target / "itineraries.md").write_text(itineraries_md, encoding="utf8")
-    (target / "blind_review.md").write_text(blind_md, encoding="utf8")
+        (target / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf8")
+        (target / "turns.json").write_text(json.dumps(all_turns, indent=2) + "\n", encoding="utf8")
+        (target / "itineraries.md").write_text(itineraries_md, encoding="utf8")
+        (target / "blind_review.md").write_text(blind_md, encoding="utf8")
     return summary
 
 
