@@ -1,0 +1,3866 @@
+{
+  "phase": "PA-05G.3.6",
+  "mode": "LIVE_AUTHORIZED_ONE_SHOT",
+  "stop_reason": null,
+  "aggregate_http_counts": {
+    "geocoding": 5,
+    "places": 14,
+    "place_details": 0,
+    "routing": 12,
+    "deepseek": 7,
+    "total_provider_http": 31,
+    "total_all_http": 38,
+    "blocked_attempts": 0
+  },
+  "aggregate_blocked_requests": [],
+  "aggregate_privacy_violations": 0,
+  "committed_model_spend_usd": 0.0135894,
+  "max_model_spend_usd": 0.2,
+  "cases": {
+    "G31-A": {
+      "case_id": "G31-A",
+      "title": "Anchored Chicago",
+      "destination": "Chicago, IL",
+      "planned_dates": [
+        "2027-05-15",
+        "2027-05-16"
+      ],
+      "authorized_interests": [
+        "architecture",
+        "art",
+        "urban photography"
+      ],
+      "pace": [
+        "balanced"
+      ],
+      "error": null,
+      "gate_block_reason": null,
+      "required_anchors_resolved": [
+        {
+          "place_id": "geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f",
+          "name": "The Art Institute of Chicago"
+        },
+        {
+          "place_id": "geoapify:518fc29a6fe9e755c059b575cb69aaf14440f00103f90102bee57e01000000c0020192031b4368696361676f204172636869746563747572652043656e746572",
+          "name": "Chicago Architecture Center"
+        }
+      ],
+      "required_anchors_preserved": true,
+      "http_counts": {
+        "geocoding": 3,
+        "places": 6,
+        "place_details": 0,
+        "routing": 5,
+        "deepseek": 3,
+        "total_provider_http": 14,
+        "total_all_http": 17,
+        "blocked_attempts": 0
+      },
+      "blocked_requests": [],
+      "http_sequence": [
+        {
+          "seq": 1,
+          "case_id": "G31-A",
+          "endpoint": "geocoding",
+          "method": "GET",
+          "path": "/v1/geocode/search",
+          "params": {
+            "text": "Art Institute of Chicago, Chicago, IL",
+            "limit": "10",
+            "format": "json",
+            "lang": "en",
+            "bias": "countrycode:none"
+          }
+        },
+        {
+          "seq": 2,
+          "case_id": "G31-A",
+          "endpoint": "geocoding",
+          "method": "GET",
+          "path": "/v1/geocode/search",
+          "params": {
+            "text": "Chicago Architecture Center, Chicago, IL",
+            "limit": "10",
+            "format": "json",
+            "lang": "en",
+            "bias": "countrycode:none"
+          }
+        },
+        {
+          "seq": 3,
+          "case_id": "G31-A",
+          "endpoint": "places",
+          "method": "GET",
+          "path": "/v2/places",
+          "params": {
+            "categories": "entertainment.museum,entertainment.culture.gallery,entertainment.culture.arts_centre,tourism.sights,tourism.attraction,building.historic,heritage,leisure.park,natural,tourism.attraction.viewpoint,catering.restaurant,catering.cafe,commercial.marketplace",
+            "limit": "15",
+            "lang": "en",
+            "filter": "circle:-87.6230716,41.879605,3500"
+          }
+        },
+        {
+          "seq": 4,
+          "case_id": "G31-A",
+          "endpoint": "places",
+          "method": "GET",
+          "path": "/v2/places",
+          "params": {
+            "categories": "entertainment.museum,entertainment.culture.gallery,entertainment.culture.arts_centre,tourism.sights,tourism.attraction,building.historic,heritage,leisure.park,natural,tourism.attraction.viewpoint,catering.restaurant,catering.cafe,commercial.marketplace",
+            "limit": "15",
+            "lang": "en",
+            "filter": "circle:-87.6236228,41.8880131,3500"
+          }
+        },
+        {
+          "seq": 5,
+          "case_id": "G31-A",
+          "endpoint": "geocoding",
+          "method": "GET",
+          "path": "/v1/geocode/search",
+          "params": {
+            "text": "Chicago, IL",
+            "type": "city",
+            "limit": "1",
+            "format": "json",
+            "lang": "en"
+          }
+        },
+        {
+          "seq": 6,
+          "case_id": "G31-A",
+          "endpoint": "places",
+          "method": "GET",
+          "path": "/v2/places",
+          "params": {
+            "categories": "entertainment.museum,entertainment.culture.gallery,entertainment.culture.arts_centre",
+            "limit": "15",
+            "lang": "en",
+            "filter": "place:51763b5684f6e755c05914d10a6712f04440f00101f901ecde010000000000c002089203074368696361676f"
+          }
+        },
+        {
+          "seq": 7,
+          "case_id": "G31-A",
+          "endpoint": "places",
+          "method": "GET",
+          "path": "/v2/places",
+          "params": {
+            "categories": "tourism.sights,tourism.attraction,building.historic,heritage",
+            "limit": "15",
+            "lang": "en",
+            "filter": "place:51763b5684f6e755c05914d10a6712f04440f00101f901ecde010000000000c002089203074368696361676f"
+          }
+        },
+        {
+          "seq": 8,
+          "case_id": "G31-A",
+          "endpoint": "places",
+          "method": "GET",
+          "path": "/v2/places",
+          "params": {
+            "categories": "leisure.park,natural,tourism.attraction.viewpoint",
+            "limit": "15",
+            "lang": "en",
+            "filter": "place:51763b5684f6e755c05914d10a6712f04440f00101f901ecde010000000000c002089203074368696361676f"
+          }
+        },
+        {
+          "seq": 9,
+          "case_id": "G31-A",
+          "endpoint": "places",
+          "method": "GET",
+          "path": "/v2/places",
+          "params": {
+            "categories": "catering.restaurant,catering.cafe,commercial.marketplace",
+            "limit": "15",
+            "lang": "en",
+            "filter": "place:51763b5684f6e755c05914d10a6712f04440f00101f901ecde010000000000c002089203074368696361676f"
+          }
+        },
+        {
+          "seq": 10,
+          "case_id": "G31-A",
+          "endpoint": "model",
+          "method": "POST",
+          "path": "/chat/completions",
+          "params": {}
+        },
+        {
+          "seq": 11,
+          "case_id": "G31-A",
+          "endpoint": "model",
+          "method": "POST",
+          "path": "/chat/completions",
+          "params": {}
+        },
+        {
+          "seq": 12,
+          "case_id": "G31-A",
+          "endpoint": "routing",
+          "method": "GET",
+          "path": "/v1/routing",
+          "params": {
+            "waypoints": "41.882575,-87.622536|41.881589,-87.623753",
+            "mode": "walk",
+            "format": "geojson"
+          }
+        },
+        {
+          "seq": 13,
+          "case_id": "G31-A",
+          "endpoint": "routing",
+          "method": "GET",
+          "path": "/v1/routing",
+          "params": {
+            "waypoints": "41.879605,-87.623072|41.882727,-87.618730",
+            "mode": "walk",
+            "format": "geojson"
+          }
+        },
+        {
+          "seq": 14,
+          "case_id": "G31-A",
+          "endpoint": "routing",
+          "method": "GET",
+          "path": "/v1/routing",
+          "params": {
+            "waypoints": "41.882727,-87.618730|41.882575,-87.622536",
+            "mode": "walk",
+            "format": "geojson"
+          }
+        },
+        {
+          "seq": 15,
+          "case_id": "G31-A",
+          "endpoint": "routing",
+          "method": "GET",
+          "path": "/v1/routing",
+          "params": {
+            "waypoints": "41.888013,-87.623623|41.880159,-87.624675",
+            "mode": "walk",
+            "format": "geojson"
+          }
+        },
+        {
+          "seq": 16,
+          "case_id": "G31-A",
+          "endpoint": "routing",
+          "method": "GET",
+          "path": "/v1/routing",
+          "params": {
+            "waypoints": "41.880159,-87.624675|41.880620,-87.624663",
+            "mode": "walk",
+            "format": "geojson"
+          }
+        },
+        {
+          "seq": 17,
+          "case_id": "G31-A",
+          "endpoint": "model",
+          "method": "POST",
+          "path": "/chat/completions",
+          "params": {}
+        }
+      ],
+      "discovery_funnel": {
+        "raw_received": 60,
+        "unique_retrieved": 45,
+        "duplicates_merged": 2,
+        "rejected_count": 29,
+        "rejected_by_reason": {
+          "below_relevance_threshold": 7,
+          "duplicate_of_required_anchor": 2,
+          "outside_radius_km:10.8": 1,
+          "outside_radius_km:11.7": 2,
+          "outside_radius_km:12.0": 1,
+          "outside_radius_km:12.4": 1,
+          "outside_radius_km:13.1": 1,
+          "outside_radius_km:13.5": 1,
+          "outside_radius_km:14.4": 1,
+          "outside_radius_km:15.0": 1,
+          "outside_radius_km:15.9": 1,
+          "outside_radius_km:16.2": 1,
+          "outside_radius_km:17.1": 1,
+          "outside_radius_km:17.7": 1,
+          "outside_radius_km:18.6": 1,
+          "outside_radius_km:20.8": 1,
+          "outside_radius_km:21.0": 1,
+          "outside_radius_km:22.0": 1,
+          "outside_radius_km:26.4": 1,
+          "outside_radius_km:8.6": 1,
+          "outside_radius_km:9.8": 1
+        },
+        "eligible": 23,
+        "shortlist": 12,
+        "retrieval_calls": 6,
+        "provider_error_count": 2,
+        "provider_error_types": {
+          "timeout": 2
+        },
+        "geo_distribution": {
+          "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f": 6,
+          "area:3": 3,
+          "area:2": 1,
+          "area:4": 1,
+          "area:1": 1
+        },
+        "category_diversity": {
+          "heritage": 1,
+          "entertainment": 5,
+          "building": 4,
+          "natural": 1,
+          "leisure": 1
+        }
+      },
+      "eligible_public_places": [
+        {
+          "place_id": "geoapify:51024dbb91ebe755c059b2c92fe5d7f04440f00101f901ce2030000000000092030e43726f776e20466f756e7461696e",
+          "name": "Crown Fountain",
+          "category": "natural",
+          "duration_subtypes": [],
+          "duration_guidance": "unknown",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        },
+        {
+          "place_id": "geoapify:511418962178e755c0597aedd6a56bee4440f00101f9010eaaf0000000000092030c4275726e68616d205061726b",
+          "name": "Burnham Park",
+          "category": "leisure",
+          "duration_subtypes": [
+            "leisure.park",
+            "park"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        },
+        {
+          "place_id": "geoapify:5132e892a1d7e755c059e3a6103bf8f04440f00102f9017d816c010000000092030f4d696c6c656e6e69756d205061726b",
+          "name": "Millennium Park",
+          "category": "leisure",
+          "duration_subtypes": [
+            "leisure.park",
+            "park"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        },
+        {
+          "place_id": "geoapify:513a288b32cbe855c0593fa7a5c082f24440f00102f90189b98e0c0000000092031554686520477265656e20446f6f722054617665726e",
+          "name": "The Green Door Tavern",
+          "category": "building",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "near:geoapify:518fc29a6fe9e755c059b575cb69aaf14440f00103f90102bee57e01000000c0020192031b4368696361676f204172636869746563747572652043656e746572"
+        },
+        {
+          "place_id": "geoapify:513f3a7cbfd9eb55c059aa8b7377aff24440f00102f901e0077b0c00000000920321556b7261696e69616e20496e73746974757465206f66204d6f6465726e20417274",
+          "name": "Ukrainian Institute of Modern Art",
+          "category": "building",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:5146881c4599e755c059f32d6c2ffdf04440f00101f901abba29010000000092030a4772616e74205061726b",
+          "name": "Grant Park",
+          "category": "heritage",
+          "duration_subtypes": [
+            "leisure.park",
+            "park"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        },
+        {
+          "place_id": "geoapify:5151908e6104ea55c0594133e3c85eea4440f00103f90174dc743d01000000920315427269646765706f7274204172742043656e746572",
+          "name": "Bridgeport Art Center",
+          "category": "entertainment",
+          "duration_subtypes": [],
+          "duration_guidance": "unknown",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:5162320b39f3e755c0596d41f23a43ed4440f00102f9015c8d8c0c0000000092030c43686573732053747564696f",
+          "name": "Chess Studio",
+          "category": "building",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:3"
+        },
+        {
+          "place_id": "geoapify:516376bb0361e855c05980b7f71cfdf14440f00103f901fd9c19d50000000092030e46726f6e74657261204772696c6c",
+          "name": "Frontera Grill",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "near:geoapify:518fc29a6fe9e755c059b575cb69aaf14440f00103f90102bee57e01000000c0020192031b4368696361676f204172636869746563747572652043656e746572"
+        },
+        {
+          "place_id": "geoapify:517868b345ade955c0593175fcbc4eea4440f00103f9011869da120300000092031c4865726974616765204d757365756d206f6620417369616e20417274",
+          "name": "Heritage Museum of Asian Art",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:517fc575e764e955c0599fa97c748fed4440f00103f9017ebf1251020000009203164368696361676f20417274204465706172746d656e74",
+          "name": "Chicago Art Department",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:3"
+        },
+        {
+          "place_id": "geoapify:518e3a911146e855c059b4b18a4fcbf14440f00102f901107e23090000000092032048617272792043617261792773204974616c69616e20537465616b686f757365",
+          "name": "Harry Caray's Italian Steakhouse",
+          "category": "building",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "near:geoapify:518fc29a6fe9e755c059b575cb69aaf14440f00103f90102bee57e01000000c0020192031b4368696361676f204172636869746563747572652043656e746572"
+        },
+        {
+          "place_id": "geoapify:51aadc9fe6bfea55c059d1b99168b8f24440f00103f90138e00a580200000092030e506174726f6e2047616c6c657279",
+          "name": "Patron Gallery",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51b031af230ee855c059310ec18932f14440f00103f9014f79fa4d00000000920315496e74656c6c6967656e7473696120436f66666565",
+          "name": "Intelligentsia Coffee",
+          "category": "catering",
+          "duration_subtypes": [
+            "cafe",
+            "catering.cafe"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "near:geoapify:518fc29a6fe9e755c059b575cb69aaf14440f00103f90102bee57e01000000c0020192031b4368696361676f204172636869746563747572652043656e746572"
+        },
+        {
+          "place_id": "geoapify:51b6db89ed49e955c05927bade4e6cf14440f00103f901d6c37945010000009203064f72696f6c65",
+          "name": "Oriole",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "near:geoapify:518fc29a6fe9e755c059b575cb69aaf14440f00103f90102bee57e01000000c0020192031b4368696361676f204172636869746563747572652043656e746572"
+        },
+        {
+          "place_id": "geoapify:51bc741a3fe4e955c059b890e3fa9cf24440f00102f9010e0c890c00000000920311496e7475697420417274204d757365756d",
+          "name": "Intuit Art Museum",
+          "category": "building",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:4"
+        },
+        {
+          "place_id": "geoapify:51c1c99129faea55c059536c1679a3f24440f00103f90196ac574b0300000092030f4368696361676f20547275626f726e",
+          "name": "Chicago Truborn",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51c5847a257be755c0596cd19b58e0ee4440f00102f901c1ce7a010000000092030c4669656c64204d757365756d",
+          "name": "Field Museum",
+          "category": "building",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        },
+        {
+          "place_id": "geoapify:51dfc897abfae755c05903a3810ea9f04440f00103f901a07a278d020000009203054961726361",
+          "name": "Iarca",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        },
+        {
+          "place_id": "geoapify:51e13e17b25fe955c05990824cd7b8ed4440f00103f9013485204b02000000920312417274206f6620496d6167696e6174696f6e",
+          "name": "Art of Imagination",
+          "category": "entertainment",
+          "duration_subtypes": [],
+          "duration_guidance": "unknown",
+          "geo_group": "area:3"
+        },
+        {
+          "place_id": "geoapify:51f1c05b7bfae755c05995e17625b8f04440f00103f901ca7a278d02000000920322507269747a6b6572204d696c6974617279204d757365756d2026204c696272617279",
+          "name": "Pritzker Military Museum & Library",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        },
+        {
+          "place_id": "geoapify:51f5eb980439e855c059e477dc638ef04440f00103f901c036f015000000009203175468652042657267686f66662052657374617572616e74",
+          "name": "The Berghoff Restaurant",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        },
+        {
+          "place_id": "geoapify:51fc766dca70e955c059499b1f9782f04440f00103f901324759830000000092030d477265656b2049736c616e6473",
+          "name": "Greek Islands",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        }
+      ],
+      "shortlist_shown_to_model": [
+        {
+          "place_id": "geoapify:5146881c4599e755c059f32d6c2ffdf04440f00101f901abba29010000000092030a4772616e74205061726b",
+          "name": "Grant Park",
+          "category": "heritage",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        },
+        {
+          "place_id": "geoapify:51e13e17b25fe955c05990824cd7b8ed4440f00103f9013485204b02000000920312417274206f6620496d6167696e6174696f6e",
+          "name": "Art of Imagination",
+          "category": "entertainment",
+          "geo_group": "area:3"
+        },
+        {
+          "place_id": "geoapify:51c5847a257be755c0596cd19b58e0ee4440f00102f901c1ce7a010000000092030c4669656c64204d757365756d",
+          "name": "Field Museum",
+          "category": "building",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        },
+        {
+          "place_id": "geoapify:51dfc897abfae755c05903a3810ea9f04440f00103f901a07a278d020000009203054961726361",
+          "name": "Iarca",
+          "category": "entertainment",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        },
+        {
+          "place_id": "geoapify:51024dbb91ebe755c059b2c92fe5d7f04440f00101f901ce2030000000000092030e43726f776e20466f756e7461696e",
+          "name": "Crown Fountain",
+          "category": "natural",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        },
+        {
+          "place_id": "geoapify:51f1c05b7bfae755c05995e17625b8f04440f00103f901ca7a278d02000000920322507269747a6b6572204d696c6974617279204d757365756d2026204c696272617279",
+          "name": "Pritzker Military Museum & Library",
+          "category": "entertainment",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        },
+        {
+          "place_id": "geoapify:5151908e6104ea55c0594133e3c85eea4440f00103f90174dc743d01000000920315427269646765706f7274204172742043656e746572",
+          "name": "Bridgeport Art Center",
+          "category": "entertainment",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:5162320b39f3e755c0596d41f23a43ed4440f00102f9015c8d8c0c0000000092030c43686573732053747564696f",
+          "name": "Chess Studio",
+          "category": "building",
+          "geo_group": "area:3"
+        },
+        {
+          "place_id": "geoapify:5132e892a1d7e755c059e3a6103bf8f04440f00102f9017d816c010000000092030f4d696c6c656e6e69756d205061726b",
+          "name": "Millennium Park",
+          "category": "leisure",
+          "geo_group": "near:geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f"
+        },
+        {
+          "place_id": "geoapify:517fc575e764e955c0599fa97c748fed4440f00103f9017ebf1251020000009203164368696361676f20417274204465706172746d656e74",
+          "name": "Chicago Art Department",
+          "category": "entertainment",
+          "geo_group": "area:3"
+        },
+        {
+          "place_id": "geoapify:51bc741a3fe4e955c059b890e3fa9cf24440f00102f9010e0c890c00000000920311496e7475697420417274204d757365756d",
+          "name": "Intuit Art Museum",
+          "category": "building",
+          "geo_group": "area:4"
+        },
+        {
+          "place_id": "geoapify:513f3a7cbfd9eb55c059aa8b7377aff24440f00102f901e0077b0c00000000920321556b7261696e69616e20496e73746974757465206f66204d6f6465726e20417274",
+          "name": "Ukrainian Institute of Modern Art",
+          "category": "building",
+          "geo_group": "area:1"
+        }
+      ],
+      "selected_candidate_ids": [
+        "geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f",
+        "geoapify:5146881c4599e755c059f32d6c2ffdf04440f00101f901abba29010000000092030a4772616e74205061726b",
+        "geoapify:5132e892a1d7e755c059e3a6103bf8f04440f00102f9017d816c010000000092030f4d696c6c656e6e69756d205061726b",
+        "geoapify:51024dbb91ebe755c059b2c92fe5d7f04440f00101f901ce2030000000000092030e43726f776e20466f756e7461696e",
+        "geoapify:518fc29a6fe9e755c059b575cb69aaf14440f00103f90102bee57e01000000c0020192031b4368696361676f204172636869746563747572652043656e746572",
+        "geoapify:51dfc897abfae755c05903a3810ea9f04440f00103f901a07a278d020000009203054961726361",
+        "geoapify:51f1c05b7bfae755c05995e17625b8f04440f00103f901ca7a278d02000000920322507269747a6b6572204d696c6974617279204d757365756d2026204c696272617279"
+      ],
+      "omitted_shortlist_ids": [
+        "geoapify:51e13e17b25fe955c05990824cd7b8ed4440f00103f9013485204b02000000920312417274206f6620496d6167696e6174696f6e",
+        "geoapify:51c5847a257be755c0596cd19b58e0ee4440f00102f901c1ce7a010000000092030c4669656c64204d757365756d",
+        "geoapify:5151908e6104ea55c0594133e3c85eea4440f00103f90174dc743d01000000920315427269646765706f7274204172742043656e746572",
+        "geoapify:5162320b39f3e755c0596d41f23a43ed4440f00102f9015c8d8c0c0000000092030c43686573732053747564696f",
+        "geoapify:517fc575e764e955c0599fa97c748fed4440f00103f9017ebf1251020000009203164368696361676f20417274204465706172746d656e74",
+        "geoapify:51bc741a3fe4e955c059b890e3fa9cf24440f00102f9010e0c890c00000000920311496e7475697420417274204d757365756d",
+        "geoapify:513f3a7cbfd9eb55c059aa8b7377aff24440f00102f901e0077b0c00000000920321556b7261696e69616e20496e73746974757465206f66204d6f6465726e20417274"
+      ],
+      "omitted_optional_reasons": {},
+      "semantic_activity_intents": [
+        {
+          "day_date": "2027-05-15",
+          "place_id": "geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f",
+          "priority": 3,
+          "purpose": "Required anchor: Art Institute of Chicago \u2014 core collection highlights at a balanced pace",
+          "estimated_duration_min": 180,
+          "duration_source": "model_estimate",
+          "uncertainty": "medium",
+          "preferred_start_hour": 10.0,
+          "preferred_end_hour": 13.0
+        },
+        {
+          "day_date": "2027-05-15",
+          "place_id": "geoapify:5146881c4599e755c059f32d6c2ffdf04440f00101f901abba29010000000092030a4772616e74205061726b",
+          "priority": 2,
+          "purpose": "Grant Park walk-through linking the museum to the lakefront, [private] and heritage interest",
+          "estimated_duration_min": 45,
+          "duration_source": "model_estimate",
+          "uncertainty": "medium",
+          "preferred_start_hour": 13.0,
+          "preferred_end_hour": 15.0
+        },
+        {
+          "day_date": "2027-05-15",
+          "place_id": "geoapify:5132e892a1d7e755c059e3a6103bf8f04440f00102f9017d816c010000000092030f4d696c6c656e6e69756d205061726b",
+          "priority": 2,
+          "purpose": "Millennium Park stroll for [private] and scenic park [private]",
+          "estimated_duration_min": 60,
+          "duration_source": "model_estimate",
+          "uncertainty": "medium",
+          "preferred_start_hour": 15.0,
+          "preferred_end_hour": 17.0
+        },
+        {
+          "day_date": "2027-05-15",
+          "place_id": "geoapify:51024dbb91ebe755c059b2c92fe5d7f04440f00101f901ce2030000000000092030e43726f776e20466f756e7461696e",
+          "priority": 1,
+          "purpose": "Crown Fountain photo stop on the way back through the park",
+          "estimated_duration_min": 20,
+          "duration_source": "model_estimate",
+          "uncertainty": "high",
+          "preferred_start_hour": 16.0,
+          "preferred_end_hour": 18.0
+        },
+        {
+          "day_date": "2027-05-16",
+          "place_id": "geoapify:518fc29a6fe9e755c059b575cb69aaf14440f00103f90102bee57e01000000c0020192031b4368696361676f204172636869746563747572652043656e746572",
+          "priority": 3,
+          "purpose": "Required anchor: Chicago [private] Center exhibits and model gallery",
+          "estimated_duration_min": 120,
+          "duration_source": "model_estimate",
+          "uncertainty": "medium",
+          "preferred_start_hour": 10.0,
+          "preferred_end_hour": 13.0
+        },
+        {
+          "day_date": "2027-05-16",
+          "place_id": "geoapify:51dfc897abfae755c05903a3810ea9f04440f00103f901a07a278d020000009203054961726361",
+          "priority": 2,
+          "purpose": "Iarca gallery \u2014 free, 150 m from the Art Institute, fits art interest with low cost",
+          "estimated_duration_min": 45,
+          "duration_source": "model_estimate",
+          "uncertainty": "high",
+          "preferred_start_hour": 14.0,
+          "preferred_end_hour": 16.0
+        },
+        {
+          "day_date": "2027-05-16",
+          "place_id": "geoapify:51f1c05b7bfae755c05995e17625b8f04440f00103f901ca7a278d02000000920322507269747a6b6572204d696c6974617279204d757365756d2026204c696272617279",
+          "priority": 1,
+          "purpose": "Pritzker Military Museum & Library \u2014 nearby art and culture stop, backup if time allows",
+          "estimated_duration_min": 60,
+          "duration_source": "model_estimate",
+          "uncertainty": "high",
+          "preferred_start_hour": 15.0,
+          "preferred_end_hour": 17.0
+        }
+      ],
+      "duration_progression": {
+        "model_duration_count": 7,
+        "trusted_duration_count": 0,
+        "category_duration_count": 0,
+        "unresolved_duration_count": 0,
+        "model_intent_estimates": 7,
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "eligible": 2,
+            "placed": 0,
+            "supported": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 2,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "eligible": 2,
+            "placed": 0,
+            "supported": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 2,
+            "duration_sources": {}
+          },
+          {
+            "kind": "semantic_intent_updated",
+            "turn": 2,
+            "intents": 7,
+            "estimates": 7,
+            "uncertain": 7
+          },
+          {
+            "kind": "readiness",
+            "turn": 2,
+            "eligible": 7,
+            "placed": 7,
+            "supported": 7,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {
+              "model_estimate": 7
+            }
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 2,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 2,
+            "valid": false,
+            "reason": "initial_candidate",
+            "origin": "program"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "required_hours_missing",
+            "gap_kind": "opening_hours"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "research_unavailable",
+            "gap_kind": "opening_hours"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "required_hours_missing",
+            "gap_kind": "opening_hours"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "blocked",
+            "gap_kind": "opening_hours"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "required_price_missing",
+            "gap_kind": "price"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "research_unavailable",
+            "gap_kind": "price"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "required_price_missing",
+            "gap_kind": "price"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "blocked",
+            "gap_kind": "price"
+          },
+          {
+            "kind": "readiness",
+            "turn": 2,
+            "eligible": 7,
+            "placed": 7,
+            "supported": 7,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {
+              "model_estimate": 7
+            }
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "revalidation",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 2,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 2,
+            "valid": false,
+            "reason": "better_task_coverage",
+            "origin": "program"
+          },
+          {
+            "kind": "semantic_intent_updated",
+            "turn": 3,
+            "intents": 7,
+            "estimates": 7,
+            "uncertain": 7
+          },
+          {
+            "kind": "semantic_repair_response",
+            "turn": 3
+          },
+          {
+            "kind": "readiness",
+            "turn": 3,
+            "eligible": 7,
+            "placed": 7,
+            "supported": 7,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {
+              "model_estimate": 7
+            }
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 3,
+            "valid": false
+          },
+          {
+            "kind": "revalidation",
+            "turn": 3,
+            "valid": false
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 3,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 3,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 3,
+            "valid": false
+          },
+          {
+            "kind": "preserved",
+            "turn": 3,
+            "reason": "preserve_existing"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 3,
+            "valid": false
+          }
+        ]
+      },
+      "planning_notes": [
+        {
+          "day_date": "2027-05-15",
+          "free": [
+            {
+              "kind": "meal_open",
+              "window_label": "midday",
+              "note": "Lunch near the museum; no reservation held",
+              "duration_min": 60
+            },
+            {
+              "kind": "flexible_exploration",
+              "window_label": "evening",
+              "note": "Open evening for dinner and a self-guided [private] photo walk",
+              "duration_min": 120
+            }
+          ],
+          "unfilled": []
+        },
+        {
+          "day_date": "2027-05-16",
+          "free": [
+            {
+              "kind": "meal_open",
+              "window_label": "midday",
+              "note": "Lunch near the riverfront",
+              "duration_min": 60
+            },
+            {
+              "kind": "flexible_exploration",
+              "window_label": "afternoon",
+              "note": "Unbooked time for riverwalk [private] photography",
+              "duration_min": 90
+            }
+          ],
+          "unfilled": []
+        }
+      ],
+      "invalid_tool_diagnostics": [],
+      "semantic_decisions": {
+        "selected_ids": [
+          "geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f",
+          "geoapify:5146881c4599e755c059f32d6c2ffdf04440f00101f901abba29010000000092030a4772616e74205061726b",
+          "geoapify:5132e892a1d7e755c059e3a6103bf8f04440f00102f9017d816c010000000092030f4d696c6c656e6e69756d205061726b",
+          "geoapify:51024dbb91ebe755c059b2c92fe5d7f04440f00101f901ce2030000000000092030e43726f776e20466f756e7461696e",
+          "geoapify:518fc29a6fe9e755c059b575cb69aaf14440f00103f90102bee57e01000000c0020192031b4368696361676f204172636869746563747572652043656e746572",
+          "geoapify:51dfc897abfae755c05903a3810ea9f04440f00103f901a07a278d020000009203054961726361",
+          "geoapify:51f1c05b7bfae755c05995e17625b8f04440f00103f901ca7a278d02000000920322507269747a6b6572204d696c6974617279204d757365756d2026204c696272617279"
+        ],
+        "unexposed_ids_selected": [],
+        "first_draft_turn": 2,
+        "first_draft_latency_ms": 48694,
+        "simulated_model_calls": 3,
+        "model_calls": 3,
+        "tool_names_called": [
+          "get_trip_planning_brief",
+          "update_planning_skeleton",
+          "program_search_web",
+          "program_search_web",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_search_web",
+          "program_search_web",
+          "update_planning_skeleton"
+        ]
+      },
+      "model_usage": {
+        "actual_wire_attempts": 3,
+        "input_tokens_reported": 15426,
+        "output_tokens_reported": 1550,
+        "cache_hit_tokens": 3328,
+        "cache_miss_tokens": 12098,
+        "conservative_cost_usd": 0.0064878,
+        "cost_basis": [
+          "actual_reported_usage_at_conservative_peak_rates"
+        ],
+        "turns": [
+          {
+            "attempt": 1,
+            "status_code": 200,
+            "latency_ms": 712,
+            "selected_tool_names": [
+              "get_trip_planning_brief"
+            ],
+            "input_tokens": 4358,
+            "output_tokens": 41,
+            "calculated_cost_usd": 0.0013566,
+            "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+            "finish_reason": "tool_calls",
+            "contract_diagnostics": [
+              {
+                "tool_name": "get_trip_planning_brief",
+                "argument_length": 2,
+                "parse_status": "valid",
+                "schema_status": "not_checked",
+                "reference_status": "not_checked",
+                "parse_error_position": null,
+                "runtime_tool_status": "unobserved"
+              }
+            ],
+            "draft_installed_by_turn": false,
+            "recovery": null
+          },
+          {
+            "attempt": 2,
+            "status_code": 200,
+            "latency_ms": 2656,
+            "selected_tool_names": [
+              "update_planning_skeleton"
+            ],
+            "input_tokens": 4678,
+            "output_tokens": 796,
+            "calculated_cost_usd": 0.0023586,
+            "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+            "finish_reason": "tool_calls",
+            "contract_diagnostics": [
+              {
+                "tool_name": "update_planning_skeleton",
+                "argument_length": 2324,
+                "parse_status": "valid",
+                "schema_status": "valid",
+                "reference_status": "all_in_initial_context",
+                "parse_error_position": null,
+                "runtime_tool_status": "accepted"
+              }
+            ],
+            "draft_installed_by_turn": true,
+            "recovery": null
+          },
+          {
+            "attempt": 3,
+            "status_code": 200,
+            "latency_ms": 2011,
+            "selected_tool_names": [
+              "update_planning_skeleton"
+            ],
+            "input_tokens": 6390,
+            "output_tokens": 713,
+            "calculated_cost_usd": 0.0027726,
+            "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+            "finish_reason": "tool_calls",
+            "contract_diagnostics": [
+              {
+                "tool_name": "update_planning_skeleton",
+                "argument_length": 2014,
+                "parse_status": "valid",
+                "schema_status": "valid",
+                "reference_status": "all_in_initial_context",
+                "parse_error_position": null,
+                "runtime_tool_status": "unobserved"
+              }
+            ],
+            "draft_installed_by_turn": true,
+            "recovery": null
+          }
+        ]
+      },
+      "latency": {
+        "first_draft_latency_ms": 48694,
+        "end_to_end_ms": 53286
+      },
+      "routes": {
+        "adjacent_legs_required": 5,
+        "bound_route_legs": 5,
+        "verified_route_legs": 5,
+        "remaining_missing_route_legs": 0,
+        "scheduled_travel_min": 46,
+        "verified_leg_details": [
+          {
+            "day_date": "2027-05-15",
+            "origin_place_id": "geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f",
+            "destination_place_id": "geoapify:5146881c4599e755c059f32d6c2ffdf04440f00101f901abba29010000000092030a4772616e74205061726b",
+            "mode": "walk",
+            "route_evidence_id": "ev-route-18cd58e175",
+            "estimated_duration_sec": 982.819,
+            "departure_hour": 12.0,
+            "scheduled_gap_min": 60,
+            "applicable": true
+          },
+          {
+            "day_date": "2027-05-15",
+            "origin_place_id": "geoapify:5146881c4599e755c059f32d6c2ffdf04440f00101f901abba29010000000092030a4772616e74205061726b",
+            "destination_place_id": "geoapify:5132e892a1d7e755c059e3a6103bf8f04440f00102f9017d816c010000000092030f4d696c6c656e6e69756d205061726b",
+            "mode": "walk",
+            "route_evidence_id": "ev-route-e799d9ef29",
+            "estimated_duration_sec": 514.843,
+            "departure_hour": 13.75,
+            "scheduled_gap_min": 75,
+            "applicable": true
+          },
+          {
+            "day_date": "2027-05-15",
+            "origin_place_id": "geoapify:5132e892a1d7e755c059e3a6103bf8f04440f00102f9017d816c010000000092030f4d696c6c656e6e69756d205061726b",
+            "destination_place_id": "geoapify:51024dbb91ebe755c059b2c92fe5d7f04440f00101f901ce2030000000000092030e43726f776e20466f756e7461696e",
+            "mode": "walk",
+            "route_evidence_id": "ev-route-b619969aea",
+            "estimated_duration_sec": 202.073,
+            "departure_hour": 16.0,
+            "scheduled_gap_min": 100,
+            "applicable": true
+          },
+          {
+            "day_date": "2027-05-16",
+            "origin_place_id": "geoapify:518fc29a6fe9e755c059b575cb69aaf14440f00103f90102bee57e01000000c0020192031b4368696361676f204172636869746563747572652043656e746572",
+            "destination_place_id": "geoapify:51dfc897abfae755c05903a3810ea9f04440f00103f901a07a278d020000009203054961726361",
+            "mode": "walk",
+            "route_evidence_id": "ev-route-bafad53885",
+            "estimated_duration_sec": 874.539,
+            "departure_hour": 12.0,
+            "scheduled_gap_min": 120,
+            "applicable": true
+          },
+          {
+            "day_date": "2027-05-16",
+            "origin_place_id": "geoapify:51dfc897abfae755c05903a3810ea9f04440f00103f901a07a278d020000009203054961726361",
+            "destination_place_id": "geoapify:51f1c05b7bfae755c05995e17625b8f04440f00103f901ca7a278d02000000920322507269747a6b6572204d696c6974617279204d757365756d2026204c696272617279",
+            "mode": "walk",
+            "route_evidence_id": "ev-route-4a62214640",
+            "estimated_duration_sec": 49.557,
+            "departure_hour": 14.75,
+            "scheduled_gap_min": 15,
+            "applicable": true
+          }
+        ]
+      },
+      "unknown_status": {
+        "unknown_price_count": 7,
+        "unknown_opening_hours_findings": 3
+      },
+      "validation_is_valid": false,
+      "validation_error_codes": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "REQUIRED_CONSTRAINT_REVIEW"
+      ],
+      "validation_tier": "provisional_draft",
+      "outcome_status": "incomplete",
+      "termination_reason": "budget_exhausted",
+      "privacy_audit": {
+        "provider_outbound_violations": 0,
+        "model_outbound_violations": 0,
+        "total_violations": 0
+      },
+      "user_visible_itinerary": [
+        {
+          "day_date": "2027-05-15",
+          "start": "09:00",
+          "end": "12:00",
+          "place_id": "geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f",
+          "name": "The Art Institute of Chicago",
+          "duration_min": 180,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
+          "purpose": "Required anchor: Art Institute of Chicago \u2014 core collection highlights at a balanced pace",
+          "incoming_mode": null,
+          "route_status": "first_stop",
+          "incoming_walk": "first_stop",
+          "unknown_fields": [
+            "price",
+            "opening_hours"
+          ]
+        },
+        {
+          "day_date": "2027-05-15",
+          "start": "13:00",
+          "end": "13:45",
+          "place_id": "geoapify:5146881c4599e755c059f32d6c2ffdf04440f00101f901abba29010000000092030a4772616e74205061726b",
+          "name": "Grant Park",
+          "duration_min": 45,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
+          "purpose": "Grant Park walk-through linking the museum to the lakefront, [private] and heritage interest",
+          "incoming_mode": "walk",
+          "route_status": "verified",
+          "incoming_walk": "17 min walk (verified)",
+          "unknown_fields": [
+            "price"
+          ]
+        },
+        {
+          "day_date": "2027-05-15",
+          "start": "15:00",
+          "end": "16:00",
+          "place_id": "geoapify:5132e892a1d7e755c059e3a6103bf8f04440f00102f9017d816c010000000092030f4d696c6c656e6e69756d205061726b",
+          "name": "Millennium Park",
+          "duration_min": 60,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
+          "purpose": "Millennium Park stroll for [private] and scenic park [private]",
+          "incoming_mode": "walk",
+          "route_status": "verified",
+          "incoming_walk": "9 min walk (verified)",
+          "unknown_fields": [
+            "price"
+          ]
+        },
+        {
+          "day_date": "2027-05-15",
+          "start": "17:40",
+          "end": "18:00",
+          "place_id": "geoapify:51024dbb91ebe755c059b2c92fe5d7f04440f00101f901ce2030000000000092030e43726f776e20466f756e7461696e",
+          "name": "Crown Fountain",
+          "duration_min": 20,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "high",
+          "purpose": "Crown Fountain photo stop on the way back through the park",
+          "incoming_mode": "walk",
+          "route_status": "verified",
+          "incoming_walk": "4 min walk (verified)",
+          "unknown_fields": [
+            "price"
+          ]
+        },
+        {
+          "day_date": "2027-05-16",
+          "start": "10:00",
+          "end": "12:00",
+          "place_id": "geoapify:518fc29a6fe9e755c059b575cb69aaf14440f00103f90102bee57e01000000c0020192031b4368696361676f204172636869746563747572652043656e746572",
+          "name": "Chicago [private] Center",
+          "duration_min": 120,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
+          "purpose": "Required anchor: Chicago [private] Center exhibits and model gallery",
+          "incoming_mode": null,
+          "route_status": "first_stop",
+          "incoming_walk": "first_stop",
+          "unknown_fields": [
+            "price",
+            "opening_hours"
+          ]
+        },
+        {
+          "day_date": "2027-05-16",
+          "start": "14:00",
+          "end": "14:45",
+          "place_id": "geoapify:51dfc897abfae755c05903a3810ea9f04440f00103f901a07a278d020000009203054961726361",
+          "name": "Iarca",
+          "duration_min": 45,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "high",
+          "purpose": "Iarca gallery \u2014 free, 150 m from the Art Institute, fits art interest with low cost",
+          "incoming_mode": "walk",
+          "route_status": "verified",
+          "incoming_walk": "15 min walk (verified)",
+          "unknown_fields": [
+            "price",
+            "opening_hours"
+          ]
+        },
+        {
+          "day_date": "2027-05-16",
+          "start": "15:00",
+          "end": "16:00",
+          "place_id": "geoapify:51f1c05b7bfae755c05995e17625b8f04440f00103f901ca7a278d02000000920322507269747a6b6572204d696c6974617279204d757365756d2026204c696272617279",
+          "name": "Pritzker Military Museum & Library",
+          "duration_min": 60,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "high",
+          "purpose": "Pritzker Military Museum & Library \u2014 nearby art and culture stop, backup if time allows",
+          "incoming_mode": "walk",
+          "route_status": "verified",
+          "incoming_walk": "1 min walk (verified)",
+          "unknown_fields": [
+            "price"
+          ]
+        }
+      ],
+      "contract_outcome": "draft_with_validation_findings",
+      "experience_metrics": {
+        "scheduled_activities": 7,
+        "primary_experiences_per_day": {
+          "2027-05-15": 3,
+          "2027-05-16": 2
+        },
+        "verified_travel_minutes": 46,
+        "longest_verified_walk_minutes": 17.0
+      }
+    },
+    "G31-B": {
+      "case_id": "G31-B",
+      "title": "Open-ended Lisbon",
+      "destination": "Lisbon, Portugal",
+      "planned_dates": [
+        "2027-06-12",
+        "2027-06-13"
+      ],
+      "authorized_interests": [
+        "local food",
+        "historic neighborhoods",
+        "photography"
+      ],
+      "pace": [
+        "relaxed"
+      ],
+      "error": null,
+      "gate_block_reason": null,
+      "required_anchors_resolved": [],
+      "required_anchors_preserved": true,
+      "http_counts": {
+        "geocoding": 1,
+        "places": 4,
+        "place_details": 0,
+        "routing": 3,
+        "deepseek": 2,
+        "total_provider_http": 8,
+        "total_all_http": 10,
+        "blocked_attempts": 0
+      },
+      "blocked_requests": [],
+      "http_sequence": [
+        {
+          "seq": 1,
+          "case_id": "G31-B",
+          "endpoint": "geocoding",
+          "method": "GET",
+          "path": "/v1/geocode/search",
+          "params": {
+            "text": "Lisbon, Portugal",
+            "type": "city",
+            "limit": "1",
+            "format": "json",
+            "lang": "en"
+          }
+        },
+        {
+          "seq": 2,
+          "case_id": "G31-B",
+          "endpoint": "places",
+          "method": "GET",
+          "path": "/v2/places",
+          "params": {
+            "categories": "entertainment.museum,entertainment.culture.gallery,entertainment.culture.arts_centre",
+            "limit": "15",
+            "lang": "en",
+            "filter": "place:5109cc9e5fef4522c0594d1c2f93975a4340f00101f9013a69520000000000c002089203064c6973626f6e"
+          }
+        },
+        {
+          "seq": 3,
+          "case_id": "G31-B",
+          "endpoint": "places",
+          "method": "GET",
+          "path": "/v2/places",
+          "params": {
+            "categories": "tourism.sights,tourism.attraction,building.historic,heritage",
+            "limit": "15",
+            "lang": "en",
+            "filter": "place:5109cc9e5fef4522c0594d1c2f93975a4340f00101f9013a69520000000000c002089203064c6973626f6e"
+          }
+        },
+        {
+          "seq": 4,
+          "case_id": "G31-B",
+          "endpoint": "places",
+          "method": "GET",
+          "path": "/v2/places",
+          "params": {
+            "categories": "leisure.park,natural,tourism.attraction.viewpoint",
+            "limit": "15",
+            "lang": "en",
+            "filter": "place:5109cc9e5fef4522c0594d1c2f93975a4340f00101f9013a69520000000000c002089203064c6973626f6e"
+          }
+        },
+        {
+          "seq": 5,
+          "case_id": "G31-B",
+          "endpoint": "places",
+          "method": "GET",
+          "path": "/v2/places",
+          "params": {
+            "categories": "catering.restaurant,catering.cafe,commercial.marketplace",
+            "limit": "15",
+            "lang": "en",
+            "filter": "place:5109cc9e5fef4522c0594d1c2f93975a4340f00101f9013a69520000000000c002089203064c6973626f6e"
+          }
+        },
+        {
+          "seq": 6,
+          "case_id": "G31-B",
+          "endpoint": "model",
+          "method": "POST",
+          "path": "/chat/completions",
+          "params": {}
+        },
+        {
+          "seq": 7,
+          "case_id": "G31-B",
+          "endpoint": "model",
+          "method": "POST",
+          "path": "/chat/completions",
+          "params": {}
+        },
+        {
+          "seq": 8,
+          "case_id": "G31-B",
+          "endpoint": "routing",
+          "method": "GET",
+          "path": "/v1/routing",
+          "params": {
+            "waypoints": "38.719299,-9.122815|38.729118,-9.132771",
+            "mode": "walk",
+            "format": "geojson"
+          }
+        },
+        {
+          "seq": 9,
+          "case_id": "G31-B",
+          "endpoint": "routing",
+          "method": "GET",
+          "path": "/v1/routing",
+          "params": {
+            "waypoints": "38.716375,-9.131567|38.719299,-9.122815",
+            "mode": "walk",
+            "format": "geojson"
+          }
+        },
+        {
+          "seq": 10,
+          "case_id": "G31-B",
+          "endpoint": "routing",
+          "method": "GET",
+          "path": "/v1/routing",
+          "params": {
+            "waypoints": "38.718534,-9.148856|38.725903,-9.112370",
+            "mode": "walk",
+            "format": "geojson"
+          }
+        }
+      ],
+      "discovery_funnel": {
+        "raw_received": 60,
+        "unique_retrieved": 57,
+        "duplicates_merged": 1,
+        "rejected_count": 28,
+        "rejected_by_reason": {
+          "below_relevance_threshold": 25,
+          "duplicate_alias": 1,
+          "outside_radius_km:19.0": 1,
+          "outside_radius_km:21.8": 1
+        },
+        "eligible": 54,
+        "shortlist": 12,
+        "retrieval_calls": 4,
+        "provider_error_count": 0,
+        "provider_error_types": {},
+        "geo_distribution": {
+          "area:2": 10,
+          "area:1": 1,
+          "area:4": 1
+        },
+        "category_diversity": {
+          "highway": 1,
+          "catering": 7,
+          "access": 1,
+          "entertainment": 1,
+          "fee": 1,
+          "leisure": 1
+        }
+      },
+      "eligible_public_places": [
+        {
+          "place_id": "geoapify:510026a300e05622c05911cc9d67c75a4340f00101f901ab31c6000000000092031754617061646120646173204e6563657373696461646573",
+          "name": "Tapada das Necessidades",
+          "category": "leisure",
+          "duration_subtypes": [
+            "leisure.park",
+            "park"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:5107472465e64522c059ee49bb2c815c4340f00103f90192c2f38d0200000092030c47616c6572696120466f636f",
+          "name": "Galeria Foco",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:5108228b34f13e22c059fb1175d5f25b4340f00103f9015e3715c60200000092031447616c6572696120494d41474f204c4953424f41",
+          "name": "Galeria IMAGO LISBOA",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:510a8c08c3406622c059947300dc51594340f00101f901f121ec000000000092030e50696361646569726f205265616c",
+          "name": "Picadeiro Real",
+          "category": "building",
+          "duration_subtypes": [
+            "tourism.sights.castle"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:3"
+        },
+        {
+          "place_id": "geoapify:510acdaf3f9d4f22c059e515cba05a5d4340f00101f90113c532000000000092030b4573747566612046726961",
+          "name": "Estufa Fria",
+          "category": "fee",
+          "duration_subtypes": [
+            "leisure.park",
+            "park"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:510f69409b836922c0599a6c3be0ba5a4340f00101f9010d7d120100000000920328506172717565205265637265617469766f20646f73204d6f696e686f732064652053616e74616e61",
+          "name": "Parque Recreativo dos Moinhos de Santana",
+          "category": "leisure",
+          "duration_subtypes": [
+            "leisure.park",
+            "park"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:3"
+        },
+        {
+          "place_id": "geoapify:5110d32aa5eb5522c059a6dd366b955a4340f00101f901e7c81301000000009203104a617264696d2048696768204c617061",
+          "name": "Jardim High Lapa",
+          "category": "access",
+          "duration_subtypes": [
+            "leisure.park",
+            "park"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:5113fbe71a254c22c059503b46a4ab5b4340f00102f901e6478b090000000092031b5265736572766174c3b372696f206461205061747269617263616c",
+          "name": "Reservat\u00f3rio da Patriarcal",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51172c9d1ec34822c059f9e5d441de5c4340f00102f90107ead205000000009203154d75736575204d696775656c20426f6d6261726461",
+          "name": "Museu Miguel Bombarda",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:511ab26ba4c45722c0595817d5954f5b4340f00101f901f6988e000000000092031743656d6974c3a972696f20646f73205072617a65726573",
+          "name": "Cemit\u00e9rio dos Prazeres",
+          "category": "heritage",
+          "duration_subtypes": [],
+          "duration_guidance": "unknown",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:511b27f7199a3622c05954f5c340945d4340f00102f90110b1c23b000000009203344ec3ba636c656f204d7573656f6cc3b36769636f206461204d616e7574656ec3a7c3a36f204d696c69746172202d204547454143",
+          "name": "N\u00facleo Museol\u00f3gico da Manuten\u00e7\u00e3o Militar - EGEAC",
+          "category": "building",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:4"
+        },
+        {
+          "place_id": "geoapify:511c96067e543f22c059b84fd88f5e5b4340f00103f9011ebd3497000000009203054661726f6c",
+          "name": "Farol",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:511ecb04e7e15022c059f8ee411c0f614340f00102f9010298eb4d0000000092030f506176696c68c3a36f20507265746f",
+          "name": "Pavilh\u00e3o Preto",
+          "category": "building",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:5"
+        },
+        {
+          "place_id": "geoapify:512830e9d4cc6622c0591ea8127d635a4340f00101f901af478600000000009203194a617264696d20426f74c3a26e69636f20646120416a756461",
+          "name": "Jardim Bot\u00e2nico da Ajuda",
+          "category": "fee",
+          "duration_subtypes": [
+            "leisure.park",
+            "park"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:3"
+        },
+        {
+          "place_id": "geoapify:5136e0980a964b22c059debded539f5e4340f00103f901746d3954020000009203074f2046756e696c",
+          "name": "O Funil",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:6"
+        },
+        {
+          "place_id": "geoapify:51417969d48d4522c0590af20d53b65a4340f00103f9010aa46f89000000009203124d617274696e686f20646120417263616461",
+          "name": "Martinho da Arcada",
+          "category": "catering",
+          "duration_subtypes": [
+            "cafe",
+            "catering.cafe"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:5145e746a2e13e22c0592684b300125c4340f00103f901e0ee71450300000092030c566572736f20436f66666565",
+          "name": "Verso Coffee",
+          "category": "catering",
+          "duration_subtypes": [
+            "cafe",
+            "catering.cafe"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51482076e7364c22c0598155ffeef85b4340f00102f901e61d6d020000000092031a4a617264696d20426f74c3a26e69636f206465204c6973626f61",
+          "name": "Jardim Bot\u00e2nico de Lisboa",
+          "category": "fee",
+          "duration_subtypes": [
+            "leisure.park",
+            "park"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:514f5ab8acc24622c05957056a31785f4340f00103f90164994ae40000000092031152657374617572616e74204d6174746f73",
+          "name": "Restaurant Mattos",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:6"
+        },
+        {
+          "place_id": "geoapify:515f2f0384c54f22c0592de11ae9565c4340f00103f901de1518450200000092030e4d7573657520646120c381677561",
+          "name": "Museu da \u00c1gua",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:5160e625e14e5c22c059ce44afb2b65e4340f00102f901784ca6080000000092031250616cc3a163696f2046726f6e7465697261",
+          "name": "Pal\u00e1cio Fronteira",
+          "category": "building",
+          "duration_subtypes": [
+            "tourism.sights.castle"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:7"
+        },
+        {
+          "place_id": "geoapify:5164f08ba60e4522c059f55db642fd5a4340f00103f901c2c4f3c402000000920316416e6765204d6f6e6f6f796575722047616c6c657279",
+          "name": "Ange Monooyeur Gallery",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51671f7585883922c05929c9df62ea5c4340f00103f901f08ec27e020000009203094f206765726d616e6f",
+          "name": "O germano",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:4"
+        },
+        {
+          "place_id": "geoapify:51699082a7904b22c059d37d4adfb55e4340f00103f9010240f44b0100000092030e4c61746572616c2042697374726f",
+          "name": "Lateral Bistro",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:6"
+        },
+        {
+          "place_id": "geoapify:517abf76d5a84422c059e97fb9162d5f4340f00103f9018c0032c40200000092030d466f6d65206465204c65c3a36f",
+          "name": "Fome de Le\u00e3o",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:6"
+        },
+        {
+          "place_id": "geoapify:517c3bd395196822c059c93d1d0247594340f00103f9016112c7170000000092031250617374c3a969732064652042656cc3a96d",
+          "name": "Past\u00e9is de Bel\u00e9m",
+          "category": "commercial",
+          "duration_subtypes": [],
+          "duration_guidance": "unknown",
+          "geo_group": "area:3"
+        },
+        {
+          "place_id": "geoapify:517f6d58ae124322c0599f2b007ca65e4340f00103f9018c5f43de020000009203224174656c69657220646520417274657320566572612053616e746f732053696c7661",
+          "name": "Atelier de Artes Vera Santos Silva",
+          "category": "entertainment",
+          "duration_subtypes": [],
+          "duration_guidance": "unknown",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:518226fa61b74f22c05998fdf34c545c4340f00102f901d8d2af050000000092032b5265736572766174c3b372696f206461204dc3a365206427c3816775612064617320416d6f726569726173",
+          "name": "Reservat\u00f3rio da M\u00e3e d'\u00c1gua das Amoreiras",
+          "category": "building",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51841a74f85a3e22c059590c6833985b4340f00103f901c20d541101000000920309466176656c61204c78",
+          "name": "Favela Lx",
+          "category": "catering",
+          "duration_subtypes": [
+            "cafe",
+            "catering.cafe"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:518cce4355af6622c0592859ec0e4e594340f00101f901ed21ec000000000092030e4a617264696d206465204275786f",
+          "name": "Jardim de Buxo",
+          "category": "leisure",
+          "duration_subtypes": [
+            "leisure.park",
+            "park"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:3"
+        },
+        {
+          "place_id": "geoapify:518d60e3fa774522c059dfa5d425e35e4340f00103f901de6ff3c6020000009203325072696d6f20426173c3ad6c69636f2050697a7a6120616c207461676c696f20652064656c697a6965204974616c69616e65",
+          "name": "Primo Bas\u00edlico Pizza al taglio e delizie Italiane",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:6"
+        },
+        {
+          "place_id": "geoapify:518e9925c95c4322c0593e65cc2bb25b4340f00101f901afa123010000000092032a4d697261646f75726f20536f70686961206465204d656c6c6f20427265796e657220416e64726573656e",
+          "name": "Miradouro Sophia de Mello Breyner Andresen",
+          "category": "highway",
+          "duration_subtypes": [
+            "tourism.attraction.viewpoint",
+            "viewpoint"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:519125d363d63f22c05980dc2b66845b4340f00102f9011d348d000000000092031150616e7465c3a36f204e6163696f6e616c",
+          "name": "Pante\u00e3o Nacional",
+          "category": "building",
+          "duration_subtypes": [],
+          "duration_guidance": "unknown",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:519896959efe4a22c05953c65f63045c4340f00102f901d41df4080000000092030c506172717565204d61796572",
+          "name": "Parque Mayer",
+          "category": "access",
+          "duration_subtypes": [],
+          "duration_guidance": "unknown",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:519911de1e844422c059c8878f3e9c5e4340f00103f901a29546c9020000009203094d4220436f66666565",
+          "name": "MB Coffee",
+          "category": "catering",
+          "duration_subtypes": [
+            "cafe",
+            "catering.cafe"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:519c0e7ff1ab4f22c059a29b56b68f624340f00101f901cb51fc000000000092032a506172717565206461205175696e74612064617320436f6e63686173206520646f73204c696c61736573",
+          "name": "Parque da Quinta das Conchas e dos Lilases",
+          "category": "dogs",
+          "duration_subtypes": [
+            "leisure.park",
+            "park"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:5"
+        },
+        {
+          "place_id": "geoapify:519ec9065e706122c0596cdda6a17c5c4340f00101f9010297c4000000000092031c50617271756520466c6f72657374616c206465204d6f6e73616e746f",
+          "name": "Parque Florestal de Monsanto",
+          "category": "leisure",
+          "duration_subtypes": [
+            "leisure.park",
+            "park"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:8"
+        },
+        {
+          "place_id": "geoapify:51a04edb1ec44322c059e1630b0ff55a4340f00101f9013b83b2000000000092031f4d75736575206465204c6973626f61202d2054656174726f20526f6d616e6f",
+          "name": "Museu de Lisboa - Teatro Romano",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51a428e1534a4122c059c89d2d7b6d5e4340f00103f901e054e8800000000092030c506570652026204f6c697661",
+          "name": "Pepe & Oliva",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51a50d2cec0e5e22c05902ccc694595a4340f00103f901ecfc56de020000009203084172745370616365",
+          "name": "ArtSpace",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51a657f150626722c059cab727718c594340f00101f901ec3d8600000000009203194a617264696d20426f74c3a26e69636f2054726f706963616c",
+          "name": "Jardim Bot\u00e2nico Tropical",
+          "category": "fee",
+          "duration_subtypes": [
+            "leisure.park",
+            "park"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:3"
+        },
+        {
+          "place_id": "geoapify:51a96ed63d184922c05936b4dff2fd5a4340f00102f9011654be0500000000920310496772656a6120646f204c6f7265746f",
+          "name": "Igreja do Loreto",
+          "category": "building",
+          "duration_subtypes": [],
+          "duration_guidance": "unknown",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51ae17a52d2e5c22c05949f7ffe46f5a4340f00101f901366f9a00000000009203194573636f6c612042c3a173696361205261c3ba6c204c696e6f",
+          "name": "Escola B\u00e1sica Ra\u00fal Lino",
+          "category": "education",
+          "duration_subtypes": [],
+          "duration_guidance": "unknown",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51b357c4550a4222c0590ce313573a5e4340f00103f901c62ca90a0300000092030946617a2046616c7461",
+          "name": "Faz Falta",
+          "category": "catering",
+          "duration_subtypes": [
+            "cafe",
+            "catering.cafe"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51bc044aee523a22c05996fe38c3c35c4340f00102f9010c547d56000000009203194d75736575204e6163696f6e616c20646f20417a756c656a6f",
+          "name": "Museu Nacional do Azulejo",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51bfa7284d394522c05964963d096c5f4340f00103f9011202c00301000000",
+          "name": "Avenida S\u00e3o Jo\u00e3o de Deus",
+          "category": "catering",
+          "duration_subtypes": [
+            "cafe",
+            "catering.cafe"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:6"
+        },
+        {
+          "place_id": "geoapify:51c00ab1ea4a6922c059d2a08d8157594340f00101f901f2b4ac00000000009203174d6f73746569726f20646f73204a6572c3b36e696d6f73",
+          "name": "Mosteiro dos Jer\u00f3nimos",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:3"
+        },
+        {
+          "place_id": "geoapify:51c0f8b369b64422c05988d51f61185e4340f00103f9016e0341400300000092030f4f6c61204e6570616c20486f757365",
+          "name": "Ola Nepal House",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51cbc639a05b4a22c05938b81913075f4340f00103f901c07cba02010000009203164d7573657520646f2043616d706f2050657175656e6f",
+          "name": "Museu do Campo Pequeno",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:6"
+        },
+        {
+          "place_id": "geoapify:51d94db390fa4322c059780727ba535d4340f00102f901a08eea460000000092031a4a617264696d20646f2043617261636f6c2064612050656e6861",
+          "name": "Jardim do Caracol da Penha",
+          "category": "access",
+          "duration_subtypes": [
+            "leisure.park",
+            "park"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51ea97e370414522c0591e2cadd0515b4340f00103f901d2626b6b0000000092030e4361736120646120416368616461",
+          "name": "Casa da Achada",
+          "category": "activity",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51ed5921f6534522c059cb34f515ff5e4340f00103f9014e3c3ac40200000092031250617374656c61726961205a757269717565",
+          "name": "Pastelaria Zurique",
+          "category": "catering",
+          "duration_subtypes": [
+            "cafe",
+            "catering.cafe"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:6"
+        },
+        {
+          "place_id": "geoapify:51ef343e38444522c0593c2707fd965a4340f00103f90182053795000000009203134c6973626f612053746f72792043656e746572",
+          "name": "Lisboa Story Center",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.museum",
+            "museum"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51fecdebe1574422c0590c91adeb615b4340f00102f901383f66520000000092031543617374656c6f2064652053c3a36f204a6f726765",
+          "name": "Castelo de S\u00e3o Jorge",
+          "category": "access",
+          "duration_subtypes": [
+            "tourism.sights.castle"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        }
+      ],
+      "shortlist_shown_to_model": [
+        {
+          "place_id": "geoapify:518e9925c95c4322c0593e65cc2bb25b4340f00101f901afa123010000000092032a4d697261646f75726f20536f70686961206465204d656c6c6f20427265796e657220416e64726573656e",
+          "name": "Miradouro Sophia de Mello Breyner Andresen",
+          "category": "highway",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:5145e746a2e13e22c0592684b300125c4340f00103f901e0ee71450300000092030c566572736f20436f66666565",
+          "name": "Verso Coffee",
+          "category": "catering",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51d94db390fa4322c059780727ba535d4340f00102f901a08eea460000000092031a4a617264696d20646f2043617261636f6c2064612050656e6861",
+          "name": "Jardim do Caracol da Penha",
+          "category": "access",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51172c9d1ec34822c059f9e5d441de5c4340f00102f90107ead205000000009203154d75736575204d696775656c20426f6d6261726461",
+          "name": "Museu Miguel Bombarda",
+          "category": "entertainment",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51c0f8b369b64422c05988d51f61185e4340f00103f9016e0341400300000092030f4f6c61204e6570616c20486f757365",
+          "name": "Ola Nepal House",
+          "category": "catering",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:511c96067e543f22c059b84fd88f5e5b4340f00103f9011ebd3497000000009203054661726f6c",
+          "name": "Farol",
+          "category": "catering",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51417969d48d4522c0590af20d53b65a4340f00103f9010aa46f89000000009203124d617274696e686f20646120417263616461",
+          "name": "Martinho da Arcada",
+          "category": "catering",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51482076e7364c22c0598155ffeef85b4340f00102f901e61d6d020000000092031a4a617264696d20426f74c3a26e69636f206465204c6973626f61",
+          "name": "Jardim Bot\u00e2nico de Lisboa",
+          "category": "fee",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51a428e1534a4122c059c89d2d7b6d5e4340f00103f901e054e8800000000092030c506570652026204f6c697661",
+          "name": "Pepe & Oliva",
+          "category": "catering",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51841a74f85a3e22c059590c6833985b4340f00103f901c20d541101000000920309466176656c61204c78",
+          "name": "Favela Lx",
+          "category": "catering",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:510026a300e05622c05911cc9d67c75a4340f00101f901ab31c6000000000092031754617061646120646173204e6563657373696461646573",
+          "name": "Tapada das Necessidades",
+          "category": "leisure",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51671f7585883922c05929c9df62ea5c4340f00103f901f08ec27e020000009203094f206765726d616e6f",
+          "name": "O germano",
+          "category": "catering",
+          "geo_group": "area:4"
+        }
+      ],
+      "selected_candidate_ids": [
+        "geoapify:518e9925c95c4322c0593e65cc2bb25b4340f00101f901afa123010000000092032a4d697261646f75726f20536f70686961206465204d656c6c6f20427265796e657220416e64726573656e",
+        "geoapify:5145e746a2e13e22c0592684b300125c4340f00103f901e0ee71450300000092030c566572736f20436f66666565",
+        "geoapify:51d94db390fa4322c059780727ba535d4340f00102f901a08eea460000000092031a4a617264696d20646f2043617261636f6c2064612050656e6861",
+        "geoapify:51482076e7364c22c0598155ffeef85b4340f00102f901e61d6d020000000092031a4a617264696d20426f74c3a26e69636f206465204c6973626f61",
+        "geoapify:51671f7585883922c05929c9df62ea5c4340f00103f901f08ec27e020000009203094f206765726d616e6f",
+        "geoapify:51172c9d1ec34822c059f9e5d441de5c4340f00102f90107ead205000000009203154d75736575204d696775656c20426f6d6261726461"
+      ],
+      "omitted_shortlist_ids": [
+        "geoapify:51172c9d1ec34822c059f9e5d441de5c4340f00102f90107ead205000000009203154d75736575204d696775656c20426f6d6261726461",
+        "geoapify:51c0f8b369b64422c05988d51f61185e4340f00103f9016e0341400300000092030f4f6c61204e6570616c20486f757365",
+        "geoapify:511c96067e543f22c059b84fd88f5e5b4340f00103f9011ebd3497000000009203054661726f6c",
+        "geoapify:51417969d48d4522c0590af20d53b65a4340f00103f9010aa46f89000000009203124d617274696e686f20646120417263616461",
+        "geoapify:51482076e7364c22c0598155ffeef85b4340f00102f901e61d6d020000000092031a4a617264696d20426f74c3a26e69636f206465204c6973626f61",
+        "geoapify:51a428e1534a4122c059c89d2d7b6d5e4340f00103f901e054e8800000000092030c506570652026204f6c697661",
+        "geoapify:51841a74f85a3e22c059590c6833985b4340f00103f901c20d541101000000920309466176656c61204c78",
+        "geoapify:510026a300e05622c05911cc9d67c75a4340f00101f901ab31c6000000000092031754617061646120646173204e6563657373696461646573"
+      ],
+      "omitted_optional_reasons": {
+        "geoapify:51482076e7364c22c0598155ffeef85b4340f00102f901e61d6d020000000092031a4a617264696d20426f74c3a26e69636f206465204c6973626f61": "omitted_for_relaxed_pace_or_fit"
+      },
+      "semantic_activity_intents": [
+        {
+          "day_date": "2027-06-12",
+          "place_id": "geoapify:518e9925c95c4322c0593e65cc2bb25b4340f00101f901afa123010000000092032a4d697261646f75726f20536f70686961206465204d656c6c6f20427265796e657220416e64726573656e",
+          "priority": 2,
+          "purpose": "Start with the classic miradouro for skyline [private] and an unhurried orientation to the city",
+          "estimated_duration_min": 45,
+          "duration_source": "model_estimate",
+          "uncertainty": "medium",
+          "preferred_start_hour": 9.5,
+          "preferred_end_hour": 12.0
+        },
+        {
+          "day_date": "2027-06-12",
+          "place_id": "geoapify:5145e746a2e13e22c0592684b300125c4340f00103f901e0ee71450300000092030c566572736f20436f66666565",
+          "priority": 2,
+          "purpose": "Mid-morning coffee stop in the neighborhood, matching the [private] interest",
+          "estimated_duration_min": 45,
+          "duration_source": "model_estimate",
+          "uncertainty": "medium",
+          "preferred_start_hour": 11.0,
+          "preferred_end_hour": 13.0
+        },
+        {
+          "day_date": "2027-06-12",
+          "place_id": "geoapify:51d94db390fa4322c059780727ba535d4340f00102f901a08eea460000000092031a4a617264696d20646f2043617261636f6c2064612050656e6861",
+          "priority": 3,
+          "purpose": "Quiet garden walk to slow the pace and break up the day",
+          "estimated_duration_min": 45,
+          "duration_source": "model_estimate",
+          "uncertainty": "high",
+          "preferred_start_hour": 15.0,
+          "preferred_end_hour": 18.0
+        },
+        {
+          "day_date": "2027-06-13",
+          "place_id": "geoapify:51482076e7364c22c0598155ffeef85b4340f00102f901e61d6d020000000092031a4a617264696d20426f74c3a26e69636f206465204c6973626f61",
+          "priority": 2,
+          "purpose": "Botanical garden visit for heritage architecture and a calm, shaded morning",
+          "estimated_duration_min": 75,
+          "duration_source": "model_estimate",
+          "uncertainty": "medium",
+          "preferred_start_hour": 9.5,
+          "preferred_end_hour": 12.5
+        },
+        {
+          "day_date": "2027-06-13",
+          "place_id": "geoapify:51671f7585883922c05929c9df62ea5c4340f00103f901f08ec27e020000009203094f206765726d616e6f",
+          "priority": 2,
+          "purpose": "Portuguese lunch as the day's [private] highlight",
+          "estimated_duration_min": 90,
+          "duration_source": "model_estimate",
+          "uncertainty": "medium",
+          "preferred_start_hour": 12.5,
+          "preferred_end_hour": 15.0
+        },
+        {
+          "day_date": "2027-06-13",
+          "place_id": "geoapify:51172c9d1ec34822c059f9e5d441de5c4340f00102f90107ead205000000009203154d75736575204d696775656c20426f6d6261726461",
+          "priority": 3,
+          "purpose": "Small free museum for heritage interest, kept short to protect the relaxed pace",
+          "estimated_duration_min": 60,
+          "duration_source": "model_estimate",
+          "uncertainty": "high",
+          "preferred_start_hour": 15.0,
+          "preferred_end_hour": 18.0
+        }
+      ],
+      "duration_progression": {
+        "model_duration_count": 6,
+        "trusted_duration_count": 0,
+        "category_duration_count": 0,
+        "unresolved_duration_count": 0,
+        "model_intent_estimates": 6,
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "eligible": 0,
+            "placed": 0,
+            "supported": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "eligible": 0,
+            "placed": 0,
+            "supported": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "semantic_intent_updated",
+            "turn": 2,
+            "intents": 6,
+            "estimates": 6,
+            "uncertain": 6
+          },
+          {
+            "kind": "readiness",
+            "turn": 2,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 6,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {
+              "model_estimate": 6
+            }
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 2,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 2,
+            "valid": false,
+            "reason": "initial_candidate",
+            "origin": "program"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "readiness",
+            "turn": 2,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 6,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {
+              "model_estimate": 6
+            }
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "revalidation",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 2,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 2,
+            "valid": false,
+            "reason": "better_task_coverage",
+            "origin": "program"
+          }
+        ]
+      },
+      "planning_notes": [
+        {
+          "day_date": "2027-06-12",
+          "free": [
+            {
+              "kind": "meal_open",
+              "window_label": "midday",
+              "note": "Open lunch window near the miradouro area; no venue reserved",
+              "duration_min": 75
+            },
+            {
+              "kind": "flexible_exploration",
+              "window_label": "afternoon",
+              "note": "Unscripted wandering of the surrounding streets for [private]",
+              "duration_min": 90
+            }
+          ],
+          "unfilled": []
+        },
+        {
+          "day_date": "2027-06-13",
+          "free": [
+            {
+              "kind": "rest",
+              "window_label": "afternoon",
+              "note": "Deliberate downtime after lunch before any further wandering",
+              "duration_min": 60
+            },
+            {
+              "kind": "flexible_exploration",
+              "window_label": "evening",
+              "note": "Open evening for a last unhurried walk and photos",
+              "duration_min": 90
+            }
+          ],
+          "unfilled": []
+        }
+      ],
+      "invalid_tool_diagnostics": [],
+      "semantic_decisions": {
+        "selected_ids": [
+          "geoapify:518e9925c95c4322c0593e65cc2bb25b4340f00101f901afa123010000000092032a4d697261646f75726f20536f70686961206465204d656c6c6f20427265796e657220416e64726573656e",
+          "geoapify:5145e746a2e13e22c0592684b300125c4340f00103f901e0ee71450300000092030c566572736f20436f66666565",
+          "geoapify:51d94db390fa4322c059780727ba535d4340f00102f901a08eea460000000092031a4a617264696d20646f2043617261636f6c2064612050656e6861",
+          "geoapify:51482076e7364c22c0598155ffeef85b4340f00102f901e61d6d020000000092031a4a617264696d20426f74c3a26e69636f206465204c6973626f61",
+          "geoapify:51671f7585883922c05929c9df62ea5c4340f00103f901f08ec27e020000009203094f206765726d616e6f",
+          "geoapify:51172c9d1ec34822c059f9e5d441de5c4340f00102f90107ead205000000009203154d75736575204d696775656c20426f6d6261726461"
+        ],
+        "unexposed_ids_selected": [],
+        "first_draft_turn": 2,
+        "first_draft_latency_ms": 19464,
+        "simulated_model_calls": 2,
+        "model_calls": 2,
+        "tool_names_called": [
+          "get_trip_planning_brief",
+          "update_planning_skeleton",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route"
+        ]
+      },
+      "model_usage": {
+        "actual_wire_attempts": 2,
+        "input_tokens_reported": 8615,
+        "output_tokens_reported": 830,
+        "cache_hit_tokens": 3200,
+        "cache_miss_tokens": 5415,
+        "conservative_cost_usd": 0.0035805,
+        "cost_basis": [
+          "actual_reported_usage_at_conservative_peak_rates"
+        ],
+        "turns": [
+          {
+            "attempt": 1,
+            "status_code": 200,
+            "latency_ms": 623,
+            "selected_tool_names": [
+              "get_trip_planning_brief"
+            ],
+            "input_tokens": 4163,
+            "output_tokens": 41,
+            "calculated_cost_usd": 0.0012981,
+            "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+            "finish_reason": "tool_calls",
+            "contract_diagnostics": [
+              {
+                "tool_name": "get_trip_planning_brief",
+                "argument_length": 2,
+                "parse_status": "valid",
+                "schema_status": "not_checked",
+                "reference_status": "not_checked",
+                "parse_error_position": null,
+                "runtime_tool_status": "unobserved"
+              }
+            ],
+            "draft_installed_by_turn": false,
+            "recovery": null
+          },
+          {
+            "attempt": 2,
+            "status_code": 200,
+            "latency_ms": 2743,
+            "selected_tool_names": [
+              "update_planning_skeleton"
+            ],
+            "input_tokens": 4452,
+            "output_tokens": 789,
+            "calculated_cost_usd": 0.0022824,
+            "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+            "finish_reason": "tool_calls",
+            "contract_diagnostics": [
+              {
+                "tool_name": "update_planning_skeleton",
+                "argument_length": 2136,
+                "parse_status": "valid",
+                "schema_status": "valid",
+                "reference_status": "all_in_initial_context",
+                "parse_error_position": null,
+                "runtime_tool_status": "unobserved"
+              }
+            ],
+            "draft_installed_by_turn": true,
+            "recovery": null
+          }
+        ]
+      },
+      "latency": {
+        "first_draft_latency_ms": 19464,
+        "end_to_end_ms": 20399
+      },
+      "routes": {
+        "adjacent_legs_required": 2,
+        "bound_route_legs": 2,
+        "verified_route_legs": 2,
+        "remaining_missing_route_legs": 0,
+        "scheduled_travel_min": 46,
+        "verified_leg_details": [
+          {
+            "day_date": "2027-06-12",
+            "origin_place_id": "geoapify:518e9925c95c4322c0593e65cc2bb25b4340f00101f901afa123010000000092032a4d697261646f75726f20536f70686961206465204d656c6c6f20427265796e657220416e64726573656e",
+            "destination_place_id": "geoapify:5145e746a2e13e22c0592684b300125c4340f00103f901e0ee71450300000092030c566572736f20436f66666565",
+            "mode": "walk",
+            "route_evidence_id": "ev-route-8f0be37410",
+            "estimated_duration_sec": 1058.95,
+            "departure_hour": 10.25,
+            "scheduled_gap_min": 45,
+            "applicable": true
+          },
+          {
+            "day_date": "2027-06-12",
+            "origin_place_id": "geoapify:5145e746a2e13e22c0592684b300125c4340f00103f901e0ee71450300000092030c566572736f20436f66666565",
+            "destination_place_id": "geoapify:51d94db390fa4322c059780727ba535d4340f00102f901a08eea460000000092031a4a617264696d20646f2043617261636f6c2064612050656e6861",
+            "mode": "walk",
+            "route_evidence_id": "ev-route-beedd77219",
+            "estimated_duration_sec": 1675.488,
+            "departure_hour": 11.75,
+            "scheduled_gap_min": 195,
+            "applicable": true
+          }
+        ]
+      },
+      "unknown_status": {
+        "unknown_price_count": 4,
+        "unknown_opening_hours_findings": 2
+      },
+      "validation_is_valid": false,
+      "validation_error_codes": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS"
+      ],
+      "validation_tier": "provisional_draft",
+      "outcome_status": "incomplete",
+      "termination_reason": "normal_completion",
+      "privacy_audit": {
+        "provider_outbound_violations": 0,
+        "model_outbound_violations": 0,
+        "total_violations": 0
+      },
+      "user_visible_itinerary": [
+        {
+          "day_date": "2027-06-12",
+          "start": "09:30",
+          "end": "10:15",
+          "place_id": "geoapify:518e9925c95c4322c0593e65cc2bb25b4340f00101f901afa123010000000092032a4d697261646f75726f20536f70686961206465204d656c6c6f20427265796e657220416e64726573656e",
+          "name": "Miradouro Sophia de Mello Breyner Andresen",
+          "duration_min": 45,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
+          "purpose": "Start with the classic miradouro for skyline [private] and an unhurried orientation to the city",
+          "incoming_mode": null,
+          "route_status": "first_stop",
+          "incoming_walk": "first_stop",
+          "unknown_fields": [
+            "price",
+            "opening_hours"
+          ]
+        },
+        {
+          "day_date": "2027-06-12",
+          "start": "11:00",
+          "end": "11:45",
+          "place_id": "geoapify:5145e746a2e13e22c0592684b300125c4340f00103f901e0ee71450300000092030c566572736f20436f66666565",
+          "name": "Verso Coffee",
+          "duration_min": 45,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
+          "purpose": "Mid-morning coffee stop in the neighborhood, matching the [private] interest",
+          "incoming_mode": "walk",
+          "route_status": "verified",
+          "incoming_walk": "18 min walk (verified)",
+          "unknown_fields": [
+            "price",
+            "dietary_tags"
+          ]
+        },
+        {
+          "day_date": "2027-06-12",
+          "start": "15:00",
+          "end": "15:45",
+          "place_id": "geoapify:51d94db390fa4322c059780727ba535d4340f00102f901a08eea460000000092031a4a617264696d20646f2043617261636f6c2064612050656e6861",
+          "name": "Jardim do Caracol da Penha",
+          "duration_min": 45,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "high",
+          "purpose": "Quiet garden walk to slow the pace and break up the day",
+          "incoming_mode": "walk",
+          "route_status": "verified",
+          "incoming_walk": "28 min walk (verified)",
+          "unknown_fields": [
+            "price"
+          ]
+        },
+        {
+          "day_date": "2027-06-13",
+          "start": "12:30",
+          "end": "14:00",
+          "place_id": "geoapify:51671f7585883922c05929c9df62ea5c4340f00103f901f08ec27e020000009203094f206765726d616e6f",
+          "name": "O germano",
+          "duration_min": 90,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
+          "purpose": "Portuguese lunch as the day's [private] highlight",
+          "incoming_mode": null,
+          "route_status": "first_stop",
+          "incoming_walk": "first_stop",
+          "unknown_fields": [
+            "price",
+            "dietary_tags"
+          ]
+        }
+      ],
+      "contract_outcome": "draft_with_validation_findings",
+      "experience_metrics": {
+        "scheduled_activities": 4,
+        "primary_experiences_per_day": {
+          "2027-06-12": 3,
+          "2027-06-13": 1
+        },
+        "verified_travel_minutes": 46,
+        "longest_verified_walk_minutes": 28.0
+      }
+    },
+    "G31-C": {
+      "case_id": "G31-C",
+      "title": "Open-ended Paris (Unseen City)",
+      "destination": "Paris, France",
+      "planned_dates": [
+        "2027-07-10",
+        "2027-07-11"
+      ],
+      "authorized_interests": [
+        "architecture",
+        "art",
+        "local neighborhoods"
+      ],
+      "pace": [
+        "balanced"
+      ],
+      "error": null,
+      "gate_block_reason": null,
+      "required_anchors_resolved": [],
+      "required_anchors_preserved": true,
+      "http_counts": {
+        "geocoding": 1,
+        "places": 4,
+        "place_details": 0,
+        "routing": 4,
+        "deepseek": 2,
+        "total_provider_http": 9,
+        "total_all_http": 11,
+        "blocked_attempts": 0
+      },
+      "blocked_requests": [],
+      "http_sequence": [
+        {
+          "seq": 1,
+          "case_id": "G31-C",
+          "endpoint": "geocoding",
+          "method": "GET",
+          "path": "/v1/geocode/search",
+          "params": {
+            "text": "Paris, France",
+            "type": "city",
+            "limit": "1",
+            "format": "json",
+            "lang": "en"
+          }
+        },
+        {
+          "seq": 2,
+          "case_id": "G31-C",
+          "endpoint": "places",
+          "method": "GET",
+          "path": "/v2/places",
+          "params": {
+            "categories": "entertainment.museum,entertainment.culture.gallery,entertainment.culture.arts_centre",
+            "limit": "15",
+            "lang": "en",
+            "filter": "place:5194a2957b81c9024059ece5d2533f6d4840f00101f9016517010000000000c002089203055061726973"
+          }
+        },
+        {
+          "seq": 3,
+          "case_id": "G31-C",
+          "endpoint": "places",
+          "method": "GET",
+          "path": "/v2/places",
+          "params": {
+            "categories": "tourism.sights,tourism.attraction,building.historic,heritage",
+            "limit": "15",
+            "lang": "en",
+            "filter": "place:5194a2957b81c9024059ece5d2533f6d4840f00101f9016517010000000000c002089203055061726973"
+          }
+        },
+        {
+          "seq": 4,
+          "case_id": "G31-C",
+          "endpoint": "places",
+          "method": "GET",
+          "path": "/v2/places",
+          "params": {
+            "categories": "leisure.park,natural,tourism.attraction.viewpoint",
+            "limit": "15",
+            "lang": "en",
+            "filter": "place:5194a2957b81c9024059ece5d2533f6d4840f00101f9016517010000000000c002089203055061726973"
+          }
+        },
+        {
+          "seq": 5,
+          "case_id": "G31-C",
+          "endpoint": "places",
+          "method": "GET",
+          "path": "/v2/places",
+          "params": {
+            "categories": "catering.restaurant,catering.cafe,commercial.marketplace",
+            "limit": "15",
+            "lang": "en",
+            "filter": "place:5194a2957b81c9024059ece5d2533f6d4840f00101f9016517010000000000c002089203055061726973"
+          }
+        },
+        {
+          "seq": 6,
+          "case_id": "G31-C",
+          "endpoint": "model",
+          "method": "POST",
+          "path": "/chat/completions",
+          "params": {}
+        },
+        {
+          "seq": 7,
+          "case_id": "G31-C",
+          "endpoint": "model",
+          "method": "POST",
+          "path": "/chat/completions",
+          "params": {}
+        },
+        {
+          "seq": 8,
+          "case_id": "G31-C",
+          "endpoint": "routing",
+          "method": "GET",
+          "path": "/v1/routing",
+          "params": {
+            "waypoints": "48.834370,2.387181|48.830892,2.378914",
+            "mode": "walk",
+            "format": "geojson"
+          }
+        },
+        {
+          "seq": 9,
+          "case_id": "G31-C",
+          "endpoint": "routing",
+          "method": "GET",
+          "path": "/v1/routing",
+          "params": {
+            "waypoints": "48.830892,2.378914|48.831483,2.375060",
+            "mode": "walk",
+            "format": "geojson"
+          }
+        },
+        {
+          "seq": 10,
+          "case_id": "G31-C",
+          "endpoint": "routing",
+          "method": "GET",
+          "path": "/v1/routing",
+          "params": {
+            "waypoints": "48.869795,2.382009|48.871681,2.391354",
+            "mode": "walk",
+            "format": "geojson"
+          }
+        },
+        {
+          "seq": 11,
+          "case_id": "G31-C",
+          "endpoint": "routing",
+          "method": "GET",
+          "path": "/v1/routing",
+          "params": {
+            "waypoints": "48.871681,2.391354|48.862562,2.364093",
+            "mode": "walk",
+            "format": "geojson"
+          }
+        }
+      ],
+      "discovery_funnel": {
+        "raw_received": 30,
+        "unique_retrieved": 29,
+        "duplicates_merged": 0,
+        "rejected_count": 16,
+        "rejected_by_reason": {
+          "below_relevance_threshold": 11,
+          "outside_radius_km:10.4": 1,
+          "outside_radius_km:10.6": 2,
+          "outside_radius_km:10.9": 1,
+          "outside_radius_km:11.1": 1
+        },
+        "eligible": 24,
+        "shortlist": 12,
+        "retrieval_calls": 4,
+        "provider_error_count": 2,
+        "provider_error_types": {
+          "timeout": 2
+        },
+        "geo_distribution": {
+          "area:1": 7,
+          "area:2": 5
+        },
+        "category_diversity": {
+          "entertainment": 10,
+          "building": 2
+        }
+      },
+      "eligible_public_places": [
+        {
+          "place_id": "geoapify:510a7547b53e2b03405974620fed636b4840f00103f901f22606780000000092030d4c61204d617267686572697461",
+          "name": "La Margherita",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:510d4636a15a0e0340598d1d9e6f556f4840f00103f901d602cffe010000009203234174656c696572732064e2809941727469737465732064652042656c6c6576696c6c65",
+          "name": "Ateliers d\u2019Artistes de Belleville",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51125d610b8beb024059377cc15dac6f4840f00103f90170f189c801000000",
+          "name": "Quai de Jemmapes",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:511dc4735bc71d034059a57cadf0d36b4840f00103f9016c4f85190000000092032c43656e74726520506172697320416e696d272042657373696520536d6974682028657820526575696c6c7929",
+          "name": "Centre Paris Anim' Bessie Smith (ex Reuilly)",
+          "category": "entertainment",
+          "duration_subtypes": [],
+          "duration_guidance": "unknown",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:5130af6d9bf30d03405961e3fa777d6b4840f00103f9013020f8610100000092030952616a61737468616e",
+          "name": "Rajasthan",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51378b170b4324034059be4a3e76176b4840f00103f901684bd11d0000000092030c436f6d2053c3a06967c3b26e",
+          "name": "Com S\u00e0ig\u00f2n",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:513b8a73d4d10103405944ad1f51576d4840f00103f901eafc543c0300000092030e47616c65726965204b656c6c6572",
+          "name": "Galerie Keller",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:513d3abf72ce49034059f08403c69f6c4840f00103f901569e8ae6000000009203124c61204d616e756661637475726520313131",
+          "name": "La Manufacture 111",
+          "category": "entertainment",
+          "duration_subtypes": [],
+          "duration_guidance": "unknown",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:513f29498dbf13034059fbecdba4fd6b4840f00103f90146fc653c0300000092030e46726e63686c6f76656272656164",
+          "name": "Frnchlovebread",
+          "category": "catering",
+          "duration_subtypes": [
+            "cafe",
+            "catering.cafe"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:514535dbcb6c160340592a3d2e05ff6a4840f00103f90186e4186b0000000092030b4c61205465727261737365",
+          "name": "La Terrasse",
+          "category": "catering",
+          "duration_subtypes": [
+            "cafe",
+            "catering.cafe"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:515e06add1bc1d0340597470fac44b6f4840f00103f90128c58a15030000009203094c2047616c65726965",
+          "name": "L Galerie",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:5168700625550403405992bc09758e6c4840f00102f901906ba804000000009203144d6169736f6e2064657320656e73656d626c6573",
+          "name": "Maison des ensembles",
+          "category": "building",
+          "duration_subtypes": [],
+          "duration_guidance": "unknown",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:517627e9abf5ff024059cd61ad90a8694840f00103f901cc1514070100000092030a4c652050617461792773",
+          "name": "Le Patay's",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:3"
+        },
+        {
+          "place_id": "geoapify:5185494cab7c1a034059d15d6d20b86a4840f00103f90168140f370100000092030653686f646169",
+          "name": "Shodai",
+          "category": "catering",
+          "duration_subtypes": [
+            "cafe",
+            "catering.cafe"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:518b32c0aa1f00034059b61897056e6a4840f00103f9019c9455af010000009203074c61204661622e",
+          "name": "La Fab.",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51921c55f25622034059391e7ddd336b4840f00103f90198cea7250000000092030f4c27496ec3a964697420436166c3a9",
+          "name": "L'In\u00e9dit Caf\u00e9",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:5193f5e516040003405945741948616a4840f00103f901bce47aa90000000092030a59756d6520486f757365",
+          "name": "Yume House",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:519940b6d1a504034059d18cea19676c4840f00103f901e412bfaa01000000920306322e3133706d",
+          "name": "2.13pm",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51abbb687eeb19034059df26929ed86a4840f00103f9017c073e1c0000000092030a53757368692059756b69",
+          "name": "Sushi Yuki",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51af8a81bfa9e90240599ba10271686e4840f00103f9011849de2302000000920311456c6c6961206172742067616c6c657279",
+          "name": "Ellia art gallery",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51ca70f5b5a4210340592f4a03d7956f4840f00102f901a255321700000000920314457370616365204c6f75697365204d696368656c",
+          "name": "Espace Louise Michel",
+          "category": "building",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51d1089167f2180340590e6036a6cc6a4840f00103f901e003fb110300000092031d43656e74726520506172697320416e696de28099204d757369646f7261",
+          "name": "Centre Paris Anim\u2019 Musidora",
+          "category": "entertainment",
+          "duration_subtypes": [],
+          "duration_guidance": "unknown",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51d382bcc392170340592cd1feac9e6a4840f00103f9012c747b8b00000000920307526f6265727461",
+          "name": "Roberta",
+          "category": "catering",
+          "duration_subtypes": [
+            "catering.restaurant",
+            "restaurant"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51d4e473380408034059074147ab5a6a4840f00103f9017c5fd3360200000092030c4c2761696775696c6c616765",
+          "name": "L'aiguillage",
+          "category": "entertainment",
+          "duration_subtypes": [
+            "entertainment.culture.gallery"
+          ],
+          "duration_guidance": "recommend_editable_duration",
+          "geo_group": "area:1"
+        }
+      ],
+      "shortlist_shown_to_model": [
+        {
+          "place_id": "geoapify:51d1089167f2180340590e6036a6cc6a4840f00103f901e003fb110300000092031d43656e74726520506172697320416e696de28099204d757369646f7261",
+          "name": "Centre Paris Anim\u2019 Musidora",
+          "category": "entertainment",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:511dc4735bc71d034059a57cadf0d36b4840f00103f9016c4f85190000000092032c43656e74726520506172697320416e696d272042657373696520536d6974682028657820526575696c6c7929",
+          "name": "Centre Paris Anim' Bessie Smith (ex Reuilly)",
+          "category": "entertainment",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:5168700625550403405992bc09758e6c4840f00102f901906ba804000000009203144d6169736f6e2064657320656e73656d626c6573",
+          "name": "Maison des ensembles",
+          "category": "building",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51ca70f5b5a4210340592f4a03d7956f4840f00102f901a255321700000000920314457370616365204c6f75697365204d696368656c",
+          "name": "Espace Louise Michel",
+          "category": "building",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:513d3abf72ce49034059f08403c69f6c4840f00103f901569e8ae6000000009203124c61204d616e756661637475726520313131",
+          "name": "La Manufacture 111",
+          "category": "entertainment",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:518b32c0aa1f00034059b61897056e6a4840f00103f9019c9455af010000009203074c61204661622e",
+          "name": "La Fab.",
+          "category": "entertainment",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:519940b6d1a504034059d18cea19676c4840f00103f901e412bfaa01000000920306322e3133706d",
+          "name": "2.13pm",
+          "category": "entertainment",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51d4e473380408034059074147ab5a6a4840f00103f9017c5fd3360200000092030c4c2761696775696c6c616765",
+          "name": "L'aiguillage",
+          "category": "entertainment",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:510d4636a15a0e0340598d1d9e6f556f4840f00103f901d602cffe010000009203234174656c696572732064e2809941727469737465732064652042656c6c6576696c6c65",
+          "name": "Ateliers d\u2019Artistes de Belleville",
+          "category": "entertainment",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:513b8a73d4d10103405944ad1f51576d4840f00103f901eafc543c0300000092030e47616c65726965204b656c6c6572",
+          "name": "Galerie Keller",
+          "category": "entertainment",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51af8a81bfa9e90240599ba10271686e4840f00103f9011849de2302000000920311456c6c6961206172742067616c6c657279",
+          "name": "Ellia art gallery",
+          "category": "entertainment",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:515e06add1bc1d0340597470fac44b6f4840f00103f90128c58a15030000009203094c2047616c65726965",
+          "name": "L Galerie",
+          "category": "entertainment",
+          "geo_group": "area:2"
+        }
+      ],
+      "selected_candidate_ids": [
+        "geoapify:51d1089167f2180340590e6036a6cc6a4840f00103f901e003fb110300000092031d43656e74726520506172697320416e696de28099204d757369646f7261",
+        "geoapify:51d4e473380408034059074147ab5a6a4840f00103f9017c5fd3360200000092030c4c2761696775696c6c616765",
+        "geoapify:518b32c0aa1f00034059b61897056e6a4840f00103f9019c9455af010000009203074c61204661622e",
+        "geoapify:513d3abf72ce49034059f08403c69f6c4840f00103f901569e8ae6000000009203124c61204d616e756661637475726520313131",
+        "geoapify:510d4636a15a0e0340598d1d9e6f556f4840f00103f901d602cffe010000009203234174656c696572732064e2809941727469737465732064652042656c6c6576696c6c65",
+        "geoapify:513b8a73d4d10103405944ad1f51576d4840f00103f901eafc543c0300000092030e47616c65726965204b656c6c6572",
+        "geoapify:51af8a81bfa9e90240599ba10271686e4840f00103f9011849de2302000000920311456c6c6961206172742067616c6c657279",
+        "geoapify:51ca70f5b5a4210340592f4a03d7956f4840f00102f901a255321700000000920314457370616365204c6f75697365204d696368656c"
+      ],
+      "omitted_shortlist_ids": [
+        "geoapify:511dc4735bc71d034059a57cadf0d36b4840f00103f9016c4f85190000000092032c43656e74726520506172697320416e696d272042657373696520536d6974682028657820526575696c6c7929",
+        "geoapify:5168700625550403405992bc09758e6c4840f00102f901906ba804000000009203144d6169736f6e2064657320656e73656d626c6573",
+        "geoapify:513d3abf72ce49034059f08403c69f6c4840f00103f901569e8ae6000000009203124c61204d616e756661637475726520313131",
+        "geoapify:519940b6d1a504034059d18cea19676c4840f00103f901e412bfaa01000000920306322e3133706d",
+        "geoapify:513b8a73d4d10103405944ad1f51576d4840f00103f901eafc543c0300000092030e47616c65726965204b656c6c6572",
+        "geoapify:515e06add1bc1d0340597470fac44b6f4840f00103f90128c58a15030000009203094c2047616c65726965"
+      ],
+      "omitted_optional_reasons": {
+        "geoapify:513d3abf72ce49034059f08403c69f6c4840f00103f901569e8ae6000000009203124c61204d616e756661637475726520313131": "omitted_for_balanced_pace_or_fit"
+      },
+      "semantic_activity_intents": [
+        {
+          "day_date": "2027-07-10",
+          "place_id": "geoapify:51d1089167f2180340590e6036a6cc6a4840f00103f901e003fb110300000092031d43656e74726520506172697320416e696de28099204d757369646f7261",
+          "priority": 2,
+          "purpose": "Start with a community arts centre showing art and [private] programming",
+          "estimated_duration_min": 60,
+          "duration_source": "model_estimate",
+          "uncertainty": "high",
+          "preferred_start_hour": 10.0,
+          "preferred_end_hour": 13.0
+        },
+        {
+          "day_date": "2027-07-10",
+          "place_id": "geoapify:51d4e473380408034059074147ab5a6a4840f00103f9017c5fd3360200000092030c4c2761696775696c6c616765",
+          "priority": 2,
+          "purpose": "Independent gallery stop for contemporary art",
+          "estimated_duration_min": 45,
+          "duration_source": "model_estimate",
+          "uncertainty": "high",
+          "preferred_start_hour": 14.0,
+          "preferred_end_hour": 18.0
+        },
+        {
+          "day_date": "2027-07-10",
+          "place_id": "geoapify:518b32c0aa1f00034059b61897056e6a4840f00103f9019c9455af010000009203074c61204661622e",
+          "priority": 2,
+          "purpose": "Gallery visit with a fee; check current exhibition",
+          "estimated_duration_min": 60,
+          "duration_source": "model_estimate",
+          "uncertainty": "high",
+          "preferred_start_hour": 14.0,
+          "preferred_end_hour": 18.0
+        },
+        {
+          "day_date": "2027-07-10",
+          "place_id": "geoapify:513d3abf72ce49034059f08403c69f6c4840f00103f901569e8ae6000000009203124c61204d616e756661637475726520313131",
+          "priority": 1,
+          "purpose": "Arts centre with art and [private] focus, backup if time allows",
+          "estimated_duration_min": 45,
+          "duration_source": "model_estimate",
+          "uncertainty": "high",
+          "preferred_start_hour": 15.0,
+          "preferred_end_hour": 19.0
+        },
+        {
+          "day_date": "2027-07-11",
+          "place_id": "geoapify:510d4636a15a0e0340598d1d9e6f556f4840f00103f901d602cffe010000009203234174656c696572732064e2809941727469737465732064652042656c6c6576696c6c65",
+          "priority": 2,
+          "purpose": "Artist studios and gallery collective; confirm opening hours before visiting",
+          "estimated_duration_min": 75,
+          "duration_source": "model_estimate",
+          "uncertainty": "high",
+          "preferred_start_hour": 11.0,
+          "preferred_end_hour": 16.0
+        },
+        {
+          "day_date": "2027-07-11",
+          "place_id": "geoapify:513b8a73d4d10103405944ad1f51576d4840f00103f901eafc543c0300000092030e47616c65726965204b656c6c6572",
+          "priority": 2,
+          "purpose": "Gallery stop in the eastern neighborhood cluster",
+          "estimated_duration_min": 45,
+          "duration_source": "model_estimate",
+          "uncertainty": "high",
+          "preferred_start_hour": 14.0,
+          "preferred_end_hour": 18.0
+        },
+        {
+          "day_date": "2027-07-11",
+          "place_id": "geoapify:51af8a81bfa9e90240599ba10271686e4840f00103f9011849de2302000000920311456c6c6961206172742067616c6c657279",
+          "priority": 1,
+          "purpose": "Small art gallery; backup option for the afternoon",
+          "estimated_duration_min": 45,
+          "duration_source": "model_estimate",
+          "uncertainty": "high",
+          "preferred_start_hour": 14.0,
+          "preferred_end_hour": 18.0
+        },
+        {
+          "day_date": "2027-07-11",
+          "place_id": "geoapify:51ca70f5b5a4210340592f4a03d7956f4840f00102f901a255321700000000920314457370616365204c6f75697365204d696368656c",
+          "priority": 1,
+          "purpose": "Community arts space as a flexible late stop",
+          "estimated_duration_min": 45,
+          "duration_source": "model_estimate",
+          "uncertainty": "high",
+          "preferred_start_hour": 15.0,
+          "preferred_end_hour": 19.0
+        }
+      ],
+      "duration_progression": {
+        "model_duration_count": 8,
+        "trusted_duration_count": 0,
+        "category_duration_count": 0,
+        "unresolved_duration_count": 0,
+        "model_intent_estimates": 8,
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "eligible": 0,
+            "placed": 0,
+            "supported": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "eligible": 0,
+            "placed": 0,
+            "supported": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "semantic_intent_updated",
+            "turn": 2,
+            "intents": 8,
+            "estimates": 8,
+            "uncertain": 8
+          },
+          {
+            "kind": "readiness",
+            "turn": 2,
+            "eligible": 8,
+            "placed": 8,
+            "supported": 8,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {
+              "model_estimate": 8
+            }
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 2,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 2,
+            "valid": false,
+            "reason": "initial_candidate",
+            "origin": "program"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 2,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 2,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "readiness",
+            "turn": 2,
+            "eligible": 8,
+            "placed": 8,
+            "supported": 8,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {
+              "model_estimate": 8
+            }
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "revalidation",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 2,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 2,
+            "valid": false,
+            "reason": "better_task_coverage",
+            "origin": "program"
+          }
+        ]
+      },
+      "planning_notes": [
+        {
+          "day_date": "2027-07-10",
+          "free": [
+            {
+              "kind": "meal_open",
+              "window_label": "midday",
+              "note": "Unbooked lunch near the gallery cluster",
+              "duration_min": 60
+            },
+            {
+              "kind": "flexible_exploration",
+              "window_label": "late afternoon",
+              "note": "Wander the surrounding neighborhood streets",
+              "duration_min": 45
+            }
+          ],
+          "unfilled": []
+        },
+        {
+          "day_date": "2027-07-11",
+          "free": [
+            {
+              "kind": "meal_open",
+              "window_label": "midday",
+              "note": "Unbooked lunch in the neighborhood",
+              "duration_min": 60
+            },
+            {
+              "kind": "rest",
+              "window_label": "afternoon",
+              "note": "Short break to keep a balanced pace",
+              "duration_min": 30
+            }
+          ],
+          "unfilled": []
+        }
+      ],
+      "invalid_tool_diagnostics": [],
+      "semantic_decisions": {
+        "selected_ids": [
+          "geoapify:51d1089167f2180340590e6036a6cc6a4840f00103f901e003fb110300000092031d43656e74726520506172697320416e696de28099204d757369646f7261",
+          "geoapify:51d4e473380408034059074147ab5a6a4840f00103f9017c5fd3360200000092030c4c2761696775696c6c616765",
+          "geoapify:518b32c0aa1f00034059b61897056e6a4840f00103f9019c9455af010000009203074c61204661622e",
+          "geoapify:513d3abf72ce49034059f08403c69f6c4840f00103f901569e8ae6000000009203124c61204d616e756661637475726520313131",
+          "geoapify:510d4636a15a0e0340598d1d9e6f556f4840f00103f901d602cffe010000009203234174656c696572732064e2809941727469737465732064652042656c6c6576696c6c65",
+          "geoapify:513b8a73d4d10103405944ad1f51576d4840f00103f901eafc543c0300000092030e47616c65726965204b656c6c6572",
+          "geoapify:51af8a81bfa9e90240599ba10271686e4840f00103f9011849de2302000000920311456c6c6961206172742067616c6c657279",
+          "geoapify:51ca70f5b5a4210340592f4a03d7956f4840f00102f901a255321700000000920314457370616365204c6f75697365204d696368656c"
+        ],
+        "unexposed_ids_selected": [],
+        "first_draft_turn": 2,
+        "first_draft_latency_ms": 33300,
+        "simulated_model_calls": 2,
+        "model_calls": 2,
+        "tool_names_called": [
+          "get_trip_planning_brief",
+          "update_planning_skeleton",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route"
+        ]
+      },
+      "model_usage": {
+        "actual_wire_attempts": 2,
+        "input_tokens_reported": 8565,
+        "output_tokens_reported": 793,
+        "cache_hit_tokens": 3200,
+        "cache_miss_tokens": 5365,
+        "conservative_cost_usd": 0.0035211,
+        "cost_basis": [
+          "actual_reported_usage_at_conservative_peak_rates"
+        ],
+        "turns": [
+          {
+            "attempt": 1,
+            "status_code": 200,
+            "latency_ms": 603,
+            "selected_tool_names": [
+              "get_trip_planning_brief"
+            ],
+            "input_tokens": 4138,
+            "output_tokens": 41,
+            "calculated_cost_usd": 0.0012906,
+            "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+            "finish_reason": "tool_calls",
+            "contract_diagnostics": [
+              {
+                "tool_name": "get_trip_planning_brief",
+                "argument_length": 2,
+                "parse_status": "valid",
+                "schema_status": "not_checked",
+                "reference_status": "not_checked",
+                "parse_error_position": null,
+                "runtime_tool_status": "unobserved"
+              }
+            ],
+            "draft_installed_by_turn": false,
+            "recovery": null
+          },
+          {
+            "attempt": 2,
+            "status_code": 200,
+            "latency_ms": 2364,
+            "selected_tool_names": [
+              "update_planning_skeleton"
+            ],
+            "input_tokens": 4427,
+            "output_tokens": 752,
+            "calculated_cost_usd": 0.0022305,
+            "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+            "finish_reason": "tool_calls",
+            "contract_diagnostics": [
+              {
+                "tool_name": "update_planning_skeleton",
+                "argument_length": 2151,
+                "parse_status": "valid",
+                "schema_status": "valid",
+                "reference_status": "all_in_initial_context",
+                "parse_error_position": null,
+                "runtime_tool_status": "unobserved"
+              }
+            ],
+            "draft_installed_by_turn": true,
+            "recovery": null
+          }
+        ]
+      },
+      "latency": {
+        "first_draft_latency_ms": 33300,
+        "end_to_end_ms": 34238
+      },
+      "routes": {
+        "adjacent_legs_required": 4,
+        "bound_route_legs": 4,
+        "verified_route_legs": 4,
+        "remaining_missing_route_legs": 0,
+        "scheduled_travel_min": 74,
+        "verified_leg_details": [
+          {
+            "day_date": "2027-07-10",
+            "origin_place_id": "geoapify:51d1089167f2180340590e6036a6cc6a4840f00103f901e003fb110300000092031d43656e74726520506172697320416e696de28099204d757369646f7261",
+            "destination_place_id": "geoapify:51d4e473380408034059074147ab5a6a4840f00103f9017c5fd3360200000092030c4c2761696775696c6c616765",
+            "mode": "walk",
+            "route_evidence_id": "ev-route-362fe71127",
+            "estimated_duration_sec": 864.103,
+            "departure_hour": 11.0,
+            "scheduled_gap_min": 300,
+            "applicable": true
+          },
+          {
+            "day_date": "2027-07-10",
+            "origin_place_id": "geoapify:51d4e473380408034059074147ab5a6a4840f00103f9017c5fd3360200000092030c4c2761696775696c6c616765",
+            "destination_place_id": "geoapify:518b32c0aa1f00034059b61897056e6a4840f00103f9019c9455af010000009203074c61204661622e",
+            "mode": "walk",
+            "route_evidence_id": "ev-route-e7dfb5f99e",
+            "estimated_duration_sec": 373.677,
+            "departure_hour": 16.75,
+            "scheduled_gap_min": 15,
+            "applicable": true
+          },
+          {
+            "day_date": "2027-07-11",
+            "origin_place_id": "geoapify:510d4636a15a0e0340598d1d9e6f556f4840f00103f901d602cffe010000009203234174656c696572732064e2809941727469737465732064652042656c6c6576696c6c65",
+            "destination_place_id": "geoapify:51ca70f5b5a4210340592f4a03d7956f4840f00102f901a255321700000000920314457370616365204c6f75697365204d696368656c",
+            "mode": "walk",
+            "route_evidence_id": "ev-route-6992e5d91a",
+            "estimated_duration_sec": 857.736,
+            "departure_hour": 12.25,
+            "scheduled_gap_min": 165,
+            "applicable": true
+          },
+          {
+            "day_date": "2027-07-11",
+            "origin_place_id": "geoapify:51ca70f5b5a4210340592f4a03d7956f4840f00102f901a255321700000000920314457370616365204c6f75697365204d696368656c",
+            "destination_place_id": "geoapify:51af8a81bfa9e90240599ba10271686e4840f00103f9011849de2302000000920311456c6c6961206172742067616c6c657279",
+            "mode": "walk",
+            "route_evidence_id": "ev-route-a315ccf12b",
+            "estimated_duration_sec": 2202.147,
+            "departure_hour": 15.75,
+            "scheduled_gap_min": 90,
+            "applicable": true
+          }
+        ]
+      },
+      "unknown_status": {
+        "unknown_price_count": 6,
+        "unknown_opening_hours_findings": 4
+      },
+      "validation_is_valid": false,
+      "validation_error_codes": [
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS"
+      ],
+      "validation_tier": "provisional_draft",
+      "outcome_status": "incomplete",
+      "termination_reason": "normal_completion",
+      "privacy_audit": {
+        "provider_outbound_violations": 0,
+        "model_outbound_violations": 0,
+        "total_violations": 0
+      },
+      "user_visible_itinerary": [
+        {
+          "day_date": "2027-07-10",
+          "start": "10:00",
+          "end": "11:00",
+          "place_id": "geoapify:51d1089167f2180340590e6036a6cc6a4840f00103f901e003fb110300000092031d43656e74726520506172697320416e696de28099204d757369646f7261",
+          "name": "Centre Paris Anim\u2019 Musidora",
+          "duration_min": 60,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "high",
+          "purpose": "Start with a community arts centre showing art and [private] programming",
+          "incoming_mode": null,
+          "route_status": "first_stop",
+          "incoming_walk": "first_stop",
+          "unknown_fields": [
+            "price",
+            "opening_hours"
+          ]
+        },
+        {
+          "day_date": "2027-07-10",
+          "start": "16:00",
+          "end": "16:45",
+          "place_id": "geoapify:51d4e473380408034059074147ab5a6a4840f00103f9017c5fd3360200000092030c4c2761696775696c6c616765",
+          "name": "L'aiguillage",
+          "duration_min": 45,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "high",
+          "purpose": "Independent gallery stop for contemporary art",
+          "incoming_mode": "walk",
+          "route_status": "verified",
+          "incoming_walk": "15 min walk (verified)",
+          "unknown_fields": [
+            "price"
+          ]
+        },
+        {
+          "day_date": "2027-07-10",
+          "start": "17:00",
+          "end": "18:00",
+          "place_id": "geoapify:518b32c0aa1f00034059b61897056e6a4840f00103f9019c9455af010000009203074c61204661622e",
+          "name": "La Fab.",
+          "duration_min": 60,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "high",
+          "purpose": "Gallery visit with a fee; check current exhibition",
+          "incoming_mode": "walk",
+          "route_status": "verified",
+          "incoming_walk": "7 min walk (verified)",
+          "unknown_fields": [
+            "price"
+          ]
+        },
+        {
+          "day_date": "2027-07-11",
+          "start": "11:00",
+          "end": "12:15",
+          "place_id": "geoapify:510d4636a15a0e0340598d1d9e6f556f4840f00103f901d602cffe010000009203234174656c696572732064e2809941727469737465732064652042656c6c6576696c6c65",
+          "name": "Ateliers d\u2019Artistes de Belleville",
+          "duration_min": 75,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "high",
+          "purpose": "Artist studios and gallery collective; confirm opening hours before visiting",
+          "incoming_mode": null,
+          "route_status": "first_stop",
+          "incoming_walk": "first_stop",
+          "unknown_fields": [
+            "price",
+            "opening_hours"
+          ]
+        },
+        {
+          "day_date": "2027-07-11",
+          "start": "15:00",
+          "end": "15:45",
+          "place_id": "geoapify:51ca70f5b5a4210340592f4a03d7956f4840f00102f901a255321700000000920314457370616365204c6f75697365204d696368656c",
+          "name": "Espace Louise Michel",
+          "duration_min": 45,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "high",
+          "purpose": "Community arts space as a flexible late stop",
+          "incoming_mode": "walk",
+          "route_status": "verified",
+          "incoming_walk": "15 min walk (verified)",
+          "unknown_fields": [
+            "price",
+            "opening_hours"
+          ]
+        },
+        {
+          "day_date": "2027-07-11",
+          "start": "17:15",
+          "end": "18:00",
+          "place_id": "geoapify:51af8a81bfa9e90240599ba10271686e4840f00103f9011849de2302000000920311456c6c6961206172742067616c6c657279",
+          "name": "Ellia art gallery",
+          "duration_min": 45,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "high",
+          "purpose": "Small art gallery; backup option for the afternoon",
+          "incoming_mode": "walk",
+          "route_status": "verified",
+          "incoming_walk": "37 min walk (verified)",
+          "unknown_fields": [
+            "price",
+            "opening_hours"
+          ]
+        }
+      ],
+      "contract_outcome": "draft_with_validation_findings",
+      "experience_metrics": {
+        "scheduled_activities": 6,
+        "primary_experiences_per_day": {
+          "2027-07-10": 3,
+          "2027-07-11": 1
+        },
+        "verified_travel_minutes": 74,
+        "longest_verified_walk_minutes": 37.0
+      }
+    }
+  }
+}
