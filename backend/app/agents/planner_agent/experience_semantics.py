@@ -32,9 +32,12 @@ from .contracts import (
 from .place_query import normalize_text, tokenize_normalized
 
 GENERAL_FAMILIES: tuple[frozenset[str], ...] = (
-    frozenset(("culture", "museum", "museums", "art museum", "gallery", "heritage")),
+    frozenset(("culture", "museum", "museums", "art", "art museum", "gallery", "heritage")),
+    frozenset(("architecture", "historic", "history", "heritage")),
     frozenset(("nature", "park", "parks", "garden", "gardens", "hiking")),
-    frozenset(("food", "cuisine", "restaurant", "dining", "food market")),
+    frozenset(("photography", "urban photography", "viewpoint", "scenic")),
+    frozenset(("neighborhood", "neighborhoods", "local neighborhoods", "historic neighborhoods")),
+    frozenset(("food", "local food", "cuisine", "restaurant", "dining", "cafe", "market", "food market")),
 )
 
 _STOPWORDS: frozenset[str] = frozenset(

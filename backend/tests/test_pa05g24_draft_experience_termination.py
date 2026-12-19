@@ -707,7 +707,7 @@ def test_p1_early_exit_eligibility_all_four_cases_and_empty_itinerary_sync_async
             {
                 "day_date": "2027-06-13", "theme": "Rest",
                 "candidate_place_ids": [], "activity_intents": [],
-                "intentional_free_time": [{"kind": "rest", "window_label": "all_day", "note": "Unscheduled rest day"}],
+                "intentional_free_time": [{"kind": "free_day", "window_label": "all_day", "note": "Unscheduled rest day"}],
             },
         ],
     }

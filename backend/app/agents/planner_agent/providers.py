@@ -24,6 +24,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import threading
 from typing import Any, Protocol
 
 import httpx
@@ -258,6 +259,21 @@ class DeepSeekSearchAdapter:
         self._url = base_url
         self._transport = transport
         self._async_transport = async_transport
+        # Run/instance-scoped city boundary cache: (normalized_destination, lang) -> geoapify place_id.
+        # Prevents redundant /v1/geocode/search calls across thematic category searches in one run
+        # without cross-city contamination or persistent state.
+        self._destination_lock = threading.Lock()
+        self._destination_place_ids: dict[tuple[str, str], str] = {}
+
+    def _cached_destination_place_id(self, destination: str, lang: str = "en") -> str | None:
+        key = (" ".join(destination.strip().casefold().split()), lang)
+        with self._destination_lock:
+            return self._destination_place_ids.get(key)
+
+    def _store_destination_place_id(self, destination: str, place_id: str, lang: str = "en") -> None:
+        key = (" ".join(destination.strip().casefold().split()), lang)
+        with self._destination_lock:
+            self._destination_place_ids[key] = place_id
 
     async def asearch(
         self,
@@ -432,6 +448,21 @@ class DeepSeekFetchAdapter:
         self._url = base_url
         self._transport = transport
         self._async_transport = async_transport
+        # Run/instance-scoped city boundary cache: (normalized_destination, lang) -> geoapify place_id.
+        # Prevents redundant /v1/geocode/search calls across thematic category searches in one run
+        # without cross-city contamination or persistent state.
+        self._destination_lock = threading.Lock()
+        self._destination_place_ids: dict[tuple[str, str], str] = {}
+
+    def _cached_destination_place_id(self, destination: str, lang: str = "en") -> str | None:
+        key = (" ".join(destination.strip().casefold().split()), lang)
+        with self._destination_lock:
+            return self._destination_place_ids.get(key)
+
+    def _store_destination_place_id(self, destination: str, place_id: str, lang: str = "en") -> None:
+        key = (" ".join(destination.strip().casefold().split()), lang)
+        with self._destination_lock:
+            self._destination_place_ids[key] = place_id
 
     async def aextract(
         self,
@@ -556,6 +587,21 @@ class TavilySearchAdapter:
         self._url = base_url
         self._transport = transport
         self._async_transport = async_transport
+        # Run/instance-scoped city boundary cache: (normalized_destination, lang) -> geoapify place_id.
+        # Prevents redundant /v1/geocode/search calls across thematic category searches in one run
+        # without cross-city contamination or persistent state.
+        self._destination_lock = threading.Lock()
+        self._destination_place_ids: dict[tuple[str, str], str] = {}
+
+    def _cached_destination_place_id(self, destination: str, lang: str = "en") -> str | None:
+        key = (" ".join(destination.strip().casefold().split()), lang)
+        with self._destination_lock:
+            return self._destination_place_ids.get(key)
+
+    def _store_destination_place_id(self, destination: str, place_id: str, lang: str = "en") -> None:
+        key = (" ".join(destination.strip().casefold().split()), lang)
+        with self._destination_lock:
+            self._destination_place_ids[key] = place_id
 
     async def asearch(
         self,
@@ -741,6 +787,21 @@ class TavilyExtractAdapter:
         self._url = base_url
         self._transport = transport
         self._async_transport = async_transport
+        # Run/instance-scoped city boundary cache: (normalized_destination, lang) -> geoapify place_id.
+        # Prevents redundant /v1/geocode/search calls across thematic category searches in one run
+        # without cross-city contamination or persistent state.
+        self._destination_lock = threading.Lock()
+        self._destination_place_ids: dict[tuple[str, str], str] = {}
+
+    def _cached_destination_place_id(self, destination: str, lang: str = "en") -> str | None:
+        key = (" ".join(destination.strip().casefold().split()), lang)
+        with self._destination_lock:
+            return self._destination_place_ids.get(key)
+
+    def _store_destination_place_id(self, destination: str, place_id: str, lang: str = "en") -> None:
+        key = (" ".join(destination.strip().casefold().split()), lang)
+        with self._destination_lock:
+            self._destination_place_ids[key] = place_id
 
     async def aextract(
         self,
@@ -899,6 +960,21 @@ class GeoapifyPlacesAdapter:
         self._details_url = details_url
         self._transport = transport
         self._async_transport = async_transport
+        # Run/instance-scoped city boundary cache: (normalized_destination, lang) -> geoapify place_id.
+        # Prevents redundant /v1/geocode/search calls across thematic category searches in one run
+        # without cross-city contamination or persistent state.
+        self._destination_lock = threading.Lock()
+        self._destination_place_ids: dict[tuple[str, str], str] = {}
+
+    def _cached_destination_place_id(self, destination: str, lang: str = "en") -> str | None:
+        key = (" ".join(destination.strip().casefold().split()), lang)
+        with self._destination_lock:
+            return self._destination_place_ids.get(key)
+
+    def _store_destination_place_id(self, destination: str, place_id: str, lang: str = "en") -> None:
+        key = (" ".join(destination.strip().casefold().split()), lang)
+        with self._destination_lock:
+            self._destination_place_ids[key] = place_id
 
     @staticmethod
     def _exact_params(entity_name: str, destination: str) -> dict[str, Any]:
@@ -1015,22 +1091,36 @@ class GeoapifyPlacesAdapter:
                     r_m = max(100, min(radius_m or 3000, 25000))
                     params["filter"] = f"circle:{longitude},{latitude},{r_m}"
                 else:
-                    geo_resp = await client.get(
-                        self._geocode_url,
-                        headers=headers,
-                        params={
-                            "text": destination,
-                            "type": "city",
-                            "limit": 1,
-                            "format": "json",
-                            "lang": "en",
-                        },
-                    )
-                    _raise_for_provider_status(self.provider_name, geo_resp)
-                    geo_results = geo_resp.json().get("results") or []
-                    if not geo_results or not geo_results[0].get("place_id"):
-                        return ()
-                    params["filter"] = f"place:{geo_results[0]['place_id']}"
+                    city_place_id = self._cached_destination_place_id(destination, "en")
+                    if city_place_id is None:
+                        geo_resp = await client.get(
+                            self._geocode_url,
+                            headers=headers,
+                            params={
+                                "text": destination,
+                                "type": "city",
+                                "limit": 1,
+                                "format": "json",
+                                "lang": "en",
+                            },
+                        )
+                        _raise_for_provider_status(self.provider_name, geo_resp)
+                        try:
+                            geo_payload = geo_resp.json()
+                        except ValueError as exc:
+                            raise ProviderUnavailableError(
+                                self.provider_name,
+                                "invalid_json",
+                                "Geoapify Geocoding returned invalid JSON.",
+                            ) from exc
+                        geo_results = geo_payload.get("results") or [] if isinstance(geo_payload, dict) else []
+                        if not geo_results or not geo_results[0].get("place_id"):
+                            return ()
+                        city_place_id = str(geo_results[0]["place_id"]).strip()
+                        if not city_place_id:
+                            return ()
+                        self._store_destination_place_id(destination, city_place_id, "en")
+                    params["filter"] = f"place:{city_place_id}"
 
                 places_resp = await client.get(
                     self._places_url,
@@ -1157,22 +1247,36 @@ class GeoapifyPlacesAdapter:
                     r_m = max(100, min(radius_m or 3000, 25000))
                     params["filter"] = f"circle:{longitude},{latitude},{r_m}"
                 else:
-                    geo_resp = client.get(
-                        self._geocode_url,
-                        headers=headers,
-                        params={
-                            "text": destination,
-                            "type": "city",
-                            "limit": 1,
-                            "format": "json",
-                            "lang": "en",
-                        },
-                    )
-                    _raise_for_provider_status(self.provider_name, geo_resp)
-                    geo_results = geo_resp.json().get("results") or []
-                    if not geo_results or not geo_results[0].get("place_id"):
-                        return ()
-                    params["filter"] = f"place:{geo_results[0]['place_id']}"
+                    city_place_id = self._cached_destination_place_id(destination, "en")
+                    if city_place_id is None:
+                        geo_resp = client.get(
+                            self._geocode_url,
+                            headers=headers,
+                            params={
+                                "text": destination,
+                                "type": "city",
+                                "limit": 1,
+                                "format": "json",
+                                "lang": "en",
+                            },
+                        )
+                        _raise_for_provider_status(self.provider_name, geo_resp)
+                        try:
+                            geo_payload = geo_resp.json()
+                        except ValueError as exc:
+                            raise ProviderUnavailableError(
+                                self.provider_name,
+                                "invalid_json",
+                                "Geoapify Geocoding returned invalid JSON.",
+                            ) from exc
+                        geo_results = geo_payload.get("results") or [] if isinstance(geo_payload, dict) else []
+                        if not geo_results or not geo_results[0].get("place_id"):
+                            return ()
+                        city_place_id = str(geo_results[0]["place_id"]).strip()
+                        if not city_place_id:
+                            return ()
+                        self._store_destination_place_id(destination, city_place_id, "en")
+                    params["filter"] = f"place:{city_place_id}"
 
                 places_resp = client.get(
                     self._places_url,
@@ -1296,8 +1400,56 @@ def _feature_to_place_evidence(
         str(props.get("address_line1") or "").strip(),
         str(props.get("address_line2") or "").strip(),
     ]
-    address = ", ".join(p for p in address_parts if p) or None
+    address = ", ".join(p for p in address_parts if p) or str(props.get("formatted") or "").strip() or None
     opening_hours = str(props.get("opening_hours") or "").strip() or None
+
+    # Derive normalized semantic tags alongside raw Geoapify dotted categories so local
+    # preference matching and hard avoid_tag exclusions (e.g. "museum") never miss dotted IDs.
+    semantic_tags: list[str] = list(categories)
+    _GEO_CATEGORY_SEMANTICS: tuple[tuple[str, tuple[str, ...]], ...] = (
+        ("entertainment.museum", ("museum", "art", "culture")),
+        ("entertainment.culture.gallery", ("gallery", "art", "culture")),
+        ("entertainment.culture.arts_centre", ("art", "culture", "architecture")),
+        ("building.historic", ("architecture", "historic", "history", "landmark")),
+        ("heritage", ("history", "heritage", "architecture", "landmark")),
+        ("tourism.sights.memorial", ("history", "landmark", "architecture")),
+        ("tourism.sights.castle", ("history", "architecture", "landmark")),
+        ("tourism.sights.place_of_worship", ("architecture", "history", "landmark")),
+        ("tourism.sights", ("landmark", "sightseeing")),
+        ("tourism.attraction.viewpoint", ("viewpoint", "photography", "scenic")),
+        ("tourism.attraction", ("landmark", "attraction")),
+        ("leisure.park", ("park", "nature", "scenic", "photography")),
+        ("natural", ("nature", "scenic", "photography")),
+        ("catering.restaurant", ("restaurant", "local food", "food")),
+        ("catering.cafe", ("cafe", "coffee", "local food")),
+        ("commercial.marketplace", ("market", "local food", "neighborhood")),
+        ("populated_place", ("neighborhood", "historic")),
+    )
+    for cat in categories:
+        cat_low = cat.strip().casefold()
+        for prefix, tokens in _GEO_CATEGORY_SEMANTICS:
+            if cat_low == prefix or cat_low.startswith(prefix + "."):
+                for tok in tokens:
+                    if tok not in semantic_tags:
+                        semantic_tags.append(tok)
+    catering_meta = props.get("catering")
+    if isinstance(catering_meta, dict):
+        cuisine = str(catering_meta.get("cuisine") or "").strip()
+        if cuisine:
+            for part in cuisine.replace(";", ",").split(","):
+                clean = part.strip().casefold()
+                if clean and clean not in semantic_tags:
+                    semantic_tags.append(clean)
+
+    def _str_prop(key: str) -> str | None:
+        val = props.get(key)
+        return val.strip() if isinstance(val, str) and val.strip() else None
+
+    aliases = tuple(
+        v.strip()
+        for k, v in props.items()
+        if isinstance(k, str) and k.startswith("name:") and isinstance(v, str) and v.strip()
+    )
 
     # Geoapify does not provide reliable ticket prices or visit durations -> keep None
     return PlaceEvidence(
@@ -1314,8 +1466,17 @@ def _feature_to_place_evidence(
         closes_hour=None,
         opening_hours_text=opening_hours,
         is_meal_venue=is_meal,
-        tags=categories,
+        tags=tuple(semantic_tags),
         dietary_tags=(),
+        local_name=_str_prop("name:local"),
+        aliases=aliases,
+        city=_str_prop("city"),
+        country=_str_prop("country"),
+        country_code=_str_prop("country_code"),
+        state=_str_prop("state"),
+        state_code=_str_prop("state_code"),
+        street=_str_prop("street"),
+        result_type=_str_prop("result_type"),
         provenance=FactProvenance(
             source=source_kind,
             source_ref=f"geoapify:{raw_id}",

@@ -4,7 +4,9 @@
 
 ## Next implementation
 
-[PA-05G.2.1 — Candidate discovery and shortlisting](pa05g2-discovery-and-shortlisting.md) · Approved offline scope. See the [decision record](../decisions/05c-discovery.md).
+[PA-05G.3.1 — Real provider integration and end-to-end readiness](pa05g3-real-provider-integration.md) · Offline integration & preflight complete; PA-05G.3.2 live run awaits separate Owner authorization.
+
+[PA-05G.2.1–G.2.4 — Candidate discovery, semantic selection, and draft experience](pa05g2-discovery-and-shortlisting.md) · Completed through G.2.4. See the [decision record](../decisions/05c-discovery.md).
 
 ## Latest completed evaluation
 

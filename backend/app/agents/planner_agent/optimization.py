@@ -617,6 +617,7 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
             covered = set().union(*(_place_terms(problem.places[o.place_id]) for o in chosen)) if chosen else set()
             distance = 0.0
             travel_minutes = 0
+            unrouted_ordering_penalty = 0.0
             for pid, existing_start, existing_end in neighbors:
                 a = problem.places.get(opt.place_id)
                 b = problem.places.get(pid) or next((c for c in problem.brief.protected_commitments if c.item_id == pid), None)
@@ -627,9 +628,13 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
                     else:
                         edge = _route(problem, pid, opt.place_id,
                                       problem.brief.planned_dates[opt.day_index - 1], existing_end)
+                    dist_ij = _distance_km(a, b) or 0.0
                     if edge is not None:
                         travel_minutes += math.ceil(edge.estimated_duration_sec / 60)
-                    distance += _distance_km(a, b) or 0.0
+                    elif problem.routes:
+                        # Never treat missing route evidence as 0-minute travel relative to verified legs.
+                        unrouted_ordering_penalty += min(240, max(15, round(dist_ij * 16))) * 4 + 25
+                    distance += dist_ij
             sem_pace_pen = (
                 _semantic_optional_pace_penalty(
                     problem,
@@ -646,7 +651,7 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
             )
             utility = (opt.score + 100000 * len((_place_terms(problem.places[opt.place_id]) & required) - covered)
                        + (100000 if not by_day[opt.day_index] else 0)
-                       - travel_minutes * 4 - distance * 0.5
+                       - travel_minutes * 4 - unrouted_ordering_penalty - distance * 0.5
                        - (0 if group_pace else max(0, len(neighbors) - target + 1) * 130)
                        - sem_pace_pen
                        + group_adjustment(chosen + [opt]) - group_adjustment(chosen))
@@ -700,9 +705,12 @@ def _heuristic(problem: OptimizationProblem, options: list[_Option],
                     if left_duration is None:
                         left_duration = next((c.duration_min for c in problem.brief.protected_commitments if c.item_id == a), 0)
                     route = _route(problem, a, b, problem.brief.planned_dates[day_index - 1], a_start + left_duration)
+                    dist_ij = _distance_km(left, right) or 0.0
                     if route is not None:
                         total -= 2 * min(240, math.ceil(route.estimated_duration_sec / 60))
-                    total -= 3 * (_distance_km(left, right) or 0.0)
+                    elif problem.routes:
+                        total -= 2 * min(240, max(15, round(dist_ij * 16))) + 25
+                    total -= 3 * dist_ij
         return total
 
     # Two bounded relocation passes improve clustering and gaps without

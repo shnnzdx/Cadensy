@@ -119,6 +119,7 @@ class PlanningWorkspace:
     entity_matches: dict[str, PlaceEntityMatch] = field(default_factory=dict)
     required_public_entities: dict[str, str] = field(default_factory=dict)
     discovery_shortlist_ids: frozenset[str] | None = None
+    last_discovery_result: Any = None
     draft_itinerary: DraftItinerary | None = None
     planning_skeleton: PlanningSkeleton | None = None
     candidate_decisions: dict[str, str] = field(default_factory=dict)
@@ -492,8 +493,8 @@ class ActivityIntentInput(BaseModel):
 
 class IntentionalFreeTimeInput(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-    kind: Literal["meal_open", "rest", "flexible_exploration", "buffer"] = Field(
-        description="Typed category of deliberate unbooked time (not an unmet planning requirement)."
+    kind: Literal["meal_open", "rest", "flexible_exploration", "buffer", "free_day"] = Field(
+        description="Typed category of deliberate unbooked time: intra-day interval (meal_open, rest, flexible_exploration, buffer) or an explicitly requested full open day (free_day)."
     )
     window_label: str = Field(
         default="",
@@ -2536,6 +2537,7 @@ def build_planner_tools(
                         "installed": new_installed,
                         "preserved_existing": not new_installed,
                         "scheduled_activities": sum(len(d.activities) for d in workspace.draft_itinerary.days),
+                        "validation_valid": bool(workspace.last_validation and workspace.last_validation.is_valid),
                         "next_action": "finalize_or_summarize" if new_installed else "review_preserved_draft_or_finalize",
                     })
                 return result
