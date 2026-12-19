@@ -1,0 +1,499 @@
+{
+  "phase": "PA-05G.2.1",
+  "real_llm_calls": 0,
+  "real_provider_calls": 0,
+  "paid_cost": 0,
+  "cases": {
+    "G21-A": {
+      "required_anchors_preserved": true,
+      "relevant_recall": 1.0,
+      "r0_top5": [
+        "chi:chicago_riverwalk",
+        "chi:millennium_park",
+        "chi:mca_museum",
+        "chi:river_cruise_fixed",
+        "chi:revival_food_hall"
+      ],
+      "r1_top5": [
+        "chi:chicago_riverwalk",
+        "chi:millennium_park",
+        "chi:mca_museum",
+        "chi:river_cruise_fixed",
+        "chi:revival_food_hall"
+      ],
+      "r0_diversity_top5": 0.7962,
+      "r1_diversity_top5": 0.7962,
+      "candidate_quality_decision": [
+        true,
+        "removed_safety_conflict"
+      ],
+      "funnel": {
+        "retrieved": 15,
+        "eligible": 10,
+        "visible": 9,
+        "selected": 4,
+        "scheduled": 3,
+        "retained": 3,
+        "selected_optional_ids": [
+          "chi:chicago_riverwalk",
+          "chi:millennium_park",
+          "chi:mca_museum",
+          "chi:river_cruise_fixed"
+        ],
+        "retained_optional_ids": [
+          "chi:millennium_park",
+          "chi:mca_museum",
+          "chi:chicago_riverwalk"
+        ],
+        "dropped_in_scheduling": {
+          "chi:river_cruise_fixed": "fixed_duration_unknown"
+        },
+        "rejected_before_shortlist": [
+          {
+            "place_id": "chi:arch_center",
+            "name": "Chicago Architecture Center",
+            "reason": "already_required_anchor",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:art_institute",
+            "name": "Art Institute of Chicago",
+            "reason": "already_required_anchor",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:art_institute_alias",
+            "name": "The Art Institute of Chicago",
+            "reason": "duplicate_of_required_anchor",
+            "merged_into": "chi:art_institute"
+          },
+          {
+            "place_id": "chi:millennium_park_dup",
+            "name": "Millennium Park",
+            "reason": "duplicate_alias",
+            "merged_into": "chi:millennium_park"
+          },
+          {
+            "place_id": "chi:distant_botanic_outlet",
+            "name": "Far North Suburban Architecture Center",
+            "reason": "outside_radius_km:15.8",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:generic_mall",
+            "name": "Loop Electronics & Outlet Mall",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          }
+        ]
+      }
+    },
+    "G21-B": {
+      "draft_produced_without_anchors": true,
+      "relevant_recall": 1.0,
+      "max_activities_per_day": 2,
+      "r0_top5": [
+        "lis:mouraria_tasca",
+        "lis:miradouro_santa_luzia",
+        "lis:alfama_lanes",
+        "lis:miradouro_graca",
+        "lis:principe_real_food"
+      ],
+      "r1_top5": [
+        "lis:mouraria_tasca",
+        "lis:alfama_lanes",
+        "lis:miradouro_santa_luzia",
+        "lis:principe_real_food",
+        "lis:lx_factory"
+      ],
+      "r0_diversity_top5": 0.6268,
+      "r1_diversity_top5": 0.6929,
+      "funnel": {
+        "retrieved": 15,
+        "eligible": 13,
+        "visible": 7,
+        "selected": 4,
+        "scheduled": 4,
+        "retained": 4,
+        "selected_optional_ids": [
+          "lis:mouraria_tasca",
+          "lis:alfama_lanes",
+          "lis:miradouro_santa_luzia",
+          "lis:principe_real_food"
+        ],
+        "retained_optional_ids": [
+          "lis:miradouro_santa_luzia",
+          "lis:mouraria_tasca",
+          "lis:alfama_lanes",
+          "lis:principe_real_food"
+        ],
+        "dropped_in_scheduling": {},
+        "rejected_before_shortlist": [
+          {
+            "place_id": "lis:alfama_alias",
+            "name": "Alfama Historic Lanes & Viewpoints",
+            "reason": "duplicate_alias",
+            "merged_into": "lis:alfama_lanes"
+          },
+          {
+            "place_id": "lis:airport_business_park",
+            "name": "Lisbon Logistics Business Park",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "lis:baixa_pombaline",
+            "name": "Baixa Pombaline Architecture Walk",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "lis:carmo_convent",
+            "name": "Carmo Archaeological Convent",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "lis:distant_beach_club",
+            "name": "Cascais Outer Coast Resort",
+            "reason": "outside_radius_km:25.0",
+            "merged_into": null
+          },
+          {
+            "place_id": "lis:guided_tile_workshop",
+            "name": "Fixed Guided Azulejo Heritage Tour",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "lis:gulbenkian_museum",
+            "name": "Calouste Gulbenkian Museum",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "lis:tile_museum",
+            "name": "National Tile Museum",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          }
+        ]
+      }
+    },
+    "G21-C": {
+      "zero_museums_in_shortlist": true,
+      "zero_museums_in_draft": true,
+      "excluded_museum_ids": [
+        "chi:arch_center",
+        "chi:art_institute",
+        "chi:mca_museum"
+      ],
+      "funnel": {
+        "retrieved": 14,
+        "eligible": 9,
+        "visible": 7,
+        "selected": 6,
+        "scheduled": 5,
+        "retained": 5,
+        "selected_optional_ids": [
+          "chi:marquette_building",
+          "chi:revival_food_hall",
+          "chi:chicago_riverwalk",
+          "chi:millennium_park",
+          "chi:river_cruise_fixed",
+          "chi:fulton_market_food"
+        ],
+        "retained_optional_ids": [
+          "chi:marquette_building",
+          "chi:chicago_riverwalk",
+          "chi:millennium_park",
+          "chi:revival_food_hall",
+          "chi:fulton_market_food"
+        ],
+        "dropped_in_scheduling": {
+          "chi:river_cruise_fixed": "fixed_duration_unknown"
+        },
+        "rejected_before_shortlist": [
+          {
+            "place_id": "chi:arch_center",
+            "name": "Chicago Architecture Center",
+            "reason": "explicit_exclusion:museum",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:art_institute",
+            "name": "Art Institute of Chicago",
+            "reason": "explicit_exclusion:museum",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:mca_museum",
+            "name": "Museum of Contemporary Art Chicago",
+            "reason": "explicit_exclusion:museum",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:millennium_park_dup",
+            "name": "Millennium Park",
+            "reason": "duplicate_alias",
+            "merged_into": "chi:millennium_park"
+          },
+          {
+            "place_id": "chi:distant_botanic_outlet",
+            "name": "Far North Suburban Architecture Center",
+            "reason": "outside_radius_km:15.7",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:generic_mall",
+            "name": "Loop Electronics & Outlet Mall",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:lincoln_park_conservatory",
+            "name": "Lincoln Park Conservatory & Neighborhood",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          }
+        ]
+      }
+    },
+    "G21-D": {
+      "activities_per_day": [
+        2,
+        2
+      ],
+      "within_max_3_per_day": true,
+      "busy_minutes_per_day": [
+        180,
+        180
+      ],
+      "has_intentional_open_time": true,
+      "funnel": {
+        "retrieved": 15,
+        "eligible": 13,
+        "visible": 7,
+        "selected": 4,
+        "scheduled": 4,
+        "retained": 4,
+        "selected_optional_ids": [
+          "lis:mouraria_tasca",
+          "lis:alfama_lanes",
+          "lis:miradouro_santa_luzia",
+          "lis:principe_real_food"
+        ],
+        "retained_optional_ids": [
+          "lis:miradouro_santa_luzia",
+          "lis:mouraria_tasca",
+          "lis:alfama_lanes",
+          "lis:principe_real_food"
+        ],
+        "dropped_in_scheduling": {},
+        "rejected_before_shortlist": [
+          {
+            "place_id": "lis:alfama_alias",
+            "name": "Alfama Historic Lanes & Viewpoints",
+            "reason": "duplicate_alias",
+            "merged_into": "lis:alfama_lanes"
+          },
+          {
+            "place_id": "lis:airport_business_park",
+            "name": "Lisbon Logistics Business Park",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "lis:baixa_pombaline",
+            "name": "Baixa Pombaline Architecture Walk",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "lis:carmo_convent",
+            "name": "Carmo Archaeological Convent",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "lis:distant_beach_club",
+            "name": "Cascais Outer Coast Resort",
+            "reason": "outside_radius_km:25.0",
+            "merged_into": null
+          },
+          {
+            "place_id": "lis:guided_tile_workshop",
+            "name": "Fixed Guided Azulejo Heritage Tour",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "lis:gulbenkian_museum",
+            "name": "Calouste Gulbenkian Museum",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "lis:tile_museum",
+            "name": "National Tile Museum",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          }
+        ]
+      }
+    },
+    "G21-E": {
+      "user_a_retained": [
+        "lis:tile_museum",
+        "lis:alfama_lanes",
+        "lis:carmo_convent",
+        "lis:baixa_pombaline",
+        "lis:gulbenkian_museum"
+      ],
+      "user_b_retained": [
+        "lis:miradouro_santa_luzia",
+        "lis:alfama_lanes",
+        "lis:miradouro_graca",
+        "lis:lx_factory",
+        "lis:timeout_market",
+        "lis:principe_real_food"
+      ],
+      "user_a_only": [
+        "lis:baixa_pombaline",
+        "lis:carmo_convent",
+        "lis:gulbenkian_museum",
+        "lis:tile_museum"
+      ],
+      "user_b_only": [
+        "lis:lx_factory",
+        "lis:miradouro_graca",
+        "lis:miradouro_santa_luzia",
+        "lis:principe_real_food",
+        "lis:timeout_market"
+      ],
+      "optional_jaccard_overlap": 0.1,
+      "identical_shortlist_top4_user_a": [
+        "lis:carmo_convent",
+        "lis:baixa_pombaline",
+        "lis:guided_tile_workshop",
+        "lis:tile_museum"
+      ],
+      "identical_shortlist_top4_user_b": [
+        "lis:miradouro_santa_luzia",
+        "lis:alfama_lanes",
+        "lis:miradouro_graca",
+        "lis:principe_real_food"
+      ],
+      "pace_counterfactual_balanced_count": 6,
+      "pace_counterfactual_relaxed_count": 4
+    },
+    "G21-F": {
+      "shortlist_empty": true,
+      "selected_optional_empty": true,
+      "existing_draft_preserved": true,
+      "funnel": {
+        "retrieved": 15,
+        "eligible": 9,
+        "visible": 0,
+        "selected": 0,
+        "scheduled": 0,
+        "retained": 0,
+        "selected_optional_ids": [],
+        "retained_optional_ids": [],
+        "dropped_in_scheduling": {},
+        "rejected_before_shortlist": [
+          {
+            "place_id": "chi:arch_center",
+            "name": "Chicago Architecture Center",
+            "reason": "already_required_anchor",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:art_institute",
+            "name": "Art Institute of Chicago",
+            "reason": "already_required_anchor",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:art_institute_alias",
+            "name": "The Art Institute of Chicago",
+            "reason": "duplicate_of_required_anchor",
+            "merged_into": "chi:art_institute"
+          },
+          {
+            "place_id": "chi:generic_mall",
+            "name": "Loop Electronics & Outlet Mall",
+            "reason": "explicit_exclusion:shopping",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:millennium_park_dup",
+            "name": "Millennium Park",
+            "reason": "duplicate_alias",
+            "merged_into": "chi:millennium_park"
+          },
+          {
+            "place_id": "chi:chicago_riverwalk",
+            "name": "Chicago Riverwalk Promenade",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:distant_botanic_outlet",
+            "name": "Far North Suburban Architecture Center",
+            "reason": "outside_radius_km:15.8",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:fulton_market_food",
+            "name": "Fulton Market Local Food Hall",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:lincoln_park_conservatory",
+            "name": "Lincoln Park Conservatory & Neighborhood",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:marquette_building",
+            "name": "Marquette Building Lobby",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:mca_museum",
+            "name": "Museum of Contemporary Art Chicago",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:millennium_park",
+            "name": "Millennium Park",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:revival_food_hall",
+            "name": "Revival Food Hall",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:river_cruise_fixed",
+            "name": "Chicago Architecture River Cruise",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          },
+          {
+            "place_id": "chi:rookery_building",
+            "name": "The Rookery Building",
+            "reason": "below_relevance_threshold",
+            "merged_into": null
+          }
+        ]
+      }
+    }
+  }
+}

@@ -71,7 +71,23 @@ class DraftProgression:
         """Evaluate placement and duration readiness under the workspace commit lock."""
         w, dates = self.ws, problem.brief.planned_dates
         days = [d for d in (problem.skeleton.days if problem.skeleton else ()) if d.day_date in dates]
-        required = {m.matched_place_id for m in w.entity_matches.values() if m.navigable and m.matched_place_id}
+        reqs = getattr(w, "completion_requirements", None)
+        if reqs is not None:
+            req_subjects = {r.subject.strip().casefold() for r in reqs if getattr(r, "kind", None) == "activity"}
+            required = {
+                m.matched_place_id
+                for key, m in w.entity_matches.items()
+                if m.navigable and m.matched_place_id
+                and key.strip().casefold() in req_subjects
+                and problem.decisions.get(m.matched_place_id) != "shortlisted"
+            }
+        else:
+            required = {
+                m.matched_place_id
+                for m in w.entity_matches.values()
+                if m.navigable and m.matched_place_id
+                and problem.decisions.get(m.matched_place_id) != "shortlisted"
+            }
         intended = {i.place_id for d in days for i in d.activity_intents}
         selected = {pid for pid, dec in problem.decisions.items() if dec == "selected"}
         eligible = {pid for pid in (required | intended | selected) & set(problem.places)
