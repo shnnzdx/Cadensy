@@ -23,3 +23,5 @@ G.3.4 installed no drafts in its three cases. G.3.6 installed three provisional 
 Lisbon and Paris scheduled fewer activities than the model proposed. Their longest verified walks were 28 and 37 minutes respectively. Chicago retained a required-constraint review finding. Some model purposes make price or proximity claims that the validator does not verify. Review those claims before using the drafts as travel guidance.
 
 The observed start-time patterns and idle gaps remain a separate product-quality question. No scheduling objective was changed. Further live runs require fresh authorization.
+
+The [evidence analysis](evidence_analysis.md) records per-city latency, the Chicago constraint review, unsupported claims and travel-adjusted gap bounds. The [full itineraries](itineraries.md) retain daily activities, durations, incoming walks and unknown facts.

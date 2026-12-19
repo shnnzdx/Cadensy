@@ -1,5 +1,11 @@
 # Planner evaluation evidence index
 
+## PA-05G.3.6 · Three-city live evidence
+
+[Review](../../backend/evals/reports/pa05g3_6_duration_live_v1/review.md) · [Analysis](../../backend/evals/reports/pa05g3_6_duration_live_v1/evidence_analysis.md) · [Summary](../../backend/evals/reports/pa05g3_6_duration_live_v1/summary.json) · [Itineraries](../../backend/evals/reports/pa05g3_6_duration_live_v1/itineraries.md) · [One-shot marker](../../backend/evals/reports/pa05g3_6_duration_live_v1/live_started.json) · [Frozen manifest](../../backend/evals/reports/pa05g3_6_duration_live_v1/frozen_manifest.json) · [Offline preflight](../../backend/evals/reports/pa05g3_6_duration_preflight_v1/summary.json)
+
+Execution at 564fd590e6a1f57fbeafbd9c58af32da0822b4da produced three provisional drafts and 11 verified route legs. Independent validation retained unknown prices and hours, plus a projected Chicago constraint review. The authorization is consumed. No further live requests are authorized.
+
 ## PA-05G.3.5 · Offline duration resolution
 
 [Summary and progression events](../../backend/evals/reports/pa05g3_5_duration_offline/summary.json) · [Itineraries](../../backend/evals/reports/pa05g3_5_duration_offline/itineraries.md) · [Replay](../../backend/evals/planner/pa05g35_duration_eval.py) · [Regression tests](../../backend/tests/test_pa05g35_duration_resolution.py)
