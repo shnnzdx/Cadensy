@@ -1,0 +1,86 @@
+{
+  "actual_global_usage": {
+    "cases_executed": 2,
+    "frozen_research_requests": 12,
+    "judge_calls": 0,
+    "live_paid_provider_requests": 0,
+    "planner_model_attempts": 17,
+    "research_requests": 12,
+    "summary_model_attempts": 0,
+    "unmetered_cases": 0,
+    "usage_complete": true
+  },
+  "agentevals_version": "0.0.9",
+  "configuration_fingerprint": "b1aa3f87fa2f543ee981e6750a81488349f9ee3b12eea7528fdbe68ac3b89692",
+  "dataset_sha256": "8cf00ab0635cacf38bfda8d0c440b26659b8dfc32b7e015ec021b7648674f940",
+  "dataset_version": "planner_agent_v1.0",
+  "default_context_profile": {
+    "model_context_window": 32000,
+    "pruning_trigger_ratio": 0.45,
+    "summarization_trigger_ratio": 0.8
+  },
+  "dirty_worktree": false,
+  "effective_planner_model_types": [
+    "openai-chat"
+  ],
+  "effective_provider_modes": [
+    "frozen_synthetic"
+  ],
+  "effective_summary_model_types": [],
+  "eval_lock_sha256": "4ae16406b8457d6cf14139c59432eb641acffd9b192c0fe649e23307446752a3",
+  "evaluation_mode": "controlled",
+  "evaluation_status": "COMPLETE",
+  "execution_timestamp_utc": "2026-12-17T23:26:21.533619+00:00",
+  "experiment_configs": [
+    {
+      "config_id": "A_progressive_current",
+      "description": "Current progressive compression (45% pruning / 80% summarization)",
+      "enable_pruning": true,
+      "enable_summarization": true,
+      "inject_oracle_prices": false,
+      "inject_oracle_routes": false,
+      "model_context_window_override": null,
+      "oracle_assisted": false,
+      "pruning_trigger_ratio": 0.45,
+      "summarization_trigger_ratio": 0.8
+    }
+  ],
+  "frozen_environment_version": "frozen_env_v1.0",
+  "git_sha": "29af560e0250e6172014fdc60ca89acf1ae6c0ec",
+  "global_budget": {
+    "max_total_cases_executed": 2,
+    "max_total_judge_calls": 0,
+    "max_total_planner_model_attempts": 24,
+    "max_total_research_requests": 48,
+    "max_total_summary_model_attempts": 6,
+    "per_run_deadline_seconds": 120
+  },
+  "grader_version": "pa02d_correction_v4",
+  "infrastructure_failure": null,
+  "judge_model": "none",
+  "max_output_tokens": 2048,
+  "max_retries": 0,
+  "model_base_url": "https://api.deepseek.com",
+  "observed_model_metadata": {
+    "model_names": [
+      "deepseek-flash"
+    ],
+    "system_fingerprints": [
+      "73542ed2c8053d571c85d712aa4ac397"
+    ]
+  },
+  "optimization_version": "pa02d_p08_p13_v1",
+  "planner_model": "deepseek-v4-flash",
+  "price_reference": "DeepSeek API 2026-12-17 https://api-docs.deepseek.com/quick_start/pricing/ (Flash aliases): Off-peak $0.003/1M cache-hit input, $0.15/1M cache-miss input, $0.60/1M output; Peak $0.006/1M cache-hit input, $0.30/1M cache-miss input, $1.20/1M output — estimate only, NOT a provider-guaranteed spend cap.",
+  "product_equivalent": true,
+  "production_lock_sha256": "7cdfed3680e687422e9f3f5d0392c1515ef2b2ddb6ba482d81579b4019a53f0f",
+  "python_version": "3.13.13",
+  "rubric_version": "cadensy_trajectory_rubric_v1",
+  "runtime_source_sha256": "b449c0ee3fbd7917c8f2d8e114e878025a29497f15a672590cde4a68efc1730c",
+  "runtime_version": "planner_agent_pa02d_completion_v2",
+  "scenario_content_sha256": null,
+  "summary_model": "deepseek-v4-flash",
+  "temperature": 0.2,
+  "thinking_mode": "disabled",
+  "trial_count": 1
+}

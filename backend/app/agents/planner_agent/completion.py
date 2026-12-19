@@ -16,6 +16,22 @@ def _norm(value):
     return " ".join(str(value or "").casefold().split())
 
 
+def requirement_place_ids(workspace, subject):
+    """Resolve only exact names or an existing verified identity binding."""
+    from .contracts import EntityResolutionStatus
+    store = workspace.evidence_store
+    places = workspace.evidence_by_place_id
+    ids = {p.place_id for p in places.values() if store.is_place_eligible(p.place_id) and p.provenance.verified
+           and _norm(subject) in {_norm(p.place_id), _norm(p.name), _norm(p.local_name)} - {""}}
+    for key, match in workspace.entity_matches.items():
+        p = places.get(match.matched_place_id)
+        if (_norm(key) == _norm(subject) and match.status is EntityResolutionStatus.RESOLVED
+                and match.navigable and match.coordinates_verified and p and p.provenance.verified
+                and store.is_place_eligible(p.place_id)):
+            ids.add(p.place_id)
+    return ids
+
+
 def brief_fingerprint(brief):
     from .group_alternatives import _brief_state
     return hashlib.sha256(repr(_brief_state(brief)).encode()).hexdigest()
@@ -57,6 +73,8 @@ def evidence_fingerprint(store=None, routes=None, matches=None, queries=None):
             tuple(sorted((k, repr(v)) for k, v in (routes or {}).items())),
             tuple(sorted((k, repr(v)) for k, v in (matches or {}).items())),
             tuple(sorted(queries or ())))
+    if store and store.invalidated_place_ids:
+        rows += (tuple(sorted(store.invalidated_place_ids)),)
     return hashlib.sha256(repr(rows).encode("utf8")).hexdigest()
 
 
@@ -124,9 +142,7 @@ def evaluate_requirements(requirements, workspace):
         code = "UNSUPPORTED_REQUIRED_TASK"
         if req.kind == "activity" and req.subject:
             code = "REQUIRED_ACTIVITY"
-            ids = {p.place_id for p in places.values()
-                   if p.provenance.verified and _norm(req.subject) in
-                   {_norm(p.place_id), _norm(p.name), _norm(p.local_name)} - {""}}
+            ids = requirement_place_ids(workspace, req.subject)
             scheduled = {a.place_id for d in draft.days for a in d.activities} if draft else set()
             if ids & scheduled:
                 status = Status.SATISFIED
@@ -137,7 +153,7 @@ def evaluate_requirements(requirements, workspace):
             for match in workspace.entity_matches.values():
                 p = places.get(match.matched_place_id)
                 if (match.status is EntityResolutionStatus.RESOLVED and match.navigable
-                        and match.coordinates_verified and p and p.provenance.verified and p.place_id in scheduled
+                        and match.coordinates_verified and p and store.is_place_eligible(p.place_id) and p.provenance.verified and p.place_id in scheduled
                         and any(_norm(req.subject) in _norm(h.title + " " + h.snippet)
                                 and _norm(p.name) in _norm(h.title + " " + h.snippet)
                                 for h in store.web_hits_by_id.values())):
@@ -153,8 +169,7 @@ def evaluate_requirements(requirements, workspace):
         elif req.kind == "fact" and req.subject and req.fact_type in {"price", "opening_hours"}:
             from .effective_facts import current_fact_support, resolve_effective_activity_facts
             code = "REQUIRED_FACT"
-            ids = {p.place_id for p in places.values() if p.provenance.verified
-                   and _norm(req.subject) in {_norm(p.place_id), _norm(p.name), _norm(p.local_name)} - {""}}
+            ids = requirement_place_ids(workspace, req.subject)
             dates = workspace.brief.planned_dates if workspace.brief else ()
             def supported(place_id, day):
                 facts = current_fact_support(evidence_store=store, place_id=place_id,

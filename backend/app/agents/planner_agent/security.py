@@ -192,6 +192,9 @@ class ProtectedDataRegistry:
 
     protected_literals: set[str] = field(default_factory=set)
     protected_numbers: set[str] = field(default_factory=set)
+    public_place_names: set[str] = field(default_factory=set)
+    public_place_guards: dict[str, "ProtectedDataRegistry"] = field(default_factory=dict, repr=False)
+    public_fact_guards: dict[str, "ProtectedDataRegistry"] = field(default_factory=dict, repr=False)
 
     def register(self, values: Iterable[str | None]) -> None:
         for val in values:
@@ -267,6 +270,12 @@ class ProtectedDataRegistry:
 
     def check_outbound_text(self, text: str) -> None:
         lowered = text.casefold()
+        public_guard = self.public_fact_guards.get(" ".join(lowered.split()))
+        if public_guard is not None:
+            # Only a complete caller-authorized template can use this guard.
+            # It retains credential, identifier and private constraint checks.
+            public_guard.check_outbound_text(text)
+            return
         for literal in self.protected_literals:
             if literal in lowered:
                 raise SecurityBoundaryError(

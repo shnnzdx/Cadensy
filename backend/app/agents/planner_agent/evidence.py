@@ -101,12 +101,21 @@ class _StoredRawSource:
 class EvidenceStore:
     """Run-scoped fact-level evidence & research artifact store."""
 
+    def invalidate_places(self, place_ids):
+        self.invalidated_place_ids = self.invalidated_place_ids.union(place_ids)
+
+    def is_place_eligible(self, place_id: str | None) -> bool:
+        return bool(place_id) and place_id not in self.invalidated_place_ids
+
     web_hits_by_id: dict[str, WebSearchHit] = field(default_factory=dict)
     pages_by_id: dict[str, ExtractedPage] = field(default_factory=dict)
     facts_by_id: dict[str, FactEvidence] = field(default_factory=dict)
     conflicts_by_id: dict[str, SourceConflict] = field(default_factory=dict)
     unresolved_gaps: list[str] = field(default_factory=list)
     _raw_sources: dict[str, _StoredRawSource] = field(default_factory=dict)
+    # Historical verification remains intact when identity evidence conflicts.
+    # Replaced atomically by the router under its exact-resolution lock.
+    invalidated_place_ids: frozenset[str] = field(default_factory=frozenset)
 
     def register_web_hit(
         self,

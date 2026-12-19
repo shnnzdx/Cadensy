@@ -42,6 +42,7 @@ class FactSourceKind(str, Enum):
     TAVILY_SEARCH = "tavily_search"
     TAVILY_EXTRACT = "tavily_extract"
     GEOAPIFY_PLACES = "geoapify_places"
+    GEOAPIFY_GEOCODING = "geoapify_geocoding"
     GEOAPIFY_PLACE_DETAILS = "geoapify_place_details"
     GEOAPIFY_ROUTING = "geoapify_routing"
     UNKNOWN = "unknown"
@@ -410,6 +411,15 @@ class PlaceEvidence:
             source_ref="place_cache",
         )
     )
+    city: str | None = None
+    country: str | None = None
+    country_code: str | None = None
+    state: str | None = None
+    state_code: str | None = None
+    street: str | None = None
+    result_type: str | None = None
+    confidence: float | None = None
+    aliases: tuple[str, ...] = ()
 
     @property
     def unknown_fields(self) -> tuple[str, ...]:
@@ -436,11 +446,24 @@ class TaskPlanItem:
 
 
 @dataclass(frozen=True)
+class ActivityIntent:
+    place_id: str
+    purpose: str
+    priority: int = 1
+    preferred_start_hour: float | None = None
+    preferred_end_hour: float | None = None
+    estimated_duration_min: int | None = None
+    uncertainty: str = "high"
+    duration_source: str = "model_estimate"
+
+
+@dataclass(frozen=True)
 class PlanningDayIntent:
     day_date: date
     theme: str = ""
     unfilled_slots: tuple[str, ...] = ()
     candidate_place_ids: tuple[str, ...] = ()
+    activity_intents: tuple[ActivityIntent, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -474,6 +497,8 @@ class DraftActivity:
     cost_upper_bound: float | None = None
     cost_upper_reliable: bool = False
     cost_currency: str | None = None
+    duration_source: str | None = None
+    duration_uncertainty: str | None = None
 
 
 @dataclass(frozen=True)
@@ -926,6 +951,9 @@ class PlannerRequest:
     goal: str
     budget: PlannerBudget = field(default_factory=PlannerBudget)
     requirements: tuple[GoalRequirement, ...] = ()
+    # Explicitly authorized for model display. These remain a subset of the
+    # existing completion checks and never create additional checks.
+    public_requirements: tuple[GoalRequirement, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -997,6 +1025,7 @@ class ExecutionMetrics:
     irrelevant_research_gap_count: int = 0
     stalled_model_turns: int = 0
     model_latency_ms: int = 0
+    reliability_diagnostics: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1056,6 +1085,7 @@ class PlannerRunResult:
     requirements_fingerprint: str | None = None
     effective_evidence_fingerprint: str | None = None
     validated_candidate_fingerprint: str | None = None
+    semantic_plan: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

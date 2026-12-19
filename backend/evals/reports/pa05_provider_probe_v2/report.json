@@ -1,0 +1,123 @@
+{
+  "status": "PASS",
+  "http_events": [
+    {
+      "stage": "geocoding",
+      "status_code": 200,
+      "outcome": "response",
+      "exception_type": null,
+      "request_shape": {
+        "query_in_url": true,
+        "category_count": 0,
+        "spatial_filter": "none",
+        "radius_m": null,
+        "timeout_seconds": {
+          "connect": 12.0,
+          "read": 12.0,
+          "write": 12.0,
+          "pool": 12.0
+        }
+      },
+      "elapsed_ms": 1081.47
+    },
+    {
+      "stage": "geocoding",
+      "status_code": 200,
+      "outcome": "response",
+      "exception_type": null,
+      "request_shape": {
+        "query_in_url": true,
+        "category_count": 0,
+        "spatial_filter": "none",
+        "radius_m": null,
+        "timeout_seconds": {
+          "connect": 12.0,
+          "read": 12.0,
+          "write": 12.0,
+          "pool": 12.0
+        }
+      },
+      "elapsed_ms": 952.37
+    },
+    {
+      "stage": "places",
+      "status_code": 200,
+      "outcome": "response",
+      "exception_type": null,
+      "request_shape": {
+        "query_in_url": false,
+        "category_count": 1,
+        "spatial_filter": "circle",
+        "radius_m": 500,
+        "timeout_seconds": {
+          "connect": 12.0,
+          "read": 12.0,
+          "write": 12.0,
+          "pool": 12.0
+        }
+      },
+      "elapsed_ms": 609.69
+    },
+    {
+      "stage": "routing",
+      "status_code": 200,
+      "outcome": "response",
+      "exception_type": null,
+      "request_shape": {
+        "query_in_url": false,
+        "category_count": 0,
+        "spatial_filter": "none",
+        "radius_m": null,
+        "timeout_seconds": {
+          "connect": 12.0,
+          "read": 12.0,
+          "write": 12.0,
+          "pool": 12.0
+        }
+      },
+      "elapsed_ms": 297.05
+    }
+  ],
+  "llm_calls": 0,
+  "key_rotation": false,
+  "locations": [
+    {
+      "requested_name": "Art Institute of Chicago",
+      "status": "PASS",
+      "matching_candidates": 1,
+      "entity": {
+        "name": "The Art Institute of Chicago",
+        "city": "Chicago",
+        "address": "The Art Institute of Chicago, 111 South Michigan Avenue, Chicago, IL 60603, United States of America",
+        "latitude": 41.879605,
+        "longitude": -87.6230716,
+        "result_type": "amenity",
+        "confidence": 0.9
+      }
+    },
+    {
+      "requested_name": "Chicago Architecture Center",
+      "status": "PASS",
+      "matching_candidates": 1,
+      "entity": {
+        "name": "Chicago Architecture Center",
+        "city": "Chicago",
+        "address": "Chicago Architecture Center, 111 East Upper Wacker Drive, Chicago, IL 60601, United States of America",
+        "latitude": 41.8880131,
+        "longitude": -87.6236228,
+        "result_type": "amenity",
+        "confidence": 1
+      }
+    }
+  ],
+  "places": {
+    "status": "PASS",
+    "reason": null,
+    "feature_count": 5
+  },
+  "routing": {
+    "status": "PASS",
+    "reason": null,
+    "route_count": 1
+  }
+}

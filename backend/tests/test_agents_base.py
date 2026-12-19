@@ -222,6 +222,20 @@ def test_provider_catalog_reads_deepseek_configuration(monkeypatch):
     assert set(catalog) == {base.DEEPSEEK_PROVIDER}
     assert catalog[base.DEEPSEEK_PROVIDER].api_key == "deepseek-test"
     assert catalog[base.DEEPSEEK_PROVIDER].base_url == "https://api.deepseek.com"
+    assert catalog[base.DEEPSEEK_PROVIDER].model == "deepseek-flash"
+
+
+@pytest.mark.parametrize("model", ["deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-flash"])
+def test_deepseek_flash_uses_canonical_name(monkeypatch, model):
+    monkeypatch.setenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setenv("DEEPSEEK_MODEL", model)
+    assert base.provider_catalog()[base.DEEPSEEK_PROVIDER].model == "deepseek-flash"
+
+
+def test_custom_endpoint_keeps_explicit_model_name(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_BASE_URL", "https://example.com/v1")
+    monkeypatch.setenv("DEEPSEEK_MODEL", "deepseek-v4-flash")
+    assert base.provider_catalog()[base.DEEPSEEK_PROVIDER].model == "deepseek-v4-flash"
 
 
 def test_provider_runtime_state_reports_only_deepseek(monkeypatch):

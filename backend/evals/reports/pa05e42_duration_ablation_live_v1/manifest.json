@@ -1,0 +1,63 @@
+{
+  "experiment": "PA-05E.4.2 Duration Decision Ablation",
+  "state": "IN_PROGRESS",
+  "authorization": "OWNER_AUTHORIZED",
+  "live_started": true,
+  "reviewed_source_revision": "1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b",
+  "groups": {
+    "A": "historical only",
+    "B": "prompt only",
+    "C": "input only",
+    "D": "future only"
+  },
+  "execution_order": [
+    "B1",
+    "C1",
+    "C2",
+    "B2",
+    "B3",
+    "C3"
+  ],
+  "fingerprints": {
+    "A": {
+      "prompt_sha256": "83fd93c76e490714a18690d1f20f8ce1617a82a05ab976cadae82aca00a58300",
+      "input_sha256": "a710b09580c3dc47d4c6f2128530e3a75d3d1dc025bb218887d0397116b26923",
+      "schema_sha256": "ca2c72c16085ac4ab996cce601cd2e88cd24a453d1956d9de0a0405a40c988f2",
+      "messages_sha256": "65175a9d792bf39f371604c40c4b3d4ba4a37ddb5045fca98cf5ff6a54c6b7d6"
+    },
+    "B": {
+      "prompt_sha256": "85a52ad04ea01035dd53f55ad9bcb77a4356feab93efa41fb6bedac3cdda612b",
+      "input_sha256": "a710b09580c3dc47d4c6f2128530e3a75d3d1dc025bb218887d0397116b26923",
+      "schema_sha256": "ca2c72c16085ac4ab996cce601cd2e88cd24a453d1956d9de0a0405a40c988f2",
+      "messages_sha256": "1b9704ca1dcd84e90f8e95e815bb928f5323bae9f2958f49040453b776776b2c"
+    },
+    "C": {
+      "prompt_sha256": "83fd93c76e490714a18690d1f20f8ce1617a82a05ab976cadae82aca00a58300",
+      "input_sha256": "5c9bf3f8804e481f0c604516a30cd9f12f6404a3c7f50c68b67327e548caace3",
+      "schema_sha256": "ca2c72c16085ac4ab996cce601cd2e88cd24a453d1956d9de0a0405a40c988f2",
+      "messages_sha256": "3d1a58d1782a11b4df5d1281172af3eb9301b7fc687d5c076b8d3f7a768d7e8d"
+    }
+  },
+  "evaluator_sha256": "5e55a7a694f24342040bc1e96f33a31b5936ff3d37bae1fa8646bbb4868bf1b5",
+  "runner_sha256": "0e8a33b324c1fd093ed3b5c40250b177bda15cd8fb38a6d4df4fc80712e5e349",
+  "model": "deepseek-flash",
+  "endpoint": "https://api.deepseek.com",
+  "thinking": "disabled",
+  "temperature": 0.2,
+  "max_output_tokens": 2048,
+  "timeout_seconds": 45,
+  "retries": 0,
+  "failover": false,
+  "tools": false,
+  "response_format": "json_object",
+  "attempt_ceiling": 6,
+  "group_ceilings": {
+    "B": 3,
+    "C": 3
+  },
+  "travel_provider_http": 0,
+  "full_l01": 0,
+  "output_directory": "pa05e42_duration_ablation_live_v1",
+  "historical_baseline": "PA-05E.4.1 V2, three proposals, excluded from the six-request budget",
+  "interpretation": "directional only; historical provider changes may confound comparisons"
+}

@@ -1,0 +1,137 @@
+{
+  "experiment": "PA-05E.4.1 V2",
+  "evidence_type": "sanitized observed results",
+  "summary": {
+    "attempts_reserved": 3,
+    "model_http_requests": 3,
+    "travel_provider_http": 0,
+    "automatic_retries": 0,
+    "full_l01_runs": 0,
+    "stopped": false,
+    "elapsed_seconds": 5.54,
+    "results_written": 3,
+    "v1_included": false
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "transport_success": true,
+      "response_received": true,
+      "parse_success": true,
+      "schema_success": true,
+      "semantic_success": true,
+      "scheduling_ready": false,
+      "http_requests": 1,
+      "requested_model": "deepseek-flash",
+      "response_model": "deepseek-flash",
+      "model_identity_status": "exact",
+      "usage": {
+        "input_tokens": 1080,
+        "output_tokens": 378,
+        "total_tokens": 1458
+      },
+      "quality": {
+        "required_dispositions": 2,
+        "scheduled_places": 2,
+        "covered_dates": 2,
+        "duration_decisions": 2,
+        "estimated_durations": 0,
+        "unknown_durations": 2
+      },
+      "duration_dispositions": [
+        "insufficient_basis",
+        "insufficient_basis"
+      ],
+      "scheduling": {
+        "attempted": false,
+        "provisional_draft": false,
+        "independently_valid": false,
+        "full_completion": false
+      }
+    },
+    {
+      "attempt": 2,
+      "transport_success": true,
+      "response_received": true,
+      "parse_success": true,
+      "schema_success": true,
+      "semantic_success": true,
+      "scheduling_ready": false,
+      "http_requests": 1,
+      "requested_model": "deepseek-flash",
+      "response_model": "deepseek-flash",
+      "model_identity_status": "exact",
+      "usage": {
+        "input_tokens": 1080,
+        "output_tokens": 377,
+        "total_tokens": 1457
+      },
+      "quality": {
+        "required_dispositions": 2,
+        "scheduled_places": 2,
+        "covered_dates": 2,
+        "duration_decisions": 2,
+        "estimated_durations": 0,
+        "unknown_durations": 2
+      },
+      "duration_dispositions": [
+        "insufficient_basis",
+        "insufficient_basis"
+      ],
+      "scheduling": {
+        "attempted": false,
+        "provisional_draft": false,
+        "independently_valid": false,
+        "full_completion": false
+      }
+    },
+    {
+      "attempt": 3,
+      "transport_success": true,
+      "response_received": true,
+      "parse_success": true,
+      "schema_success": true,
+      "semantic_success": true,
+      "scheduling_ready": false,
+      "http_requests": 1,
+      "requested_model": "deepseek-flash",
+      "response_model": "deepseek-flash",
+      "model_identity_status": "exact",
+      "usage": {
+        "input_tokens": 1080,
+        "output_tokens": 299,
+        "total_tokens": 1379
+      },
+      "quality": {
+        "required_dispositions": 2,
+        "scheduled_places": 2,
+        "covered_dates": 2,
+        "duration_decisions": 2,
+        "estimated_durations": 0,
+        "unknown_durations": 2
+      },
+      "duration_dispositions": [
+        "insufficient_basis",
+        "insufficient_basis"
+      ],
+      "scheduling": {
+        "attempted": false,
+        "provisional_draft": false,
+        "independently_valid": false,
+        "full_completion": false
+      }
+    }
+  ],
+  "billing_usd": "unavailable",
+  "source_sha256": {
+    "attempt-1.json": "d795c22f703c19cacc21e84482aea43d7b89b0525b77bac9bca3495119829845",
+    "attempt-2.json": "1fd2456650e1bfe37cda6f18c7d7bedbd7d64c71ffc0d0867e34de0ea9a70b27",
+    "attempt-3.json": "565ec87d5fbc26596700c2494ab58593c21609b23f3eb7335511229ad6a9ecac",
+    "manifest.json": "fc64bff8ca76765928a3e64e6cb96a2fa02b1bd39e79fda3fff0a62acbcafa62",
+    "result-1.json": "24b46dfe5f57795d74983436189e5744b59addb331d4f5ab3aff7fcf5f2428d8",
+    "result-2.json": "4d41dcc6c98b396049b2898a3696fe2f0085362981940b2a490059f8aeb582ba",
+    "result-3.json": "9ab3f1da316822819862fa0dd5434926e3150fd54a8a17b1fd1ebd591b5bb154",
+    "summary.json": "25bc5532bbeade209796a9c482e172c53fd7b2aab612c74b60e3bc5d7c6f995b"
+  },
+  "note": "Original proposals and execution markers remain local. V1 is excluded."
+}

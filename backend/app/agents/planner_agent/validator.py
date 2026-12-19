@@ -74,7 +74,10 @@ def validate_draft_itinerary(
 ) -> ValidationReport:
     """Validate a candidate DraftItinerary against effective facts, routes, and hard constraints."""
     findings: list[ValidationFinding] = []
-    routes = route_evidence_by_id or {}
+    routes = {key: route for key, route in (route_evidence_by_id or {}).items()
+              if evidence_store is None or (
+                  evidence_store.is_place_eligible(route.origin_place_id)
+                  and evidence_store.is_place_eligible(route.destination_place_id))}
     buffers = planning_buffer_min_by_mode or {}
 
     # Unsupported or malformed required constraints cannot be silently satisfied.
@@ -307,6 +310,16 @@ def validate_draft_itinerary(
                     day_index=day.day_index, place_id=act.place_id,
                 ))
             checked_activities += 1
+            if evidence_store is not None and not evidence_store.is_place_eligible(act.place_id):
+                findings.append(ValidationFinding(
+                    code="INVALIDATED_ENTITY", severity=ValidationSeverity.ERROR,
+                    message="Identity evidence conflicts. Resolve the identity and replace this activity before completing.",
+                    day_index=day.day_index, place_id=act.place_id,
+                ))
+                day_coords.append(None)
+                for hc in brief.hard_constraints:
+                    constraint_insufficient[hc.constraint_id].append("Activity identity requires review.")
+                continue
             evidence = verified_places.get(act.place_id)
             if evidence is None or not evidence.provenance.verified:
                 findings.append(
@@ -368,6 +381,20 @@ def validate_draft_itinerary(
                     )
                 )
 
+            if act.duration_source == "model_estimate":
+                intent = next((i for d in (planning_skeleton.days if planning_skeleton else ())
+                               if d.day_date == day.day_date for i in d.activity_intents
+                               if i.place_id == act.place_id), None)
+                if (evidence.duration_min is not None or intent is None
+                        or intent.duration_source != "model_estimate"
+                        or type(act.duration_min) is not int or not 15 <= act.duration_min <= 480
+                        or act.duration_min != intent.estimated_duration_min
+                        or act.duration_uncertainty not in {"low", "medium", "high"}
+                        or act.duration_uncertainty != intent.uncertainty):
+                    findings.append(ValidationFinding(
+                        code="INVALID_DURATION_ESTIMATE", severity=ValidationSeverity.ERROR,
+                        message="The proposed duration estimate lacks matching current intent.",
+                        day_index=day.day_index, place_id=act.place_id))
             duration_min = (
                 act.duration_min
                 if act.duration_min is not None

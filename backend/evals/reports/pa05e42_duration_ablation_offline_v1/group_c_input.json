@@ -1,0 +1,43 @@
+{
+  "goal": "Plan visits to the required places across the trip dates.",
+  "destination": "Chicago",
+  "dates": [
+    "2026-12-22",
+    "2026-12-23"
+  ],
+  "budget": 180.0,
+  "currency": "USD",
+  "interests": [
+    "architecture",
+    "museums"
+  ],
+  "required_places": [
+    {
+      "id": "fixture:place-1",
+      "name": "Art Institute of Chicago",
+      "identity_basis": "synthetic_fixture"
+    },
+    {
+      "id": "fixture:place-2",
+      "name": "Chicago Architecture Center",
+      "identity_basis": "synthetic_fixture"
+    }
+  ],
+  "known_facts": [],
+  "unknown_facts": [
+    "opening_hours",
+    "price",
+    "route"
+  ],
+  "protected_commitments": [],
+  "hard_constraints": [
+    {
+      "kind": "budget_ceiling",
+      "amount": 180.0,
+      "currency": "USD",
+      "earliest": null,
+      "latest": null
+    }
+  ],
+  "require_each_date": true
+}

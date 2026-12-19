@@ -1,0 +1,54 @@
+{
+  "fingerprints": {
+    "A": {
+      "prompt_sha256": "83fd93c76e490714a18690d1f20f8ce1617a82a05ab976cadae82aca00a58300",
+      "input_sha256": "a710b09580c3dc47d4c6f2128530e3a75d3d1dc025bb218887d0397116b26923",
+      "schema_sha256": "ca2c72c16085ac4ab996cce601cd2e88cd24a453d1956d9de0a0405a40c988f2",
+      "messages_sha256": "65175a9d792bf39f371604c40c4b3d4ba4a37ddb5045fca98cf5ff6a54c6b7d6"
+    },
+    "B": {
+      "prompt_sha256": "85a52ad04ea01035dd53f55ad9bcb77a4356feab93efa41fb6bedac3cdda612b",
+      "input_sha256": "a710b09580c3dc47d4c6f2128530e3a75d3d1dc025bb218887d0397116b26923",
+      "schema_sha256": "ca2c72c16085ac4ab996cce601cd2e88cd24a453d1956d9de0a0405a40c988f2",
+      "messages_sha256": "1b9704ca1dcd84e90f8e95e815bb928f5323bae9f2958f49040453b776776b2c"
+    },
+    "C": {
+      "prompt_sha256": "83fd93c76e490714a18690d1f20f8ce1617a82a05ab976cadae82aca00a58300",
+      "input_sha256": "5c9bf3f8804e481f0c604516a30cd9f12f6404a3c7f50c68b67327e548caace3",
+      "schema_sha256": "ca2c72c16085ac4ab996cce601cd2e88cd24a453d1956d9de0a0405a40c988f2",
+      "messages_sha256": "3d1a58d1782a11b4df5d1281172af3eb9301b7fc687d5c076b8d3f7a768d7e8d"
+    }
+  },
+  "variables": {
+    "prompt": [
+      "original",
+      "duration guidance only",
+      "original"
+    ],
+    "input": [
+      "original",
+      "original",
+      "remove duration from unknown_facts"
+    ],
+    "schema": [
+      "same",
+      "same",
+      "same"
+    ],
+    "evaluator": [
+      "same",
+      "same",
+      "same"
+    ],
+    "adapter_and_parameters": [
+      "same",
+      "same",
+      "same"
+    ]
+  },
+  "column_order": [
+    "A",
+    "B",
+    "C"
+  ]
+}

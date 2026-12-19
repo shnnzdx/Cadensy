@@ -17,6 +17,7 @@ Design invariants:
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import date
 from math import isfinite
 from typing import Any
@@ -65,6 +66,15 @@ def reproject_draft_with_effective_facts(
         sorted_acts = sorted(day.activities, key=lambda a: a.start_hour)
         for act in sorted_acts:
             evidence = verified_places.get(act.place_id)
+            if evidence_store and not evidence_store.is_place_eligible(act.place_id):
+                unverified_present = True
+                projected_acts.append(replace(
+                    act, price_per_person=None, source="unverified",
+                    unknown_fields=("invalidated_identity", "price", "opening_hours"),
+                    cost_kind=CostKind.UNKNOWN, cost_lower_bound=None, cost_upper_bound=None,
+                    cost_upper_reliable=False, cost_currency=brief.currency,
+                ))
+                continue
             if evidence is None:
                 unverified_present = True
                 projected_acts.append(act)
@@ -101,6 +111,8 @@ def reproject_draft_with_effective_facts(
                     cost_upper_bound=eff.cost.max_amount,
                     cost_upper_reliable=eff.cost.reliable_upper_bound,
                     cost_currency=eff.cost.currency,
+                    duration_source=act.duration_source,
+                    duration_uncertainty=act.duration_uncertainty,
                 )
             )
 
@@ -118,6 +130,8 @@ def reproject_draft_with_effective_facts(
         for idx in range(len(combined) - 1):
             pair = (combined[idx][0], combined[idx + 1][0])
             leg = leg_by_pair.get(pair)
+            if evidence_store and any(not evidence_store.is_place_eligible(pid) for pid in pair):
+                leg = None
             collected_costs.append(
                 ground_transport_cost_for_leg(leg, trip_currency=brief.currency)
             )
@@ -219,6 +233,12 @@ def resolve_effective_activity_facts(
 ) -> EffectiveActivityFacts:
     """Resolve the current effective facts for one scheduled activity on ``day_date``."""
     scope = CostScope.MEAL if place.is_meal_venue else CostScope.ACTIVITY
+    if evidence_store is not None and not evidence_store.is_place_eligible(place.place_id):
+        return EffectiveActivityFacts(
+            place_id=place.place_id, day_date=day_date,
+            cost=CostEstimate(CostKind.UNKNOWN, scope, trip_currency, PricingUnit.PER_PERSON),
+            missing_fields=("invalidated_identity", "price", "opening_hours"),
+        )
     active_ids: list[str] = []
     unresolved_conflicts: list[str] = []
     missing_fields: list[str] = []
@@ -300,7 +320,7 @@ def _applicable_facts(
     day_date: date,
     audience: str | None = None,
 ) -> list[FactEvidence]:
-    if evidence_store is None:
+    if evidence_store is None or not evidence_store.is_place_eligible(place_id):
         return []
     day_iso = day_date.isoformat()
     day_bucket = "weekend" if day_date.weekday() >= 5 else "weekday"

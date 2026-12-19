@@ -12,15 +12,19 @@ Responsibility separation:
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import Future
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 import threading
+from math import isfinite
+import re
 from typing import Any
 
 from .capabilities import PlaceEvidenceReader
 from .contracts import (
     ExtractedPage,
     PlaceEvidence,
+    EntityResolutionStatus,
     ResearchBudget,
     RouteEvidence,
     SearchMode,
@@ -28,6 +32,7 @@ from .contracts import (
     WebSearchHit,
 )
 from .evidence import EvidenceStore
+from .entity_resolution import resolve_web_candidate_to_places
 from .place_query import (
     build_empty_search_diagnostics,
     normalize_place_category,
@@ -40,6 +45,7 @@ from .providers import (
     ProviderError,
     ProviderRateLimitError,
     ProviderTimeoutError,
+    ProviderUnavailableError,
     RawWebHit,
     WebExtractProvider,
     WebSearchProvider,
@@ -52,6 +58,14 @@ from .security import (
     canonicalize_url,
     sanitize_and_guard_outbound_query,
     validate_public_http_url,
+)
+
+# Places requires categories even for a name search. Include the main POI
+# families so exact lookup does not inherit the discovery tourism filter.
+_NAMED_PLACE_CATEGORIES = (
+    "tourism", "entertainment", "catering", "commercial", "leisure",
+    "heritage", "religion", "natural", "education", "accommodation",
+    "office", "healthcare", "service", "public_transport",
 )
 
 
@@ -111,6 +125,7 @@ class AdaptiveResearchRouter:
         state_lock: Any = None,
         resolve_dns_on_extract: bool = False,
         dns_resolver: DnsResolver | None = None,
+        exact_lookup_enabled: bool = False,
     ) -> None:
         self._budget = budget
         self._evidence = evidence_store
@@ -124,6 +139,7 @@ class AdaptiveResearchRouter:
         self._state_lock = state_lock
         self._resolve_dns = resolve_dns_on_extract
         self._dns_resolver = dns_resolver
+        self.exact_lookup_enabled = exact_lookup_enabled
 
         self.usage = ResearchUsageCounters()
         self._lock = threading.Lock()
@@ -131,9 +147,21 @@ class AdaptiveResearchRouter:
         self._search_cache: dict[tuple[Any, ...], tuple[WebSearchHit, ...]] = {}
         self._extract_cache: dict[tuple[str, str], ExtractedPage] = {}
         self._route_cache: dict[tuple[Any, ...], RouteEvidence] = {}
+        self._exact_cache: dict[tuple[str, str], tuple[PlaceEvidence, ...]] = {}
+        self._exact_observed: dict[tuple[str, str], tuple[PlaceEvidence, ...]] = {}
+        self._exact_pending: dict[tuple[str, str], Future] = {}
+        self._exact_reserved: set[tuple[str, str]] = set()
         # Track which providers already ran for a normalized query (for supplementary mode)
         self._providers_tried_by_query: dict[str, list[str]] = {}
         self.last_place_search_diagnostics: dict[str, Any] = {}
+
+    def _charge_place_query(self):
+        """Reserve one logical request without stealing queued exact lookups."""
+        with self._lock:
+            if self.usage.place_queries + len(self._exact_reserved) >= self._budget.max_place_queries:
+                return False
+            self.usage.place_queries += 1
+            return True
 
     def _effective_http_timeout(self) -> float:
         if self._lifecycle is not None:
@@ -142,6 +170,204 @@ class AdaptiveResearchRouter:
                 self._budget.http_timeout_seconds
             )
         return self._budget.http_timeout_seconds
+
+    def _guard_place_query(self, query: str, exact_name: bool) -> str:
+        # Only a complete, explicitly public place name may use this path.
+        # The registry still checks query shape and credential/PII patterns.
+        registry = self._protected
+        if exact_name and query.strip().casefold() in registry.public_place_names:
+            registry = registry.public_place_guards.get(query.strip().casefold(), registry)
+        return sanitize_and_guard_outbound_query(query, protected_registry=registry)
+
+    def _exact_key(self, name: str | None, destination: str) -> tuple[str, str]:
+        if not isinstance(name, str) or name.strip().casefold() not in self._protected.public_place_names:
+            raise SecurityBoundaryError("UNAUTHORIZED_ENTITY", "An explicitly public entity name is required.")
+        if (not isinstance(destination, str) or any(
+            re.search(r"://|[\x00-\x1f\x7f]|(?:^|\s)www\.", value, re.IGNORECASE)
+            for value in (name, destination)
+        )):
+            raise SecurityBoundaryError("INVALID_QUERY", "Entity and destination must be plain public names.")
+        name = self._guard_place_query(name, True)
+        destination = sanitize_and_guard_outbound_query(destination, protected_registry=self._protected)
+        return name.casefold(), destination.casefold()
+
+    def _begin_exact(self, key, local, method):
+        with self._lock:
+            observed = self._merge_exact(self._exact_observed.get(key, ()),
+                                         self._exact_cache.get(key, ()), local)
+            match = resolve_web_candidate_to_places(candidate_name=key[0], destination=key[1],
+                known_places=observed, require_entity_evidence=True)
+            if key in self._exact_pending:
+                self._exact_observed[key] = observed
+                return False, self._exact_pending[key]
+            if match.status in (EntityResolutionStatus.RESOLVED, EntityResolutionStatus.AMBIGUOUS):
+                self._exact_observed[key] = observed
+                if match.status == EntityResolutionStatus.AMBIGUOUS:
+                    self._evidence.invalidate_places(match.candidate_place_ids)
+                    self._exact_cache.pop(key, None)
+                self.usage.cache_hits += 1
+                return False, observed
+            if self._geo_provider is None or self._geo_provider.provider_name in self.usage.disabled_providers:
+                return False, ()
+            if not callable(getattr(self._geo_provider, method, None)):
+                return False, ProviderUnavailableError(self._geo_provider.provider_name, "exact_lookup_unsupported",
+                    "Configured provider does not support exact lookup. Select a compatible adapter.")
+            if self.usage.place_queries + len(self._exact_reserved) >= self._budget.max_place_queries:
+                return False, None
+            self._exact_reserved.add(key)
+            future = Future()
+            self._exact_observed[key] = observed
+            self._exact_pending[key] = future
+            return True, future
+
+    @staticmethod
+    def _merge_exact(*groups):
+        # Keep conflicting records even when they share a provider ID.
+        merged = []
+        for group in groups:
+            for place in group:
+                if place not in merged:
+                    merged.append(place)
+        return tuple(merged)
+
+    def _finish_exact(self, key, future, result):
+        places, errors, status = result
+        with self._lock:
+            observed = self._merge_exact(self._exact_observed.get(key, ()), places)
+            match = resolve_web_candidate_to_places(candidate_name=key[0], destination=key[1],
+                known_places=observed, require_entity_evidence=True)
+            self._exact_observed[key] = observed
+            if status == "ok":
+                result = self._exact_immediate(observed, key)
+            if match.status == EntityResolutionStatus.AMBIGUOUS:
+                self._evidence.invalidate_places(match.candidate_place_ids)
+                self._exact_cache.pop(key, None)
+            if status == "ok" and result[2] == "ok" and self._can_commit():
+                self._exact_cache[key] = result[0]
+            self._exact_reserved.discard(key)
+            self._exact_pending.pop(key, None)
+            future.set_result(result)
+        return result
+
+    def _start_exact(self, key):
+        with self._lock:
+            self._exact_reserved.remove(key)
+            if self.usage.place_queries >= self._budget.max_place_queries:
+                return False
+            self.usage.place_queries += 1
+            return True
+
+    def _exact_immediate(self, value, key):
+        if isinstance(value, ProviderError):
+            return (), [{"provider": value.provider, "code": value.code, "message": value.message}], "empty"
+        if value is None:
+            return (), [{"code": "budget_exceeded", "message": "Place research budget exhausted."}], "budget_exceeded"
+        match = resolve_web_candidate_to_places(candidate_name=key[0], destination=key[1],
+                                                known_places=value, require_entity_evidence=True)
+        if match.status == EntityResolutionStatus.AMBIGUOUS:
+            return tuple(value), [], "ambiguous"
+        if match.status == EntityResolutionStatus.RESOLVED:
+            if self.exact_identity_blocked(match.matched_place_id):
+                return tuple(value), [], "ambiguous"
+            return tuple(p for p in value if p.place_id == match.matched_place_id), [], "ok"
+        return (), [], "empty"
+
+    def reject_exact_identity(self, place_ids):
+        with self._lock:
+            self._evidence.invalidate_places(place_ids)
+
+    def exact_identity_blocked(self, place_id):
+        return not self._evidence.is_place_eligible(place_id)
+
+    def _exact_error(self, exc):
+        if isinstance(exc, ProviderAuthError):
+            with self._lock:
+                self.usage.disabled_providers.add(self._geo_provider.provider_name)
+        return (), [{"provider": exc.provider, "code": exc.code, "message": exc.message}], "empty"
+
+    def _valid_route_endpoints(self, origin_id, destination_id, *coordinates):
+        return (bool(origin_id and destination_id and origin_id != destination_id)
+                and self._evidence.is_place_eligible(origin_id)
+                and self._evidence.is_place_eligible(destination_id)
+                and all(type(v) in (int, float) and isfinite(v) for v in coordinates)
+                and -90 <= coordinates[0] <= 90 and -180 <= coordinates[1] <= 180
+                and -90 <= coordinates[2] <= 90 and -180 <= coordinates[3] <= 180
+                and coordinates[:2] != coordinates[2:])
+
+    def _lookup_exact(self, name, destination, known_places=()):
+        try:
+            key = self._exact_key(name, destination)
+        except SecurityBoundaryError as exc:
+            self.usage.blocked_security_requests += 1
+            return (), [{"code": exc.code, "message": exc.message}], "blocked"
+        timeout = self._effective_http_timeout()
+        local = self._place_reader.search_places(destination=destination, query=name, limit=10) if self._place_reader else ()
+        local = self._merge_exact(known_places, local)
+        owner, value = self._begin_exact(key, local, "lookup_exact")
+        if not owner:
+            return value.result() if isinstance(value, Future) else self._exact_immediate(value, key)
+        try:
+            lookup = getattr(self._geo_provider, "lookup_exact", None)
+            if not callable(lookup):
+                raise ProviderUnavailableError(self._geo_provider.provider_name, "exact_lookup_unsupported",
+                    "Configured provider does not support exact lookup. Select a compatible adapter.")
+            if not self._start_exact(key):
+                return self._finish_exact(key, value, self._exact_immediate(None, key))
+            places = lookup(entity_name=" ".join(name.split()),
+                                                    destination=" ".join(destination.split()), timeout_seconds=timeout)
+            result = (places, [], "ok" if places else "empty")
+        except ProviderError as exc:
+            result = self._exact_error(exc)
+        except BaseException:
+            self._finish_exact(key, value, ((), [], "empty"))
+            raise
+        return self._finish_exact(key, value, result)
+
+    async def _alookup_exact(self, name, destination, known_places=()):
+        try:
+            key = self._exact_key(name, destination)
+        except SecurityBoundaryError as exc:
+            self.usage.blocked_security_requests += 1
+            return (), [{"code": exc.code, "message": exc.message}], "blocked"
+        if self._lifecycle is not None:
+            self._lifecycle.check_active()
+        local = ()
+        if self._place_reader:
+            def read_local():
+                return self._place_reader.search_places(destination=destination, query=name, limit=10)
+            local = (await self._lifecycle.run_sync_db(read_local) if self._lifecycle is not None
+                     else await asyncio.to_thread(read_local))
+        local = self._merge_exact(known_places, local)
+        owner, value = self._begin_exact(key, local, "alookup_exact")
+        if not owner:
+            if isinstance(value, Future):
+                return await asyncio.shield(asyncio.wrap_future(value))
+            return self._exact_immediate(value, key)
+        try:
+            sem = self._lifecycle.get_io_semaphore() if self._lifecycle is not None else asyncio.Semaphore(4)
+            async with sem:
+                timeout = self._effective_http_timeout()
+                lookup = getattr(self._geo_provider, "alookup_exact", None)
+                if not callable(lookup):
+                    raise ProviderUnavailableError(self._geo_provider.provider_name, "exact_lookup_unsupported",
+                        "Configured provider does not support async exact lookup. Select a compatible adapter.")
+                if not self._start_exact(key):
+                    return self._finish_exact(key, value, self._exact_immediate(None, key))
+                places = await asyncio.wait_for(lookup(
+                    entity_name=" ".join(name.split()), destination=" ".join(destination.split()),
+                    timeout_seconds=timeout), timeout=timeout)
+            result = (places, [], "ok" if places else "empty")
+        except asyncio.TimeoutError:
+            if self._lifecycle is not None and self._lifecycle.clock.is_expired():
+                self._finish_exact(key, value, ((), [], "empty"))
+                self._lifecycle.check_active()
+            result = ((), [{"code": "timeout", "message": "Geoapify Geocoding timed out."}], "empty")
+        except ProviderError as exc:
+            result = self._exact_error(exc)
+        except BaseException:
+            self._finish_exact(key, value, ((), [], "empty"))
+            raise
+        return self._finish_exact(key, value, result)
 
     def _can_commit(self) -> bool:
         if self._lifecycle is not None:
@@ -707,6 +933,10 @@ class AdaptiveResearchRouter:
         force_refresh: bool = False,
     ) -> RouteOutcome:
         """Native async directional route lookup bounded by deadline & semaphore."""
+        if self.exact_lookup_enabled and not self._valid_route_endpoints(
+            origin_place_id, destination_place_id, origin_lat, origin_lon, destination_lat, destination_lon
+        ):
+            return RouteOutcome(status="invalid_request", message="Distinct valid geographic endpoints required.")
         if self._lifecycle is not None:
             self._lifecycle.check_active()
         if self._routing_provider is None:
@@ -1351,7 +1581,11 @@ class AdaptiveResearchRouter:
         longitude: float | None = None,
         radius_m: int | None = None,
         limit: int = 12,
+        exact_name: bool = False,
+        known_places: Sequence[PlaceEvidence] = (),
     ) -> tuple[tuple[PlaceEvidence, ...], list[dict[str, str]], str]:
+        if exact_name and self.exact_lookup_enabled:
+            return self._lookup_exact(query, destination, known_places)
         try:
             self._guard_place_filters(category, tags)
         except SecurityBoundaryError as exc:
@@ -1359,14 +1593,12 @@ class AdaptiveResearchRouter:
             return (), [{"code": exc.code, "message": exc.message}], "blocked"
         if query and query.strip():
             try:
-                query = sanitize_and_guard_outbound_query(
-                    query, protected_registry=self._protected
-                )
+                query = self._guard_place_query(query, exact_name)
             except SecurityBoundaryError as exc:
                 self.usage.blocked_security_requests += 1
                 return (), [{"code": exc.code, "message": exc.message}], "blocked"
 
-        if self.usage.place_queries >= self._budget.max_place_queries:
+        if not self._charge_place_query():
             return (
                 (),
                 [
@@ -1377,17 +1609,23 @@ class AdaptiveResearchRouter:
                 ],
                 "budget_exceeded",
             )
-        self.usage.place_queries += 1
 
         errors: list[dict[str, str]] = []
         found: list[PlaceEvidence] = []
+        geo_received_count = 0
+        geo_filtered_count = 0
         seen_ids: set[str] = set()
         norm_cat = normalize_place_category(category)
         norm_q = normalize_place_query(query, destination=destination)
-        effective_query = norm_q.destination_stripped_query or norm_q.normalized_query or None
+        effective_query = query.strip() if exact_name and query else (
+            norm_q.destination_stripped_query or norm_q.normalized_query or None)
 
         def _append_unique(items: Sequence[PlaceEvidence]) -> None:
             for p in items:
+                if exact_name and not resolve_web_candidate_to_places(
+                    candidate_name=effective_query or "", destination=destination, known_places=(p,)
+                ).navigable:
+                    continue
                 if p.place_id not in seen_ids:
                     seen_ids.add(p.place_id)
                     found.append(p)
@@ -1438,21 +1676,24 @@ class AdaptiveResearchRouter:
 
         # 2. Optional live/mocked Geoapify Places v2 adapter when configured and needed
         if self._geo_provider is not None and (
-            not found or (latitude is not None and longitude is not None)
+            exact_name or not found or (latitude is not None and longitude is not None)
         ):
-            geo_cats = norm_cat.provider_categories if norm_cat.raw_category else ()
+            geo_cats = _NAMED_PLACE_CATEGORIES if exact_name else (
+                norm_cat.provider_categories if norm_cat.raw_category else ())
             geo_results = _query_geo(effective_query, geo_cats)
+            geo_received_count = len(geo_results)
             if norm_cat.raw_category and not norm_cat.is_provider_taxonomy:
                 geo_results = tuple(
                     p for p in geo_results if place_matches_category(p, norm_cat)[0]
                 )
+            geo_filtered_count = geo_received_count - len(geo_results)
             _append_unique(geo_results)
 
         # 3. At most ONE bounded technical fallback when strict search returns empty
         #    (never relaxes destination, meal_only, tags, or explicit geo bounds).
         fallback_used = False
         fallback_reason: str | None = None
-        if not found and (
+        if not exact_name and not found and (
             (norm_cat.raw_category and norm_cat.supported and norm_cat.canonical_category != "restaurant")
             or (effective_query and len(norm_q.destination_stripped_tokens) >= 2)
         ):
@@ -1476,12 +1717,14 @@ class AdaptiveResearchRouter:
                 if (
                     not found
                     and self._geo_provider is not None
-                    and self.usage.place_queries < self._budget.max_place_queries
+                    and self._charge_place_query()
                 ):
-                    self.usage.place_queries += 1
                     _append_unique(_query_geo(relaxed_q, ()))
 
         diag_meta = {
+            "lookup_mode": "exact_name" if exact_name else "discovery",
+            "provider_received_count": geo_received_count,
+            "category_filtered_count": geo_filtered_count,
             "original_query": norm_q.raw_query,
             "normalized_query": norm_q.normalized_query or None,
             "destination_stripped_query": (
@@ -1507,6 +1750,10 @@ class AdaptiveResearchRouter:
                     fallback_used=fallback_used,
                 )
             )
+            if errors:
+                diag_meta["empty_reason"] = "provider_error"
+            elif geo_filtered_count:
+                diag_meta["empty_reason"] = "candidate_category_mismatch"
         with self._lock:
             self.last_place_search_diagnostics = diag_meta
 
@@ -1528,8 +1775,7 @@ class AdaptiveResearchRouter:
             and self._geo_provider.provider_name not in self.usage.disabled_providers
             and place_id.startswith("geoapify:")
         ):
-            if self.usage.place_queries < self._budget.max_place_queries:
-                self.usage.place_queries += 1
+            if self._charge_place_query():
                 try:
                     detail = self._geo_provider.get_place_details(
                         destination=destination,
@@ -1561,8 +1807,12 @@ class AdaptiveResearchRouter:
         longitude: float | None = None,
         radius_m: int | None = None,
         limit: int = 12,
+        exact_name: bool = False,
+        known_places: Sequence[PlaceEvidence] = (),
     ) -> tuple[tuple[PlaceEvidence, ...], list[dict[str, str]], str]:
         """Native async place discovery: bounded sync cache reader + async Geoapify (FIX-01)."""
+        if exact_name and self.exact_lookup_enabled:
+            return await self._alookup_exact(query, destination, known_places)
         if self._lifecycle is not None:
             self._lifecycle.check_active()
         try:
@@ -1572,36 +1822,30 @@ class AdaptiveResearchRouter:
             return (), [{"code": exc.code, "message": exc.message}], "blocked"
         if query and query.strip():
             try:
-                query = sanitize_and_guard_outbound_query(
-                    query, protected_registry=self._protected
-                )
+                query = self._guard_place_query(query, exact_name)
             except SecurityBoundaryError as exc:
                 self.usage.blocked_security_requests += 1
                 return (), [{"code": exc.code, "message": exc.message}], "blocked"
 
-        with self._lock:
-            if self.usage.place_queries >= self._budget.max_place_queries:
-                return (
-                    (),
-                    [
-                        {
-                            "code": "budget_exceeded",
-                            "message": f"Place research budget exhausted ({self._budget.max_place_queries}).",
-                        }
-                    ],
-                    "budget_exceeded",
-                )
-            self.usage.place_queries += 1
+        if not self._charge_place_query():
+            return (), [{"code": "budget_exceeded", "message": "Place research budget exhausted."}], "budget_exceeded"
 
         errors: list[dict[str, str]] = []
         found: list[PlaceEvidence] = []
+        geo_received_count = 0
+        geo_filtered_count = 0
         seen_ids: set[str] = set()
         norm_cat = normalize_place_category(category)
         norm_q = normalize_place_query(query, destination=destination)
-        effective_query = norm_q.destination_stripped_query or norm_q.normalized_query or None
+        effective_query = query.strip() if exact_name and query else (
+            norm_q.destination_stripped_query or norm_q.normalized_query or None)
 
         def _append_unique(items: Sequence[PlaceEvidence]) -> None:
             for p in items:
+                if exact_name and not resolve_web_candidate_to_places(
+                    candidate_name=effective_query or "", destination=destination, known_places=(p,)
+                ).navigable:
+                    continue
                 if p.place_id not in seen_ids:
                     seen_ids.add(p.place_id)
                     found.append(p)
@@ -1697,20 +1941,23 @@ class AdaptiveResearchRouter:
 
         # 2. Optional async Geoapify Places v2 adapter
         if self._geo_provider is not None and (
-            not found or (latitude is not None and longitude is not None)
+            exact_name or not found or (latitude is not None and longitude is not None)
         ):
-            geo_cats = norm_cat.provider_categories if norm_cat.raw_category else ()
+            geo_cats = _NAMED_PLACE_CATEGORIES if exact_name else (
+                norm_cat.provider_categories if norm_cat.raw_category else ())
             geo_results = await _aquery_geo(effective_query, geo_cats)
+            geo_received_count = len(geo_results)
             if norm_cat.raw_category and not norm_cat.is_provider_taxonomy:
                 geo_results = tuple(
                     p for p in geo_results if place_matches_category(p, norm_cat)[0]
                 )
+            geo_filtered_count = geo_received_count - len(geo_results)
             _append_unique(geo_results)
 
         # 3. At most ONE bounded technical fallback when strict search returns empty
         fallback_used = False
         fallback_reason: str | None = None
-        if not found and (
+        if not exact_name and not found and (
             (norm_cat.raw_category and norm_cat.supported and norm_cat.canonical_category != "restaurant")
             or (effective_query and len(norm_q.destination_stripped_tokens) >= 2)
         ):
@@ -1732,15 +1979,13 @@ class AdaptiveResearchRouter:
                     self.usage.place_fallback_queries += 1
                 _append_unique(await _aquery_local(relaxed_q, relaxed_cat))
                 if not found and self._geo_provider is not None:
-                    can_geo_fallback = False
-                    with self._lock:
-                        if self.usage.place_queries < self._budget.max_place_queries:
-                            self.usage.place_queries += 1
-                            can_geo_fallback = True
-                    if can_geo_fallback:
+                    if self._charge_place_query():
                         _append_unique(await _aquery_geo(relaxed_q, ()))
 
         diag_meta = {
+            "lookup_mode": "exact_name" if exact_name else "discovery",
+            "provider_received_count": geo_received_count,
+            "category_filtered_count": geo_filtered_count,
             "original_query": norm_q.raw_query,
             "normalized_query": norm_q.normalized_query or None,
             "destination_stripped_query": (
@@ -1766,6 +2011,10 @@ class AdaptiveResearchRouter:
                     fallback_used=fallback_used,
                 )
             )
+            if errors:
+                diag_meta["empty_reason"] = "provider_error"
+            elif geo_filtered_count:
+                diag_meta["empty_reason"] = "candidate_category_mismatch"
         with self._lock:
             self.last_place_search_diagnostics = diag_meta
 
@@ -1796,10 +2045,7 @@ class AdaptiveResearchRouter:
             and self._geo_provider.provider_name not in self.usage.disabled_providers
             and place_id.startswith("geoapify:")
         ):
-            with self._lock:
-                can_query = self.usage.place_queries < self._budget.max_place_queries
-                if can_query:
-                    self.usage.place_queries += 1
+            can_query = self._charge_place_query()
             if can_query:
                 sem = (
                     self._lifecycle.get_io_semaphore()
@@ -1866,6 +2112,10 @@ class AdaptiveResearchRouter:
         departure_time_iso: str | None = None,
         force_refresh: bool = False,
     ) -> RouteOutcome:
+        if self.exact_lookup_enabled and not self._valid_route_endpoints(
+            origin_place_id, destination_place_id, origin_lat, origin_lon, destination_lat, destination_lon
+        ):
+            return RouteOutcome(status="invalid_request", message="Distinct valid geographic endpoints required.")
         if self._routing_provider is None:
             return RouteOutcome(
                 status="route_unavailable",

@@ -1,0 +1,175 @@
+{
+  "source": "PA-05E.4.1 V2 existing local records",
+  "rows": [
+    {
+      "attempt": 1,
+      "place_id": "fixture:place-1",
+      "place": "Art Institute of Chicago",
+      "disposition": "scheduled",
+      "proposed_date": "2026-12-22",
+      "purpose": "Explore the museum's architecture and art collections",
+      "priority": 1,
+      "duration": {
+        "disposition": "insufficient_basis",
+        "minutes": null,
+        "source": null,
+        "uncertainty": "high",
+        "missing_information": "Visit duration for Art Institute of Chicago"
+      },
+      "reason": "Required place; interests include museums and architecture",
+      "unresolved_needs": [
+        "opening_hours",
+        "price",
+        "route"
+      ],
+      "explanation_categories": [
+        "general lack of visit duration"
+      ],
+      "category_basis": "engineering interpretation of explicit missing_information"
+    },
+    {
+      "attempt": 1,
+      "place_id": "fixture:place-2",
+      "place": "Chicago Architecture Center",
+      "disposition": "scheduled",
+      "proposed_date": "2026-12-23",
+      "purpose": "Learn about Chicago architecture through exhibits and programs",
+      "priority": 1,
+      "duration": {
+        "disposition": "insufficient_basis",
+        "minutes": null,
+        "source": null,
+        "uncertainty": "high",
+        "missing_information": "Visit duration for Chicago Architecture Center"
+      },
+      "reason": "Required place; interests include architecture",
+      "unresolved_needs": [
+        "opening_hours",
+        "price",
+        "route"
+      ],
+      "explanation_categories": [
+        "general lack of visit duration"
+      ],
+      "category_basis": "engineering interpretation of explicit missing_information"
+    },
+    {
+      "attempt": 2,
+      "place_id": "fixture:place-1",
+      "place": "Art Institute of Chicago",
+      "disposition": "scheduled",
+      "proposed_date": "2026-12-22",
+      "purpose": "Explore art museum collection",
+      "priority": 2,
+      "duration": {
+        "disposition": "insufficient_basis",
+        "minutes": null,
+        "source": null,
+        "uncertainty": null,
+        "missing_information": "Visit duration not provided; need estimated time based on interests and museum size"
+      },
+      "reason": "Required place; scheduled on first trip date to allow flexibility",
+      "unresolved_needs": [
+        "opening_hours",
+        "price",
+        "route"
+      ],
+      "explanation_categories": [
+        "visit duration",
+        "interests and museum size"
+      ],
+      "category_basis": "engineering interpretation of explicit missing_information"
+    },
+    {
+      "attempt": 2,
+      "place_id": "fixture:place-2",
+      "place": "Chicago Architecture Center",
+      "disposition": "scheduled",
+      "proposed_date": "2026-12-23",
+      "purpose": "Learn about Chicago architecture",
+      "priority": 2,
+      "duration": {
+        "disposition": "insufficient_basis",
+        "minutes": null,
+        "source": null,
+        "uncertainty": null,
+        "missing_information": "Visit duration not provided; need estimated time for exhibits or tours"
+      },
+      "reason": "Required place; scheduled on second trip date to spread activities",
+      "unresolved_needs": [
+        "opening_hours",
+        "price",
+        "route"
+      ],
+      "explanation_categories": [
+        "visit duration",
+        "exhibits or tours"
+      ],
+      "category_basis": "engineering interpretation of explicit missing_information"
+    },
+    {
+      "attempt": 3,
+      "place_id": "fixture:place-1",
+      "place": "Art Institute of Chicago",
+      "disposition": "scheduled",
+      "proposed_date": "2026-12-22",
+      "purpose": "Explore the museum collection, with emphasis on architecture-related works",
+      "priority": 1,
+      "duration": {
+        "disposition": "insufficient_basis",
+        "minutes": null,
+        "source": null,
+        "uncertainty": null,
+        "missing_information": "Expected visit duration or a reliable duration estimate for the Art Institute of Chicago"
+      },
+      "reason": "Required place and museum interest; date assigned to satisfy the two-date requirement.",
+      "unresolved_needs": [
+        "opening_hours",
+        "price",
+        "route"
+      ],
+      "explanation_categories": [
+        "expected duration or reliable estimate"
+      ],
+      "category_basis": "engineering interpretation of explicit missing_information"
+    },
+    {
+      "attempt": 3,
+      "place_id": "fixture:place-2",
+      "place": "Chicago Architecture Center",
+      "disposition": "scheduled",
+      "proposed_date": "2026-12-23",
+      "purpose": "Visit the architecture center and engage with Chicago architecture exhibits",
+      "priority": 1,
+      "duration": {
+        "disposition": "insufficient_basis",
+        "minutes": null,
+        "source": null,
+        "uncertainty": null,
+        "missing_information": "Expected visit duration or a reliable duration estimate for the Chicago Architecture Center"
+      },
+      "reason": "Required place and architecture interest; date assigned to satisfy the two-date requirement.",
+      "unresolved_needs": [
+        "opening_hours",
+        "price",
+        "route"
+      ],
+      "explanation_categories": [
+        "expected duration or reliable estimate"
+      ],
+      "category_basis": "engineering interpretation of explicit missing_information"
+    }
+  ],
+  "finding": "All six lack a visit duration or estimate; none explicitly requires an official duration.",
+  "limitation": "Explicit output explanations only; no hidden reasoning or causal attribution.",
+  "source_sha256": {
+    "attempt-1.json": "d795c22f703c19cacc21e84482aea43d7b89b0525b77bac9bca3495119829845",
+    "attempt-2.json": "1fd2456650e1bfe37cda6f18c7d7bedbd7d64c71ffc0d0867e34de0ea9a70b27",
+    "attempt-3.json": "565ec87d5fbc26596700c2494ab58593c21609b23f3eb7335511229ad6a9ecac",
+    "manifest.json": "fc64bff8ca76765928a3e64e6cb96a2fa02b1bd39e79fda3fff0a62acbcafa62",
+    "result-1.json": "24b46dfe5f57795d74983436189e5744b59addb331d4f5ab3aff7fcf5f2428d8",
+    "result-2.json": "4d41dcc6c98b396049b2898a3696fe2f0085362981940b2a490059f8aeb582ba",
+    "result-3.json": "9ab3f1da316822819862fa0dd5434926e3150fd54a8a17b1fd1ebd591b5bb154",
+    "summary.json": "25bc5532bbeade209796a9c482e172c53fd7b2aab612c74b60e3bc5d7c6f995b"
+  }
+}

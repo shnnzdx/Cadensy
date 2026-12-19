@@ -6,7 +6,7 @@ from ...domain.trips.probing_defense import (
     feasible_alternative_for_category,
     public_category_for_code,
 )
-from .contracts import ValidationFinding
+from .contracts import FactSourceKind, ValidationFinding
 
 
 def project_validation(report):
@@ -53,6 +53,37 @@ def project_outcome(result, workspace):
     stale = any(f.code in {"STALE_AUTHORIZED_TRIP_FACTS", "STALE_OPTIMIZATION_RESULT"}
                 for f in result.validation.errors)
     draft = result.draft_itinerary
+    semantic_plan = None
+    if (workspace.semantic_planning_enabled and not stale and not workspace.snapshot_stale
+            and workspace.planning_skeleton is not None):
+        days = []
+        for day in workspace.planning_skeleton.days:
+            if not brief or day.day_date not in brief.planned_dates:
+                continue
+            choices = []
+            for intent in day.activity_intents:
+                if not workspace.evidence_store.is_place_eligible(intent.place_id):
+                    continue
+                place = workspace.evidence_by_place_id.get(intent.place_id)
+                if place is None or not place.provenance.verified:
+                    continue
+                choices.append({
+                    "place_id": intent.place_id, "purpose": None if private else redact(intent.purpose),
+                    "priority": intent.priority, "preferred_start_hour": intent.preferred_start_hour,
+                    "preferred_end_hour": intent.preferred_end_hour,
+                    "duration_min": place.duration_min if place.duration_min is not None else intent.estimated_duration_min,
+                    "duration_source": (("user_provided" if place.provenance.source is FactSourceKind.CADENSY_TRIP_STORE else "place_fact")
+                                        if place.duration_min is not None else
+                                        "model_estimate" if intent.estimated_duration_min is not None else "unknown"),
+                    "uncertainty": intent.uncertainty if place.duration_min is None else None,
+                })
+            gaps = []
+            if day.unfilled_slots:
+                gaps.append("unfilled_slots")
+            if any(c["duration_source"] == "unknown" for c in choices):
+                gaps.append("duration_missing")
+            days.append({"date": day.day_date.isoformat(), "activities": choices, "gaps": gaps})
+        semantic_plan = {"days": days, "review_only": True}
     if stale:
         from .contracts import PlannerOutcomeStatus
         result = replace(result, status=PlannerOutcomeStatus.INCOMPLETE,
@@ -68,7 +99,8 @@ def project_outcome(result, workspace):
             tradeoffs=() if private else tuple(map(redact, draft.tradeoffs)))
     # Free-form model text can paraphrase private requirements. Use bounded messages
     # whenever private member data is present.
-    return replace(result, draft_itinerary=draft, validation=project_validation(result.validation),
+    return replace(result, draft_itinerary=draft, semantic_plan=semantic_plan,
+                   validation=project_validation(result.validation),
                    summary=("Candidate itinerary ready for review." if result.status.value == "completed"
                             else "Planning requires further review.") if private and not stale else redact(result.summary),
                    task_plan=tuple(replace(t, content="Planning task" if private else redact(t.content))

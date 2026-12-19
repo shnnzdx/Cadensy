@@ -1,0 +1,22 @@
+{
+  "status": "PASS",
+  "implementation_sha": "c738e9a3babd25219acf1d2308fde33f5917eb5b",
+  "checked_at": "2026-12-18T15:34:00.857079+00:00",
+  "offline_regression_passed": 375,
+  "final_focused_passed": 12,
+  "external_http_and_dns_blocked": true,
+  "pip_check": "PASS",
+  "harness_validate": "PASS",
+  "harness_planner_product_acceptance": "PASS",
+  "checks": [
+    "runtime exact and default-disabled",
+    "sync/async dispatch boundary",
+    "role and endpoint enforcement",
+    "no retries or fallback",
+    "identity invalidation",
+    "timeout, authentication, rate limits",
+    "redaction and checkpoints",
+    "cross-destination cache isolation",
+    "no real model invocation"
+  ]
+}

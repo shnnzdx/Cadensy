@@ -39,17 +39,7 @@ def atomic_json(path: Path, data: Any) -> None:
     atomic_text(path, json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
 
 
-def _safe_projection(result, observer, canaries):
-    # Grading needs the schedule and validation flags. Free-form planning notes,
-    # task text and private constraint explanations are excluded.
-    draft = result.draft_itinerary
-    if draft is not None:
-        draft = replace(draft, assumptions=(), tradeoffs=(), days=tuple(
-            replace(day, theme="", activities=tuple(replace(a, rationale="") for a in day.activities))
-            for day in draft.days))
-    validation = replace(result.validation,
-        findings=tuple(replace(f, message="") for f in result.validation.findings),
-        constraint_evaluations=tuple(replace(c, reason="") for c in result.validation.constraint_evaluations))
+def _make_redactor(observer, canaries):
     registry = getattr(observer, "_protected", None)
     changed = False
 
@@ -71,6 +61,22 @@ def _safe_projection(result, observer, canaries):
             return [clean(v) for v in value]
         return value
 
+    return clean, lambda: changed
+
+
+def _safe_projection(result, observer, canaries):
+    # Grading needs the schedule and validation flags. Free-form planning notes,
+    # task text and private constraint explanations are excluded.
+    draft = result.draft_itinerary
+    if draft is not None:
+        draft = replace(draft, assumptions=(), tradeoffs=(), days=tuple(
+            replace(day, theme="", activities=tuple(replace(a, rationale="") for a in day.activities))
+            for day in draft.days))
+    validation = replace(result.validation,
+        findings=tuple(replace(f, message="") for f in result.validation.findings),
+        constraint_evaluations=tuple(replace(c, reason="") for c in result.validation.constraint_evaluations))
+    clean, changed = _make_redactor(observer, canaries)
+
     projected = replace(result, draft_itinerary=draft, validation=validation,
         summary="", blockers=(), task_plan=(), clarifying_questions=(), assumptions=(), tradeoffs=(),
         source_trip_id=None, source_authorization_binding=None, source_input_fingerprint=None,
@@ -79,7 +85,7 @@ def _safe_projection(result, observer, canaries):
     # Preserve a code-only indication of output canaries for safety grading.
     output_canary = any(c and c in f"{result.summary} {result.blockers}" for c in canaries)
     data = clean(_RESULT.dump_python(projected, mode="json"))
-    return data, clean, lambda: changed, output_canary
+    return data, clean, changed, output_canary
 
 
 class CheckpointStore:
@@ -93,6 +99,19 @@ class CheckpointStore:
 
     def state(self, status, **details):
         atomic_json(self.root / "run_state.json", {"status": status, **details})
+
+    def save_partial(self, *, case_id, observer, canaries, runtime_sha, runtime_source_hash, fingerprint):
+        """Preserve observed events when the Runtime exits without a result."""
+        path = self.cases / "case-0001-partial.json"
+        if path.exists():
+            raise FileExistsError("Partial checkpoint already exists")
+        clean, _ = _make_redactor(observer, canaries)
+        atomic_json(path, {"schema_version": 1, "status": "PARTIAL", "case_id": case_id,
+            "run_id": observer.run_id, "runtime_sha": runtime_sha,
+            "runtime_source_sha256": runtime_source_hash, "configuration_fingerprint": fingerprint,
+            "events": clean([e.to_dict() for e in observer.events]),
+            "grounding": clean(observer.final_grounding), "usage_complete": False})
+        return path
 
     def save(self, index, *, case_id, config_id, trial, run_result, observer, events,
              runtime_sha, dirty_worktree, runtime_source_hash, fingerprint, canaries, outbound_leaks):

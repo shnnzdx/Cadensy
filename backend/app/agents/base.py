@@ -45,6 +45,7 @@ load_dotenv(BACKEND_ROOT / ".env", override=False)
 DEEPSEEK_THINKING = os.getenv("DEEPSEEK_THINKING", "disabled")
 
 DEEPSEEK_PROVIDER = "deepseek"
+DEEPSEEK_FLASH_MODEL = "deepseek-flash"
 APPROVED_DEEPSEEK_MODELS = frozenset(
     {"deepseek-flash", "deepseek-v4-flash", "deepseek-v4-pro"}
 )
@@ -118,18 +119,24 @@ def _deepseek_provider() -> ProviderConfig:
     api_key = _clean_env("DEEPSEEK_API_KEY")
     base_url = _clean_env("DEEPSEEK_BASE_URL")
     model = _clean_env("DEEPSEEK_MODEL")
+    # DeepSeek's retired Flash names resolve to the canonical Flash endpoint.
+    # Preserve explicit model identifiers for other compatible endpoints.
+    if (not base_url or base_url.rstrip("/") == "https://api.deepseek.com") and model in {
+        "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"
+    }:
+        model = DEEPSEEK_FLASH_MODEL
     if api_key or base_url or model:
         return ProviderConfig(
             name=DEEPSEEK_PROVIDER,
             api_key=api_key,
             base_url=base_url or "https://api.deepseek.com",
-            model=model or "deepseek-v4-flash",
+            model=model or DEEPSEEK_FLASH_MODEL,
         )
     return ProviderConfig(
         name=DEEPSEEK_PROVIDER,
         api_key=None,
         base_url="https://api.deepseek.com",
-        model="deepseek-v4-flash",
+        model=DEEPSEEK_FLASH_MODEL,
     )
 
 

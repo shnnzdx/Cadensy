@@ -12,7 +12,7 @@ import math
 import time
 import threading
 from functools import lru_cache
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from enum import Enum
 from typing import Callable, Mapping
@@ -57,6 +57,13 @@ class OptimizationProblem:
     group_aware: bool = True
     repair_bounds: RepairBounds | None = None
 
+    def __post_init__(self):
+        if self.evidence_store is not None and self.evidence_store.invalidated_place_ids:
+            eligible = self.evidence_store.is_place_eligible
+            object.__setattr__(self, "places", {k: p for k, p in self.places.items() if eligible(k)})
+            object.__setattr__(self, "routes", {k: r for k, r in self.routes.items()
+                               if eligible(r.origin_place_id) and eligible(r.destination_place_id)})
+
     @property
     def fingerprint(self) -> str:
         # A run-local revision token: source facts, route evidence, Plan revision,
@@ -66,6 +73,8 @@ class OptimizationProblem:
         payload = repr((self.brief, tuple(sorted(self.places.items())),
                         tuple(sorted(self.routes.items())), self.skeleton,
                         tuple(sorted(self.decisions.items())), fact_rows, self.group_aware))
+        if facts is not None and facts.invalidated_place_ids:
+            payload += repr(tuple(sorted(facts.invalidated_place_ids)))
         if self.repair_bounds is not None:
             payload += repr(self.repair_bounds)
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:20]
@@ -261,10 +270,6 @@ def _options(problem: OptimizationProblem, should_stop: Callable[[], bool] = lam
             if diets and not diets <= {t.casefold() for t in place.dietary_tags}:
                 gaps.append(f"dietary:{pid}")
                 continue
-        duration = place.duration_min
-        if duration is None or duration <= 0:
-            gaps.append(f"duration:{pid}")
-            continue  # zero or assumed duration cannot certify a schedule
         if problem.group_aware and group.known_profiles(problem.brief):
             interest_bonus = 0
         elif soft_selections:
@@ -278,6 +283,23 @@ def _options(problem: OptimizationProblem, should_stop: Callable[[], bool] = lam
         elif problem.decisions.get(pid) == "shortlisted":
             base_score += 120
         for day_index, day_date in enumerate(dates, 1):
+            if problem.skeleton and any(i.place_id == pid for d in problem.skeleton.days
+                                        for i in d.activity_intents) and not any(
+                    d.day_date == day_date and any(i.place_id == pid for i in d.activity_intents)
+                    for d in problem.skeleton.days):
+                continue
+            intent = next((i for d in (problem.skeleton.days if problem.skeleton else ())
+                           if d.day_date == day_date for i in d.activity_intents
+                           if i.place_id == pid), None)
+            duration = place.duration_min
+            if (duration is None and intent and intent.duration_source == "model_estimate"
+                    and type(intent.estimated_duration_min) is int
+                    and 15 <= intent.estimated_duration_min <= 480
+                    and intent.uncertainty in {"low", "medium", "high"}):
+                duration = intent.estimated_duration_min
+            if duration is None or duration <= 0:
+                gaps.append(f"duration:{pid}")
+                continue
             if any(hc.kind == "date_range" and
                    ((hc.params.get("start") and day_date < date.fromisoformat(str(hc.params["start"]))) or
                     (hc.params.get("end") and day_date > date.fromisoformat(str(hc.params["end"]))))
@@ -330,6 +352,9 @@ def _options(problem: OptimizationProblem, should_stop: Callable[[], bool] = lam
                 gaps.append(f"opening_hours:{pid}:{day_date.isoformat()}")
             anchor_targets = [target for _, anchor_start, anchor_end in anchors_by_day.get(day_index, ())
                               for target in (anchor_start - duration, anchor_end)]
+            if intent and intent.preferred_start_hour is not None and intent.preferred_end_hour is not None:
+                anchor_targets.extend((round(intent.preferred_start_hour * 60),
+                                       round(intent.preferred_end_hour * 60) - duration))
             if problem.repair_bounds:
                 anchor_targets.extend(r[2] for r in problem.repair_bounds.original
                                       if r[0] == pid and r[1] == day_index)
@@ -342,6 +367,13 @@ def _options(problem: OptimizationProblem, should_stop: Callable[[], bool] = lam
                 if should_stop():
                     return options, sorted(set(gaps))
                 score = base_score + (30 if intended else 0)
+                if intent:
+                    score += 20 * intent.priority
+                    if (intent.preferred_start_hour is not None
+                            and intent.preferred_end_hour is not None):
+                        if (minute / 60 >= intent.preferred_start_hour
+                                and (minute + duration) / 60 <= intent.preferred_end_hour):
+                            score += 80
                 flexible_weights = (group.weighted_flexible(problem.brief) if problem.group_aware
                                     else tuple((f, 35) for f in problem.brief.flexible_constraints))
                 for flexible, weight in flexible_weights:
@@ -794,6 +826,8 @@ def _solve(problem: OptimizationProblem, options: list[_Option],
 
 def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None = None,
                        deadline_seconds: float = 2.0, cancel_event: object | None = None) -> OptimizationResult:
+    if problem.evidence_store is not None and problem.evidence_store.invalidated_place_ids:
+        problem = replace(problem)
     started = time.monotonic()
     deadline_at = started + max(0.0, deadline_seconds)
     def stopped() -> bool:
@@ -818,7 +852,6 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
                                   len(problem.places), 0, (), tuple(anchor_blockers))
     options, gaps = _options(problem, should_stop=stopped)
     if problem.repair_bounds:
-        from dataclasses import replace
         bounds = problem.repair_bounds
         frozen = {r[0]: r for r in bounds.frozen}
         original = {r[0]: r for r in bounds.original}
@@ -929,6 +962,13 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
     draft = reproject_draft_with_effective_facts(draft=raw, brief=problem.brief,
                                                  verified_places=problem.places,
                                                  evidence_store=problem.evidence_store)
+    if problem.skeleton:
+        intents = {(d.day_date, i.place_id): i for d in problem.skeleton.days for i in d.activity_intents}
+        draft = replace(draft, days=tuple(replace(day, activities=tuple(
+            replace(a, duration_source="model_estimate", duration_uncertainty=i.uncertainty)
+            if problem.places[a.place_id].duration_min is None
+            and (i := intents.get((day.day_date, a.place_id))) is not None else a
+            for a in day.activities)) for day in draft.days))
     selected_ids = {o.place_id for o in chosen}
     active_gaps = [gap for gap in gaps if gap == "solver_option_limit" or any(
         f":{pid}" in gap for pid in selected_ids)]
