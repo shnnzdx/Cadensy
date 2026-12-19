@@ -2,13 +2,17 @@
 
 [Planner archive](../README.md) · [Design](../PLANNER_AGENT_DESIGN.md) · [Architect handoff](../HANDOFF.md)
 
-## Next implementation
+## Current evaluation
 
-[PA-05G.3.1 — Real provider integration and end-to-end readiness](pa05g3-real-provider-integration.md) · Offline integration & preflight complete; PA-05G.3.2 live run awaits separate Owner authorization.
+[PA-05G.3.2 — Three-city live evaluation](pa05g3-real-provider-integration.md) · One Owner-authorized attempt. Check the execution record before launch.
+
+## Completed integration and selection work
+
+[PA-05G.3.1 — Provider integration](pa05g3-real-provider-integration.md) · [Merged in #174](https://github.com/shnnzdx/Cadensy/pull/174) with an offline three-city preflight.
 
 [PA-05G.2.1–G.2.4 — Candidate discovery, semantic selection, and draft experience](pa05g2-discovery-and-shortlisting.md) · Completed through G.2.4. See the [decision record](../decisions/05c-discovery.md).
 
-## Latest completed evaluation
+## Earlier real-model evaluation
 
 [PA-05G.1 and G.1.1](../../../application_docs/tasks/pa05g1-real-model-draft-first/README.md) · [Evidence and limits](../EVALUATION_EVIDENCE.md) · [Decision history](../decisions/README.md)
 

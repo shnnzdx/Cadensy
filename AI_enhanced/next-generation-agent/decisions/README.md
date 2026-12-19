@@ -1,6 +1,6 @@
 # Planner engineering decisions
 
-[Planner home](../README.md) · [Design](../PLANNER_AGENT_DESIGN.md) · [Evidence](../EVALUATION_EVIDENCE.md) · [Next task](../tasks/pa05g2-discovery-and-shortlisting.md)
+[Planner home](../README.md) · [Design](../PLANNER_AGENT_DESIGN.md) · [Evidence](../EVALUATION_EVIDENCE.md) · [Current evaluation](../tasks/pa05g3-real-provider-integration.md)
 
 These architecture decision records (ADRs) explain the choices that still shape the first release. Entries through G.1.1 are retrospective summaries of the linked phase records. The G.2 entry records a direction to test. Earlier experiments and superseded proposals remain in the phase archive.
 
@@ -13,7 +13,7 @@ These architecture decision records (ADRs) explain the choices that still shape 
 | PA-04 | [How do retries and concurrent edits stay safe?](04-publication-and-lifecycle.md) | Controlled product path |
 | PA-05E/F | [When is an incomplete draft useful?](05a-editable-drafts.md) | Opt-in draft path |
 | PA-05 through G.1.1 | [How did we distinguish a model failure from a graph limit?](05b-evaluation.md) | Observed and hardened |
-| PA-05G.2 | [Who should choose additional experiences?](05c-discovery.md) | Accepted for evaluation |
+| PA-05G.2 | [Who should choose additional experiences?](05c-discovery.md) | Implemented behind an opt-in flag |
 
 ## How to explain a decision
 

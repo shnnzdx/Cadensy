@@ -8,11 +8,11 @@
 
 Give travelers an editable starting point, including a useful suggestion they might have missed. Protect their commitments and make unresolved facts visible.
 
-**Current baseline.** [#139](https://github.com/shnnzdx/Cadensy/pull/139) and [#167](https://github.com/shnnzdx/Cadensy/pull/167) have merged. Three real-model cases reached provisional drafts with frozen travel providers. All remained incomplete. The experimental path stays off by default.
+**Current baseline.** The Planner can discover candidates, select experiences and schedule an editable draft. [PR #174](https://github.com/shnnzdx/Cadensy/pull/174) integrated Geoapify discovery and routing. The three-city preflight used mocked HTTP responses. The experimental path stays off by default.
 
-**Next decision.** Test program-controlled retrieval, model-led experience selection and deterministic scheduling. Compare the model with a geographic and interest baseline before expanding the runtime.
+**Next decision.** Review one authorized DeepSeek and Geoapify run for itinerary quality, route coverage, time and cost before deciding on frontend integration.
 
-[Engineering decisions 00–05](decisions/README.md) · [Beta delivery criteria](PLANNER_AGENT_DESIGN.md#planner-beta) · [G.2.1 work plan](tasks/pa05g2-discovery-and-shortlisting.md) · [Evidence](EVALUATION_EVIDENCE.md)
+[Engineering decisions 00–05](decisions/README.md) · [Beta delivery criteria](PLANNER_AGENT_DESIGN.md#planner-beta) · [G.3.2 evaluation](tasks/pa05g3-real-provider-integration.md) · [Evidence](EVALUATION_EVIDENCE.md)
 
 ## Phase records
 
@@ -38,7 +38,8 @@ Give travelers an editable starting point, including a useful suggestion they mi
 | PA-05E — Editable first drafts | [Decision](PLANNER_AGENT_DESIGN.md#draft-first-refine-later) · [Evidence](EVALUATION_EVIDENCE.md) | [PA-05E.4.2](tasks/pa05e42-duration-decision-ablation.md) screened |
 | PA-05F — Controlled drafting | [Draft decision](decisions/05a-editable-drafts.md) | [#139](https://github.com/shnnzdx/Cadensy/pull/139), merged |
 | PA-05G.1 and G.1.1 — Real-model evaluation and hardening | [Engineering record](../../application_docs/tasks/pa05g1-real-model-draft-first/README.md) | [#167](https://github.com/shnnzdx/Cadensy/pull/167), merged |
-| PA-05G.2 — Discovery and experience design | [Scope](tasks/pa05g2-discovery-and-shortlisting.md) | Accepted direction, experiments pending |
+| PA-05G.2 — Discovery and experience design | [Scope](tasks/pa05g2-discovery-and-shortlisting.md) | [#170](https://github.com/shnnzdx/Cadensy/pull/170) through [#173](https://github.com/shnnzdx/Cadensy/pull/173), merged |
+| PA-05G.3 — Provider integration and live validation | [Task and limits](tasks/pa05g3-real-provider-integration.md) | [#174](https://github.com/shnnzdx/Cadensy/pull/174) merged · offline preflight complete |
 
 [Planner task records and acceptance evidence](tasks/README.md) · [Evaluation evidence index](EVALUATION_EVIDENCE.md) · [Architect continuation](HANDOFF.md)
 
