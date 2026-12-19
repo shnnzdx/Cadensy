@@ -2,6 +2,12 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
+## Current handoff · PA-05G.3.5 offline duration resolution
+
+Discovery-enabled planning resolves known, model and conservative category durations before scheduling. Estimates remain editable and independently checked. The [task record](tasks/pa05g3-real-provider-integration.md#pa-05g35-offline-duration-resolution) and [decision](decisions/05e-duration-provenance.md) describe the limits.
+
+The reconstructed public G.3.4 projections lack specific category tags. Model estimates enabled three provisional drafts; category-only replay could not safely classify those visits. Separate synthetic controls verified fallback and partial drafting. Keep production defaults disabled. The G.3.4 authorization remains consumed and any live validation requires separate Owner approval.
+
 ## Current handoff · PA-05G.3.4 live revalidation
 
 The authorized one-shot run at `490b2a2b7a59c35591557ecbadc343c03aa84d7f` is consumed. All three cities returned valid compact skeletons, and none installed a draft. The recorded intents omitted all duration estimates. See the [live review](../../backend/evals/reports/pa05g3_4_compact_live_v1/review.md) and [task decision](tasks/pa05g3-real-provider-integration.md#pa-05g34-live-revalidation).

@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from datetime import date
 from math import asin, cos, isfinite, radians, sin, sqrt
 from typing import TYPE_CHECKING
+from .duration_resolution import resolve_duration
 
 from .contracts import (
     ConstraintEvaluation,
@@ -381,20 +382,25 @@ def validate_draft_itinerary(
                     )
                 )
 
-            if act.duration_source == "model_estimate":
+            if act.duration_source in {"model_estimate", "category_estimate"}:
                 intent = next((i for d in (planning_skeleton.days if planning_skeleton else ())
                                if d.day_date == day.day_date for i in d.activity_intents
                                if i.place_id == act.place_id), None)
-                if (evidence.duration_min is not None or getattr(evidence, "duration_type", "unknown") == "fixed"
-                        or intent is None
-                        or intent.duration_source != "model_estimate"
-                        or type(act.duration_min) is not int or not 15 <= act.duration_min <= 480
-                        or act.duration_min != intent.estimated_duration_min
-                        or act.duration_uncertainty not in {"low", "medium", "high"}
-                        or act.duration_uncertainty != intent.uncertainty):
+                resolution = resolve_duration(evidence, intent)
+                if (resolution is None or resolution.source != act.duration_source
+                        or resolution.minutes != act.duration_min
+                        or resolution.uncertainty != act.duration_uncertainty):
                     findings.append(ValidationFinding(
                         code="INVALID_DURATION_ESTIMATE", severity=ValidationSeverity.ERROR,
                         message="The proposed duration estimate lacks matching current intent.",
+                        day_index=day.day_index, place_id=act.place_id))
+            elif act.duration_source in {"place_fact", "user_provided"}:
+                resolution = resolve_duration(evidence)
+                if (resolution is None or resolution.source != act.duration_source
+                        or resolution.minutes != act.duration_min):
+                    findings.append(ValidationFinding(
+                        code="CONFLICTING_DURATION_FACT", severity=ValidationSeverity.ERROR,
+                        message="The proposed duration conflicts with the current place duration.",
                         day_index=day.day_index, place_id=act.place_id))
             duration_min = (
                 act.duration_min

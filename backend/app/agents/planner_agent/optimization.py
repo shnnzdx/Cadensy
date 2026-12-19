@@ -24,6 +24,7 @@ from .contracts import (
     route_evidence_applies,
 )
 from .effective_facts import resolve_effective_activity_facts, reproject_draft_with_effective_facts
+from .duration_resolution import resolve_duration
 from .opening_hours import evaluate_opening_hours
 from .contracts import OpeningHoursStatus
 from . import group_intelligence as group
@@ -56,6 +57,7 @@ class OptimizationProblem:
     evidence_store: object | None = None
     group_aware: bool = True
     repair_bounds: RepairBounds | None = None
+    category_estimates_enabled: bool = False
 
     def __post_init__(self):
         if self.evidence_store is not None and self.evidence_store.invalidated_place_ids:
@@ -380,13 +382,8 @@ def _options(problem: OptimizationProblem, should_stop: Callable[[], bool] = lam
             intent = next((i for d in (problem.skeleton.days if problem.skeleton else ())
                            if d.day_date == day_date for i in d.activity_intents
                            if i.place_id == pid), None)
-            duration = place.duration_min
-            if (duration is None and getattr(place, "duration_type", "unknown") != "fixed"
-                    and intent and intent.duration_source == "model_estimate"
-                    and type(intent.estimated_duration_min) is int
-                    and 15 <= intent.estimated_duration_min <= 480
-                    and intent.uncertainty in {"low", "medium", "high"}):
-                duration = intent.estimated_duration_min
+            resolution = resolve_duration(place, intent, allow_category=problem.category_estimates_enabled)
+            duration = resolution.minutes if resolution else None
             if duration is None or duration <= 0:
                 gaps.append(f"duration:{pid}")
                 continue
@@ -1088,9 +1085,10 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
     if problem.skeleton:
         intents = {(d.day_date, i.place_id): i for d in problem.skeleton.days for i in d.activity_intents}
         draft = replace(draft, days=tuple(replace(day, activities=tuple(
-            replace(a, duration_source="model_estimate", duration_uncertainty=i.uncertainty)
-            if problem.places[a.place_id].duration_min is None
-            and (i := intents.get((day.day_date, a.place_id))) is not None else a
+            replace(a, duration_source=r.source, duration_uncertainty=r.uncertainty)
+            if (r := resolve_duration(problem.places[a.place_id], intents.get((day.day_date, a.place_id)),
+                                      allow_category=problem.category_estimates_enabled))
+            is not None else a
             for a in day.activities)) for day in draft.days))
     selected_ids = {o.place_id for o in chosen}
     omitted_optional: list[tuple[str, str]] = []

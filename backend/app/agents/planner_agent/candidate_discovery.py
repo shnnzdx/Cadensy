@@ -30,6 +30,7 @@ from .contracts import (
     TripPlanningBrief,
 )
 from .entity_resolution import _IDENTITY_HINT_TOLERANCE_KM, _identity_text
+from .duration_resolution import category_duration, fixed_duration
 from .experience_semantics import (
     GENERAL_FAMILIES,
     evaluate_selection_match,
@@ -889,6 +890,15 @@ def format_compact_discovery_context(
     def _redact_text(text: str) -> str:
         return protected_registry.redact(text) if protected_registry is not None else text
 
+    def duration_guidance(place):
+        if place is None or place.duration_min is not None:
+            return "use_known_duration"
+        if fixed_duration(place):
+            return "fixed_duration_unknown"
+        if category_duration(place) is not None or place.duration_type == "self_paced":
+            return "recommend_editable_duration"
+        return "unknown"
+
     anchors_out = [
         {
             "place_id": a.place_id,
@@ -896,6 +906,7 @@ def format_compact_discovery_context(
             "category": a.category,
             "duration_min": a.duration_min,
             "duration_type": getattr(a, "duration_type", "unknown"),
+            "duration_guidance": duration_guidance(a),
             "uncertainties": list(a.unknown_fields),
         }
         for a in required_anchors
@@ -928,6 +939,7 @@ def format_compact_discovery_context(
             "anchor_distance_km": c.anchor_distance_km,
             "duration_min": c.duration_min,
             "duration_type": c.duration_type,
+            "duration_guidance": duration_guidance(discovery.eligible_places.get(c.place_id)),
             "uncertainties": list(c.uncertainties),
         }
         if not neutral_exposure:

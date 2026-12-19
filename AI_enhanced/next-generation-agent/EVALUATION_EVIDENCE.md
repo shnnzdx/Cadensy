@@ -1,5 +1,11 @@
 # Planner evaluation evidence index
 
+## PA-05G.3.5 · Offline duration resolution
+
+[Summary and progression events](../../backend/evals/reports/pa05g3_5_duration_offline/summary.json) · [Itineraries](../../backend/evals/reports/pa05g3_5_duration_offline/itineraries.md) · [Replay](../../backend/evals/planner/pa05g35_duration_eval.py) · [Regression tests](../../backend/tests/test_pa05g35_duration_resolution.py)
+
+The three reconstructed public selections reproduce missing-duration deferral. Scripted model estimates install three provisional drafts and exercise mocked routing. The retained primary categories are too broad for safe fallback, so the category-only arm remains unresolved. Fictional fixed and mixed controls exercise fallback and partial drafts. Coordinates, routes and model responses are simulated. No live requests or paid calls were made.
+
 ## PA-05G.3.4 · One-shot compact revalidation
 
 [Live review](../../backend/evals/reports/pa05g3_4_compact_live_v1/review.md) · [Summary](../../backend/evals/reports/pa05g3_4_compact_live_v1/summary.json) · [One-shot marker](../../backend/evals/reports/pa05g3_4_compact_live_v1/live_started.json) · [Frozen manifest](../../backend/evals/reports/pa05g3_4_compact_preflight_v1/frozen_manifest.json) · [Configuration comparison](../../backend/evals/reports/pa05g3_4_compact_preflight_v1/configuration_diff.json) · [Offline preflight](../../backend/evals/reports/pa05g3_4_compact_preflight_v1/summary.json)

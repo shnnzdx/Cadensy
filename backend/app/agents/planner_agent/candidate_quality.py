@@ -42,7 +42,7 @@ def experience(problem, draft):
                 rest += a.duration_min or 0
             elif intent and intent.purpose.strip().casefold() in {"flexible exploration", "free exploration"}:
                 exploration += a.duration_min or 0
-            estimates += a.duration_source == "model_estimate"
+            estimates += a.duration_source in {"model_estimate", "category_estimate"}
         for a, b in zip(acts, acts[1:]):
             gap = max(0, round((b.start_hour - a.start_hour) * 60 - (a.duration_min or 0)))
             gaps += gap

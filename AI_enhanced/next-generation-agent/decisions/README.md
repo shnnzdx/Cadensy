@@ -15,6 +15,7 @@ These architecture decision records (ADRs) explain the choices that still shape 
 | PA-05 through G.1.1 | [How did we distinguish a model failure from a graph limit?](05b-evaluation.md) | Observed and hardened |
 | PA-05G.2 | [Who should choose additional experiences?](05c-discovery.md) | Implemented behind an opt-in flag |
 | PA-05G.3.3 | [How should the model identify places?](05d-compact-semantic-contract.md) | Implemented for discovery planning |
+| PA-05G.3.5 | [How should planning resolve visit duration?](05e-duration-provenance.md) | Implemented for discovery planning |
 
 ## How to explain a decision
 

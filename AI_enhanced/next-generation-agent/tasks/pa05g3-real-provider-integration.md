@@ -4,6 +4,16 @@
 
 **G.3.1 merged in [#174](https://github.com/shnnzdx/Cadensy/pull/174).** The offline preflight used real adapters with mocked HTTP responses. It made zero live requests and incurred no provider charges.
 
+## PA-05G.3.5 offline duration resolution
+
+The [offline replay](../../../backend/evals/reports/pa05g3_5_duration_offline/summary.json) uses the public G.3.4 selections and primary categories. Discovery projections are frozen, and coordinates, routes and model responses are reconstructed. Raw historical tool arguments and progression events were unavailable.
+
+The first reproduced blocker was zero supported durations after placement. The model-estimate arm installed provisional drafts in all three cities, with 3, 3 and 4 verified mocked route legs. The category-only arm could not safely infer specific venue types from the retained broad categories. Fictional controls verified fixed-duration deferral and mixed-source partial drafting with genuine unfilled needs. See the [itineraries](../../../backend/evals/reports/pa05g3_5_duration_offline/itineraries.md) and [duration decision](../decisions/05e-duration-provenance.md).
+
+The existing discovery path now supplies source-aware readiness and bounded feedback. Missing official lengths remain unknown. Opening hours, prices and availability are not inferred. Production experimental defaults and the three-call budget remain unchanged. Live validation requires separate authorization.
+
+Previously the tool could return `skeleton_updated` without `draft_status` when no draft existed. The revised tool reports the reason and approved short references. The fixed-duration control returned `{"installed":false,"reason":"missing_fixed_duration","affected_refs":["P01","P02"],"next_action":"report_unresolved"}`. A repairable placement or explicitly self-paced duration can receive one bounded repair suggestion. An installed or preserved draft retains its status.
+
 ## PA-05G.3.4 live revalidation
 
 The Owner authorized one sequential three-city run. Execution used commit `490b2a2b7a59c35591557ecbadc343c03aa84d7f` after the [offline preflight](../../../backend/evals/reports/pa05g3_4_compact_preflight_v1/summary.json) and [manifest verification](../../../backend/evals/reports/pa05g3_4_compact_preflight_v1/frozen_manifest.json). The configuration digest is `54ed6da94619968b4ad8b41c4d408a40a6842f721468676d66daf68b04d29f65`. The [configuration comparison](../../../backend/evals/reports/pa05g3_4_compact_preflight_v1/configuration_diff.json) records no unexpected drift from G.3.2. Runtime and evaluation fingerprints, phase and target directory changed as expected.

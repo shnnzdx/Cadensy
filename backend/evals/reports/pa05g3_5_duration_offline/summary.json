@@ -1,0 +1,2509 @@
+{
+  "mode": "offline_reconstructed",
+  "limitations": [
+    "Frozen public shortlist and selections; discovery ranking is not replayed.",
+    "Coordinates, routes, model calls and model estimates are simulated.",
+    "Only recorded primary categories are retained. Missing tags and facts are not inferred.",
+    "A disables category fallback to reproduce legacy duration behavior; feedback uses the revised code."
+  ],
+  "cases": {
+    "G31-A": {
+      "A": {
+        "proposed": 6,
+        "model_duration_count": 0,
+        "category_duration_count": 0,
+        "trusted_duration_count": 0,
+        "unresolved_duration_count": 6,
+        "required_anchor_count": 2,
+        "required_anchors_proposed": 2,
+        "required_anchors_preserved": false,
+        "readiness": {
+          "kind": "readiness",
+          "turn": 2,
+          "elapsed_ms": 122,
+          "eligible": 6,
+          "placed": 6,
+          "supported": 0,
+          "missing_placement": 0,
+          "missing_duration": 6,
+          "missing_fixed": 0,
+          "duration_sources": {}
+        },
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "elapsed_ms": 31,
+            "eligible": 2,
+            "placed": 0,
+            "supported": 0,
+            "missing_placement": 2,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "elapsed_ms": 31,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "elapsed_ms": 100,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 6,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 1,
+            "elapsed_ms": 100,
+            "reason": "duration_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 2,
+            "elapsed_ms": 122,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 6,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          }
+        ],
+        "model_visible_feedback": [
+          {
+            "status": "skeleton_updated",
+            "draft_status": {
+              "installed": false,
+              "reason": "external_evidence_gap",
+              "affected_refs": [
+                "P01",
+                "P02",
+                "P03",
+                "P06",
+                "P07",
+                "P11"
+              ],
+              "next_action": "report_unresolved"
+            }
+          },
+          {
+            "status": "skeleton_updated",
+            "draft_status": {
+              "installed": false,
+              "reason": "external_evidence_gap",
+              "affected_refs": [
+                "P01",
+                "P02",
+                "P03",
+                "P06",
+                "P07",
+                "P11"
+              ],
+              "next_action": "report_unresolved"
+            }
+          }
+        ],
+        "installed": false,
+        "first_draft_turn": null,
+        "simulated_model_calls": 3,
+        "route_queries": 0,
+        "verified_route_legs": 0,
+        "unresolved_route_legs": 0,
+        "privacy_violations": 0,
+        "blocked_request_count": 0,
+        "validation_findings": [
+          "MISSING_DRAFT"
+        ],
+        "validation_valid": false,
+        "outcome_tier": "semantic_proposal",
+        "outcome": "incomplete",
+        "itinerary": [],
+        "planning_notes": [
+          {
+            "day_date": "2027-05-15",
+            "free": [
+              {
+                "kind": "meal_open",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": null
+              },
+              {
+                "kind": "buffer",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": null
+              }
+            ],
+            "unfilled": []
+          },
+          {
+            "day_date": "2027-05-16",
+            "free": [
+              {
+                "kind": "meal_open",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": null
+              },
+              {
+                "kind": "flexible_exploration",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": null
+              }
+            ],
+            "unfilled": []
+          }
+        ]
+      },
+      "B": {
+        "proposed": 6,
+        "model_duration_count": 6,
+        "category_duration_count": 0,
+        "trusted_duration_count": 0,
+        "unresolved_duration_count": 0,
+        "required_anchor_count": 2,
+        "required_anchors_proposed": 2,
+        "required_anchors_preserved": true,
+        "readiness": {
+          "kind": "readiness",
+          "turn": 1,
+          "elapsed_ms": 64,
+          "eligible": 6,
+          "placed": 6,
+          "supported": 6,
+          "missing_placement": 0,
+          "missing_duration": 0,
+          "missing_fixed": 0,
+          "duration_sources": {
+            "model_estimate": 6
+          }
+        },
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "elapsed_ms": 25,
+            "eligible": 2,
+            "placed": 0,
+            "supported": 0,
+            "missing_placement": 2,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "elapsed_ms": 25,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "elapsed_ms": 53,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 6,
+            "missing_placement": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {
+              "model_estimate": 6
+            }
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 1,
+            "elapsed_ms": 54,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 59,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 60,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 1,
+            "elapsed_ms": 61,
+            "origin": "program",
+            "valid": false,
+            "reason": "initial_candidate",
+            "replaced": false
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "elapsed_ms": 61,
+            "gap_kind": "opening_hours",
+            "reason": "required_hours_missing",
+            "priority": 0
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "elapsed_ms": 61,
+            "gap_kind": "opening_hours",
+            "status": "research_unavailable"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "elapsed_ms": 61,
+            "gap_kind": "opening_hours",
+            "reason": "required_hours_missing",
+            "priority": 0
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "elapsed_ms": 61,
+            "gap_kind": "opening_hours",
+            "status": "blocked"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "elapsed_ms": 61,
+            "gap_kind": "route",
+            "reason": "adjacent_route_missing",
+            "priority": 1
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "elapsed_ms": 62,
+            "gap_kind": "route",
+            "status": "resolved"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "elapsed_ms": 62,
+            "gap_kind": "route",
+            "reason": "adjacent_route_missing",
+            "priority": 1
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "elapsed_ms": 62,
+            "gap_kind": "route",
+            "status": "resolved"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "elapsed_ms": 62,
+            "gap_kind": "route",
+            "reason": "adjacent_route_missing",
+            "priority": 1
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "elapsed_ms": 63,
+            "gap_kind": "route",
+            "status": "resolved"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "elapsed_ms": 63,
+            "gap_kind": "price",
+            "reason": "required_price_missing",
+            "priority": 2
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "elapsed_ms": 63,
+            "gap_kind": "price",
+            "status": "research_unavailable"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "elapsed_ms": 63,
+            "gap_kind": "price",
+            "reason": "required_price_missing",
+            "priority": 2
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "elapsed_ms": 63,
+            "gap_kind": "price",
+            "status": "blocked"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "elapsed_ms": 64,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 6,
+            "missing_placement": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {
+              "model_estimate": 6
+            }
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 64,
+            "valid": false
+          },
+          {
+            "kind": "revalidation",
+            "turn": 1,
+            "elapsed_ms": 64,
+            "valid": false
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 1,
+            "elapsed_ms": 64,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 69,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 70,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 71,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 1,
+            "elapsed_ms": 72,
+            "origin": "program",
+            "valid": false,
+            "reason": "better_task_coverage",
+            "replaced": true
+          }
+        ],
+        "model_visible_feedback": [],
+        "installed": true,
+        "first_draft_turn": 1,
+        "simulated_model_calls": 1,
+        "route_queries": 3,
+        "verified_route_legs": 3,
+        "unresolved_route_legs": 0,
+        "privacy_violations": 0,
+        "blocked_request_count": 0,
+        "validation_findings": [
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "REQUIRED_CONSTRAINT_REVIEW"
+        ],
+        "validation_valid": false,
+        "outcome_tier": "provisional_draft",
+        "outcome": "incomplete",
+        "itinerary": [
+          {
+            "day_date": "2027-05-15",
+            "start": "09:00",
+            "end": "10:15",
+            "place_id": "geoapify:5146881c4599e755c059f32d6c2ffdf04440f00101f901abba29010000000092030a4772616e74205061726b",
+            "name": "Grant Park",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit Grant Park",
+            "incoming_mode": null,
+            "route_status": "first_stop",
+            "incoming_walk": "first_stop",
+            "unknown_fields": [
+              "price",
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-05-15",
+            "start": "14:00",
+            "end": "15:15",
+            "place_id": "geoapify:514044b467e0e755c059f4328ae596f04440f00101f901d28a1c0000000000c0020192031c5468652041727420496e73746974757465206f66204368696361676f",
+            "name": "The Art Institute of Chicago",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit The Art Institute of Chicago",
+            "incoming_mode": "walk",
+            "route_status": "verified",
+            "incoming_walk": "27 min walk (verified)",
+            "unknown_fields": [
+              "price",
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-05-15",
+            "start": "18:30",
+            "end": "19:45",
+            "place_id": "geoapify:51024dbb91ebe755c059b2c92fe5d7f04440f00101f901ce2030000000000092030e43726f776e20466f756e7461696e",
+            "name": "Crown Fountain",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit Crown Fountain",
+            "incoming_mode": "walk",
+            "route_status": "verified",
+            "incoming_walk": "18 min walk (verified)",
+            "unknown_fields": [
+              "price",
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-05-16",
+            "start": "09:00",
+            "end": "10:15",
+            "place_id": "geoapify:518fc29a6fe9e755c059b575cb69aaf14440f00103f90102bee57e01000000c0020192031b4368696361676f204172636869746563747572652043656e746572",
+            "name": "Chicago [private] Center",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit Chicago [private] Center",
+            "incoming_mode": null,
+            "route_status": "first_stop",
+            "incoming_walk": "first_stop",
+            "unknown_fields": [
+              "price",
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-05-16",
+            "start": "14:00",
+            "end": "15:15",
+            "place_id": "geoapify:51dfc897abfae755c05903a3810ea9f04440f00103f901a07a278d020000009203054961726361",
+            "name": "Iarca",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit Iarca",
+            "incoming_mode": "walk",
+            "route_status": "verified",
+            "incoming_walk": "23 min walk (verified)",
+            "unknown_fields": [
+              "price",
+              "opening_hours"
+            ]
+          }
+        ],
+        "planning_notes": [
+          {
+            "day_date": "2027-05-15",
+            "free": [
+              {
+                "kind": "meal_open",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": null
+              },
+              {
+                "kind": "buffer",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": null
+              }
+            ],
+            "unfilled": []
+          },
+          {
+            "day_date": "2027-05-16",
+            "free": [
+              {
+                "kind": "meal_open",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": null
+              },
+              {
+                "kind": "flexible_exploration",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": null
+              }
+            ],
+            "unfilled": []
+          }
+        ]
+      },
+      "C": {
+        "proposed": 6,
+        "model_duration_count": 0,
+        "category_duration_count": 0,
+        "trusted_duration_count": 0,
+        "unresolved_duration_count": 6,
+        "required_anchor_count": 2,
+        "required_anchors_proposed": 2,
+        "required_anchors_preserved": false,
+        "readiness": {
+          "kind": "readiness",
+          "turn": 2,
+          "elapsed_ms": 63,
+          "eligible": 6,
+          "placed": 6,
+          "supported": 0,
+          "missing_placement": 0,
+          "missing_duration": 6,
+          "missing_fixed": 0,
+          "duration_sources": {}
+        },
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "elapsed_ms": 18,
+            "eligible": 2,
+            "placed": 0,
+            "supported": 0,
+            "missing_placement": 2,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "elapsed_ms": 18,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "elapsed_ms": 43,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 6,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 1,
+            "elapsed_ms": 43,
+            "reason": "duration_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 2,
+            "elapsed_ms": 63,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 6,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          }
+        ],
+        "model_visible_feedback": [
+          {
+            "status": "skeleton_updated",
+            "draft_status": {
+              "installed": false,
+              "reason": "external_evidence_gap",
+              "affected_refs": [
+                "P01",
+                "P02",
+                "P03",
+                "P06",
+                "P07",
+                "P11"
+              ],
+              "next_action": "report_unresolved"
+            }
+          },
+          {
+            "status": "skeleton_updated",
+            "draft_status": {
+              "installed": false,
+              "reason": "external_evidence_gap",
+              "affected_refs": [
+                "P01",
+                "P02",
+                "P03",
+                "P06",
+                "P07",
+                "P11"
+              ],
+              "next_action": "report_unresolved"
+            }
+          }
+        ],
+        "installed": false,
+        "first_draft_turn": null,
+        "simulated_model_calls": 3,
+        "route_queries": 0,
+        "verified_route_legs": 0,
+        "unresolved_route_legs": 0,
+        "privacy_violations": 0,
+        "blocked_request_count": 0,
+        "validation_findings": [
+          "MISSING_DRAFT"
+        ],
+        "validation_valid": false,
+        "outcome_tier": "semantic_proposal",
+        "outcome": "incomplete",
+        "itinerary": [],
+        "planning_notes": [
+          {
+            "day_date": "2027-05-15",
+            "free": [
+              {
+                "kind": "meal_open",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": null
+              },
+              {
+                "kind": "buffer",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": null
+              }
+            ],
+            "unfilled": []
+          },
+          {
+            "day_date": "2027-05-16",
+            "free": [
+              {
+                "kind": "meal_open",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": null
+              },
+              {
+                "kind": "flexible_exploration",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": null
+              }
+            ],
+            "unfilled": []
+          }
+        ]
+      }
+    },
+    "G31-B": {
+      "A": {
+        "proposed": 8,
+        "model_duration_count": 0,
+        "category_duration_count": 0,
+        "trusted_duration_count": 0,
+        "unresolved_duration_count": 8,
+        "required_anchor_count": 0,
+        "required_anchors_proposed": 0,
+        "required_anchors_preserved": true,
+        "readiness": {
+          "kind": "readiness",
+          "turn": 2,
+          "elapsed_ms": 63,
+          "eligible": 8,
+          "placed": 8,
+          "supported": 0,
+          "missing_placement": 0,
+          "missing_duration": 8,
+          "missing_fixed": 0,
+          "duration_sources": {}
+        },
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "elapsed_ms": 16,
+            "eligible": 0,
+            "placed": 0,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "elapsed_ms": 16,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "elapsed_ms": 42,
+            "eligible": 8,
+            "placed": 8,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 8,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 1,
+            "elapsed_ms": 43,
+            "reason": "duration_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 2,
+            "elapsed_ms": 63,
+            "eligible": 8,
+            "placed": 8,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 8,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          }
+        ],
+        "model_visible_feedback": [
+          {
+            "status": "skeleton_updated",
+            "draft_status": {
+              "installed": false,
+              "reason": "external_evidence_gap",
+              "affected_refs": [
+                "P01",
+                "P02",
+                "P04",
+                "P06",
+                "P07",
+                "P08",
+                "P10",
+                "P12"
+              ],
+              "next_action": "report_unresolved"
+            }
+          },
+          {
+            "status": "skeleton_updated",
+            "draft_status": {
+              "installed": false,
+              "reason": "external_evidence_gap",
+              "affected_refs": [
+                "P01",
+                "P02",
+                "P04",
+                "P06",
+                "P07",
+                "P08",
+                "P10",
+                "P12"
+              ],
+              "next_action": "report_unresolved"
+            }
+          }
+        ],
+        "installed": false,
+        "first_draft_turn": null,
+        "simulated_model_calls": 3,
+        "route_queries": 0,
+        "verified_route_legs": 0,
+        "unresolved_route_legs": 0,
+        "privacy_violations": 0,
+        "blocked_request_count": 0,
+        "validation_findings": [
+          "MISSING_DRAFT"
+        ],
+        "validation_valid": false,
+        "outcome_tier": "semantic_proposal",
+        "outcome": "incomplete",
+        "itinerary": [],
+        "planning_notes": [
+          {
+            "day_date": "2027-06-12",
+            "free": [
+              {
+                "kind": "flexible_exploration",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": 90
+              },
+              {
+                "kind": "buffer",
+                "window_label": "between stops",
+                "note": "",
+                "duration_min": 30
+              }
+            ],
+            "unfilled": []
+          },
+          {
+            "day_date": "2027-06-13",
+            "free": [
+              {
+                "kind": "flexible_exploration",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": 75
+              },
+              {
+                "kind": "rest",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": 45
+              }
+            ],
+            "unfilled": []
+          }
+        ]
+      },
+      "B": {
+        "proposed": 8,
+        "model_duration_count": 8,
+        "category_duration_count": 0,
+        "trusted_duration_count": 0,
+        "unresolved_duration_count": 0,
+        "required_anchor_count": 0,
+        "required_anchors_proposed": 0,
+        "required_anchors_preserved": true,
+        "readiness": {
+          "kind": "readiness",
+          "turn": 1,
+          "elapsed_ms": 52,
+          "eligible": 8,
+          "placed": 8,
+          "supported": 8,
+          "missing_placement": 0,
+          "missing_duration": 0,
+          "missing_fixed": 0,
+          "duration_sources": {
+            "model_estimate": 8
+          }
+        },
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "elapsed_ms": 15,
+            "eligible": 0,
+            "placed": 0,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "elapsed_ms": 15,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "elapsed_ms": 42,
+            "eligible": 8,
+            "placed": 8,
+            "supported": 8,
+            "missing_placement": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {
+              "model_estimate": 8
+            }
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 1,
+            "elapsed_ms": 43,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 48,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 49,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 1,
+            "elapsed_ms": 50,
+            "origin": "program",
+            "valid": false,
+            "reason": "initial_candidate",
+            "replaced": false
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "elapsed_ms": 50,
+            "gap_kind": "route",
+            "reason": "adjacent_route_missing",
+            "priority": 1
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "elapsed_ms": 51,
+            "gap_kind": "route",
+            "status": "resolved"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "elapsed_ms": 51,
+            "gap_kind": "route",
+            "reason": "adjacent_route_missing",
+            "priority": 1
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "elapsed_ms": 51,
+            "gap_kind": "route",
+            "status": "resolved"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "elapsed_ms": 51,
+            "gap_kind": "route",
+            "reason": "adjacent_route_missing",
+            "priority": 1
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "elapsed_ms": 52,
+            "gap_kind": "route",
+            "status": "resolved"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "elapsed_ms": 52,
+            "eligible": 8,
+            "placed": 8,
+            "supported": 8,
+            "missing_placement": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {
+              "model_estimate": 8
+            }
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 53,
+            "valid": false
+          },
+          {
+            "kind": "revalidation",
+            "turn": 1,
+            "elapsed_ms": 53,
+            "valid": false
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 1,
+            "elapsed_ms": 53,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 59,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 60,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 60,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 1,
+            "elapsed_ms": 61,
+            "origin": "program",
+            "valid": false,
+            "reason": "better_task_coverage",
+            "replaced": true
+          }
+        ],
+        "model_visible_feedback": [],
+        "installed": true,
+        "first_draft_turn": 1,
+        "simulated_model_calls": 1,
+        "route_queries": 3,
+        "verified_route_legs": 3,
+        "unresolved_route_legs": 0,
+        "privacy_violations": 0,
+        "blocked_request_count": 0,
+        "validation_findings": [
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS"
+        ],
+        "validation_valid": false,
+        "outcome_tier": "provisional_draft",
+        "outcome": "incomplete",
+        "itinerary": [
+          {
+            "day_date": "2027-06-12",
+            "start": "09:00",
+            "end": "10:15",
+            "place_id": "geoapify:518e9925c95c4322c0593e65cc2bb25b4340f00101f901afa123010000000092032a4d697261646f75726f20536f70686961206465204d656c6c6f20427265796e657220416e64726573656e",
+            "name": "Miradouro Sophia de Mello Breyner Andresen",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit Miradouro Sophia de Mello Breyner Andresen",
+            "incoming_mode": null,
+            "route_status": "first_stop",
+            "incoming_walk": "first_stop",
+            "unknown_fields": [
+              "price",
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-12",
+            "start": "14:00",
+            "end": "15:15",
+            "place_id": "geoapify:5145e746a2e13e22c0592684b300125c4340f00103f901e0ee71450300000092030c566572736f20436f66666565",
+            "name": "Verso Coffee",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit Verso Coffee",
+            "incoming_mode": "walk",
+            "route_status": "verified",
+            "incoming_walk": "3 min walk (verified)",
+            "unknown_fields": [
+              "price",
+              "opening_hours",
+              "dietary_tags"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "start": "09:00",
+            "end": "10:15",
+            "place_id": "geoapify:51671f7585883922c05929c9df62ea5c4340f00103f901f08ec27e020000009203094f206765726d616e6f",
+            "name": "O germano",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit O germano",
+            "incoming_mode": null,
+            "route_status": "first_stop",
+            "incoming_walk": "first_stop",
+            "unknown_fields": [
+              "price",
+              "opening_hours",
+              "dietary_tags"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "start": "14:00",
+            "end": "15:15",
+            "place_id": "geoapify:51482076e7364c22c0598155ffeef85b4340f00102f901e61d6d020000000092031a4a617264696d20426f74c3a26e69636f206465204c6973626f61",
+            "name": "Jardim Botânico de Lisboa",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit Jardim Botânico de Lisboa",
+            "incoming_mode": "walk",
+            "route_status": "verified",
+            "incoming_walk": "9 min walk (verified)",
+            "unknown_fields": [
+              "price",
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "start": "18:30",
+            "end": "19:45",
+            "place_id": "geoapify:51172c9d1ec34822c059f9e5d441de5c4340f00102f90107ead205000000009203154d75736575204d696775656c20426f6d6261726461",
+            "name": "Museu Miguel Bombarda",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit Museu Miguel Bombarda",
+            "incoming_mode": "walk",
+            "route_status": "verified",
+            "incoming_walk": "9 min walk (verified)",
+            "unknown_fields": [
+              "price",
+              "opening_hours"
+            ]
+          }
+        ],
+        "planning_notes": [
+          {
+            "day_date": "2027-06-12",
+            "free": [
+              {
+                "kind": "flexible_exploration",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": 90
+              },
+              {
+                "kind": "buffer",
+                "window_label": "between stops",
+                "note": "",
+                "duration_min": 30
+              }
+            ],
+            "unfilled": []
+          },
+          {
+            "day_date": "2027-06-13",
+            "free": [
+              {
+                "kind": "flexible_exploration",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": 75
+              },
+              {
+                "kind": "rest",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": 45
+              }
+            ],
+            "unfilled": []
+          }
+        ]
+      },
+      "C": {
+        "proposed": 8,
+        "model_duration_count": 0,
+        "category_duration_count": 0,
+        "trusted_duration_count": 0,
+        "unresolved_duration_count": 8,
+        "required_anchor_count": 0,
+        "required_anchors_proposed": 0,
+        "required_anchors_preserved": true,
+        "readiness": {
+          "kind": "readiness",
+          "turn": 2,
+          "elapsed_ms": 64,
+          "eligible": 8,
+          "placed": 8,
+          "supported": 0,
+          "missing_placement": 0,
+          "missing_duration": 8,
+          "missing_fixed": 0,
+          "duration_sources": {}
+        },
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "elapsed_ms": 18,
+            "eligible": 0,
+            "placed": 0,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "elapsed_ms": 18,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "elapsed_ms": 44,
+            "eligible": 8,
+            "placed": 8,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 8,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 1,
+            "elapsed_ms": 44,
+            "reason": "duration_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 2,
+            "elapsed_ms": 64,
+            "eligible": 8,
+            "placed": 8,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 8,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          }
+        ],
+        "model_visible_feedback": [
+          {
+            "status": "skeleton_updated",
+            "draft_status": {
+              "installed": false,
+              "reason": "external_evidence_gap",
+              "affected_refs": [
+                "P01",
+                "P02",
+                "P04",
+                "P06",
+                "P07",
+                "P08",
+                "P10",
+                "P12"
+              ],
+              "next_action": "report_unresolved"
+            }
+          },
+          {
+            "status": "skeleton_updated",
+            "draft_status": {
+              "installed": false,
+              "reason": "external_evidence_gap",
+              "affected_refs": [
+                "P01",
+                "P02",
+                "P04",
+                "P06",
+                "P07",
+                "P08",
+                "P10",
+                "P12"
+              ],
+              "next_action": "report_unresolved"
+            }
+          }
+        ],
+        "installed": false,
+        "first_draft_turn": null,
+        "simulated_model_calls": 3,
+        "route_queries": 0,
+        "verified_route_legs": 0,
+        "unresolved_route_legs": 0,
+        "privacy_violations": 0,
+        "blocked_request_count": 0,
+        "validation_findings": [
+          "MISSING_DRAFT"
+        ],
+        "validation_valid": false,
+        "outcome_tier": "semantic_proposal",
+        "outcome": "incomplete",
+        "itinerary": [],
+        "planning_notes": [
+          {
+            "day_date": "2027-06-12",
+            "free": [
+              {
+                "kind": "flexible_exploration",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": 90
+              },
+              {
+                "kind": "buffer",
+                "window_label": "between stops",
+                "note": "",
+                "duration_min": 30
+              }
+            ],
+            "unfilled": []
+          },
+          {
+            "day_date": "2027-06-13",
+            "free": [
+              {
+                "kind": "flexible_exploration",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": 75
+              },
+              {
+                "kind": "rest",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": 45
+              }
+            ],
+            "unfilled": []
+          }
+        ]
+      }
+    },
+    "G31-C": {
+      "A": {
+        "proposed": 6,
+        "model_duration_count": 0,
+        "category_duration_count": 0,
+        "trusted_duration_count": 0,
+        "unresolved_duration_count": 6,
+        "required_anchor_count": 0,
+        "required_anchors_proposed": 0,
+        "required_anchors_preserved": true,
+        "readiness": {
+          "kind": "readiness",
+          "turn": 2,
+          "elapsed_ms": 60,
+          "eligible": 6,
+          "placed": 6,
+          "supported": 0,
+          "missing_placement": 0,
+          "missing_duration": 6,
+          "missing_fixed": 0,
+          "duration_sources": {}
+        },
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "elapsed_ms": 15,
+            "eligible": 0,
+            "placed": 0,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "elapsed_ms": 15,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "elapsed_ms": 40,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 6,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 1,
+            "elapsed_ms": 40,
+            "reason": "duration_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 2,
+            "elapsed_ms": 60,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 6,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          }
+        ],
+        "model_visible_feedback": [
+          {
+            "status": "skeleton_updated",
+            "draft_status": {
+              "installed": false,
+              "reason": "external_evidence_gap",
+              "affected_refs": [
+                "P01",
+                "P05",
+                "P06",
+                "P08",
+                "P10",
+                "P11"
+              ],
+              "next_action": "report_unresolved"
+            }
+          },
+          {
+            "status": "skeleton_updated",
+            "draft_status": {
+              "installed": false,
+              "reason": "external_evidence_gap",
+              "affected_refs": [
+                "P01",
+                "P05",
+                "P06",
+                "P08",
+                "P10",
+                "P11"
+              ],
+              "next_action": "report_unresolved"
+            }
+          }
+        ],
+        "installed": false,
+        "first_draft_turn": null,
+        "simulated_model_calls": 3,
+        "route_queries": 0,
+        "verified_route_legs": 0,
+        "unresolved_route_legs": 0,
+        "privacy_violations": 0,
+        "blocked_request_count": 0,
+        "validation_findings": [
+          "MISSING_DRAFT"
+        ],
+        "validation_valid": false,
+        "outcome_tier": "semantic_proposal",
+        "outcome": "incomplete",
+        "itinerary": [],
+        "planning_notes": [
+          {
+            "day_date": "2027-07-10",
+            "free": [
+              {
+                "kind": "meal_open",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": 60
+              },
+              {
+                "kind": "flexible_exploration",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": 60
+              }
+            ],
+            "unfilled": []
+          },
+          {
+            "day_date": "2027-07-11",
+            "free": [
+              {
+                "kind": "meal_open",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": 60
+              },
+              {
+                "kind": "rest",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": 45
+              }
+            ],
+            "unfilled": []
+          }
+        ]
+      },
+      "B": {
+        "proposed": 6,
+        "model_duration_count": 6,
+        "category_duration_count": 0,
+        "trusted_duration_count": 0,
+        "unresolved_duration_count": 0,
+        "required_anchor_count": 0,
+        "required_anchors_proposed": 0,
+        "required_anchors_preserved": true,
+        "readiness": {
+          "kind": "readiness",
+          "turn": 1,
+          "elapsed_ms": 50,
+          "eligible": 6,
+          "placed": 6,
+          "supported": 6,
+          "missing_placement": 0,
+          "missing_duration": 0,
+          "missing_fixed": 0,
+          "duration_sources": {
+            "model_estimate": 6
+          }
+        },
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "elapsed_ms": 16,
+            "eligible": 0,
+            "placed": 0,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "elapsed_ms": 16,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "elapsed_ms": 41,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 6,
+            "missing_placement": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {
+              "model_estimate": 6
+            }
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 1,
+            "elapsed_ms": 41,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 46,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 47,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 1,
+            "elapsed_ms": 48,
+            "origin": "program",
+            "valid": false,
+            "reason": "initial_candidate",
+            "replaced": false
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "elapsed_ms": 48,
+            "gap_kind": "route",
+            "reason": "adjacent_route_missing",
+            "priority": 1
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "elapsed_ms": 48,
+            "gap_kind": "route",
+            "status": "resolved"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "elapsed_ms": 48,
+            "gap_kind": "route",
+            "reason": "adjacent_route_missing",
+            "priority": 1
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "elapsed_ms": 49,
+            "gap_kind": "route",
+            "status": "resolved"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "elapsed_ms": 49,
+            "gap_kind": "route",
+            "reason": "adjacent_route_missing",
+            "priority": 1
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "elapsed_ms": 49,
+            "gap_kind": "route",
+            "status": "resolved"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "elapsed_ms": 49,
+            "gap_kind": "route",
+            "reason": "adjacent_route_missing",
+            "priority": 1
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "elapsed_ms": 50,
+            "gap_kind": "route",
+            "status": "resolved"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "elapsed_ms": 50,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 6,
+            "missing_placement": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {
+              "model_estimate": 6
+            }
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 51,
+            "valid": false
+          },
+          {
+            "kind": "revalidation",
+            "turn": 1,
+            "elapsed_ms": 51,
+            "valid": false
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 1,
+            "elapsed_ms": 51,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 56,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 57,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "elapsed_ms": 58,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 1,
+            "elapsed_ms": 59,
+            "origin": "program",
+            "valid": false,
+            "reason": "better_task_coverage",
+            "replaced": true
+          }
+        ],
+        "model_visible_feedback": [],
+        "installed": true,
+        "first_draft_turn": 1,
+        "simulated_model_calls": 1,
+        "route_queries": 4,
+        "verified_route_legs": 4,
+        "unresolved_route_legs": 0,
+        "privacy_violations": 0,
+        "blocked_request_count": 0,
+        "validation_findings": [
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS"
+        ],
+        "validation_valid": false,
+        "outcome_tier": "provisional_draft",
+        "outcome": "incomplete",
+        "itinerary": [
+          {
+            "day_date": "2027-07-10",
+            "start": "09:00",
+            "end": "10:15",
+            "place_id": "geoapify:51d4e473380408034059074147ab5a6a4840f00103f9017c5fd3360200000092030c4c2761696775696c6c616765",
+            "name": "L'aiguillage",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit L'aiguillage",
+            "incoming_mode": null,
+            "route_status": "first_stop",
+            "incoming_walk": "first_stop",
+            "unknown_fields": [
+              "price",
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-07-10",
+            "start": "14:00",
+            "end": "15:15",
+            "place_id": "geoapify:518b32c0aa1f00034059b61897056e6a4840f00103f9019c9455af010000009203074c61204661622e",
+            "name": "La Fab.",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit La Fab.",
+            "incoming_mode": "walk",
+            "route_status": "verified",
+            "incoming_walk": "5 min walk (verified)",
+            "unknown_fields": [
+              "price",
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-07-10",
+            "start": "18:30",
+            "end": "19:45",
+            "place_id": "geoapify:51d1089167f2180340590e6036a6cc6a4840f00103f901e003fb110300000092031d43656e74726520506172697320416e696de28099204d757369646f7261",
+            "name": "Centre Paris Anim’ Musidora",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit Centre Paris Anim’ Musidora",
+            "incoming_mode": "walk",
+            "route_status": "verified",
+            "incoming_walk": "12 min walk (verified)",
+            "unknown_fields": [
+              "price",
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-07-11",
+            "start": "09:00",
+            "end": "10:15",
+            "place_id": "geoapify:51af8a81bfa9e90240599ba10271686e4840f00103f9011849de2302000000920311456c6c6961206172742067616c6c657279",
+            "name": "Ellia art gallery",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit Ellia art gallery",
+            "incoming_mode": null,
+            "route_status": "first_stop",
+            "incoming_walk": "first_stop",
+            "unknown_fields": [
+              "price",
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-07-11",
+            "start": "14:00",
+            "end": "15:15",
+            "place_id": "geoapify:513b8a73d4d10103405944ad1f51576d4840f00103f901eafc543c0300000092030e47616c65726965204b656c6c6572",
+            "name": "Galerie Keller",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit Galerie Keller",
+            "incoming_mode": "walk",
+            "route_status": "verified",
+            "incoming_walk": "3 min walk (verified)",
+            "unknown_fields": [
+              "price",
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-07-11",
+            "start": "18:30",
+            "end": "19:45",
+            "place_id": "geoapify:513d3abf72ce49034059f08403c69f6c4840f00103f901569e8ae6000000009203124c61204d616e756661637475726520313131",
+            "name": "La Manufacture 111",
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "purpose": "Visit La Manufacture 111",
+            "incoming_mode": "walk",
+            "route_status": "verified",
+            "incoming_walk": "12 min walk (verified)",
+            "unknown_fields": [
+              "price",
+              "opening_hours"
+            ]
+          }
+        ],
+        "planning_notes": [
+          {
+            "day_date": "2027-07-10",
+            "free": [
+              {
+                "kind": "meal_open",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": 60
+              },
+              {
+                "kind": "flexible_exploration",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": 60
+              }
+            ],
+            "unfilled": []
+          },
+          {
+            "day_date": "2027-07-11",
+            "free": [
+              {
+                "kind": "meal_open",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": 60
+              },
+              {
+                "kind": "rest",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": 45
+              }
+            ],
+            "unfilled": []
+          }
+        ]
+      },
+      "C": {
+        "proposed": 6,
+        "model_duration_count": 0,
+        "category_duration_count": 0,
+        "trusted_duration_count": 0,
+        "unresolved_duration_count": 6,
+        "required_anchor_count": 0,
+        "required_anchors_proposed": 0,
+        "required_anchors_preserved": true,
+        "readiness": {
+          "kind": "readiness",
+          "turn": 2,
+          "elapsed_ms": 64,
+          "eligible": 6,
+          "placed": 6,
+          "supported": 0,
+          "missing_placement": 0,
+          "missing_duration": 6,
+          "missing_fixed": 0,
+          "duration_sources": {}
+        },
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "elapsed_ms": 17,
+            "eligible": 0,
+            "placed": 0,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "elapsed_ms": 17,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "elapsed_ms": 42,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 6,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 1,
+            "elapsed_ms": 43,
+            "reason": "duration_missing"
+          },
+          {
+            "kind": "readiness",
+            "turn": 2,
+            "elapsed_ms": 64,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 0,
+            "missing_placement": 0,
+            "missing_duration": 6,
+            "missing_fixed": 0,
+            "duration_sources": {}
+          }
+        ],
+        "model_visible_feedback": [
+          {
+            "status": "skeleton_updated",
+            "draft_status": {
+              "installed": false,
+              "reason": "external_evidence_gap",
+              "affected_refs": [
+                "P01",
+                "P05",
+                "P06",
+                "P08",
+                "P10",
+                "P11"
+              ],
+              "next_action": "report_unresolved"
+            }
+          },
+          {
+            "status": "skeleton_updated",
+            "draft_status": {
+              "installed": false,
+              "reason": "external_evidence_gap",
+              "affected_refs": [
+                "P01",
+                "P05",
+                "P06",
+                "P08",
+                "P10",
+                "P11"
+              ],
+              "next_action": "report_unresolved"
+            }
+          }
+        ],
+        "installed": false,
+        "first_draft_turn": null,
+        "simulated_model_calls": 3,
+        "route_queries": 0,
+        "verified_route_legs": 0,
+        "unresolved_route_legs": 0,
+        "privacy_violations": 0,
+        "blocked_request_count": 0,
+        "validation_findings": [
+          "MISSING_DRAFT"
+        ],
+        "validation_valid": false,
+        "outcome_tier": "semantic_proposal",
+        "outcome": "incomplete",
+        "itinerary": [],
+        "planning_notes": [
+          {
+            "day_date": "2027-07-10",
+            "free": [
+              {
+                "kind": "meal_open",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": 60
+              },
+              {
+                "kind": "flexible_exploration",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": 60
+              }
+            ],
+            "unfilled": []
+          },
+          {
+            "day_date": "2027-07-11",
+            "free": [
+              {
+                "kind": "meal_open",
+                "window_label": "midday",
+                "note": "",
+                "duration_min": 60
+              },
+              {
+                "kind": "rest",
+                "window_label": "afternoon",
+                "note": "",
+                "duration_min": 45
+              }
+            ],
+            "unfilled": []
+          }
+        ]
+      }
+    }
+  },
+  "synthetic_controls": {
+    "D": {
+      "proposed": 2,
+      "model_duration_count": 0,
+      "category_duration_count": 0,
+      "trusted_duration_count": 0,
+      "unresolved_duration_count": 2,
+      "required_anchor_count": 0,
+      "required_anchors_proposed": 0,
+      "required_anchors_preserved": true,
+      "readiness": {
+        "kind": "readiness",
+        "turn": 2,
+        "elapsed_ms": 50,
+        "eligible": 2,
+        "placed": 2,
+        "supported": 0,
+        "missing_placement": 0,
+        "missing_duration": 2,
+        "missing_fixed": 2,
+        "duration_sources": {}
+      },
+      "events": [
+        {
+          "kind": "readiness",
+          "turn": 0,
+          "elapsed_ms": 15,
+          "eligible": 0,
+          "placed": 0,
+          "supported": 0,
+          "missing_placement": 0,
+          "missing_duration": 0,
+          "missing_fixed": 0,
+          "duration_sources": {}
+        },
+        {
+          "kind": "deferred",
+          "turn": 0,
+          "elapsed_ms": 15,
+          "reason": "placement_or_entity_missing"
+        },
+        {
+          "kind": "readiness",
+          "turn": 1,
+          "elapsed_ms": 36,
+          "eligible": 2,
+          "placed": 2,
+          "supported": 0,
+          "missing_placement": 0,
+          "missing_duration": 2,
+          "missing_fixed": 2,
+          "duration_sources": {}
+        },
+        {
+          "kind": "deferred",
+          "turn": 1,
+          "elapsed_ms": 36,
+          "reason": "duration_missing"
+        },
+        {
+          "kind": "readiness",
+          "turn": 2,
+          "elapsed_ms": 50,
+          "eligible": 2,
+          "placed": 2,
+          "supported": 0,
+          "missing_placement": 0,
+          "missing_duration": 2,
+          "missing_fixed": 2,
+          "duration_sources": {}
+        }
+      ],
+      "model_visible_feedback": [
+        {
+          "status": "skeleton_updated",
+          "draft_status": {
+            "installed": false,
+            "reason": "missing_fixed_duration",
+            "affected_refs": [
+              "P01",
+              "P02"
+            ],
+            "next_action": "report_unresolved"
+          }
+        },
+        {
+          "status": "skeleton_updated",
+          "draft_status": {
+            "installed": false,
+            "reason": "missing_fixed_duration",
+            "affected_refs": [
+              "P01",
+              "P02"
+            ],
+            "next_action": "report_unresolved"
+          }
+        }
+      ],
+      "installed": false,
+      "first_draft_turn": null,
+      "simulated_model_calls": 3,
+      "route_queries": 0,
+      "verified_route_legs": 0,
+      "unresolved_route_legs": 0,
+      "privacy_violations": 0,
+      "blocked_request_count": 0,
+      "validation_findings": [
+        "MISSING_DRAFT"
+      ],
+      "validation_valid": false,
+      "outcome_tier": "semantic_proposal",
+      "outcome": "incomplete",
+      "itinerary": [],
+      "planning_notes": [
+        {
+          "day_date": "2027-06-12",
+          "free": [],
+          "unfilled": []
+        },
+        {
+          "day_date": "2027-06-13",
+          "free": [],
+          "unfilled": []
+        }
+      ]
+    },
+    "E": {
+      "proposed": 5,
+      "model_duration_count": 1,
+      "category_duration_count": 1,
+      "trusted_duration_count": 1,
+      "unresolved_duration_count": 2,
+      "required_anchor_count": 0,
+      "required_anchors_proposed": 0,
+      "required_anchors_preserved": true,
+      "readiness": {
+        "kind": "readiness",
+        "turn": 2,
+        "elapsed_ms": 60,
+        "eligible": 5,
+        "placed": 5,
+        "supported": 3,
+        "missing_placement": 0,
+        "missing_duration": 2,
+        "missing_fixed": 1,
+        "duration_sources": {
+          "model_estimate": 1,
+          "category_estimate": 1,
+          "place_fact": 1
+        }
+      },
+      "events": [
+        {
+          "kind": "readiness",
+          "turn": 0,
+          "elapsed_ms": 15,
+          "eligible": 0,
+          "placed": 0,
+          "supported": 0,
+          "missing_placement": 0,
+          "missing_duration": 0,
+          "missing_fixed": 0,
+          "duration_sources": {}
+        },
+        {
+          "kind": "deferred",
+          "turn": 0,
+          "elapsed_ms": 15,
+          "reason": "placement_or_entity_missing"
+        },
+        {
+          "kind": "readiness",
+          "turn": 1,
+          "elapsed_ms": 36,
+          "eligible": 5,
+          "placed": 5,
+          "supported": 3,
+          "missing_placement": 0,
+          "missing_duration": 2,
+          "missing_fixed": 1,
+          "duration_sources": {
+            "model_estimate": 1,
+            "category_estimate": 1,
+            "place_fact": 1
+          }
+        },
+        {
+          "kind": "draft_attempt",
+          "turn": 1,
+          "elapsed_ms": 37,
+          "origin": "program"
+        },
+        {
+          "kind": "validation_executed",
+          "turn": 1,
+          "elapsed_ms": 39,
+          "valid": false
+        },
+        {
+          "kind": "validation_executed",
+          "turn": 1,
+          "elapsed_ms": 39,
+          "valid": false
+        },
+        {
+          "kind": "draft_installed",
+          "turn": 1,
+          "elapsed_ms": 39,
+          "origin": "program",
+          "valid": false,
+          "reason": "initial_candidate",
+          "replaced": false
+        },
+        {
+          "kind": "necessary_gap",
+          "turn": 1,
+          "elapsed_ms": 39,
+          "gap_kind": "route",
+          "reason": "adjacent_route_missing",
+          "priority": 1
+        },
+        {
+          "kind": "research_result",
+          "turn": 1,
+          "elapsed_ms": 40,
+          "gap_kind": "route",
+          "status": "resolved"
+        },
+        {
+          "kind": "readiness",
+          "turn": 1,
+          "elapsed_ms": 40,
+          "eligible": 5,
+          "placed": 5,
+          "supported": 3,
+          "missing_placement": 0,
+          "missing_duration": 2,
+          "missing_fixed": 1,
+          "duration_sources": {
+            "model_estimate": 1,
+            "category_estimate": 1,
+            "place_fact": 1
+          }
+        },
+        {
+          "kind": "validation_executed",
+          "turn": 1,
+          "elapsed_ms": 41,
+          "valid": false
+        },
+        {
+          "kind": "revalidation",
+          "turn": 1,
+          "elapsed_ms": 41,
+          "valid": false
+        },
+        {
+          "kind": "draft_attempt",
+          "turn": 1,
+          "elapsed_ms": 41,
+          "origin": "program"
+        },
+        {
+          "kind": "validation_executed",
+          "turn": 1,
+          "elapsed_ms": 43,
+          "valid": false
+        },
+        {
+          "kind": "validation_executed",
+          "turn": 1,
+          "elapsed_ms": 43,
+          "valid": false
+        },
+        {
+          "kind": "validation_executed",
+          "turn": 1,
+          "elapsed_ms": 44,
+          "valid": false
+        },
+        {
+          "kind": "draft_installed",
+          "turn": 1,
+          "elapsed_ms": 44,
+          "origin": "program",
+          "valid": false,
+          "reason": "better_task_coverage",
+          "replaced": true
+        },
+        {
+          "kind": "readiness",
+          "turn": 2,
+          "elapsed_ms": 60,
+          "eligible": 5,
+          "placed": 5,
+          "supported": 3,
+          "missing_placement": 0,
+          "missing_duration": 2,
+          "missing_fixed": 1,
+          "duration_sources": {
+            "model_estimate": 1,
+            "category_estimate": 1,
+            "place_fact": 1
+          }
+        },
+        {
+          "kind": "validation_executed",
+          "turn": 2,
+          "elapsed_ms": 60,
+          "valid": false
+        },
+        {
+          "kind": "revalidation",
+          "turn": 2,
+          "elapsed_ms": 60,
+          "valid": false
+        }
+      ],
+      "model_visible_feedback": [
+        {
+          "status": "skeleton_updated",
+          "draft_status": {
+            "installed": true,
+            "preserved_existing": false,
+            "scheduled_activities": 2,
+            "validation_valid": false,
+            "next_action": "review_unresolved_or_finalize",
+            "unresolved_duration_refs": [
+              "P04",
+              "P05"
+            ]
+          }
+        },
+        {
+          "status": "skeleton_updated",
+          "draft_status": {
+            "installed": true,
+            "preserved_existing": false,
+            "scheduled_activities": 2,
+            "validation_valid": false,
+            "next_action": "review_unresolved_or_finalize",
+            "unresolved_duration_refs": [
+              "P04",
+              "P05"
+            ]
+          }
+        }
+      ],
+      "installed": true,
+      "first_draft_turn": 1,
+      "simulated_model_calls": 3,
+      "route_queries": 1,
+      "verified_route_legs": 1,
+      "unresolved_route_legs": 0,
+      "privacy_violations": 0,
+      "blocked_request_count": 0,
+      "validation_findings": [
+        "UNFILLED_PLANNING_NEEDS",
+        "UNKNOWN_OPENING_HOURS",
+        "UNKNOWN_OPENING_HOURS",
+        "EMPTY_DAY"
+      ],
+      "validation_valid": false,
+      "outcome_tier": "provisional_draft",
+      "outcome": "incomplete",
+      "itinerary": [
+        {
+          "day_date": "2027-06-12",
+          "start": "09:00",
+          "end": "10:35",
+          "place_id": "geoapify:synthetic-0",
+          "name": "Known visit",
+          "duration_min": 95,
+          "duration_source": "place_fact",
+          "duration_uncertainty": null,
+          "purpose": "Visit Known visit",
+          "incoming_mode": null,
+          "route_status": "first_stop",
+          "incoming_walk": "first_stop",
+          "unknown_fields": [
+            "price",
+            "opening_hours"
+          ]
+        },
+        {
+          "day_date": "2027-06-12",
+          "start": "14:00",
+          "end": "15:15",
+          "place_id": "geoapify:synthetic-1",
+          "name": "Personal visit",
+          "duration_min": 75,
+          "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
+          "purpose": "Visit Personal visit",
+          "incoming_mode": "walk",
+          "route_status": "verified",
+          "incoming_walk": "3 min walk (verified)",
+          "unknown_fields": [
+            "price",
+            "opening_hours"
+          ]
+        }
+      ],
+      "planning_notes": [
+        {
+          "day_date": "2027-06-12",
+          "free": [],
+          "unfilled": [
+            "Confirm the booked meal duration and unclassified venue."
+          ]
+        },
+        {
+          "day_date": "2027-06-13",
+          "free": [],
+          "unfilled": []
+        }
+      ]
+    }
+  }
+}
