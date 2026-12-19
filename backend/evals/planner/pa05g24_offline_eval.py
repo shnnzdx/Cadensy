@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +34,7 @@ from app.agents.planner_agent import (
     run_planner_agent_async,
 )
 from app.agents.planner_agent.candidate_quality import classify_result
+from app.agents.planner_agent.contracts import EvidenceStatus, RouteEvidence, route_evidence_applies
 from .pa05e21_graph import network_fence
 from .pa05g1_cases import FrozenPlaceReader, FrozenRoutingProvider, FrozenTripReader
 from .pa05g1_eval import ENDPOINT, _mock_chat_completion
@@ -129,22 +132,72 @@ def _total_stops_per_day(draft: Any) -> dict[str, int]:
     return {day.day_date.isoformat(): len(day.activities) for day in draft.days}
 
 
-def _route_leg_counts(draft: Any) -> tuple[int, int]:
-    """Return (verified_legs_retained, missing_legs) across all days of draft."""
+def _route_leg_counts(
+    draft: Any,
+    route_evidence_by_id: Mapping[str, RouteEvidence] | None = None,
+) -> dict[str, Any]:
+    """Separate bound route legs from genuinely verified applicable routes.
+
+    Reuses production route applicability logic (EvidenceStatus.SUPPORTED, exact
+    directed origin/destination & mode match, route_evidence_applies for day/departure
+    context, and non-negative travel-gap feasibility). When route_evidence_by_id is
+    unavailable at a projected result boundary, reports verified_route_legs as None
+    instead of equating an evidence ID binding with verified applicability.
+    """
     if draft is None:
-        return 0, 0
-    verified = 0
-    missing = 0
+        return {
+            "total_consecutive_legs": 0,
+            "bound_route_legs": 0,
+            "verified_route_legs": 0 if route_evidence_by_id is not None else None,
+            "remaining_missing_route_legs": 0,
+            "verified_leg_details": [],
+        }
+    total = 0
+    bound = 0
+    verified = 0 if route_evidence_by_id is not None else None
+    details: list[dict[str, Any]] = []
     for day in draft.days:
         acts = sorted(day.activities, key=lambda a: a.start_hour)
         leg_pairs = {(l.origin_place_id, l.destination_place_id): l for l in day.planned_legs}
         for a, b in zip(acts, acts[1:]):
+            total += 1
             leg = leg_pairs.get((a.place_id, b.place_id))
-            if leg is not None and leg.route_evidence_id:
+            if leg is None or not leg.route_evidence_id:
+                continue
+            bound += 1
+            if route_evidence_by_id is None:
+                continue
+            route = route_evidence_by_id.get(leg.route_evidence_id)
+            if route is None or a.duration_min is None:
+                continue
+            departure_hour = a.start_hour + a.duration_min / 60.0
+            gap_min = round((b.start_hour - a.start_hour) * 60 - a.duration_min)
+            if (route.status is EvidenceStatus.SUPPORTED
+                    and route.origin_place_id == a.place_id
+                    and route.destination_place_id == b.place_id
+                    and route.mode == leg.mode
+                    and route_evidence_applies(route, day_date=day.day_date, departure_hour=departure_hour)
+                    and gap_min >= math.ceil(route.estimated_duration_sec / 60)):
                 verified += 1
-            else:
-                missing += 1
-    return verified, missing
+                details.append({
+                    "day_date": day.day_date.isoformat(),
+                    "origin_place_id": a.place_id,
+                    "destination_place_id": b.place_id,
+                    "mode": leg.mode.value,
+                    "route_evidence_id": leg.route_evidence_id,
+                    "estimated_duration_sec": route.estimated_duration_sec,
+                    "departure_hour": round(departure_hour, 4),
+                    "scheduled_gap_min": gap_min,
+                    "applicable": True,
+                })
+    missing = total - (verified if verified is not None else bound)
+    return {
+        "total_consecutive_legs": total,
+        "bound_route_legs": bound,
+        "verified_route_legs": verified,
+        "remaining_missing_route_legs": missing,
+        "verified_leg_details": details,
+    }
 
 
 def run_before_after_replay(*, write_report: bool = False, output_dir: Path | None = None) -> dict[str, Any]:
@@ -234,7 +287,8 @@ def run_before_after_replay(*, write_report: bool = False, output_dir: Path | No
 
             res = asyncio.run(_go())
             draft = res.draft_itinerary
-            verified_legs, missing_legs = _route_leg_counts(draft)
+            routes_by_id = {r.route_evidence_id: r for r in case.routes.values()}
+            route_metrics = _route_leg_counts(draft, route_evidence_by_id=routes_by_id)
             diags = list(res.metrics.reliability_diagnostics)
             omitted_events = [d for d in diags if d.get("kind") == "optional_omitted_for_pace"]
             omitted_map = (
@@ -296,6 +350,7 @@ def run_before_after_replay(*, write_report: bool = False, output_dir: Path | No
                     "total_stops_per_day": b_by_day_total,
                     "scheduled_ids": b_arm_c["scheduled_ids"],
                     "required_anchors_preserved": b_arm_c["safety"]["required_anchors_preserved"],
+                    "bound_route_legs": b_verified_legs,
                     "verified_route_legs_retained": b_verified_legs,
                     "remaining_missing_route_legs": b_missing_legs,
                     "unfilled_planning_needs_error": "UNFILLED_PLANNING_NEEDS" in b_arm_c["validation_error_codes"],
@@ -312,8 +367,10 @@ def run_before_after_replay(*, write_report: bool = False, output_dir: Path | No
                     "scheduled_ids": scheduled_ids,
                     "optional_omitted_and_reasons": omitted_map,
                     "required_anchors_preserved": req_ids.issubset(set(scheduled_ids)),
-                    "verified_route_legs_retained": verified_legs,
-                    "remaining_missing_route_legs": missing_legs,
+                    "bound_route_legs": route_metrics["bound_route_legs"],
+                    "verified_route_legs_retained": route_metrics["verified_route_legs"],
+                    "remaining_missing_route_legs": route_metrics["remaining_missing_route_legs"],
+                    "verified_route_leg_details": route_metrics["verified_leg_details"],
                     "intentional_free_time_slots": free_time_count,
                     "genuine_unfilled_planning_needs_error": has_unfilled_err,
                     "outcome_status": res.status.value,

@@ -65,6 +65,7 @@
           "chi:mca_museum"
         ],
         "required_anchors_preserved": true,
+        "bound_route_legs": 0,
         "verified_route_legs_retained": 0,
         "remaining_missing_route_legs": 5,
         "unfilled_planning_needs_error": true,
@@ -97,8 +98,22 @@
           "chi:river_cruise_fixed": "fixed_duration_unknown"
         },
         "required_anchors_preserved": true,
+        "bound_route_legs": 1,
         "verified_route_legs_retained": 1,
         "remaining_missing_route_legs": 4,
+        "verified_route_leg_details": [
+          {
+            "day_date": "2027-05-16",
+            "origin_place_id": "chi:arch_center",
+            "destination_place_id": "chi:chicago_riverwalk",
+            "mode": "walk",
+            "route_evidence_id": "synth-route:chi:arch_center->chi:chicago_riverwalk",
+            "estimated_duration_sec": 300.0,
+            "departure_hour": 11.5,
+            "scheduled_gap_min": 30,
+            "applicable": true
+          }
+        ],
         "intentional_free_time_slots": 4,
         "genuine_unfilled_planning_needs_error": false,
         "outcome_status": "incomplete",
@@ -139,6 +154,7 @@
           "lis:lx_factory"
         ],
         "required_anchors_preserved": true,
+        "bound_route_legs": 0,
         "verified_route_legs_retained": 0,
         "remaining_missing_route_legs": 5,
         "unfilled_planning_needs_error": true,
@@ -170,8 +186,10 @@
           "lis:principe_real_food": "omitted_for_relaxed_pace_or_fit"
         },
         "required_anchors_preserved": true,
+        "bound_route_legs": 0,
         "verified_route_legs_retained": 0,
         "remaining_missing_route_legs": 3,
+        "verified_route_leg_details": [],
         "intentional_free_time_slots": 4,
         "genuine_unfilled_planning_needs_error": false,
         "outcome_status": "incomplete",
@@ -215,6 +233,7 @@
           "lis:timeout_market"
         ],
         "required_anchors_preserved": true,
+        "bound_route_legs": 0,
         "verified_route_legs_retained": 0,
         "remaining_missing_route_legs": 7,
         "unfilled_planning_needs_error": true,
@@ -248,8 +267,10 @@
           "lis:lx_factory": "omitted_for_relaxed_pace_or_fit"
         },
         "required_anchors_preserved": true,
+        "bound_route_legs": 0,
         "verified_route_legs_retained": 0,
         "remaining_missing_route_legs": 4,
+        "verified_route_leg_details": [],
         "intentional_free_time_slots": 4,
         "genuine_unfilled_planning_needs_error": false,
         "outcome_status": "incomplete",
@@ -292,6 +313,7 @@
           "lis:principe_real_food"
         ],
         "required_anchors_preserved": true,
+        "bound_route_legs": 0,
         "verified_route_legs_retained": 0,
         "remaining_missing_route_legs": 5,
         "unfilled_planning_needs_error": true,
@@ -323,8 +345,10 @@
           "lis:miradouro_graca": "omitted_for_relaxed_pace_or_fit"
         },
         "required_anchors_preserved": true,
+        "bound_route_legs": 0,
         "verified_route_legs_retained": 0,
         "remaining_missing_route_legs": 4,
+        "verified_route_leg_details": [],
         "intentional_free_time_slots": 4,
         "genuine_unfilled_planning_needs_error": false,
         "outcome_status": "incomplete",

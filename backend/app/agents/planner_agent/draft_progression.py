@@ -19,6 +19,22 @@ def _default_duration_source(place):
     return "place_fact"
 
 
+_EARLY_EXIT_EXTERNAL_EVIDENCE_CODES = frozenset({
+    "UNKNOWN_OPENING_HOURS",
+    "UNKNOWN_PRICE",
+    "UNKNOWN_DURATION",
+    "ROUTE_EVIDENCE_MISSING",
+    "PROTECTED_ROUTE_UNVERIFIED",
+    "FACT_NOT_SEMANTICALLY_VERIFIED",
+    "HARD_CONSTRAINT_UNVERIFIED_BUDGET",
+    "HARD_CONSTRAINT_UNVERIFIED_WALK_LIMIT",
+    "HARD_CONSTRAINT_UNVERIFIED_TIME_WINDOW",
+    "HARD_CONSTRAINT_UNVERIFIED_DIETARY",
+    "CURRENCY_CONVERSION_MISSING",
+    "PROTECTED_COST_UNKNOWN",
+})
+
+
 class DraftProgression:
     def __init__(self, workspace, lifecycle, trip_reader, budget, router=None, *,
                  evidence_research: bool = False, semantic_repair: bool = False,
@@ -29,8 +45,7 @@ class DraftProgression:
         self.events, self._attempted, self._running = [], set(), threading.Lock()
         self._research, self._reported_dedup, self._requests, self._deferred = {}, set(), set(), set()
         self._last_schedule = self._last_candidate = self._last_skeleton = self.feedback = self.termination = None
-        self._validated, self._semantic_requests = set(), set()
-        self._repair_rejected = False
+        self._validated, self._semantic_requests, self._rejected_repair_tokens = set(), set(), set()
         self.readiness_checks = self.attempts = 0
 
     def event(self, kind, **fields):
@@ -407,6 +422,71 @@ class DraftProgression:
             self.event("draft_installed", origin="program", valid=report.is_valid, reason=reason,
                        replaced=original is not None, finding_codes=sorted({f.code for f in report.findings}))
 
+    def _eligible_for_early_provisional_exit(self) -> bool:
+        """Allow early provisional exit only when no actionable semantic work remains.
+
+        Separates early-exit eligibility from candidate_quality._MISSING so empty
+        itineraries, unexplained empty days with eligible candidates, and genuine
+        UNFILLED_PLANNING_NEEDS are not exited prematurely while budget allows repair.
+        """
+        w = self.ws
+        if (not self.early_provisional_exit
+                or self.feedback is not None
+                or w.discovery_shortlist_ids is None
+                or w.draft_itinerary is None
+                or w.last_validation is None
+                or w.proposed_outcome is not None
+                or w.snapshot_stale
+                or w.last_validation.has_known_safety_conflict):
+            return False
+        draft = w.draft_itinerary
+        protected_dates = (
+            {c.day_date for c in w.brief.protected_commitments}
+            if w.brief is not None
+            else set()
+        )
+        if not draft.days or not any(
+            d.activities or d.day_date in protected_dates for d in draft.days
+        ):
+            return False
+        error_codes = {f.code for f in w.last_validation.errors}
+        # Only non-actionable external evidence gaps (plus explicitly handled empty days)
+        # may bypass additional semantic turns; UNFILLED_PLANNING_NEEDS, EMPTY_ITINERARY,
+        # MISSING_DRAFT, and all safety/hard-constraint/conflict errors block early exit.
+        disallowed = error_codes - (_EARLY_EXIT_EXTERNAL_EVIDENCE_CODES | {"EMPTY_DAY", "INCOMPLETE_DAY_COVERAGE"})
+        if disallowed:
+            return False
+        if error_codes & {"EMPTY_DAY", "INCOMPLETE_DAY_COVERAGE"}:
+            populated_dates = {
+                d.day_date for d in draft.days if d.activities or d.day_date in protected_dates
+            }
+            planned_dates = tuple(w.brief.planned_dates) if w.brief is not None else tuple(d.day_date for d in draft.days)
+            uncovered_dates = [dd for dd in planned_dates if dd not in populated_dates]
+            free_dates = {d.day_date for d in draft.days if d.intentional_free_time}
+            if w.planning_skeleton is not None:
+                free_dates |= {d.day_date for d in w.planning_skeleton.days if d.intentional_free_time}
+            unexplained_empty = [dd for dd in uncovered_dates if dd not in free_dates]
+            if unexplained_empty:
+                scheduled_ids = {a.place_id for d in draft.days for a in d.activities}
+                unused_eligible = [
+                    pid for pid in w.discovery_shortlist_ids
+                    if pid not in scheduled_ids
+                    and w.candidate_decisions.get(pid) != "discarded"
+                    and w.evidence_store.is_place_eligible(pid)
+                    and pid in w.evidence_by_place_id
+                    and w.evidence_by_place_id[pid].provenance.verified
+                    and (
+                        (type(w.evidence_by_place_id[pid].duration_min) is int and w.evidence_by_place_id[pid].duration_min > 0)
+                        or getattr(w.evidence_by_place_id[pid], "duration_type", "unknown") != "fixed"
+                    )
+                ]
+                if unused_eligible:
+                    return False
+        from .completion import evaluate_requirements
+        from .contracts import ConstraintEvaluationStatus
+        req_checks = evaluate_requirements(w.completion_requirements or (), w)
+        return all(c.status is ConstraintEvaluationStatus.SATISFIED for c in req_checks)
+
     def _check_with_research(self):
         w = self.ws
         if not self.open():
@@ -459,7 +539,9 @@ class DraftProgression:
                         else:
                             self.event("preserved", reason=reason)
                             if self._semantic_requests and reason == "preserve_existing":
-                                self._repair_rejected = True
+                                self._rejected_repair_tokens.add(
+                                    self.scheduling_token(problem, set(w.evidence_by_place_id))
+                                )
                             cand_exp = candidate_quality.experience(problem, candidate) if original else None
                             orig_exp = candidate_quality.experience(problem, original) if original else None
                             if (original and reason == "worse_task_coverage"
@@ -490,12 +572,13 @@ class DraftProgression:
                     break
             if not changed:
                 self.termination = "no_actionable_gap" if not gaps else "unresolved_evidence"
-                if (self.semantic_repair and not self._repair_rejected
-                        and w.draft_itinerary and w.planning_skeleton):
+                if self.semantic_repair and w.draft_itinerary and w.planning_skeleton:
                     quality = candidate_quality.experience(self.problem(), w.draft_itinerary)
                     if quality["window_misses"] and self.attempts < 8:
                         key = self.scheduling_token(self.problem(), set(w.evidence_by_place_id))
-                        if key not in self._semantic_requests and len(self._semantic_requests) < 2:
+                        if (key not in self._semantic_requests
+                                and key not in self._rejected_repair_tokens
+                                and len(self._semantic_requests) < 2):
                             self._semantic_requests.add(key)
                             self.feedback = {
                                 "reason": "preferred_window_conflict", "scope": "activity_intents",
@@ -511,32 +594,13 @@ class DraftProgression:
                                     and w.evidence_store.is_place_eligible(f.subject_place_id)}),
                                 "constraint_kinds": sorted({c.kind for c in w.brief.hard_constraints})}
                             self.event("semantic_repair_requested", count=len(self._semantic_requests))
-                if (self.early_provisional_exit
-                        and self.feedback is None
-                        and w.discovery_shortlist_ids is not None
-                        and w.draft_itinerary is not None
-                        and w.last_validation is not None
-                        and w.proposed_outcome is None
-                        and not w.snapshot_stale):
-                    severe = [
-                        f.code for f in w.last_validation.errors
-                        if f.code not in candidate_quality._MISSING
-                    ]
-                    if not severe and not w.last_validation.has_known_safety_conflict:
-                        from .completion import evaluate_requirements
-                        from .contracts import ConstraintEvaluationStatus
-                        req_checks = evaluate_requirements(w.completion_requirements or (), w)
-                        all_reqs_met = all(
-                            c.status is ConstraintEvaluationStatus.SATISFIED
-                            for c in req_checks
-                        )
-                        if all_reqs_met:
-                            from .tools import completion_state_binding
-                            def _bind_provisional():
-                                w.provisional_ready_binding = completion_state_binding(w)
-                                return True
-                            active, bound = w.commit_if_active(self.life, _bind_provisional)
-                            if active and bound:
-                                self.event("provisional_ready_early_exit")
+                if self._eligible_for_early_provisional_exit():
+                    from .tools import completion_state_binding
+                    def _bind_provisional():
+                        w.provisional_ready_binding = completion_state_binding(w)
+                        return True
+                    active, bound = w.commit_if_active(self.life, _bind_provisional)
+                    if active and bound:
+                        self.event("provisional_ready_early_exit")
                 return
         self.termination = "round_limit"

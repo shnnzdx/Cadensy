@@ -641,3 +641,399 @@ def test_g23_a_through_d_before_after_offline_replay():
     assert "lis:tile_museum" in cf["profile_a_only_ids"]
     assert "lis:gulbenkian_museum" in cf["profile_a_only_ids"]
     assert "lis:principe_real_food" in cf["profile_b_only_ids"]
+
+
+def test_p1_early_exit_eligibility_all_four_cases_and_empty_itinerary_sync_async():
+    """Verify early provisional exit blocks actionable gaps while preserving clean bounded exits (sync + async)."""
+    from evals.planner.pa05g23_eval import RUNTIME_OPTIONS, build_g23_cases
+    from app.agents.planner_agent.contracts import (
+        ConcurrencyConfig, DraftDay, DraftItinerary, LifecycleConfig,
+        ValidationFinding, ValidationReport, ValidationSeverity,
+    )
+    from app.agents.planner_agent.draft_progression import DraftProgression
+    from app.agents.planner_agent.lifecycle import RunLifecycleController
+
+    case = build_g23_cases()["G23-B"]
+
+    day1_only = {
+        "objectives": ["Lisbon"],
+        "days": [
+            {
+                "day_date": "2027-06-12", "theme": "Alfama",
+                "candidate_place_ids": ["lis:alfama_lanes", "lis:mouraria_tasca"],
+                "activity_intents": [
+                    {"place_id": "lis:alfama_lanes", "purpose": "Walk", "priority": 3, "estimated_duration_min": 90, "uncertainty": "medium"},
+                    {"place_id": "lis:mouraria_tasca", "purpose": "Food", "priority": 2, "estimated_duration_min": 75, "uncertainty": "medium"},
+                ],
+            },
+            {"day_date": "2027-06-13", "theme": "", "candidate_place_ids": [], "activity_intents": []},
+        ],
+        "candidate_decisions": [
+            {"place_id": "lis:alfama_lanes", "status": "shortlisted"},
+            {"place_id": "lis:mouraria_tasca", "status": "shortlisted"},
+        ],
+    }
+    both_days = {
+        "objectives": ["Lisbon"],
+        "days": [
+            day1_only["days"][0],
+            {
+                "day_date": "2027-06-13", "theme": "LX",
+                "candidate_place_ids": ["lis:lx_factory", "lis:timeout_market"],
+                "activity_intents": [
+                    {"place_id": "lis:lx_factory", "purpose": "Art", "priority": 3, "estimated_duration_min": 90, "uncertainty": "medium"},
+                    {"place_id": "lis:timeout_market", "purpose": "Lunch", "priority": 2, "estimated_duration_min": 70, "uncertainty": "medium"},
+                ],
+            },
+        ],
+        "candidate_decisions": [
+            {"place_id": "lis:alfama_lanes", "status": "shortlisted"},
+            {"place_id": "lis:mouraria_tasca", "status": "shortlisted"},
+            {"place_id": "lis:lx_factory", "status": "shortlisted"},
+            {"place_id": "lis:timeout_market", "status": "shortlisted"},
+        ],
+    }
+    with_unfilled = {
+        **both_days,
+        "days": [
+            {**both_days["days"][0], "unfilled_slots": ["Need afternoon photography spot"]},
+            both_days["days"][1],
+        ],
+    }
+    explicit_free_day2 = {
+        **day1_only,
+        "days": [
+            day1_only["days"][0],
+            {
+                "day_date": "2027-06-13", "theme": "Rest",
+                "candidate_place_ids": [], "activity_intents": [],
+                "intentional_free_time": [{"kind": "rest", "window_label": "all_day", "note": "Unscheduled rest day"}],
+            },
+        ],
+    }
+    free_time_on_populated_days = {
+        **both_days,
+        "days": [
+            {**both_days["days"][0], "intentional_free_time": [{"kind": "rest", "window_label": "late_afternoon", "note": "Cafe break"}]},
+            {**both_days["days"][1], "intentional_free_time": [{"kind": "flexible_exploration", "window_label": "evening", "note": "Wander"}]},
+        ],
+    }
+
+    def _run(scripted_args: list[dict], *, sync: bool = False, shortlist_override=None):
+        scripted = [
+            _mock_chat_completion(tool_calls=[{"id": f"ee{i}", "name": "update_planning_skeleton", "args": a}])
+            for i, a in enumerate(scripted_args, 1)
+        ] + [
+            _mock_chat_completion(tool_calls=[{"id": "ee_done", "name": "submit_planner_outcome", "args": {"status": "incomplete", "summary": "done"}}])
+        ]
+        n = {"calls": 0}
+        def handler(request: httpx.Request) -> httpx.Response:
+            idx = n["calls"]
+            n["calls"] += 1
+            return scripted[idx] if idx < len(scripted) else _mock_chat_completion(content="Done.")
+        req = PlannerRequest(
+            trip_id=case.brief.trip_id, actor_membership_id="m", goal=case.goal,
+            requirements=case.requirements, public_requirements=case.requirements,
+            public_planning_interests=case.public_planning_interests,
+            budget=PlannerBudget(max_model_calls=4, max_tool_calls=12, recursion_limit=120),
+        )
+        override = case.discovery if shortlist_override is None else shortlist_override
+        with network_fence():
+            if sync:
+                with httpx.Client(transport=httpx.MockTransport(handler)) as sclient:
+                    smodel = build_deepseek_chat_model(
+                        api_key="offline", model_name=MODEL_CONFIG["model"], base_url=ENDPOINT, http_client=sclient,
+                    )
+                    res = run_planner_agent(
+                        req, model=smodel, trip_reader=FrozenTripReader(case.brief),
+                        place_reader=FrozenPlaceReader(case.pool), geo_provider=g22_eval.FrozenGeoDiscoveryProvider(case.pool),
+                        routing_provider=FrozenRoutingProvider(case.routes), fixed_shortlist_override=override,
+                        summary_model=None, **RUNTIME_OPTIONS,
+                    )
+            else:
+                async def _go():
+                    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as aclient:
+                        amodel = build_deepseek_chat_model(
+                            api_key="offline", model_name=MODEL_CONFIG["model"], base_url=ENDPOINT, http_async_client=aclient,
+                        )
+                        return await run_planner_agent_async(
+                            req, model=amodel, trip_reader=FrozenTripReader(case.brief),
+                            place_reader=FrozenPlaceReader(case.pool), geo_provider=g22_eval.FrozenGeoDiscoveryProvider(case.pool),
+                            routing_provider=FrozenRoutingProvider(case.routes), fixed_shortlist_override=override,
+                            summary_model=None, **RUNTIME_OPTIONS,
+                        )
+                res = asyncio.run(_go())
+        return res, n["calls"]
+
+    # 1. Empty Day 2 with eligible optional candidates and no explicit free day -> MUST NOT exit at Turn 1;
+    #    Turn 2 populates Day 2 and then exits cleanly (verify sync + async parity!).
+    res1_async, calls1_async = _run([day1_only, both_days], sync=False)
+    res1_sync, calls1_sync = _run([day1_only, both_days], sync=True)
+    assert calls1_async == 2 and calls1_sync == 2
+    assert res1_async.status is PlannerOutcomeStatus.INCOMPLETE and res1_sync.status is PlannerOutcomeStatus.INCOMPLETE
+    assert res1_async.metrics.termination_reason is ExecutionTerminationReason.NORMAL_COMPLETION
+    assert res1_sync.metrics.termination_reason is ExecutionTerminationReason.NORMAL_COMPLETION
+    assert all(len(d.activities) >= 1 for d in res1_async.draft_itinerary.days)
+    assert all(len(d.activities) >= 1 for d in res1_sync.draft_itinerary.days)
+    assert classify_result(res1_async) == "provisional_draft"
+
+    # 2. Genuine UNFILLED_PLANNING_NEEDS -> MUST NOT exit at Turn 1; Turn 2 resolves it and exits cleanly!
+    res2, calls2 = _run([with_unfilled, both_days], sync=False)
+    assert calls2 == 2
+    assert res2.status is PlannerOutcomeStatus.INCOMPLETE
+    assert not any(f.code == "UNFILLED_PLANNING_NEEDS" for f in res2.validation.errors)
+    assert res2.metrics.termination_reason is ExecutionTerminationReason.NORMAL_COMPLETION
+
+    # 3. Safe draft with ONLY unavailable external evidence gaps -> exits cleanly at Turn 1 (never promoted to completed)!
+    res3, calls3 = _run([both_days], sync=False)
+    assert calls3 == 1
+    assert res3.status is PlannerOutcomeStatus.INCOMPLETE
+    assert classify_result(res3) == "provisional_draft"
+    assert res3.metrics.termination_reason is ExecutionTerminationReason.NORMAL_COMPLETION
+
+    # 4a. Intentional free time on populated days without genuine unfilled needs -> exits cleanly at Turn 1!
+    res4a, calls4a = _run([free_time_on_populated_days], sync=False)
+    assert calls4a == 1
+    assert res4a.status is PlannerOutcomeStatus.INCOMPLETE
+    assert sum(len(d.intentional_free_time) for d in res4a.draft_itinerary.days) == 2
+
+    # 4b. Explicitly declared free Day 2 via intentional_free_time -> exits cleanly at Turn 1, stays incomplete!
+    res4b, calls4b = _run([explicit_free_day2], sync=False)
+    assert calls4b == 1
+    assert res4b.status is PlannerOutcomeStatus.INCOMPLETE
+    assert any(f.code == "EMPTY_DAY" for f in res4b.validation.errors)
+    assert res4b.metrics.termination_reason is ExecutionTerminationReason.NORMAL_COMPLETION
+
+    # 5. Empty itinerary (0 days or 0 activities/commitments) -> NEVER eligible for early provisional exit!
+    ws_empty = PlanningWorkspace(
+        run_id="g24-empty", trip_id=case.brief.trip_id, actor_membership_id="m",
+        brief=case.brief, semantic_planning_enabled=True,
+    )
+    ws_empty.discovery_shortlist_ids = ("lis:alfama_lanes",)
+    ws_empty.draft_itinerary = DraftItinerary(
+        destination="Lisbon", currency="EUR",
+        days=(DraftDay(1, date(2027, 6, 12), "", ()), DraftDay(2, date(2027, 6, 13), "", ())),
+        estimated_known_cost_per_person=0.0, has_unknown_prices=True,
+    )
+    ws_empty.last_validation = ValidationReport(
+        is_valid=False,
+        findings=(ValidationFinding("EMPTY_ITINERARY", ValidationSeverity.ERROR, "Empty"),),
+    )
+    life_empty = RunLifecycleController(lifecycle=LifecycleConfig(), concurrency=ConcurrencyConfig())
+    dp_empty = DraftProgression(ws_empty, life_empty, FrozenTripReader(case.brief), PlannerBudget(max_model_calls=3),
+                                evidence_research=True, early_provisional_exit=True)
+    assert dp_empty._eligible_for_early_provisional_exit() is False
+
+    # 6. Bounded behavior when Day 2 is empty AND no remaining eligible optional candidates exist -> exits cleanly!
+    trimmed_discovery = dc_replace(
+        case.discovery,
+        shortlist=tuple(c for c in case.discovery.shortlist if c.place_id in {"lis:alfama_lanes", "lis:mouraria_tasca"}),
+    )
+    res6, calls6 = _run([day1_only], sync=False, shortlist_override=trimmed_discovery)
+    assert calls6 == 1
+    assert res6.status is PlannerOutcomeStatus.INCOMPLETE
+    assert res6.metrics.termination_reason is ExecutionTerminationReason.NORMAL_COMPLETION
+
+
+def test_p1_repair_deduplication_suppresses_equivalent_but_allows_material_change():
+    """Rejected repair suppresses equivalent repeat while materially changed inputs or new evidence stay eligible."""
+    from app.agents.planner_agent.contracts import ConcurrencyConfig, LifecycleConfig
+    from app.agents.planner_agent.draft_progression import DraftProgression
+    from app.agents.planner_agent.lifecycle import RunLifecycleController
+
+    ws, _ = _make_chicago_route_problem({})
+    ws.brief = dc_replace(ws.brief, protected_commitments=())
+    # Day 1 has an unachievable preferred window (07:00-08:30) -> window_misses=1
+    sk1 = PlanningSkeleton(
+        objectives=("Repair dedup test",),
+        days=(
+            PlanningDayIntent(
+                day_date=date(2027, 5, 15),
+                candidate_place_ids=("chi:art_institute",),
+                activity_intents=(
+                    ActivityIntent("chi:art_institute", "Req", 3, preferred_start_hour=7.0, preferred_end_hour=8.5,
+                                   estimated_duration_min=120, uncertainty="medium"),
+                ),
+            ),
+            PlanningDayIntent(
+                day_date=date(2027, 5, 16),
+                candidate_place_ids=("chi:arch_center",),
+                activity_intents=(
+                    ActivityIntent("chi:arch_center", "Req", 3, preferred_start_hour=10.0, preferred_end_hour=12.0,
+                                   estimated_duration_min=90, uncertainty="medium"),
+                ),
+            ),
+        ),
+    )
+    ws.planning_skeleton = sk1
+    budget = PlannerBudget(max_model_calls=6, max_tool_calls=20, recursion_limit=120)
+    life = RunLifecycleController(lifecycle=LifecycleConfig(), concurrency=ConcurrencyConfig())
+    dp = DraftProgression(ws, life, FrozenTripReader(ws.brief), budget,
+                          evidence_research=True, semantic_repair=True, early_provisional_exit=False)
+
+    # Round 1: installs draft_1 with window_misses=1 -> requests 1st semantic repair!
+    dp.check()
+    assert ws.draft_itinerary is not None
+    assert dp.feedback is not None and dp.feedback["reason"] == "preferred_window_conflict"
+    assert len(dp._semantic_requests) == 1
+    dp.feedback = None
+
+    # Round 2: model submits a non-improving repair skeleton (still unachievable 06:30-08:00) ->
+    # candidate is rejected with preserve_existing -> scheduling token recorded in _rejected_repair_tokens,
+    # so equivalent repeat repair is SUPPRESSED!
+    sk2 = dc_replace(
+        sk1,
+        days=(
+            dc_replace(
+                sk1.days[0],
+                activity_intents=(
+                    ActivityIntent("chi:art_institute", "Req", 3, preferred_start_hour=6.5, preferred_end_hour=8.0,
+                                   estimated_duration_min=120, uncertainty="medium"),
+                ),
+            ),
+            sk1.days[1],
+        ),
+    )
+    ws.planning_skeleton = sk2
+    dp.check()
+    assert dp.feedback is None
+    assert len(dp._semantic_requests) == 1
+    assert len(dp._rejected_repair_tokens) == 1
+
+    # Re-running with the exact same unchanged state stays suppressed!
+    dp.check()
+    assert dp.feedback is None
+    assert len(dp._semantic_requests) == 1
+
+    # Round 3: Materially changed scheduling inputs + new relevant evidence (adding chi:millennium_park
+    # on Day 1 and registering new verified route evidence) -> installs new draft that still has a
+    # window miss -> bounded repair IS eligible again (up to the existing max of 2)!
+    _, _, chi_routes = build_chicago_pool()
+    good_route = chi_routes[("chi:arch_center", "chi:chicago_riverwalk")]
+    ws.route_evidence_by_id[good_route.route_evidence_id] = good_route
+    sk3 = dc_replace(
+        sk1,
+        days=(
+            PlanningDayIntent(
+                day_date=date(2027, 5, 15),
+                candidate_place_ids=("chi:art_institute", "chi:millennium_park"),
+                activity_intents=(
+                    ActivityIntent("chi:art_institute", "Req", 3, preferred_start_hour=7.0, preferred_end_hour=8.5,
+                                   estimated_duration_min=120, uncertainty="medium"),
+                    ActivityIntent("chi:millennium_park", "Park", 2, preferred_start_hour=13.0, preferred_end_hour=15.0,
+                                   estimated_duration_min=60, uncertainty="medium"),
+                ),
+            ),
+            sk1.days[1],
+        ),
+    )
+    ws.planning_skeleton = sk3
+    dp.check()
+    assert dp.feedback is not None and dp.feedback["reason"] == "preferred_window_conflict"
+    assert len(dp._semantic_requests) == 2
+
+
+def test_p2_route_leg_counts_distinguishes_bound_from_verified_and_chicago_leg_applicable():
+    """Verify _route_leg_counts separates bound vs verified applicable routes and confirm Chicago leg."""
+    import math
+    from app.agents.planner_agent.contracts import DraftActivity, DraftDay, DraftItinerary, EvidenceStatus
+
+    _, _, chi_routes = build_chicago_pool()
+    good_route = chi_routes[("chi:arch_center", "chi:chicago_riverwalk")]
+
+    def _draft_with_leg(leg: PlannedLeg | None, *, second_start: float = 12.0) -> DraftItinerary:
+        return DraftItinerary(
+            destination="Chicago, IL",
+            currency="USD",
+            days=(
+                DraftDay(
+                    day_index=1,
+                    day_date=date(2027, 5, 16),
+                    theme="Architecture",
+                    activities=(
+                        DraftActivity(
+                            place_id="chi:arch_center", place_name="Chicago Architecture Center",
+                            start_hour=10.0, duration_min=90, duration_source="model_estimate",
+                            duration_uncertainty="medium",
+                        ),
+                        DraftActivity(
+                            place_id="chi:chicago_riverwalk", place_name="Chicago Riverwalk",
+                            start_hour=second_start, duration_min=60, duration_source="model_estimate",
+                            duration_uncertainty="medium",
+                        ),
+                    ),
+                    planned_legs=(leg,) if leg is not None else (),
+                ),
+            ),
+            estimated_known_cost_per_person=0.0,
+            has_unknown_prices=True,
+        )
+
+    valid_leg = PlannedLeg("chi:arch_center", "chi:chicago_riverwalk", TransportMode.WALK, good_route.route_evidence_id)
+    draft_valid = _draft_with_leg(valid_leg)
+
+    # 1. Valid directed route -> bound=1, verified=1, missing=0
+    m_valid = g24_eval._route_leg_counts(draft_valid, {good_route.route_evidence_id: good_route})
+    assert m_valid["bound_route_legs"] == 1
+    assert m_valid["verified_route_legs"] == 1
+    assert m_valid["remaining_missing_route_legs"] == 0
+    assert len(m_valid["verified_leg_details"]) == 1 and m_valid["verified_leg_details"][0]["applicable"] is True
+
+    # 2. Reversed / mismatched directed endpoints -> bound=1, verified=0, missing=1
+    reversed_route = dc_replace(
+        good_route, route_evidence_id="route:rev",
+        origin_place_id="chi:chicago_riverwalk", destination_place_id="chi:arch_center",
+    )
+    m_rev = g24_eval._route_leg_counts(
+        _draft_with_leg(PlannedLeg("chi:arch_center", "chi:chicago_riverwalk", TransportMode.WALK, "route:rev")),
+        {"route:rev": reversed_route},
+    )
+    assert m_rev["bound_route_legs"] == 1
+    assert m_rev["verified_route_legs"] == 0
+    assert m_rev["remaining_missing_route_legs"] == 1
+
+    # 3. Inapplicable / stale route (wrong departure date, non-SUPPORTED status, or insufficient gap) -> bound=1, verified=0
+    stale_route = dc_replace(good_route, route_evidence_id="route:stale", departure_time_iso="2027-05-10T11:30:00")
+    m_stale = g24_eval._route_leg_counts(
+        _draft_with_leg(PlannedLeg("chi:arch_center", "chi:chicago_riverwalk", TransportMode.WALK, "route:stale")),
+        {"route:stale": stale_route},
+    )
+    assert m_stale["bound_route_legs"] == 1 and m_stale["verified_route_legs"] == 0
+
+    rejected_route = dc_replace(good_route, route_evidence_id="route:rej", status=EvidenceStatus.ESTIMATED)
+    m_rej = g24_eval._route_leg_counts(
+        _draft_with_leg(PlannedLeg("chi:arch_center", "chi:chicago_riverwalk", TransportMode.WALK, "route:rej")),
+        {"route:rej": rejected_route},
+    )
+    assert m_rej["bound_route_legs"] == 1 and m_rej["verified_route_legs"] == 0
+
+    tight_draft = _draft_with_leg(valid_leg, second_start=11.51)  # only ~1 min gap for 6 min walk
+    m_tight = g24_eval._route_leg_counts(tight_draft, {good_route.route_evidence_id: good_route})
+    assert m_tight["bound_route_legs"] == 1 and m_tight["verified_route_legs"] == 0
+
+    # 4. Missing route evidence -> bound=0, verified=0, missing=1
+    m_missing = g24_eval._route_leg_counts(_draft_with_leg(None), {good_route.route_evidence_id: good_route})
+    assert m_missing["bound_route_legs"] == 0
+    assert m_missing["verified_route_legs"] == 0
+    assert m_missing["remaining_missing_route_legs"] == 1
+
+    # 5. Projected boundary without route evidence store -> reports bound separately and verified=None
+    m_proj = g24_eval._route_leg_counts(draft_valid, route_evidence_by_id=None)
+    assert m_proj["bound_route_legs"] == 1
+    assert m_proj["verified_route_legs"] is None
+
+    # 6. Execution-path confirmation: Chicago G23-A retained leg is genuinely applicable to its final scheduled leg!
+    rep = g24_eval.run_before_after_replay(write_report=False)
+    ca_after = rep["cases"]["G23-A"]["after_g24_offline_replay"]
+    assert ca_after["bound_route_legs"] == 1
+    assert ca_after["verified_route_legs_retained"] == 1
+    assert ca_after["remaining_missing_route_legs"] == 4
+    details = ca_after["verified_route_leg_details"]
+    assert len(details) == 1
+    leg_detail = details[0]
+    assert leg_detail["origin_place_id"] == "chi:arch_center"
+    assert leg_detail["destination_place_id"] == "chi:chicago_riverwalk"
+    assert leg_detail["day_date"] == "2027-05-16"
+    assert leg_detail["mode"] == "walk"
+    assert leg_detail["applicable"] is True
+    assert leg_detail["scheduled_gap_min"] >= math.ceil(leg_detail["estimated_duration_sec"] / 60)
