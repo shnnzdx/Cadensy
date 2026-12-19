@@ -191,18 +191,22 @@ class ProtectedDataRegistry:
     """Per-run registry of sensitive tokens/strings that must never leave Cadensy."""
 
     protected_literals: set[str] = field(default_factory=set)
+    non_interest_literals: set[str] = field(default_factory=set)
     protected_numbers: set[str] = field(default_factory=set)
     public_place_names: set[str] = field(default_factory=set)
     public_place_guards: dict[str, "ProtectedDataRegistry"] = field(default_factory=dict, repr=False)
     public_fact_guards: dict[str, "ProtectedDataRegistry"] = field(default_factory=dict, repr=False)
 
-    def register(self, values: Iterable[str | None]) -> None:
+    def register(self, values: Iterable[str | None], *, is_interest: bool = False) -> None:
         for val in values:
             if not val:
                 continue
             cleaned = str(val).strip()
             if len(cleaned) >= 4:
-                self.protected_literals.add(cleaned.casefold())
+                key = cleaned.casefold()
+                self.protected_literals.add(key)
+                if not is_interest:
+                    self.non_interest_literals.add(key)
 
     def contains_protected_value(self, text: str) -> bool:
         """Return True if ``text`` contains any registered protected literal or number."""
@@ -231,7 +235,7 @@ class ProtectedDataRegistry:
                     if lbl:
                         member_terms.add(lbl)
             interests.extend(member_terms)
-        self.register(i for i in interests if interests.count(i) == 1)
+        self.register((i for i in interests if interests.count(i) == 1), is_interest=True)
         for profile in brief.member_preferences:
             self.register((profile.member_slot,))
             if profile.ideal_budget_per_person is not None:
@@ -266,6 +270,18 @@ class ProtectedDataRegistry:
             text = re.sub(re.escape(literal), "[private]", text, flags=re.IGNORECASE)
         for number in sorted(self.protected_numbers, key=len, reverse=True):
             text = re.sub(r"(?<![\w.])" + re.escape(number) + r"(?:\.0+)?(?![\w.])", "[private]", text)
+        return text
+
+    def redact_public_entity_name(self, text: str) -> str:
+        """Redact secrets, PII, identifiers, and non-interest private values from a verified public place name."""
+        text = re.sub(r"[\x00-\x1f\x7f]+", " ", text).strip()
+        for literal in sorted(self.non_interest_literals, key=len, reverse=True):
+            text = re.sub(re.escape(literal), "[private]", text, flags=re.IGNORECASE)
+        for number in sorted(self.protected_numbers, key=len, reverse=True):
+            text = re.sub(r"(?<![\w.])" + re.escape(number) + r"(?:\.0+)?(?![\w.])", "[private]", text)
+        text = _EMAIL_RE.sub("[private]", text)
+        text = _SECRET_TOKEN_RE.sub("[private]", text)
+        text = _PHONE_RE.sub("[private]", text)
         return text
 
     def check_outbound_text(self, text: str) -> None:

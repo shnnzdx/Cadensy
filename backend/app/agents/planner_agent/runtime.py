@@ -648,12 +648,19 @@ def _build_execution_metrics(
     wall_clock_enforced: bool,
     termination_detail: str | None = None,
     graph_recursion_limit: int | None = None,
+    synthetic_middleware_messages: int = 0,
 ) -> ExecutionMetrics:
     usage = lifecycle.model_usage
     r_usage = research_router.usage
     main_calls = usage.main_model_calls
     summary_calls = usage.summary_model_calls
-    total_model_calls = max(main_calls + summary_calls, fallback_model_calls)
+    # BudgetedChatModel is the authoritative call-boundary counter. Only fall back
+    # to non-synthetic AIMessage counting if no budgeted attempts were recorded.
+    total_model_calls = (
+        main_calls + summary_calls
+        if usage.total_attempts > 0
+        else fallback_model_calls
+    )
     gap_state = _build_progress_state(workspace=workspace, lifecycle=lifecycle, budget=PlannerBudget())
     return ExecutionMetrics(
         run_id=run_id,
@@ -673,6 +680,8 @@ def _build_execution_metrics(
         model_latency_ms=usage.total_model_latency_ms,
         summary_model_attempts=usage.summary_model_attempts,
         failed_model_attempts=usage.failed_model_attempts,
+        blocked_model_attempts=usage.blocked_model_attempts + synthetic_middleware_messages,
+        synthetic_middleware_messages=synthetic_middleware_messages,
         successful_model_calls=usage.successful_model_calls,
         input_tokens_reported=usage.input_tokens_reported,
         output_tokens_reported=usage.output_tokens_reported,
@@ -731,6 +740,17 @@ def _sanitize_error_message(exc: BaseException, workspace: PlanningWorkspace) ->
     if workspace.protected_registry.contains_protected_value(raw):
         return f"{type(exc).__name__}: internal execution failure (details redacted)."
     return raw
+
+
+def _is_synthetic_middleware_message(msg: Any) -> bool:
+    """Identify synthetic termination AIMessages emitted by ModelCallLimitMiddleware."""
+    return (
+        isinstance(msg, AIMessage)
+        and isinstance(msg.content, str)
+        and "Model call limits exceeded" in msg.content
+        and not getattr(msg, "usage_metadata", None)
+        and not getattr(msg, "response_metadata", None)
+    )
 
 
 def _detect_middleware_budget_exhaustion(
@@ -1099,8 +1119,16 @@ async def run_planner_agent_async(
         lifecycle.cleanup()
 
     messages = raw_state.get("messages", []) if isinstance(raw_state, dict) else []
-    fallback_model_calls = sum(1 for msg in messages if isinstance(msg, AIMessage))
-    main_calls = max(lifecycle.model_usage.main_model_calls, fallback_model_calls)
+    synthetic_mw_msgs = sum(1 for msg in messages if _is_synthetic_middleware_message(msg))
+    fallback_model_calls = sum(
+        1 for msg in messages
+        if isinstance(msg, AIMessage) and not _is_synthetic_middleware_message(msg)
+    )
+    main_calls = (
+        lifecycle.model_usage.main_model_attempts
+        if lifecycle.model_usage.total_attempts > 0
+        else fallback_model_calls
+    )
 
     if workspace.invalid_tool_call_unrecovered and not budget_exhausted:
         termination_detail = "invalid_tool_call_unrecovered"
@@ -1184,6 +1212,7 @@ async def run_planner_agent_async(
         wall_clock_enforced=lifecycle.clock.deadline_seconds is not None,
         termination_detail=termination_detail,
         graph_recursion_limit=request.budget.recursion_limit,
+        synthetic_middleware_messages=synthetic_mw_msgs,
     )
 
     if observer is not None:
@@ -1371,8 +1400,16 @@ def run_planner_agent(
         lifecycle.cleanup()
 
     messages = raw_state.get("messages", []) if isinstance(raw_state, dict) else []
-    fallback_model_calls = sum(1 for msg in messages if isinstance(msg, AIMessage))
-    main_calls = max(lifecycle.model_usage.main_model_calls, fallback_model_calls)
+    synthetic_mw_msgs = sum(1 for msg in messages if _is_synthetic_middleware_message(msg))
+    fallback_model_calls = sum(
+        1 for msg in messages
+        if isinstance(msg, AIMessage) and not _is_synthetic_middleware_message(msg)
+    )
+    main_calls = (
+        lifecycle.model_usage.main_model_attempts
+        if lifecycle.model_usage.total_attempts > 0
+        else fallback_model_calls
+    )
 
     if workspace.invalid_tool_call_unrecovered and not budget_exhausted:
         termination_detail = "invalid_tool_call_unrecovered"
@@ -1454,6 +1491,7 @@ def run_planner_agent(
         wall_clock_enforced=False,  # sync invoke only enforces cooperative boundary checks
         termination_detail=termination_detail,
         graph_recursion_limit=request.budget.recursion_limit,
+        synthetic_middleware_messages=synthetic_mw_msgs,
     )
 
     if observer is not None:

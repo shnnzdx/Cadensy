@@ -1,7 +1,9 @@
-# PA-05G.1 — Real Model Draft-first Evaluation (Offline Preflight & Preparation)
+# PA-05G.1 & PA-05G.1.1 — Real Model Draft-first Evaluation & Engineering Hardening
 
-**Status:** `PREFLIGHT_ONLY` · **Authorization:** `NOT_AUTHORIZED` · **Live started:** `false`  
-**Implementation baseline:** `8bf212a469e224ce789fd8c87898fe3f6265e000` (PR #139 PA-05F)
+**Status:** `PA-05G.1 V2 LIVE COMPLETE · PA-05G.1.1 HARDENED`  
+**Implementation baseline:** `8bf212a469e224ce789fd8c87898fe3f6265e000` (PR #139 PA-05F)  
+**V2 Live Experiment SHA:** `f7d8ad17a890f3f4d75dc77192c7c6479a4db7cd`  
+**Production Defaults:** Unchanged (experimental Draft-first flags remain `False` by default)
 
 ## 1. Research Question
 
@@ -85,8 +87,36 @@ V1 artifacts are preserved unchanged in [pa05g1_draft_first_live_v1](../../../ba
     - **G03 (Boston):** `Booked Harbor Lunch` (`12:00–13:30`) preserved (`protected_booking_exercised=PASS`); Museum of Fine Arts Boston scheduled `2027-07-10 14:30–16:30` (`120 min`, `model_estimate`, `medium`); `Freedom Trail Guided Walking Tour` left unestimated (`duration_min=null`, `duration_source=unknown`, `fixed_tour_duration_guard=PASS`, `0` fabrication in raw args / skeleton / draft).
   - **P2 Human Evaluation:** Pending manual Owner/Architect review in [human_rubric.md](../../../backend/evals/reports/pa05g1_draft_first_live_v2/human_rubric.md).
 
-## 8. Known Risks & Limitations
+## 8. PA-05G.1.1 — Engineering Hardening, Cleanup & Efficiency Analysis
 
-- Three cases (`G01–G03`) provide engineering screening only, not statistically significant pass rates.
-- Frozen travel providers isolate model planning behavior; live provider latency/coverage remains separately evaluated.
-- Mock preflight verifies wiring, safety gates, and observability only; mock outcomes are never counted as live model evidence.
+Following Architect acceptance of the PA-05G.1 V2 feasibility evidence, PA-05G.1.1 resolved four engineering defects offline (zero paid calls, zero prompt/strategy changes, zero new controllers):
+
+1. **Task A — Public Entity Privacy Projection ([security.py](../../../backend/app/agents/planner_agent/security.py), [privacy_projection.py](../../../backend/app/agents/planner_agent/privacy_projection.py)):**
+   - *Root cause:* Single-member interest literals (e.g. `"architecture"`) were registered in `ProtectedDataRegistry.protected_literals` and applied unconditionally to `DraftActivity.place_name`, turning verified `Chicago Architecture Center` into `Chicago [private] Center`.
+   - *Fix:* Separated `non_interest_literals` from single-member interests and added `redact_public_entity_name()`. `project_outcome()` uses `redact_public_entity_name(evidence.name)` only when the activity references a verified, eligible place whose name matches canonical `evidence.name`; unverified, invalidated, or model-fabricated names fall back to full redaction. Private names, secrets, emails, phones, control chars, and outbound query guards (`check_outbound_text`) remain strictly enforced.
+2. **Task B — Program-level Fixed-duration Activity Protection ([contracts.py](../../../backend/app/agents/planner_agent/contracts.py), [tools.py](../../../backend/app/agents/planner_agent/tools.py), [draft_progression.py](../../../backend/app/agents/planner_agent/draft_progression.py), [optimization.py](../../../backend/app/agents/planner_agent/optimization.py), [validator.py](../../../backend/app/agents/planner_agent/validator.py), [privacy_projection.py](../../../backend/app/agents/planner_agent/privacy_projection.py)):**
+   - *Minimal contract addition:* Optional `PlaceEvidence.duration_type: Literal["self_paced", "fixed", "unknown"] = "unknown"` populated only from trusted structured sources (never model input, English keywords, or hardcoded city/fixture IDs).
+   - *Enforcement:* When `duration_type == "fixed"` and `duration_min is None`, `update_planning_skeleton` strips unsupported `estimated_duration_min` while preserving semantic intent and returning `FIXED_DURATION_ESTIMATE_NOT_ALLOWED` + `duration_missing`; `update_draft_itinerary`, `DraftProgression.scheduling_inputs`, `optimization._options`, and `validate_draft_itinerary` enforce the same boundary in depth. Self-paced, unknown-type, verified, and user-provided durations remain unaffected.
+3. **Task C — Accurate Model Call Accounting ([lifecycle.py](../../../backend/app/agents/planner_agent/lifecycle.py), [contracts.py](../../../backend/app/agents/planner_agent/contracts.py), [runtime.py](../../../backend/app/agents/planner_agent/runtime.py)):**
+   - *Root cause:* `runtime.py` computed `max(lifecycle.model_usage.main_model_calls, fallback_model_calls)` where `fallback_model_calls` counted all `AIMessage`s—including synthetic termination messages emitted by `ModelCallLimitMiddleware`—inflating 6 real wire attempts to `main_model_calls=7`.
+   - *Fix:* Treat `BudgetedChatModel` (`lifecycle.model_usage`) as the authoritative call-boundary counter and track `blocked_model_attempts` and `synthetic_middleware_messages` explicitly on `ExecutionMetrics` without inflating `model_calls` / `main_model_calls`.
+4. **Task D — Latency & Token Observability ([pa05g1_eval.py](../../../backend/evals/planner/pa05g1_eval.py)):**
+   - `WireBudgetGate` now separates `headers_latency_ms` (captured on response headers) from `body_completed_latency_ms` (captured after `aread()`/`read()`, with `latency_ms = body_completed_latency_ms`) and records sanitized `cache_hit_tokens`, `cache_miss_tokens`, and `total_tokens` (marking unavailable fields `"unknown"`).
+5. **Task E — PR Cleanup & Historical Manifest Protection:**
+   - Removed 7 redundant mock preflight dump files (`1,362` lines) from `pa05g1_draft_first_preflight_v1/` and `v2/` while keeping immutable `candidate_manifest.json` files, `v1_vs_v2_diff.json`, V1/V2 live evidence, and one-shot markers intact.
+   - Historical `verify_frozen()` continues to reject modified runtime source (`frozen_manifest_mismatch`); historical manifest verification is separated cleanly from current runtime unit/regression tests.
+6. **Task F — Offline Post-draft Token & Efficiency Analysis (No Policy Changes):**
+   - Exact V2 provider-reported input tokens: `153,309` across 18 calls (`94,367` / `61.6%` in Turns 1–4; `58,942` / `38.4%` in Turns 5–6).
+   - Estimated fixed per-call overhead (`cl100k_base` estimate; exact DeepSeek tokenizer breakdown not locally observable): `PLANNER_SYSTEM_PROMPT` ~538 tokens (2,540 chars), `_DRAFT_GUIDANCE` ~104 tokens (618 chars), 15 exposed tool schemas ~4,783 tokens (18,418 chars), plus framing (~7,200 actual reported tokens on Turn 1; ~62.5%+ of total input tokens across 18 calls).
+   - In all 3 cases, Turn 4 installed the final provisional draft and ran bounded programmatic research; Turns 5 (`search_web` x2) and 6 (`read_research_evidence`) overlapped with programmatic research (`research_deduplicated` in G01/G02) and produced 0 draft updates and 0 new verified facts.
+   - Future optimization candidates (not implemented here): Draft-first tool schema pruning (~5–6 tools instead of 15), concise programmatic research summaries to avoid duplicate model `search_web` calls, optional early-return/streaming once a provisional draft is ready, and tracking real DeepSeek prefix cache hits via Task D.
+
+## 9. Feasibility Conclusion, Limitations & Unverified Capabilities
+
+- **Feasibility Conclusion:** On the three frozen-provider engineering screening cases (`G01–G03`), real `deepseek-flash` proactively supplied dated `activity_intents` and reasonable self-paced duration estimates by Turn 4, enabling `DraftProgression` to auto-build editable `provisional_draft` itineraries in **3/3** cases with `0` P0 safety violations and `0` fixed-tour duration fabrication.
+- **Small-Sample & Scope Limitations:** `3/3` provisional drafts is an engineering feasibility screen only—not a statistically significant pass rate.
+- **Not Yet Proven / Future Research:**
+  - End-to-end reliability with live external travel providers (Geoapify, routing, web search/extraction).
+  - Open-ended active place discovery, recommendation quality, and multi-stop trip design (currently under separate Researcher investigation; not implemented here).
+  - Large-scale traveler experience quality (P2 human scores remain blank pending manual Owner/Architect review).
+  - Production environment stability and traffic performance.

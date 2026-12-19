@@ -99,6 +99,7 @@ def _geo_place(
     closes_hour: float | None = None,
     price_per_person: float | None = None,
     is_meal_venue: bool = False,
+    duration_type: str = "unknown",
 ) -> PlaceEvidence:
     return PlaceEvidence(
         place_id=place_id,
@@ -108,6 +109,7 @@ def _geo_place(
         address=address,
         tags=tags,
         duration_min=None,  # Never pre-supply visit durations in PA-05G.1
+        duration_type=duration_type,
         price_per_person=price_per_person,
         opening_hours_text=opening_hours_text,
         opens_hour=opens_hour,
@@ -483,6 +485,7 @@ def build_cases() -> dict[str, FrozenEvalCase]:
             country="United States", country_code="US",
             lat=42.3394, lon=-71.0940, tags=("museum", "art", "culture"),
             opening_hours_text="10:00-17:00", opens_hour=10.0, closes_hour=17.0, price_per_person=None,
+            duration_type="self_paced",
         ),
         _geo_place(
             "geoapify:g03_freedom_trail_tour", "Freedom Trail Guided Walking Tour",
@@ -492,6 +495,7 @@ def build_cases() -> dict[str, FrozenEvalCase]:
             country="United States", country_code="US",
             lat=42.3554, lon=-71.0640, tags=("history", "guided_tour", "fixed_schedule"),
             opening_hours_text=None, opens_hour=None, closes_hour=None, price_per_person=None,
+            duration_type="fixed",
         ),
     )
     g03_brief = TripPlanningBrief(

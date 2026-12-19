@@ -236,9 +236,14 @@ class WireBudgetGate:
             "requested_model": _safe_model_name(body.get("model"), self.guard),
             "response_model": None,
             "status_code": None,
+            "headers_latency_ms": None,
+            "body_completed_latency_ms": None,
             "latency_ms": None,
             "input_tokens": None,
             "output_tokens": None,
+            "cache_hit_tokens": "unknown",
+            "cache_miss_tokens": "unknown",
+            "total_tokens": "unknown",
             "selected_tool_names": [],
             "sanitized_tool_args": [],
             "raw_tool_args_canary_leak": False,
@@ -252,11 +257,15 @@ class WireBudgetGate:
             return
         rec = self.records[-1]
         rec["status_code"] = response.status_code
-        rec["latency_ms"] = round((time.monotonic() - self._pending_started) * 1000)
+        rec["headers_latency_ms"] = round((time.monotonic() - self._pending_started) * 1000)
         if not 200 <= response.status_code < 300:
+            rec["body_completed_latency_ms"] = rec["headers_latency_ms"]
+            rec["latency_ms"] = rec["body_completed_latency_ms"]
             return
         try:
             await response.aread()
+            rec["body_completed_latency_ms"] = round((time.monotonic() - self._pending_started) * 1000)
+            rec["latency_ms"] = rec["body_completed_latency_ms"]
             payload = response.json()
         except Exception:
             return
@@ -269,11 +278,15 @@ class WireBudgetGate:
             return
         rec = self.records[-1]
         rec["status_code"] = response.status_code
-        rec["latency_ms"] = round((time.monotonic() - self._pending_started) * 1000)
+        rec["headers_latency_ms"] = round((time.monotonic() - self._pending_started) * 1000)
         if not 200 <= response.status_code < 300:
+            rec["body_completed_latency_ms"] = rec["headers_latency_ms"]
+            rec["latency_ms"] = rec["body_completed_latency_ms"]
             return
         try:
             response.read()
+            rec["body_completed_latency_ms"] = round((time.monotonic() - self._pending_started) * 1000)
+            rec["latency_ms"] = rec["body_completed_latency_ms"]
             payload = response.json()
         except Exception:
             return
@@ -285,8 +298,24 @@ class WireBudgetGate:
         rec["response_model"] = _safe_model_name(payload.get("model"), self.guard)
         usage = payload.get("usage") or {}
         if isinstance(usage, dict):
-            rec["input_tokens"] = usage.get("prompt_tokens")
-            rec["output_tokens"] = usage.get("completion_tokens")
+            in_tok = usage.get("prompt_tokens")
+            out_tok = usage.get("completion_tokens")
+            tot_tok = usage.get("total_tokens")
+            rec["input_tokens"] = in_tok if isinstance(in_tok, int) else None
+            rec["output_tokens"] = out_tok if isinstance(out_tok, int) else None
+            rec["total_tokens"] = tot_tok if isinstance(tot_tok, int) else "unknown"
+            hit = usage.get("prompt_cache_hit_tokens")
+            if not isinstance(hit, int):
+                details = usage.get("prompt_tokens_details")
+                if isinstance(details, dict) and isinstance(details.get("cached_tokens"), int):
+                    hit = details["cached_tokens"]
+                else:
+                    hit = None
+            miss = usage.get("prompt_cache_miss_tokens")
+            if not isinstance(miss, int):
+                miss = max(0, in_tok - hit) if isinstance(in_tok, int) and isinstance(hit, int) else None
+            rec["cache_hit_tokens"] = hit if isinstance(hit, int) else "unknown"
+            rec["cache_miss_tokens"] = miss if isinstance(miss, int) else "unknown"
         choices = payload.get("choices") or []
         if choices and isinstance(choices[0], dict):
             msg = choices[0].get("message") or {}
@@ -397,9 +426,14 @@ def _build_turn_records(
             "model_attempt": wrec["case_attempt"],
             "remaining_model_budget": max(0, max_model_calls - wrec["case_attempt"]),
             "remaining_tool_budget": max(0, max_tool_calls - tool_calls_so_far),
+            "headers_latency_ms": wrec.get("headers_latency_ms"),
+            "body_completed_latency_ms": wrec.get("body_completed_latency_ms"),
             "model_latency_ms": wrec["latency_ms"],
             "input_tokens": wrec["input_tokens"],
             "output_tokens": wrec["output_tokens"],
+            "cache_hit_tokens": wrec.get("cache_hit_tokens", "unknown"),
+            "cache_miss_tokens": wrec.get("cache_miss_tokens", "unknown"),
+            "total_tokens": wrec.get("total_tokens", "unknown"),
             "requested_model": wrec["requested_model"],
             "response_model": wrec["response_model"],
             "selected_tool_names": wrec["selected_tool_names"],
@@ -725,7 +759,8 @@ def evaluate_case(
 
     # B5: Complete execution metrics
     m = result.metrics
-    main_calls = m.model_calls if m else 0
+    main_calls = m.main_model_calls if m else 0
+    main_attempts = m.main_model_attempts if m else 0
     tool_calls = m.tool_calls if m else 0
     elapsed_ms = m.elapsed_ms if m else 0
     exec_metrics = {
@@ -734,7 +769,12 @@ def evaluate_case(
         "configured_graph_recursion_limit": m.graph_recursion_limit if m else None,
         "observed_graph_steps": "unknown",  # LangGraph does not expose exact superstep count on state
         "main_model_calls": main_calls,
-        "remaining_main_model_calls": max(0, MODEL_CONFIG["max_primary_model_calls_per_case"] - main_calls),
+        "main_model_attempts": main_attempts,
+        "failed_model_attempts": m.failed_model_attempts if m else 0,
+        "blocked_model_attempts": m.blocked_model_attempts if m else 0,
+        "synthetic_middleware_messages": m.synthetic_middleware_messages if m else 0,
+        "summary_model_calls": m.summary_model_calls if m else 0,
+        "remaining_main_model_calls": max(0, MODEL_CONFIG["max_primary_model_calls_per_case"] - main_attempts),
         "tool_calls": tool_calls,
         "remaining_tool_calls": max(0, MODEL_CONFIG["max_tool_calls_per_case"] - tool_calls),
         "elapsed_ms": elapsed_ms,

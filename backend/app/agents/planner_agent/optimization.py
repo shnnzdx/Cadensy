@@ -292,7 +292,8 @@ def _options(problem: OptimizationProblem, should_stop: Callable[[], bool] = lam
                            if d.day_date == day_date for i in d.activity_intents
                            if i.place_id == pid), None)
             duration = place.duration_min
-            if (duration is None and intent and intent.duration_source == "model_estimate"
+            if (duration is None and getattr(place, "duration_type", "unknown") != "fixed"
+                    and intent and intent.duration_source == "model_estimate"
                     and type(intent.estimated_duration_min) is int
                     and 15 <= intent.estimated_duration_min <= 480
                     and intent.uncertainty in {"low", "medium", "high"}):

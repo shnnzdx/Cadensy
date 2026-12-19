@@ -385,7 +385,8 @@ def validate_draft_itinerary(
                 intent = next((i for d in (planning_skeleton.days if planning_skeleton else ())
                                if d.day_date == day.day_date for i in d.activity_intents
                                if i.place_id == act.place_id), None)
-                if (evidence.duration_min is not None or intent is None
+                if (evidence.duration_min is not None or getattr(evidence, "duration_type", "unknown") == "fixed"
+                        or intent is None
                         or intent.duration_source != "model_estimate"
                         or type(act.duration_min) is not int or not 15 <= act.duration_min <= 480
                         or act.duration_min != intent.estimated_duration_min

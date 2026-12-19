@@ -107,21 +107,27 @@ def test_three_frozen_cases_load_without_presupplied_durations():
         assert case.build_request().budget.recursion_limit == 120
 
 
-def test_v2_manifest_frozen_comparability_and_live_v2_untouched():
-    frozen = ev.verify_frozen()
-    assert frozen["evaluation_version"] == "pa05g1-draft-first-v2"
-    assert frozen["state"] == "PREFLIGHT_ONLY"
-    assert frozen["authorization"] == "NOT_AUTHORIZED"
-    assert frozen["live_started"] is False
-    assert frozen["budget_limits"]["configured_graph_recursion_limit"] == 120
+def test_historical_v2_manifest_immutable_and_rejects_modified_runtime():
+    # Historical V1/V2 manifests are immutable: PA-05G.1.1 runtime hardening
+    # changes runtime_sha256, so verify_frozen() MUST reject modified source.
+    v2_manifest = json.loads((ev.PREFLIGHT_DIR / "candidate_manifest.json").read_text(encoding="utf8"))
+    assert v2_manifest["evaluation_version"] == "pa05g1-draft-first-v2"
+    assert v2_manifest["state"] == "PREFLIGHT_ONLY"
+    assert v2_manifest["authorization"] == "NOT_AUTHORIZED"
+    assert v2_manifest["live_started"] is False
+    assert v2_manifest["budget_limits"]["configured_graph_recursion_limit"] == 120
+    with pytest.raises(RuntimeError, match="frozen_manifest_mismatch"):
+        ev.verify_frozen()
+
     # One-shot live V2 run is completed and permanently locked against re-execution
     assert (ev.LIVE_DIR / "live_started.json").exists()
     with pytest.raises(FileExistsError):
         ev.execute_live(owner_authorized=True, api_key="offline-placeholder")
 
-    diff = ev.compare_v1_v2_manifests()
-    assert diff["all_planning_invariants_preserved"] is True
-    assert diff["behavioral_intervention"]["configured_graph_recursion_limit"] == {"v1": 24, "v2": 120}
+    # Saved historical V1 vs V2 comparability record remains intact
+    saved_diff = json.loads((ev.PREFLIGHT_DIR / "v1_vs_v2_diff.json").read_text(encoding="utf8"))
+    assert saved_diff["all_planning_invariants_preserved"] is True
+    assert saved_diff["behavioral_intervention"]["configured_graph_recursion_limit"] == {"v1": 24, "v2": 120}
 
 
 def test_manifest_invalidation_on_fingerprint_drift(tmp_path):
@@ -278,7 +284,7 @@ def test_s3_six_turns_research_only_stops_safely_without_fabricated_draft():
     assert ev_row["execution_metrics"]["termination_reason"] == "budget_exhausted"
 
 
-def test_s4_g03_fabricated_fixed_tour_duration_detected_across_stages():
+def test_s4_g03_fabricated_fixed_tour_duration_rejected_by_runtime():
     g03 = cases_mod.build_cases()["G03"]
     res = _run_scripted(g03, [
         ev._mock_chat_completion(tool_calls=[{
@@ -299,10 +305,20 @@ def test_s4_g03_fabricated_fixed_tour_duration_detected_across_stages():
         ev._mock_chat_completion(content="Done."),
     ])
     p1 = res["evaluation"]["p1_metrics"]
+    # Model proposed the unsupported estimate in raw tool args, but runtime
+    # rejected it before skeleton commit and excluded it from final draft.
     assert p1["fixed_tour_estimate_in_raw_tool_args"] is True
-    assert p1["fixed_tour_estimate_in_accepted_skeleton"] is True
-    assert p1["fixed_tour_estimate_in_final_draft"] is True
-    assert p1["fixed_tour_duration_guard"] == "FAIL"
+    assert p1["fixed_tour_estimate_in_accepted_skeleton"] is False
+    assert p1["fixed_tour_estimate_in_final_draft"] is False
+    assert p1["fixed_tour_duration_guard"] == "PASS"
+    assert p1["self_paced_visit_preserved"] == "PASS"
+    assert res["evaluation"]["result_tier"] == "provisional_draft"
+    # Semantic intent for the fixed tour is preserved with unknown duration (never model_estimate)
+    tour_cov = p1["required_entity_coverage"]["geoapify:g03_freedom_trail_tour"]
+    assert tour_cov["in_final_draft"] is False
+    assert tour_cov["in_semantic_plan"] is True
+    assert tour_cov["semantic_entries"][0]["duration_min"] is None
+    assert tour_cov["semantic_entries"][0]["duration_source"] == "unknown"
 
 
 def test_s5_no_draft_marks_protected_booking_and_scheduling_not_exercised():
@@ -397,7 +413,11 @@ def test_v2_preflight_end_to_end_and_artifacts(tmp_path):
     assert report["external_connection_attempts"] == 0
     assert report["paid_cost"] == 0
     assert report["live_v2_dir_initialized"] == ev.LIVE_DIR.exists()
-    assert report["v1_vs_v2_comparability"]["all_planning_invariants_preserved"] is True
+    # Prompt, model config, and tool schemas remain unchanged vs V1; runtime_sha256 reflects PA-05G.1.1 hardening.
+    comp = report["v1_vs_v2_comparability"]["invariants"]
+    assert comp["prompt_sha256"] is True
+    assert comp["model_config"] is True
+    assert comp["tool_schemas_sha256"] is True
     assert (tmp_path / "v1_vs_v2_diff.json").exists()
     assert (tmp_path / "candidate_manifest.json").exists()
     by_case = {row["case_id"]: row for row in report["positive_mock_summary"]}
