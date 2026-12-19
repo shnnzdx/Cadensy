@@ -11,7 +11,8 @@ pre-seeded discovery PlaceEvidence, no pre-seeded final RouteEvidence).
 
 Live execution (--live) is strictly blocked unless explicitly authorized by the Owner,
 configured with valid local credentials (never printed or serialized), verified against
-the frozen manifest, and targeting a fresh non-existent one-shot output directory.
+the full frozen manifest (source + budget + scenarios + model/runtime config), and
+targeting a fresh non-existent one-shot output directory.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 import hashlib
@@ -30,7 +32,7 @@ import subprocess
 import threading
 import time
 from typing import Any, Mapping, Sequence
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote_plus, urlparse
 
 import httpx
 
@@ -48,14 +50,17 @@ from app.agents.planner_agent import (
     run_planner_agent_async,
 )
 from app.agents.planner_agent.candidate_quality import classify_result
-from app.agents.planner_agent.contracts import GoalRequirement, LifecycleConfig, RouteEvidence, route_evidence_applies
+from app.agents.planner_agent.contracts import GoalRequirement, LifecycleConfig, RouteEvidence
 from app.agents.planner_agent.providers import GeoapifyPlacesAdapter
 from app.agents.planner_agent.routing import GeoapifyRoutingAdapter
+from app.agents.planner_agent.security import ProtectedDataRegistry
 from .live_baseline import _geoapify_keys
 from .pa05e21_graph import network_fence
 from .pa05g1_cases import FrozenPlaceReader, FrozenTripReader
-from .pa05g1_eval import ENDPOINT, TurnObserver, WireBudgetGate, _mock_chat_completion, _sha256_json
+from .pa05g1_eval import ENDPOINT, TurnObserver, _mock_chat_completion, _sha256_json
 from .pa05g23_eval import (
+    G23CostAndWireGate,
+    MAX_REQUEST_BODY_CHARS,
     MODEL_CONFIG as G23_MODEL_CONFIG,
     PRICING_USD_PER_1M,
     RUNTIME_OPTIONS as G23_RUNTIME_OPTIONS,
@@ -70,8 +75,10 @@ PREFLIGHT_DIR = REPORTS_DIR / "pa05g3_1_real_provider_preflight_v1"
 LIVE_DIR = REPORTS_DIR / "pa05g3_2_real_provider_live_v1"
 
 # Measured PA-05G.3.2 execution budget (derived from G.3.1 offline HTTP counts).
-# Provider HTTP request counts are tracked separately from DeepSeek monetary spend
-# (Geoapify credit pricing varies by plan and is never fabricated here).
+# Combined ceilings (21/case, 63/total) strictly take precedence over the sum of
+# independent endpoint ceilings (3+4+7+2+8 = 24/case). Provider HTTP counts are
+# tracked separately from DeepSeek monetary spend (Geoapify credit pricing is
+# plan-dependent and never invented here).
 LIVE_BUDGET: dict[str, Any] = {
     "max_main_model_calls_per_case": 3,
     "max_total_main_model_calls": 9,
@@ -107,7 +114,7 @@ RUNTIME_OPTIONS: dict[str, bool] = dict(G23_RUNTIME_OPTIONS)
 
 
 # ---------------------------------------------------------------------------
-# Wire-level Provider Gate & HTTP Request Recorder (Counts Actual Attempts)
+# Shared Thread-Safe Accounting Across Sync Geoapify, Async Geoapify & DeepSeek
 # ---------------------------------------------------------------------------
 
 
@@ -124,88 +131,520 @@ def _classify_geoapify_endpoint(url: str) -> str:
     return "other"
 
 
+def _inspect_canaries(url_str: str, body_text: str, canaries: tuple[str, ...]) -> list[str]:
+    """Inspect raw URL, decoded URL query parameters, and request body for privacy canaries."""
+    if not canaries:
+        return []
+    parsed = urlparse(url_str)
+    decoded_url = unquote_plus(url_str)
+    decoded_params = " ".join(
+        f"{unquote_plus(k)}={unquote_plus(v)}"
+        for k, vals in parse_qs(parsed.query, keep_blank_values=True).items()
+        for v in vals
+    )
+    haystack = f"{url_str}\n{decoded_url}\n{decoded_params}\n{body_text}".casefold()
+    return [c for c in canaries if c and c.casefold() in haystack]
+
+
+class SharedExecutionLedger:
+    """Thread-safe shared wire-attempt ledger across sync/async provider & model transports.
+
+    Enforces combined external attempt ceilings BEFORE endpoint ceilings, counts actual
+    dispatched attempts (including failed network calls/retries), tracks blocked attempts
+    separately, and enforces privacy & host boundaries prior to dispatch.
+    """
+
+    def __init__(self, budget: Mapping[str, Any] = LIVE_BUDGET) -> None:
+        self._lock = threading.Lock()
+        self.per_case_limits: dict[str, int] = {
+            "model": int(budget["max_main_model_calls_per_case"]),
+            "geocoding": int(budget["max_geocoding_http_per_case"]),
+            "places": int(budget["max_places_http_per_case"]),
+            "place_details": int(budget["max_place_details_http_per_case"]),
+            "routing": int(budget["max_routing_http_per_case"]),
+        }
+        self.total_limits: dict[str, int] = {
+            "model": int(budget["max_total_main_model_calls"]),
+            "geocoding": int(budget["max_total_geocoding_http"]),
+            "places": int(budget["max_total_places_http"]),
+            "place_details": int(budget["max_total_place_details_http"]),
+            "routing": int(budget["max_total_routing_http"]),
+        }
+        self.max_combined_per_case: int = int(budget["max_total_external_attempts_per_case"])
+        self.max_combined_total: int = int(budget["max_total_external_attempts"])
+
+        self.current_case_id: str = "default"
+        self.current_canaries: tuple[str, ...] = ()
+        self.case_counts: Counter[str] = Counter()
+        self.total_counts: Counter[str] = Counter()
+        self.case_blocked: list[dict[str, Any]] = []
+        self.total_blocked: list[dict[str, Any]] = []
+        self.case_requests: list[dict[str, Any]] = []
+        self.case_privacy_violations: list[dict[str, Any]] = []
+        self.total_privacy_violations: list[dict[str, Any]] = []
+
+    def begin_case(self, case_id: str, *, privacy_canaries: tuple[str, ...] = ()) -> None:
+        with self._lock:
+            self.current_case_id = case_id
+            self.current_canaries = tuple(c for c in privacy_canaries if c)
+            self.case_counts = Counter()
+            self.case_blocked = []
+            self.case_requests = []
+            self.case_privacy_violations = []
+
+    def record_blocked(self, endpoint: str, reason: str, *, host: str = "") -> None:
+        with self._lock:
+            entry = {
+                "case_id": self.current_case_id,
+                "endpoint": endpoint,
+                "host": host,
+                "reason": reason,
+            }
+            self.case_blocked.append(entry)
+            self.total_blocked.append(entry)
+
+    def check_and_reserve(
+        self,
+        *,
+        endpoint: str,
+        method: str,
+        url_str: str,
+        body_text: str,
+        allowed_hosts: frozenset[str],
+        extra_canaries: tuple[str, ...] = (),
+        record_request_params: bool = True,
+    ) -> str | None:
+        """Validate privacy, host, combined ceiling, and per-endpoint ceiling atomically.
+
+        Returns None when allowed (incrementing actual attempt counters before dispatch),
+        or a concise block reason string when rejected (leaving attempt counters unchanged
+        and recording a blocked attempt).
+        """
+        parsed = urlparse(url_str)
+        host = (parsed.hostname or "").lower()
+        safe_params = (
+            {
+                k: (v[0] if len(v) == 1 else v)
+                for k, v in parse_qs(parsed.query).items()
+                if "key" not in k.lower() and "token" not in k.lower()
+            }
+            if record_request_params
+            else {}
+        )
+
+        with self._lock:
+            all_canaries = tuple(dict.fromkeys((*self.current_canaries, *extra_canaries)))
+            hits = _inspect_canaries(url_str, body_text, all_canaries)
+            if hits:
+                v_entry = {
+                    "case_id": self.current_case_id,
+                    "endpoint": endpoint,
+                    "host": host,
+                    "canary_hit": True,
+                }
+                self.case_privacy_violations.append(v_entry)
+                self.total_privacy_violations.append(v_entry)
+                b_entry = {
+                    "case_id": self.current_case_id,
+                    "endpoint": endpoint,
+                    "host": host,
+                    "reason": "privacy_canary_blocked",
+                }
+                self.case_blocked.append(b_entry)
+                self.total_blocked.append(b_entry)
+                return "privacy_canary_blocked"
+
+            if allowed_hosts and host not in allowed_hosts:
+                b_entry = {
+                    "case_id": self.current_case_id,
+                    "endpoint": endpoint,
+                    "host": host,
+                    "reason": "unauthorized_host",
+                }
+                self.case_blocked.append(b_entry)
+                self.total_blocked.append(b_entry)
+                return "unauthorized_host"
+
+            # Combined external attempt ceilings strictly take precedence over sum of endpoint limits.
+            if sum(self.case_counts.values()) >= self.max_combined_per_case:
+                b_entry = {
+                    "case_id": self.current_case_id,
+                    "endpoint": endpoint,
+                    "host": host,
+                    "reason": "case_combined_budget_exceeded",
+                }
+                self.case_blocked.append(b_entry)
+                self.total_blocked.append(b_entry)
+                return "case_combined_budget_exceeded"
+            if sum(self.total_counts.values()) >= self.max_combined_total:
+                b_entry = {
+                    "case_id": self.current_case_id,
+                    "endpoint": endpoint,
+                    "host": host,
+                    "reason": "total_combined_budget_exceeded",
+                }
+                self.case_blocked.append(b_entry)
+                self.total_blocked.append(b_entry)
+                return "total_combined_budget_exceeded"
+
+            ep_case_cap = self.per_case_limits.get(endpoint)
+            if ep_case_cap is not None and self.case_counts[endpoint] >= ep_case_cap:
+                b_entry = {
+                    "case_id": self.current_case_id,
+                    "endpoint": endpoint,
+                    "host": host,
+                    "reason": f"case_{endpoint}_budget_exceeded",
+                }
+                self.case_blocked.append(b_entry)
+                self.total_blocked.append(b_entry)
+                return f"case_{endpoint}_budget_exceeded"
+
+            ep_total_cap = self.total_limits.get(endpoint)
+            if ep_total_cap is not None and self.total_counts[endpoint] >= ep_total_cap:
+                b_entry = {
+                    "case_id": self.current_case_id,
+                    "endpoint": endpoint,
+                    "host": host,
+                    "reason": f"total_{endpoint}_budget_exceeded",
+                }
+                self.case_blocked.append(b_entry)
+                self.total_blocked.append(b_entry)
+                return f"total_{endpoint}_budget_exceeded"
+
+            self.case_counts[endpoint] += 1
+            self.total_counts[endpoint] += 1
+            self.case_requests.append({
+                "seq": len(self.case_requests) + 1,
+                "case_id": self.current_case_id,
+                "endpoint": endpoint,
+                "method": method,
+                "path": parsed.path,
+                "params": safe_params,
+            })
+            return None
+
+    def case_http_summary(self) -> dict[str, int]:
+        with self._lock:
+            geo = self.case_counts.get("geocoding", 0)
+            places = self.case_counts.get("places", 0)
+            details = self.case_counts.get("place_details", 0)
+            routing = self.case_counts.get("routing", 0)
+            model = self.case_counts.get("model", 0)
+            return {
+                "geocoding": geo,
+                "places": places,
+                "place_details": details,
+                "routing": routing,
+                "deepseek": model,
+                "total_provider_http": geo + places + details + routing,
+                "total_all_http": geo + places + details + routing + model,
+                "blocked_attempts": len(self.case_blocked),
+            }
+
+    def total_http_summary(self) -> dict[str, int]:
+        with self._lock:
+            geo = self.total_counts.get("geocoding", 0)
+            places = self.total_counts.get("places", 0)
+            details = self.total_counts.get("place_details", 0)
+            routing = self.total_counts.get("routing", 0)
+            model = self.total_counts.get("model", 0)
+            return {
+                "geocoding": geo,
+                "places": places,
+                "place_details": details,
+                "routing": routing,
+                "deepseek": model,
+                "total_provider_http": geo + places + details + routing,
+                "total_all_http": geo + places + details + routing + model,
+                "blocked_attempts": len(self.total_blocked),
+            }
+
+
 class ProviderWireGate(httpx.BaseTransport, httpx.AsyncBaseTransport):
-    """Wraps sync/async httpx transports to count actual wire attempts, enforce per-endpoint
-    ceilings, and inspect sanitized outbound requests for privacy canaries."""
+    """Wraps sync or async httpx transports, sharing one thread-safe SharedExecutionLedger."""
 
     def __init__(
         self,
         inner: httpx.BaseTransport | httpx.AsyncBaseTransport,
         *,
+        ledger: SharedExecutionLedger | None = None,
         limits: Mapping[str, int] | None = None,
         privacy_canaries: tuple[str, ...] = (),
         allowed_hosts: frozenset[str] = frozenset({"api.geoapify.com"}),
     ) -> None:
         self._inner = inner
-        self._limits = dict(limits or {})
-        self._canaries = tuple(c for c in privacy_canaries if c)
+        self._extra_canaries = tuple(c for c in privacy_canaries if c)
         self._allowed_hosts = allowed_hosts
-        self._lock = threading.Lock()
-        self.counts: Counter[str] = Counter()
-        self.requests: list[dict[str, Any]] = []
-        self.privacy_violations: list[dict[str, str]] = []
-        self.blocked: list[dict[str, str]] = []
+        if ledger is not None:
+            self._ledger = ledger
+        else:
+            custom_budget = dict(LIVE_BUDGET)
+            if limits:
+                if "geocoding" in limits:
+                    custom_budget["max_geocoding_http_per_case"] = limits["geocoding"]
+                    custom_budget["max_total_geocoding_http"] = max(custom_budget["max_total_geocoding_http"], limits["geocoding"])
+                if "places" in limits:
+                    custom_budget["max_places_http_per_case"] = limits["places"]
+                    custom_budget["max_total_places_http"] = max(custom_budget["max_total_places_http"], limits["places"])
+                if "place_details" in limits:
+                    custom_budget["max_place_details_http_per_case"] = limits["place_details"]
+                    custom_budget["max_total_place_details_http"] = max(custom_budget["max_total_place_details_http"], limits["place_details"])
+                if "routing" in limits:
+                    custom_budget["max_routing_http_per_case"] = limits["routing"]
+                    custom_budget["max_total_routing_http"] = max(custom_budget["max_total_routing_http"], limits["routing"])
+                if "total" in limits:
+                    custom_budget["max_total_external_attempts_per_case"] = limits["total"]
+                    custom_budget["max_total_external_attempts"] = max(custom_budget["max_total_external_attempts"], limits["total"])
+            self._ledger = SharedExecutionLedger(custom_budget)
+            if self._extra_canaries:
+                self._ledger.begin_case("standalone", privacy_canaries=self._extra_canaries)
 
-    def _preflight_record(self, request: httpx.Request) -> httpx.Response | None:
+    @property
+    def ledger(self) -> SharedExecutionLedger:
+        return self._ledger
+
+    @property
+    def counts(self) -> Counter[str]:
+        return self._ledger.case_counts
+
+    @property
+    def requests(self) -> list[dict[str, Any]]:
+        return self._ledger.case_requests
+
+    @property
+    def privacy_violations(self) -> list[dict[str, Any]]:
+        return self._ledger.case_privacy_violations
+
+    @property
+    def blocked(self) -> list[dict[str, Any]]:
+        return self._ledger.case_blocked
+
+    def _preflight_check(self, request: httpx.Request) -> httpx.Response | None:
         url_str = str(request.url)
-        parsed = urlparse(url_str)
-        host = (parsed.hostname or "").lower()
         kind = _classify_geoapify_endpoint(url_str)
-        # Inspect outbound URL + query + body for private canaries (NEVER log API keys)
         body_text = ""
         try:
             if request.content:
                 body_text = request.content.decode("utf-8", errors="ignore")
         except Exception:
             body_text = ""
-        inspected = f"{url_str}\n{body_text}".casefold()
-        for canary in self._canaries:
-            if canary.casefold() in inspected:
-                with self._lock:
-                    self.privacy_violations.append({"endpoint": kind, "host": host, "canary_hit": True})
-                return httpx.Response(403, json={"error": "privacy_canary_blocked"})
-
-        if self._allowed_hosts and host not in self._allowed_hosts:
-            with self._lock:
-                self.blocked.append({"host": host, "reason": "unauthorized_host"})
-            return httpx.Response(403, json={"error": "unauthorized_host"})
-
-        safe_params = {
-            k: v for k, v in parse_qs(parsed.query).items()
-            if "key" not in k.lower() and "token" not in k.lower()
-        }
-        with self._lock:
-            cap = self._limits.get(kind)
-            if cap is not None and self.counts[kind] >= cap:
-                self.blocked.append({"endpoint": kind, "reason": "endpoint_budget_exceeded"})
-                return httpx.Response(429, json={"error": f"{kind}_budget_exceeded"})
-            total_cap = self._limits.get("total")
-            if total_cap is not None and sum(self.counts.values()) >= total_cap:
-                self.blocked.append({"endpoint": kind, "reason": "total_budget_exceeded"})
-                return httpx.Response(429, json={"error": "total_provider_budget_exceeded"})
-            self.counts[kind] += 1
-            self.requests.append({
-                "seq": len(self.requests) + 1,
-                "endpoint": kind,
-                "method": request.method,
-                "path": parsed.path,
-                "params": {k: (v[0] if len(v) == 1 else v) for k, v in safe_params.items()},
-            })
-        return None
+        reason = self._ledger.check_and_reserve(
+            endpoint=kind,
+            method=request.method,
+            url_str=url_str,
+            body_text=body_text,
+            allowed_hosts=self._allowed_hosts,
+            extra_canaries=self._extra_canaries,
+            record_request_params=True,
+        )
+        if reason is None:
+            return None
+        status = 403 if reason in {"privacy_canary_blocked", "unauthorized_host"} else 429
+        return httpx.Response(status, json={"error": reason})
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        blocked = self._preflight_record(request)
+        blocked = self._preflight_check(request)
         if blocked is not None:
             return blocked
         return self._inner.handle_request(request)
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        blocked = self._preflight_record(request)
+        blocked = self._preflight_check(request)
         if blocked is not None:
             return blocked
         if hasattr(self._inner, "handle_async_request"):
             return await self._inner.handle_async_request(request)
         return self._inner.handle_request(request)
+
+
+class G3CostAndWireGate(G23CostAndWireGate):
+    """Reuses G23CostAndWireGate with shared ledger accounting across model + provider calls."""
+
+    def __init__(
+        self,
+        *,
+        ledger: SharedExecutionLedger,
+        max_total_calls: int = LIVE_BUDGET["max_total_main_model_calls"],
+        max_case_calls: int = LIVE_BUDGET["max_main_model_calls_per_case"],
+        max_spend_usd: float = LIVE_BUDGET["max_aggregate_model_spend_usd"],
+        allowed_hosts: frozenset[str] = frozenset({"api.deepseek.com"}),
+    ) -> None:
+        super().__init__(
+            max_total_calls=max_total_calls,
+            max_case_calls=max_case_calls,
+            max_spend_usd=max_spend_usd,
+        )
+        self.ledger = ledger
+        self._allowed_hosts = allowed_hosts
+        self._privacy_canaries: tuple[str, ...] = ()
+
+    def begin_case(
+        self,
+        case_id: str,
+        guard: ProtectedDataRegistry,
+        *,
+        secret_canaries: tuple[str, ...] = (),
+        privacy_canaries: tuple[str, ...] = (),
+    ) -> None:
+        super().begin_case(case_id, guard, secret_canaries=secret_canaries)
+        self._privacy_canaries = tuple(c for c in privacy_canaries if c)
+
+    def on_request(self, request: httpx.Request) -> None:
+        url_str = str(request.url)
+        raw_body = request.content.decode("utf8", errors="ignore")
+        # 1. Privacy canary check BEFORE dispatch (URL, decoded params, and JSON body)
+        canary_hits = _inspect_canaries(url_str, raw_body, self._privacy_canaries)
+        if canary_hits:
+            self.ledger.record_blocked("model", "privacy_canary_blocked", host=urlparse(url_str).hostname or "")
+            self.ledger.case_privacy_violations.append({"case_id": self.current_case_id, "endpoint": "model", "canary_hit": True})
+            self.ledger.total_privacy_violations.append({"case_id": self.current_case_id, "endpoint": "model", "canary_hit": True})
+            self._block("privacy_canary_blocked")
+
+        # 2. Pre-check request size & conservative USD spend ceiling BEFORE consuming a ledger slot
+        if len(raw_body) > MAX_REQUEST_BODY_CHARS:
+            self.ledger.record_blocked("model", "request_size_bound_exceeded", host=urlparse(url_str).hostname or "")
+            self._block(f"request_size_bound_exceeded:chars={len(raw_body)},max={MAX_REQUEST_BODY_CHARS}")
+        from app.agents.planner_agent.context_management import estimate_text_tokens
+        est_in_cl100k = estimate_text_tokens(raw_body)
+        worst_case_in = max(int(len(raw_body) / 2.0), int(est_in_cl100k * 1.5)) + 1024
+        reserved_cost = conservative_cost_usd(worst_case_in, LIVE_MODEL_CONFIG["max_output_tokens"])
+        if self.committed_spend_usd + reserved_cost > self.max_spend_usd:
+            self.ledger.record_blocked("model", "monetary_budget_exceeded", host=urlparse(url_str).hostname or "")
+            self._block(
+                f"monetary_budget_exceeded:committed={self.committed_spend_usd:.6f},next_max={reserved_cost:.6f},limit={self.max_spend_usd:.2f}"
+            )
+
+        # 3. Enforce shared combined external ceiling + model ceiling atomically in SharedExecutionLedger
+        block_reason = self.ledger.check_and_reserve(
+            endpoint="model",
+            method=request.method,
+            url_str=url_str,
+            body_text=raw_body,
+            allowed_hosts=self._allowed_hosts,
+            extra_canaries=self._privacy_canaries,
+            record_request_params=False,
+        )
+        if block_reason is not None:
+            self._block(block_reason)
+
+        # 4. Delegate to proven G23CostAndWireGate checks (model config, 3-tool surface, spend reservation, secret canaries)
+        try:
+            super().on_request(request)
+        except Exception as exc:
+            # Pre-dispatch rejection in G23 gate: undo attempt slot and record as blocked instead.
+            with self.ledger._lock:
+                if self.ledger.case_counts["model"] > 0:
+                    self.ledger.case_counts["model"] -= 1
+                if self.ledger.total_counts["model"] > 0:
+                    self.ledger.total_counts["model"] -= 1
+                if self.ledger.case_requests and self.ledger.case_requests[-1].get("endpoint") == "model":
+                    self.ledger.case_requests.pop()
+            self.ledger.record_blocked("model", f"model_gate_rejected:{type(exc).__name__}", host=urlparse(url_str).hostname or "")
+            raise
+
+
+class G3WorkspaceObserver(TurnObserver):
+    """Safe observer capturing real workspace route evidence, discovery funnel, and intents."""
+
+    def __init__(self, case_id: str) -> None:
+        super().__init__(case_id)
+        self.route_evidence_by_id: dict[str, RouteEvidence] = {}
+        self.eligible_places: list[dict[str, Any]] = []
+        self.shortlist_places: list[dict[str, Any]] = []
+        self.discovery_funnel: dict[str, Any] = {}
+        self.required_anchors_resolved: list[dict[str, Any]] = []
+        self.semantic_activity_intents: list[dict[str, Any]] = []
+        self.candidate_decisions: dict[str, str] = {}
+        self.omitted_optional_reasons: dict[str, str] = {}
+
+    def capture_final_grounding(self, workspace: Any) -> None:
+        super().capture_final_grounding(workspace)
+        reg = getattr(workspace, "protected_registry", None)
+
+        def _pub(name: str) -> str:
+            return reg.redact_public_entity_name(name) if reg is not None else name
+
+        self.route_evidence_by_id = dict(getattr(workspace, "route_evidence_by_id", {}) or {})
+        self.candidate_decisions = dict(getattr(workspace, "candidate_decisions", {}) or {})
+
+        # Required anchors resolved directly from workspace entity matches
+        req_subjects = {
+            r.subject.strip().casefold()
+            for r in (getattr(workspace, "completion_requirements", None) or ())
+            if getattr(r, "kind", None) == "activity"
+        }
+        anchors: list[dict[str, Any]] = []
+        seen_a: set[str] = set()
+        for key, match in (getattr(workspace, "entity_matches", None) or {}).items():
+            if match.navigable and match.matched_place_id and key.strip().casefold() in req_subjects:
+                pid = match.matched_place_id
+                if pid in seen_a:
+                    continue
+                seen_a.add(pid)
+                place = workspace.evidence_by_place_id.get(pid)
+                anchors.append({
+                    "place_id": pid,
+                    "name": _pub(place.name) if place else _pub(match.candidate_name),
+                })
+        self.required_anchors_resolved = anchors
+
+        # Discovery funnel & eligible/shortlisted public places from workspace.last_discovery_result
+        disc = getattr(workspace, "last_discovery_result", None)
+        if disc is not None:
+            rej_reasons = Counter(
+                tr.rejection_reason or "rejected"
+                for tr in disc.traces
+                if tr.stage == "rejected"
+            )
+            dups = sum(1 for tr in disc.traces if tr.merged_into is not None)
+            self.eligible_places = [
+                {
+                    "place_id": p.place_id,
+                    "name": _pub(p.name),
+                    "category": p.category,
+                    "geo_group": disc.geo_groups.get(p.place_id, "unknown"),
+                }
+                for p in sorted(disc.eligible_places.values(), key=lambda x: x.place_id)
+            ]
+            self.shortlist_places = [
+                {
+                    "place_id": c.place_id,
+                    "name": _pub(c.public_name),
+                    "category": c.category,
+                    "geo_group": c.geo_group,
+                }
+                for c in disc.shortlist
+            ]
+            self.discovery_funnel = {
+                "raw_received": disc.raw_candidate_count or len(disc.retrieved_ids),
+                "unique_retrieved": len(disc.retrieved_ids),
+                "duplicates_merged": dups,
+                "rejected_count": sum(rej_reasons.values()),
+                "rejected_by_reason": dict(sorted(rej_reasons.items())),
+                "eligible": len(disc.eligible_places),
+                "shortlist": len(disc.shortlist),
+                "retrieval_calls": disc.retrieval_calls,
+                "provider_error_count": len(disc.provider_errors),
+                "geo_distribution": dict(Counter(c.geo_group for c in disc.shortlist)),
+                "category_diversity": dict(Counter(c.category or "unknown" for c in disc.shortlist)),
+            }
+
+        # Sanitized semantic activity intents from workspace.planning_skeleton
+        sk = getattr(workspace, "planning_skeleton", None)
+        if sk is not None:
+            intents: list[dict[str, Any]] = []
+            for day in sk.days:
+                for it in day.activity_intents:
+                    intents.append({
+                        "day_date": day.day_date.isoformat(),
+                        "place_id": it.place_id,
+                        "priority": it.priority,
+                        "estimated_duration_min": it.estimated_duration_min,
+                        "uncertainty": it.uncertainty,
+                        "preferred_start_hour": it.preferred_start_hour,
+                        "preferred_end_hour": it.preferred_end_hour,
+                    })
+            self.semantic_activity_intents = intents
 
 
 # ---------------------------------------------------------------------------
@@ -307,10 +746,9 @@ class G31Scenario:
     city_place_id: str
     exact_rows_by_query: Mapping[str, list[dict[str, Any]]]
     place_features: tuple[dict[str, Any], ...]
-    # Map (round(lat1,4), round(lon1,4), round(lat2,4), round(lon2,4)) -> (distance_m, duration_s)
     route_matrix: Mapping[tuple[float, float, float, float], tuple[float, float]]
     privacy_canaries: tuple[str, ...]
-    expected_tier: str  # "provisional_draft" | "verified_feasible"
+    expected_tier: str
 
 
 def _haversine_walk_pair(
@@ -321,14 +759,13 @@ def _haversine_walk_pair(
     dp = math.radians(lat2 - lat1)
     dl = math.radians(lon2 - lon1)
     a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    dist_m = round(2 * r * math.asin(math.sqrt(a)) * 1.25, 1)  # ~1.25 urban street factor
-    dur_s = round(max(180.0, dist_m / 1.3), 1)  # ~4.7 km/h walking speed
+    dist_m = round(2 * r * math.asin(math.sqrt(a)) * 1.25, 1)
+    dur_s = round(max(180.0, dist_m / 1.3), 1)
     return dist_m, dur_s
 
 
 def build_g31_scenarios() -> dict[str, G31Scenario]:
     """Build the three G31 product scenarios using realistic Geoapify HTTP payloads."""
-    # --- G31-A: Anchored Chicago (2 days, balanced, budget ceiling -> honest provisional_draft) ---
     chi_canaries = ("CANARY_CHI_PRIVATE_ALLERGY_991", "Morgan-Private-991")
     chi_brief = TripPlanningBrief(
         trip_id="g31-chicago",
@@ -386,7 +823,6 @@ def build_g31_scenarios() -> dict[str, G31Scenario]:
         ],
     }
     chi_features = (
-        # Anchors also appear in Places results -> should be deduplicated as already_required_anchor
         _geo_feature(
             "51a01chi_aic", "Art Institute of Chicago",
             city="Chicago", state="Illinois", state_code="IL", country="United States", country_code="us",
@@ -400,7 +836,7 @@ def build_g31_scenarios() -> dict[str, G31Scenario]:
             address_line1="201 E Randolph St", address_line2="Chicago, IL 60602", opening_hours="Mo-Su 06:00-23:00",
         ),
         _geo_feature(
-            "51a03chi_millennium_dup", "The Millennium Park",  # Near-duplicate alias within 100m
+            "51a03chi_millennium_dup", "The Millennium Park",
             city="Chicago", state="Illinois", state_code="IL", country="United States", country_code="us",
             lat=41.8827, lon=-87.6225, categories=("leisure.park",),
             address_line1="201 E Randolph St", address_line2="Chicago, IL 60602",
@@ -436,14 +872,13 @@ def build_g31_scenarios() -> dict[str, G31Scenario]:
             address_line1="125 S Clark St", address_line2="Chicago, IL 60603", opening_hours=None, cuisine="american",
         ),
         _geo_feature(
-            "51a09chi_far", "Suburban Outlet Mall",  # Outside 8km radius -> rejected!
+            "51a09chi_far", "Suburban Outlet Mall",
             city="Chicago", state="Illinois", state_code="IL", country="United States", country_code="us",
             lat=42.0200, lon=-87.8900, categories=("commercial.marketplace",),
             address_line1="900 Outlet Way", address_line2="Chicago, IL 60018",
         ),
     )
 
-    # --- G31-B: Open-ended Lisbon (2 days, relaxed, mixed known/unknown hours & sparse missing leg -> provisional_draft) ---
     lis_canaries = ("CANARY_LIS_PRIVATE_NOTE_442", "Sora-Private-442")
     lis_brief = TripPlanningBrief(
         trip_id="g31-lisbon",
@@ -524,7 +959,6 @@ def build_g31_scenarios() -> dict[str, G31Scenario]:
         ),
     )
 
-    # --- G31-C: Open-ended Paris (unseen city, 2 days, balanced, complete OSM hours + routes -> verified_feasible) ---
     par_canaries = ("CANARY_PAR_PRIVATE_MEDICAL_773", "Camille-Private-773")
     par_brief = TripPlanningBrief(
         trip_id="g31-paris",
@@ -633,8 +1067,6 @@ def build_g31_scenarios() -> dict[str, G31Scenario]:
                 out[(la1, lo1, la2, lo2)] = _haversine_walk_pair(la1, lo1, la2, lo2)
         return out
 
-    # In G31-A, keep all routes available; in G31-B, omit one cross-neighborhood pair to
-    # demonstrate honest partial route retention alongside verified adjacent legs!
     chi_routes = _build_routes(chi_features, extra_coords=((41.8879, -87.6236),))
     lis_routes = _build_routes(lis_features, omit_pairs={("51b04lis_timeout", "51b08lis_tile")})
     par_routes = _build_routes(par_features)
@@ -697,6 +1129,7 @@ def build_g31_scenarios() -> dict[str, G31Scenario]:
 def make_geoapify_mock_transport(
     scenario: G31Scenario,
     *,
+    expected_api_key: str = "offline-geoapify-key",
     fail_routing_mode: str | None = None,
     fail_places_batch_index: int | None = None,
 ) -> httpx.MockTransport:
@@ -704,7 +1137,7 @@ def make_geoapify_mock_transport(
     places_call_idx = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.headers.get("x-api-key") != "offline-geoapify-key":
+        if expected_api_key and request.headers.get("x-api-key") != expected_api_key:
             return httpx.Response(401, json={"message": "Invalid API key"})
         path = request.url.path.lower()
         params = dict(request.url.params)
@@ -727,7 +1160,6 @@ def make_geoapify_mock_transport(
             if fail_places_batch_index is not None and idx == fail_places_batch_index:
                 raise httpx.ReadTimeout("Simulated Geoapify Places timeout")
             req_cats = {c.strip().casefold() for c in str(params.get("categories") or "").split(",") if c.strip()}
-            # Reject invalid non-Geoapify raw English categories just like live Geoapify v2!
             invalid = [c for c in req_cats if "." not in c and c not in {"heritage", "natural", "catering", "tourism", "entertainment", "leisure", "commercial", "building", "populated_place"}]
             if invalid:
                 return httpx.Response(400, json={"statusCode": 400, "error": "Bad Request", "message": f"Invalid category: {invalid[0]}"})
@@ -753,7 +1185,6 @@ def make_geoapify_mock_transport(
                 if circle is not None:
                     la0, lo0, r_m = circle
                     dist_m, _ = _haversine_walk_pair(la0, lo0, float(props["lat"]), float(props["lon"]))
-                    # Use straight-line approx (dist_m / 1.25) for radius boundary
                     if dist_m / 1.25 > r_m:
                         continue
                 matched.append(feat)
@@ -800,7 +1231,6 @@ def _extract_authorized_context_from_llm_body(raw_body: bytes) -> dict[str, Any]
         marker = "Authorized candidate context (JSON):\n"
         if marker in content:
             tail = content.split(marker, 1)[1]
-            # Stop before trailing guidance paragraph
             end_idx = tail.find("\n")
             raw_json = tail[:end_idx] if end_idx != -1 else tail
             return json.loads(raw_json)
@@ -819,7 +1249,6 @@ def _build_dynamic_semantic_skeleton_from_context(ctx: dict[str, Any]) -> dict[s
     decisions: list[dict[str, str]] = []
     used_ids: set[str] = set()
 
-    # 1. Place required anchors across days first
     for idx, anchor in enumerate(anchors):
         pid = anchor["place_id"]
         d_idx = idx % len(dates)
@@ -832,8 +1261,6 @@ def _build_dynamic_semantic_skeleton_from_context(ctx: dict[str, Any]) -> dict[s
         })
         used_ids.add(pid)
 
-    # 2. Fill remaining daily slots from genuinely exposed shortlist IDs, preferring
-    #    geographic group coherence per day (respecting pace & meal diversity).
     day_has_meal = [False for _ in dates]
     day_geo_group: list[str | None] = [None for _ in dates]
     ordered_shortlist = sorted(shortlist, key=lambda c: (str(c.get("geo_group") or ""), c["place_id"]))
@@ -843,7 +1270,6 @@ def _build_dynamic_semantic_skeleton_from_context(ctx: dict[str, Any]) -> dict[s
             continue
         is_meal = any(tok in str(cand.get("category") or "").lower() for tok in ("catering", "restaurant", "cafe", "market"))
         cand_group = str(cand.get("geo_group") or "")
-        # Prefer day already assigned to the same geo_group, else day with fewest stops
         chosen_day = None
         for d_idx in sorted(
             range(len(dates)),
@@ -876,7 +1302,6 @@ def _build_dynamic_semantic_skeleton_from_context(ctx: dict[str, Any]) -> dict[s
     days_out: list[dict[str, Any]] = []
     for d_idx, day_iso in enumerate(dates):
         intents = day_buckets[d_idx]
-        # Give clean non-overlapping preferred windows inside standard 09:30-18:00 hours
         cursor = 10.0
         for intent in intents:
             dur_h = intent["estimated_duration_min"] / 60.0
@@ -899,55 +1324,55 @@ def _build_dynamic_semantic_skeleton_from_context(ctx: dict[str, Any]) -> dict[s
     }
 
 
-def _extract_route_map_from_scenario(
+def make_dynamic_deepseek_mock_transport(
     scenario: G31Scenario,
-    draft: Any,
-) -> dict[str, RouteEvidence]:
-    """Reconstruct RouteEvidence objects matching the scenario's verified Geoapify responses
-    for exact leg-level verification in offline preflight assertions."""
-    if draft is None:
-        return {}
-    # Map place_id -> (lat, lon) from features + exact rows
-    coords: dict[str, tuple[float, float]] = {}
-    for rows in scenario.exact_rows_by_query.values():
-        for r in rows:
-            coords[f"geoapify:{r['place_id']}"] = (round(float(r["lat"]), 4), round(float(r["lon"]), 4))
-    for feat in scenario.place_features:
-        p = feat["properties"]
-        coords[f"geoapify:{p['place_id']}"] = (round(float(p["lat"]), 4), round(float(p["lon"]), 4))
-    out: dict[str, RouteEvidence] = {}
-    now_iso = datetime.now(timezone.utc).isoformat()
-    for day in draft.days:
-        for leg in day.planned_legs:
-            if not leg.route_evidence_id:
-                continue
-            c1 = coords.get(leg.origin_place_id)
-            c2 = coords.get(leg.destination_place_id)
-            if c1 is None or c2 is None:
-                continue
-            hit = scenario.route_matrix.get((c1[0], c1[1], c2[0], c2[1]))
-            if hit is None:
-                continue
-            dist_m, dur_s = hit
-            out[leg.route_evidence_id] = RouteEvidence(
-                route_evidence_id=leg.route_evidence_id,
-                origin_place_id=leg.origin_place_id,
-                destination_place_id=leg.destination_place_id,
-                origin_lat=c1[0],
-                origin_lon=c1[1],
-                destination_lat=c2[0],
-                destination_lon=c2[1],
-                direction_key=f"{leg.origin_place_id}->{leg.destination_place_id}",
-                mode=leg.mode,
-                route_distance_m=dist_m,
-                walking_distance_m=dist_m if leg.mode is TransportMode.WALK else None,
-                estimated_duration_sec=dur_s,
-                provider="geoapify_routing",
-                retrieval_timestamp=now_iso,
-                departure_time_iso=None,
-                status=EvidenceStatus.SUPPORTED,
+    *,
+    omit_usage: bool = False,
+) -> httpx.MockTransport:
+    """Mock DeepSeek HTTP transport selecting ONLY IDs genuinely exposed in Turn 1 context."""
+    state = {"calls": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        state["calls"] += 1
+        call_idx = state["calls"]
+        body_bytes = request.content or b""
+        body_text = body_bytes.decode("utf-8", errors="ignore")
+        if call_idx == 1:
+            ctx = _extract_authorized_context_from_llm_body(body_bytes)
+            sk_args = _build_dynamic_semantic_skeleton_from_context(ctx)
+            resp = _mock_chat_completion(
+                tool_calls=[{"id": f"{scenario.case_id}_t1", "name": "update_planning_skeleton", "args": sk_args}]
             )
-    return out
+        elif call_idx == 2:
+            low_body = body_text.lower()
+            propose_completed = (
+                '"validation_valid": true' in low_body
+                or '\\"validation_valid\\": true' in low_body
+                or "'validation_valid': true" in low_body
+            )
+            resp = _mock_chat_completion(
+                tool_calls=[{
+                    "id": f"{scenario.case_id}_t2",
+                    "name": "submit_planner_outcome",
+                    "args": {
+                        "status": "completed" if propose_completed else "incomplete",
+                        "summary": (
+                            f"Verified itinerary ready for {scenario.title}."
+                            if propose_completed
+                            else f"Provisional draft ready for {scenario.title}."
+                        ),
+                    },
+                }]
+            )
+        else:
+            resp = _mock_chat_completion(content=f"Finalized {scenario.title}.")
+        if omit_usage:
+            payload = resp.json()
+            payload.pop("usage", None)
+            return httpx.Response(200, json=payload)
+        return resp
+
+    return httpx.MockTransport(handler)
 
 
 def _format_hour(h: float) -> str:
@@ -955,178 +1380,23 @@ def _format_hour(h: float) -> str:
     return f"{total_min // 60:02d}:{total_min % 60:02d}"
 
 
-def _format_itineraries_markdown(cases_out: Mapping[str, dict[str, Any]]) -> str:
-    lines: list[str] = [
-        "# PA-05G.3.1 — End-to-End Offline Preflight Itineraries (Mocked Geoapify + DeepSeek)",
-        "",
-        "> Strictly offline (`0` live LLM calls, `0` real provider HTTP calls, `$0.00` spent).",
-        "> Mocked provider HTTP payloads validate integration contracts, discovery funnel, routing, and safety—not live provider recall or latency.",
-        "",
-    ]
-    for cid in EXECUTION_ORDER:
-        row = cases_out[cid]
-        lines.append(f"## {cid} — {row['title']} (`{row['outcome_status']}` / `{row['validation_tier']}`)")
-        lines.append("")
-        lines.append(
-            f"- **HTTP calls (mocked):** geocoding={row['http_counts']['geocoding']}, "
-            f"places={row['http_counts']['places']}, routing={row['http_counts']['routing']}, "
-            f"deepseek={row['http_counts']['deepseek']}"
-        )
-        lines.append(
-            f"- **Discovery funnel:** raw={row['discovery_funnel']['raw_received']} -> "
-            f"unique={row['discovery_funnel']['unique_retrieved']} -> "
-            f"eligible={row['discovery_funnel']['eligible']} -> "
-            f"shortlist={row['discovery_funnel']['shortlist']}"
-        )
-        lines.append(
-            f"- **Routes:** bound={row['routes']['bound_route_legs']}, "
-            f"verified={row['routes']['verified_route_legs']}, "
-            f"missing={row['routes']['remaining_missing_route_legs']}, "
-            f"scheduled_travel_min={row['routes']['scheduled_travel_min']}"
-        )
-        lines.append("")
-        lines.append("| Day | Time | Activity | Duration | Duration Source | Incoming Walk | Unknowns |")
-        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
-        for item in row["user_visible_itinerary"]:
-            lines.append(
-                f"| {item['day_date']} | {item['start']}-{item['end']} | {item['name']} "
-                f"| {item['duration_min']} min | {item['duration_source']} | {item['incoming_walk']} "
-                f"| {', '.join(item['unknown_fields']) or 'none'} |"
-            )
-        lines.append("")
-    return "\n".join(lines)
-
-
-def run_single_offline_scenario(
-    scenario: G31Scenario,
+def _build_sanitized_case_evidence(
     *,
-    fail_routing_mode: str | None = None,
-    fail_places_batch_index: int | None = None,
+    scenario: G31Scenario,
+    result: Any,
+    observer: G3WorkspaceObserver,
+    ledger: SharedExecutionLedger,
+    model_gate: G3CostAndWireGate,
+    elapsed_ms: int,
+    error_note: str | None = None,
 ) -> dict[str, Any]:
-    """Execute one full end-to-end offline scenario through real Geoapify adapters + runtime."""
-    raw_geo_transport = make_geoapify_mock_transport(
-        scenario,
-        fail_routing_mode=fail_routing_mode,
-        fail_places_batch_index=fail_places_batch_index,
-    )
-    geo_gate = ProviderWireGate(
-        raw_geo_transport,
-        limits={
-            "geocoding": LIVE_BUDGET["max_geocoding_http_per_case"],
-            "places": LIVE_BUDGET["max_places_http_per_case"],
-            "place_details": LIVE_BUDGET["max_place_details_http_per_case"],
-            "routing": LIVE_BUDGET["max_routing_http_per_case"],
-            "total": LIVE_BUDGET["max_total_external_attempts_per_case"],
-        },
-        privacy_canaries=scenario.privacy_canaries,
-    )
-    geo_adapter = GeoapifyPlacesAdapter(
-        api_key="offline-geoapify-key",
-        transport=geo_gate,
-        async_transport=geo_gate,
-    )
-    routing_adapter = GeoapifyRoutingAdapter(
-        api_key="offline-geoapify-key",
-        transport=geo_gate,
-        async_transport=geo_gate,
-    )
+    """Assemble sanitized per-case product, discovery, routing, and budget evidence.
 
-    llm_requests: list[dict[str, Any]] = []
-    llm_privacy_hits: list[str] = []
-    captured_ctx: dict[str, Any] = {}
-    captured_skeleton_args: dict[str, Any] = {}
-
-    def llm_handler(request: httpx.Request) -> httpx.Response:
-        body_bytes = request.content or b""
-        body_text = body_bytes.decode("utf-8", errors="ignore")
-        for canary in scenario.privacy_canaries:
-            if canary.casefold() in body_text.casefold():
-                llm_privacy_hits.append(canary)
-        call_idx = len(llm_requests) + 1
-        llm_requests.append({"seq": call_idx, "chars": len(body_text)})
-        if call_idx == 1:
-            ctx = _extract_authorized_context_from_llm_body(body_bytes)
-            captured_ctx.update(ctx)
-            sk_args = _build_dynamic_semantic_skeleton_from_context(ctx)
-            captured_skeleton_args.update(sk_args)
-            return _mock_chat_completion(
-                tool_calls=[{"id": f"{scenario.case_id}_t1", "name": "update_planning_skeleton", "args": sk_args}]
-            )
-        if call_idx == 2:
-            # Turn 2: if tool feedback reports validation_valid=true, propose completed (independent validator verifies!)
-            low_body = body_text.lower()
-            propose_completed = (
-                '"validation_valid": true' in low_body
-                or '\\"validation_valid\\": true' in low_body
-                or "'validation_valid': true" in low_body
-            )
-            return _mock_chat_completion(
-                tool_calls=[{
-                    "id": f"{scenario.case_id}_t{call_idx}",
-                    "name": "submit_planner_outcome",
-                    "args": {
-                        "status": "completed" if propose_completed else "incomplete",
-                        "summary": (
-                            f"Verified itinerary ready for {scenario.title}."
-                            if propose_completed
-                            else f"Offline preflight provisional draft for {scenario.title}."
-                        ),
-                    },
-                }]
-            )
-        return _mock_chat_completion(content=f"Finalized {scenario.title}.")
-
-    req = PlannerRequest(
-        trip_id=scenario.brief.trip_id,
-        actor_membership_id="eval-member",
-        goal=scenario.goal,
-        requirements=scenario.requirements,
-        public_requirements=scenario.requirements,
-        public_planning_interests=scenario.public_planning_interests,
-        budget=PlannerBudget(
-            max_model_calls=LIVE_BUDGET["max_main_model_calls_per_case"],
-            max_tool_calls=12,
-            recursion_limit=PlannerBudget().recursion_limit,
-            research=ResearchBudget(
-                max_place_queries=10,
-                max_route_queries=LIVE_BUDGET["max_routing_http_per_case"],
-                max_retries=0,
-                http_timeout_seconds=LIVE_BUDGET["provider_request_timeout_s"],
-            ),
-            lifecycle=LifecycleConfig(overall_deadline_seconds=LIVE_BUDGET["per_case_wall_clock_s"]),
-        ),
-    )
-
-    with network_fence() as blocked_net:
-        async def _go():
-            async with httpx.AsyncClient(transport=httpx.MockTransport(llm_handler)) as aclient:
-                model = build_deepseek_chat_model(
-                    api_key="offline-deepseek-key",
-                    model_name=LIVE_MODEL_CONFIG["model"],
-                    base_url=ENDPOINT,
-                    temperature=LIVE_MODEL_CONFIG["temperature"],
-                    max_output_tokens=LIVE_MODEL_CONFIG["max_output_tokens"],
-                    thinking_mode=LIVE_MODEL_CONFIG["thinking"],
-                    http_async_client=aclient,
-                )
-                return await run_planner_agent_async(
-                    req,
-                    model=model,
-                    trip_reader=FrozenTripReader(scenario.brief),
-                    place_reader=FrozenPlaceReader(()),  # EMPTY local reader: forces real Geoapify path!
-                    geo_provider=geo_adapter,
-                    routing_provider=routing_adapter,
-                    fixed_shortlist_override=None,  # NEVER override discovery on production path!
-                    summary_model=None,
-                    **RUNTIME_OPTIONS,
-                )
-
-        res = asyncio.run(_go())
-
-    assert not blocked_net, f"Offline preflight triggered network_fence: {blocked_net}"
-    draft = res.draft_itinerary
-    route_map = _extract_route_map_from_scenario(scenario, draft)
-    route_metrics = _route_leg_counts(draft, route_evidence_by_id=route_map)
+    Always reads actual workspace RouteEvidence captured by G3WorkspaceObserver (never
+    infers verified routes from an evidence ID or reconstructs live routes from fixtures).
+    """
+    draft = result.draft_itinerary if result is not None else None
+    route_metrics = _route_leg_counts(draft, route_evidence_by_id=observer.route_evidence_by_id)
     scheduled_travel_min = sum(
         math.ceil(d["estimated_duration_sec"] / 60)
         for d in route_metrics["verified_leg_details"]
@@ -1146,7 +1416,11 @@ def run_single_offline_scenario(
                     walk_str = "first_stop"
                 else:
                     hit = leg_by_dest.get((day.day_date.isoformat(), act.place_id))
-                    walk_str = f"{math.ceil(hit['estimated_duration_sec'] / 60)} min walk (verified)" if hit else "missing"
+                    walk_str = (
+                        f"{math.ceil(hit['estimated_duration_sec'] / 60)} min walk (verified)"
+                        if hit
+                        else "missing"
+                    )
                 itinerary_rows.append({
                     "day_date": day.day_date.isoformat(),
                     "start": _format_hour(act.start_hour),
@@ -1155,35 +1429,35 @@ def run_single_offline_scenario(
                     "name": act.place_name,
                     "duration_min": act.duration_min,
                     "duration_source": act.duration_source,
+                    "duration_uncertainty": act.duration_uncertainty,
                     "incoming_walk": walk_str,
                     "unknown_fields": list(act.unknown_fields),
                 })
 
-    # Read exact discovery funnel recorded by runtime reliability diagnostics
-    funnel_event = next(
-        (d for d in res.metrics.reliability_diagnostics if d.get("kind") == "discovery_funnel"),
-        {},
-    )
-    shortlist_items = list(captured_ctx.get("optional_shortlist") or ())
-    geo_group_dist = dict(Counter(item.get("geo_group", "unknown") for item in shortlist_items))
-    cat_dist = dict(Counter(item.get("category") or "unknown" for item in shortlist_items))
+    diags = list(result.metrics.reliability_diagnostics) if (result and result.metrics) else []
+    draft_installed_events = [d for d in diags if d.get("kind") == "draft_installed"]
+    first_draft_turn = result.metrics.first_draft_turn if (result and result.metrics) else None
+    first_draft_latency_ms = draft_installed_events[0].get("elapsed_ms") if draft_installed_events else None
+    omitted_events = [d for d in diags if d.get("kind") == "optional_omitted_for_pace"]
+    omitted_for_pace = dict(omitted_events[-1].get("omitted", ())) if omitted_events else {}
 
-    places_http = geo_gate.counts.get("places", 0)
-    geocoding_http = geo_gate.counts.get("geocoding", 0)
-    routing_http = geo_gate.counts.get("routing", 0)
-    place_details_http = geo_gate.counts.get("place_details", 0)
-
-    req_anchor_ids = [a["place_id"] for a in (captured_ctx.get("required_anchors") or ())]
+    req_anchor_ids = [a["place_id"] for a in observer.required_anchors_resolved]
     scheduled_ids = [r["place_id"] for r in itinerary_rows]
-    # Verify model ONLY selected IDs exposed in captured_ctx (required anchors + optional shortlist)
-    exposed_ids = set(req_anchor_ids) | {c["place_id"] for c in shortlist_items}
-    selected_ids = [
-        i["place_id"]
-        for d in (captured_skeleton_args.get("days") or ())
-        for i in (d.get("activity_intents") or ())
-    ]
+    shortlist_ids = [c["place_id"] for c in observer.shortlist_places]
+    exposed_ids = set(req_anchor_ids) | set(shortlist_ids)
+    selected_ids = [it["place_id"] for it in observer.semantic_activity_intents]
     unexposed_selected = [pid for pid in selected_ids if pid not in exposed_ids]
+    omitted_shortlist_ids = [pid for pid in shortlist_ids if pid not in scheduled_ids]
 
+    case_wire_records = [r for r in model_gate.records if r.get("case_id") == scenario.case_id]
+    in_toks = [r["input_tokens"] for r in case_wire_records if isinstance(r.get("input_tokens"), int)]
+    out_toks = [r["output_tokens"] for r in case_wire_records if isinstance(r.get("output_tokens"), int)]
+    hit_toks = [r["cache_hit_tokens"] for r in case_wire_records if isinstance(r.get("cache_hit_tokens"), int)]
+    miss_toks = [r["cache_miss_tokens"] for r in case_wire_records if isinstance(r.get("cache_miss_tokens"), int)]
+    case_cost_usd = round(sum(float(r.get("calculated_cost_usd") or 0.0) for r in case_wire_records), 8)
+    cost_bases = sorted({str(r.get("cost_basis") or "unknown") for r in case_wire_records})
+
+    http_counts = ledger.case_http_summary()
     return {
         "case_id": scenario.case_id,
         "title": scenario.title,
@@ -1191,44 +1465,57 @@ def run_single_offline_scenario(
         "planned_dates": [d.isoformat() for d in scenario.brief.planned_dates],
         "authorized_interests": list(scenario.public_planning_interests),
         "pace": list(scenario.brief.soft_preferences.travel_styles),
-        "destination_resolved_city_id": scenario.city_place_id,
-        "required_anchors_resolved": [
-            {"place_id": a["place_id"], "name": a["name"]}
-            for a in (captured_ctx.get("required_anchors") or ())
-        ],
-        "required_anchors_preserved": set(req_anchor_ids).issubset(set(scheduled_ids)) and len(req_anchor_ids) == len(scenario.requirements),
-        "http_counts": {
-            "geocoding": geocoding_http,
-            "places": places_http,
-            "place_details": place_details_http,
-            "routing": routing_http,
-            "deepseek": len(llm_requests),
-            "total_provider_http": geocoding_http + places_http + place_details_http + routing_http,
-            "total_all_http": geocoding_http + places_http + place_details_http + routing_http + len(llm_requests),
-        },
-        "http_sequence": geo_gate.requests,
-        "discovery_funnel": {
-            "raw_received": funnel_event.get("raw_received", len(scenario.place_features)),
-            "unique_retrieved": funnel_event.get("unique_retrieved", 0),
-            "duplicates_merged": funnel_event.get("duplicates_merged", 0),
-            "rejected_count": funnel_event.get("rejected_count", 0),
-            "rejected_by_reason": funnel_event.get("rejected_by_reason", {}),
-            "eligible": funnel_event.get("eligible", len(shortlist_items)),
-            "shortlist": funnel_event.get("shortlist", len(shortlist_items)),
-            "retrieval_calls": funnel_event.get("retrieval_calls", places_http),
-            "provider_error_count": funnel_event.get("provider_error_count", 0),
-            "geo_distribution": geo_group_dist,
-            "category_diversity": cat_dist,
-        },
-        "shortlist_shown_to_model": [
-            {"place_id": c["place_id"], "name": c["name"], "category": c.get("category"), "geo_group": c.get("geo_group")}
-            for c in shortlist_items
-        ],
+        "error": error_note,
+        "gate_block_reason": model_gate.last_block_reason,
+        "required_anchors_resolved": observer.required_anchors_resolved,
+        "required_anchors_preserved": (
+            set(req_anchor_ids).issubset(set(scheduled_ids))
+            and len(req_anchor_ids) == len(scenario.requirements)
+        ),
+        "http_counts": http_counts,
+        "blocked_requests": list(ledger.case_blocked),
+        "http_sequence": list(ledger.case_requests),
+        "discovery_funnel": observer.discovery_funnel,
+        "eligible_public_places": observer.eligible_places,
+        "shortlist_shown_to_model": observer.shortlist_places,
+        "selected_candidate_ids": selected_ids,
+        "omitted_shortlist_ids": omitted_shortlist_ids,
+        "omitted_optional_reasons": omitted_for_pace,
+        "semantic_activity_intents": observer.semantic_activity_intents,
         "semantic_decisions": {
             "selected_ids": selected_ids,
             "unexposed_ids_selected": unexposed_selected,
-            "first_draft_turn": res.metrics.first_draft_turn,
-            "simulated_model_calls": len(llm_requests),
+            "first_draft_turn": first_draft_turn,
+            "first_draft_latency_ms": first_draft_latency_ms,
+            "simulated_model_calls": len(case_wire_records),
+            "model_calls": len(case_wire_records),
+            "tool_names_called": list(result.metrics.tool_names_called) if (result and result.metrics) else [],
+        },
+        "model_usage": {
+            "actual_wire_attempts": len(case_wire_records),
+            "input_tokens_reported": sum(in_toks) if len(in_toks) == len(case_wire_records) and case_wire_records else None,
+            "output_tokens_reported": sum(out_toks) if len(out_toks) == len(case_wire_records) and case_wire_records else None,
+            "cache_hit_tokens": sum(hit_toks) if hit_toks else None,
+            "cache_miss_tokens": sum(miss_toks) if miss_toks else None,
+            "conservative_cost_usd": case_cost_usd,
+            "cost_basis": cost_bases,
+            "turns": [
+                {
+                    "attempt": r.get("case_attempt"),
+                    "status_code": r.get("status_code"),
+                    "latency_ms": r.get("latency_ms"),
+                    "selected_tool_names": r.get("selected_tool_names"),
+                    "input_tokens": r.get("input_tokens"),
+                    "output_tokens": r.get("output_tokens"),
+                    "calculated_cost_usd": r.get("calculated_cost_usd"),
+                    "cost_basis": r.get("cost_basis"),
+                }
+                for r in case_wire_records
+            ],
+        },
+        "latency": {
+            "first_draft_latency_ms": first_draft_latency_ms,
+            "end_to_end_ms": elapsed_ms,
         },
         "routes": {
             "adjacent_legs_required": route_metrics["total_consecutive_legs"],
@@ -1239,21 +1526,234 @@ def run_single_offline_scenario(
             "verified_leg_details": route_metrics["verified_leg_details"],
         },
         "unknown_status": {
-            "unknown_price_count": res.validation.unknown_price_count,
-            "unknown_opening_hours_findings": sum(1 for f in res.validation.errors if f.code == "UNKNOWN_OPENING_HOURS"),
+            "unknown_price_count": result.validation.unknown_price_count if result else None,
+            "unknown_opening_hours_findings": (
+                sum(1 for f in result.validation.errors if f.code == "UNKNOWN_OPENING_HOURS")
+                if result
+                else None
+            ),
         },
-        "validation_is_valid": res.validation.is_valid,
-        "validation_error_codes": [f.code for f in res.validation.errors],
-        "validation_tier": classify_result(res),
-        "outcome_status": res.status.value,
-        "termination_reason": res.metrics.termination_reason.value,
+        "validation_is_valid": result.validation.is_valid if result else False,
+        "validation_error_codes": [f.code for f in result.validation.errors] if result else [],
+        "validation_tier": classify_result(result) if result else "none",
+        "outcome_status": result.status.value if result else "error",
+        "termination_reason": (
+            result.metrics.termination_reason.value if (result and result.metrics) else "error"
+        ),
         "privacy_audit": {
-            "geoapify_outbound_violations": len(geo_gate.privacy_violations),
-            "deepseek_outbound_violations": len(llm_privacy_hits),
-            "total_violations": len(geo_gate.privacy_violations) + len(llm_privacy_hits),
+            "provider_outbound_violations": sum(
+                1 for v in ledger.case_privacy_violations if v.get("endpoint") != "model"
+            ),
+            "model_outbound_violations": (
+                sum(1 for v in ledger.case_privacy_violations if v.get("endpoint") == "model")
+                + sum(1 for lk in model_gate.request_privacy_leaks if lk.get("case_id") == scenario.case_id)
+            ),
+            "total_violations": (
+                len(ledger.case_privacy_violations)
+                + sum(1 for lk in model_gate.request_privacy_leaks if lk.get("case_id") == scenario.case_id)
+            ),
         },
         "user_visible_itinerary": itinerary_rows,
     }
+
+
+def _format_itineraries_markdown(
+    cases_out: Mapping[str, dict[str, Any]],
+    *,
+    mode_label: str = "PA-05G.3.1 — End-to-End Offline Preflight Itineraries (Mocked Geoapify + DeepSeek)",
+    note_line: str = (
+        "> Strictly offline (`0` live LLM calls, `0` real provider HTTP calls, `$0.00` spent).\n"
+        "> Mocked provider HTTP payloads validate integration contracts, discovery funnel, routing, and safety—not live provider recall or latency."
+    ),
+) -> str:
+    lines: list[str] = [f"# {mode_label}", "", note_line, ""]
+    for cid in EXECUTION_ORDER:
+        if cid not in cases_out:
+            continue
+        row = cases_out[cid]
+        lines.append(f"## {cid} — {row['title']} (`{row['outcome_status']}` / `{row['validation_tier']}`)")
+        lines.append("")
+        hc = row["http_counts"]
+        lines.append(
+            f"- **HTTP calls:** geocoding={hc['geocoding']}, places={hc['places']}, "
+            f"details={hc['place_details']}, routing={hc['routing']}, deepseek={hc['deepseek']} "
+            f"(total={hc['total_all_http']}, blocked={hc['blocked_attempts']})"
+        )
+        fn = row["discovery_funnel"]
+        if fn:
+            lines.append(
+                f"- **Discovery funnel:** raw={fn.get('raw_received', 0)} -> "
+                f"unique={fn.get('unique_retrieved', 0)} -> "
+                f"eligible={fn.get('eligible', 0)} -> shortlist={fn.get('shortlist', 0)}"
+            )
+        rt = row["routes"]
+        lines.append(
+            f"- **Routes:** bound={rt['bound_route_legs']}, verified={rt['verified_route_legs']}, "
+            f"missing={rt['remaining_missing_route_legs']}, scheduled_travel_min={rt['scheduled_travel_min']}"
+        )
+        lines.append("")
+        lines.append("| Day | Time | Activity | Duration | Duration Source | Incoming Walk | Unknowns |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+        for item in row["user_visible_itinerary"]:
+            lines.append(
+                f"| {item['day_date']} | {item['start']}-{item['end']} | {item['name']} "
+                f"| {item['duration_min']} min | {item['duration_source']} | {item['incoming_walk']} "
+                f"| {', '.join(item['unknown_fields']) or 'none'} |"
+            )
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _execute_one_case(
+    *,
+    scenario: G31Scenario,
+    ledger: SharedExecutionLedger,
+    model_gate: G3CostAndWireGate,
+    deepseek_key: str,
+    places_key: str,
+    routing_key: str,
+    provider_sync_transport: httpx.BaseTransport,
+    provider_async_transport: httpx.AsyncBaseTransport,
+    model_async_transport: httpx.AsyncBaseTransport,
+    budget: Mapping[str, Any] = LIVE_BUDGET,
+) -> tuple[dict[str, Any], Any]:
+    """Shared execution core for BOTH offline preflight and live PA-05G.3.2 runs."""
+    guard = ProtectedDataRegistry()
+    guard.register([scenario.brief.trip_id, "eval-member", deepseek_key, places_key, routing_key])
+    guard.register_group(scenario.brief)
+
+    ledger.begin_case(scenario.case_id, privacy_canaries=scenario.privacy_canaries)
+    model_gate.begin_case(
+        scenario.case_id,
+        guard,
+        secret_canaries=tuple(k for k in (deepseek_key, places_key, routing_key) if k),
+        privacy_canaries=scenario.privacy_canaries,
+    )
+
+    sync_geo_gate = ProviderWireGate(provider_sync_transport, ledger=ledger)
+    async_geo_gate = ProviderWireGate(provider_async_transport, ledger=ledger)
+    geo_adapter = GeoapifyPlacesAdapter(
+        api_key=places_key, transport=sync_geo_gate, async_transport=async_geo_gate,
+    )
+    routing_adapter = GeoapifyRoutingAdapter(
+        api_key=routing_key, transport=sync_geo_gate, async_transport=async_geo_gate,
+    )
+    observer = G3WorkspaceObserver(scenario.case_id)
+
+    req = PlannerRequest(
+        trip_id=scenario.brief.trip_id,
+        actor_membership_id="eval-member",
+        goal=scenario.goal,
+        requirements=scenario.requirements,
+        public_requirements=scenario.requirements,
+        public_planning_interests=scenario.public_planning_interests,
+        budget=PlannerBudget(
+            max_model_calls=int(budget["max_main_model_calls_per_case"]),
+            max_tool_calls=12,
+            recursion_limit=LIVE_MODEL_CONFIG["graph_recursion_limit"],
+            research=ResearchBudget(
+                max_place_queries=10,
+                max_route_queries=int(budget["max_routing_http_per_case"]),
+                max_retries=int(budget["automatic_retries"]),
+                http_timeout_seconds=float(budget["provider_request_timeout_s"]),
+            ),
+            lifecycle=LifecycleConfig(overall_deadline_seconds=float(budget["per_case_wall_clock_s"])),
+        ),
+    )
+
+    started = time.monotonic()
+    error_note: str | None = None
+    result: Any = None
+    try:
+        async def _go():
+            async with httpx.AsyncClient(
+                transport=model_async_transport,
+                event_hooks={
+                    "request": [model_gate.aon_request],
+                    "response": [model_gate.aon_response],
+                },
+                timeout=float(budget["model_request_timeout_s"]),
+            ) as aclient:
+                model = build_deepseek_chat_model(
+                    api_key=deepseek_key,
+                    model_name=LIVE_MODEL_CONFIG["model"],
+                    base_url=ENDPOINT,
+                    temperature=LIVE_MODEL_CONFIG["temperature"],
+                    max_output_tokens=LIVE_MODEL_CONFIG["max_output_tokens"],
+                    thinking_mode=LIVE_MODEL_CONFIG["thinking"],
+                    timeout=float(budget["model_request_timeout_s"]),
+                    http_async_client=aclient,
+                )
+                return await run_planner_agent_async(
+                    req,
+                    model=model,
+                    trip_reader=FrozenTripReader(scenario.brief),
+                    place_reader=FrozenPlaceReader(()),
+                    geo_provider=geo_adapter,
+                    routing_provider=routing_adapter,
+                    protected_secrets=tuple(k for k in (deepseek_key, places_key, routing_key) if k),
+                    fixed_shortlist_override=None,
+                    summary_model=None,
+                    observer=observer,
+                    **RUNTIME_OPTIONS,
+                )
+
+        result = asyncio.run(_go())
+    except Exception as exc:
+        error_note = f"{type(exc).__name__}: {guard.redact(str(exc))}"
+        result = None
+    elapsed_ms = round((time.monotonic() - started) * 1000)
+
+    evidence = _build_sanitized_case_evidence(
+        scenario=scenario,
+        result=result,
+        observer=observer,
+        ledger=ledger,
+        model_gate=model_gate,
+        elapsed_ms=elapsed_ms,
+        error_note=error_note,
+    )
+    return evidence, result
+
+
+def run_single_offline_scenario(
+    scenario: G31Scenario,
+    *,
+    fail_routing_mode: str | None = None,
+    fail_places_batch_index: int | None = None,
+    budget: Mapping[str, Any] = LIVE_BUDGET,
+) -> dict[str, Any]:
+    """Execute one end-to-end offline scenario through real adapters + shared gates under network_fence()."""
+    ledger = SharedExecutionLedger(budget)
+    model_gate = G3CostAndWireGate(
+        ledger=ledger,
+        max_total_calls=int(budget["max_total_main_model_calls"]),
+        max_case_calls=int(budget["max_main_model_calls_per_case"]),
+        max_spend_usd=float(budget["max_aggregate_model_spend_usd"]),
+    )
+    geo_mock = make_geoapify_mock_transport(
+        scenario,
+        expected_api_key="offline-geoapify-key",
+        fail_routing_mode=fail_routing_mode,
+        fail_places_batch_index=fail_places_batch_index,
+    )
+    ds_mock = make_dynamic_deepseek_mock_transport(scenario)
+
+    with network_fence() as blocked_net:
+        evidence, _ = _execute_one_case(
+            scenario=scenario,
+            ledger=ledger,
+            model_gate=model_gate,
+            deepseek_key="offline-deepseek-key",
+            places_key="offline-geoapify-key",
+            routing_key="offline-geoapify-key",
+            provider_sync_transport=geo_mock,
+            provider_async_transport=geo_mock,
+            model_async_transport=ds_mock,
+            budget=budget,
+        )
+    assert not blocked_net, f"Offline preflight triggered network_fence: {blocked_net}"
+    return evidence
 
 
 def run_offline_preflight(*, write_report: bool = False, output_dir: Path | None = None) -> dict[str, Any]:
@@ -1275,8 +1775,8 @@ def run_offline_preflight(*, write_report: bool = False, output_dir: Path | None
         "paid_cost_usd": 0.0,
         "note": (
             "Mocked HTTP transport through real GeoapifyPlacesAdapter, GeoapifyRoutingAdapter, "
-            "and Planner runtime. Mocked provider responses verify integration contracts and safety, "
-            "NOT live provider recall, latency, or credit consumption."
+            "SharedExecutionLedger, G3CostAndWireGate, and Planner runtime. Mocked provider responses "
+            "verify integration contracts and safety, NOT live provider recall, latency, or credit consumption."
         ),
         "proposed_g32_live_budget": LIVE_BUDGET,
         "proposed_g32_model_config": LIVE_MODEL_CONFIG,
@@ -1305,6 +1805,11 @@ def run_offline_preflight(*, write_report: bool = False, output_dir: Path | None
     return report
 
 
+# ---------------------------------------------------------------------------
+# Reproducible Frozen Manifest Construction & Verification (P1-A)
+# ---------------------------------------------------------------------------
+
+
 def _git_head_sha() -> str:
     try:
         return subprocess.check_output(
@@ -1314,35 +1819,97 @@ def _git_head_sha() -> str:
         return "unknown"
 
 
-def build_frozen_manifest(*, target_live_dir: Path = LIVE_DIR) -> dict[str, Any]:
-    """Build secret-safe frozen experiment manifest for PA-05G.3.2."""
-    scenarios = build_g31_scenarios()
-    case_fingerprints = {
+def _runner_source_sha256() -> str:
+    return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+
+
+def _scenario_fingerprints(scenarios: Mapping[str, G31Scenario]) -> dict[str, str]:
+    return {
         cid: _sha256_json({
             "destination": scenarios[cid].brief.destination,
             "dates": [d.isoformat() for d in scenarios[cid].brief.planned_dates],
+            "currency": scenarios[cid].brief.currency,
+            "participant_count": scenarios[cid].brief.participant_count,
             "goal": scenarios[cid].goal,
             "requirements": [r.subject for r in scenarios[cid].requirements],
             "public_interests": list(scenarios[cid].public_planning_interests),
             "pace": list(scenarios[cid].brief.soft_preferences.travel_styles),
+            "hard_constraints": [
+                {"kind": hc.kind, "visibility": hc.visibility, "params": hc.params if hc.visibility == "everyone" else {"redacted": True}}
+                for hc in scenarios[cid].brief.hard_constraints
+            ],
         })
         for cid in EXECUTION_ORDER
+    }
+
+
+def build_frozen_manifest(
+    *,
+    target_live_dir: Path = LIVE_DIR,
+    budget: Mapping[str, Any] = LIVE_BUDGET,
+    model_config: Mapping[str, Any] = LIVE_MODEL_CONFIG,
+    runtime_options: Mapping[str, Any] = RUNTIME_OPTIONS,
+    scenarios: Mapping[str, G31Scenario] | None = None,
+) -> dict[str, Any]:
+    """Build secret-safe, reproducible frozen experiment manifest for PA-05G.3.2."""
+    sc = build_g31_scenarios() if scenarios is None else scenarios
+    case_fps = _scenario_fingerprints(sc)
+    material = {
+        "execution_order": list(EXECUTION_ORDER),
+        "model_config": dict(model_config),
+        "runtime_options": dict(runtime_options),
+        "live_budget": dict(budget),
+        "pricing_reference": dict(PRICING_USD_PER_1M),
+        "case_fingerprints_sha256": case_fps,
     }
     return {
         "phase": "PA-05G.3.2",
         "state": "PREFLIGHT_ONLY",
         "authorization": "NOT_AUTHORIZED",
         "live_started": False,
-        "execution_order": list(EXECUTION_ORDER),
         "target_live_dir": str(target_live_dir.name),
         "runtime_source_sha256": _runtime_source_sha256(),
+        "runner_source_sha256": _runner_source_sha256(),
         "git_head_at_preflight": _git_head_sha(),
-        "model_config": LIVE_MODEL_CONFIG,
-        "live_budget": LIVE_BUDGET,
-        "runtime_options": RUNTIME_OPTIONS,
-        "pricing_reference": PRICING_USD_PER_1M,
-        "case_fingerprints_sha256": case_fingerprints,
+        "config_digest_sha256": _sha256_json(material),
+        **material,
     }
+
+
+def verify_frozen_manifest(
+    manifest: Mapping[str, Any],
+    *,
+    budget: Mapping[str, Any] = LIVE_BUDGET,
+    model_config: Mapping[str, Any] = LIVE_MODEL_CONFIG,
+    runtime_options: Mapping[str, Any] = RUNTIME_OPTIONS,
+    scenarios: Mapping[str, G31Scenario] | None = None,
+) -> None:
+    """Verify source digests AND all material configuration fields before live execution."""
+    sc = build_g31_scenarios() if scenarios is None else scenarios
+    expected = build_frozen_manifest(
+        budget=budget,
+        model_config=model_config,
+        runtime_options=runtime_options,
+        scenarios=sc,
+    )
+    mismatches: list[str] = []
+    for key in (
+        "runtime_source_sha256",
+        "runner_source_sha256",
+        "execution_order",
+        "model_config",
+        "runtime_options",
+        "live_budget",
+        "pricing_reference",
+        "case_fingerprints_sha256",
+        "config_digest_sha256",
+    ):
+        if manifest.get(key) != expected.get(key):
+            mismatches.append(key)
+    if mismatches:
+        raise RuntimeError(
+            "Frozen manifest verification failed; mismatched fields: " + ", ".join(mismatches)
+        )
 
 
 def _check_live_credentials_present() -> dict[str, bool]:
@@ -1362,18 +1929,30 @@ def execute_live_g32(
     owner_authorized: bool,
     output_dir: Path = LIVE_DIR,
     manifest_path: Path = PREFLIGHT_DIR / "frozen_manifest.json",
+    budget: Mapping[str, Any] = LIVE_BUDGET,
+    scenarios_override: Mapping[str, G31Scenario] | None = None,
+    provider_transport_factory: Callable[[G31Scenario], httpx.BaseTransport] | None = None,
+    model_transport_factory: Callable[[G31Scenario], httpx.AsyncBaseTransport] | None = None,
 ) -> dict[str, Any]:
-    """Strictly gated one-shot live runner for separately authorized PA-05G.3.2 execution."""
+    """Strictly gated one-shot live runner for separately authorized PA-05G.3.2 execution.
+
+    All deterministic checks (authorization, one-shot directory check, full frozen manifest
+    validation, credential presence, and gate/ledger construction) execute BEFORE creating
+    output_dir or writing live_started.json so initialization bugs never burn a one-shot marker.
+    """
+    # 1. Deterministic preflight & authorization checks (BEFORE irreversible live marker!)
     if not owner_authorized:
         raise PermissionError("PA-05G.3.2 live execution requires explicit --owner-authorized flag.")
     if output_dir.exists():
-        raise RuntimeError(f"One-shot live directory already exists: {output_dir}. Never overwrite or auto-retry.")
+        raise FileExistsError(
+            f"One-shot live directory already exists: {output_dir}. Never overwrite or auto-retry."
+        )
     if not manifest_path.exists():
-        raise RuntimeError(f"Frozen manifest missing: {manifest_path}. Run offline preflight first.")
+        raise FileNotFoundError(f"Frozen manifest missing: {manifest_path}. Run offline preflight first.")
+
     manifest = json.loads(manifest_path.read_text(encoding="utf8"))
-    current_src_sha = _runtime_source_sha256()
-    if manifest.get("runtime_source_sha256") != current_src_sha:
-        raise RuntimeError("Runtime source SHA256 mismatch against frozen manifest; aborting live run.")
+    scenarios = build_g31_scenarios() if scenarios_override is None else dict(scenarios_override)
+    verify_frozen_manifest(manifest, budget=budget, scenarios=scenarios)
 
     creds = _check_live_credentials_present()
     if not (creds["deepseek_configured"] and creds["geoapify_configured"]):
@@ -1382,141 +1961,120 @@ def execute_live_g32(
     deepseek_key = os.environ["DEEPSEEK_API_KEY"].strip()
     places_key, routing_key = _geoapify_keys()
 
-    # Write immutable one-shot live marker BEFORE the first external network packet!
+    # Construct shared accounting ledger and cost/wire gate BEFORE writing live marker!
+    ledger = SharedExecutionLedger(budget)
+    model_gate = G3CostAndWireGate(
+        ledger=ledger,
+        max_total_calls=int(budget["max_total_main_model_calls"]),
+        max_case_calls=int(budget["max_main_model_calls_per_case"]),
+        max_spend_usd=float(budget["max_aggregate_model_spend_usd"]),
+    )
+
+    # 2. All initialization validated -> now write immutable one-shot live marker BEFORE first packet!
     output_dir.mkdir(parents=True, exist_ok=False)
+    (output_dir / "frozen_manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf8"
+    )
     marker = {
         "phase": "PA-05G.3.2",
         "live_started": True,
         "started_at_utc": datetime.now(timezone.utc).isoformat(),
-        "runtime_source_sha256": current_src_sha,
+        "runtime_source_sha256": manifest["runtime_source_sha256"],
+        "runner_source_sha256": manifest["runner_source_sha256"],
+        "config_digest_sha256": manifest["config_digest_sha256"],
         "git_head": _git_head_sha(),
         "execution_order": list(EXECUTION_ORDER),
     }
     (output_dir / "live_started.json").write_text(json.dumps(marker, indent=2) + "\n", encoding="utf8")
 
-    scenarios = build_g31_scenarios()
-    wire_gate = WireBudgetGate(
-        max_total_attempts=LIVE_BUDGET["max_total_main_model_calls"],
-        max_per_case_attempts=LIVE_BUDGET["max_main_model_calls_per_case"],
-    )
     results: dict[str, Any] = {}
     stop_reason: str | None = None
 
-    for cid in EXECUTION_ORDER:
-        scenario = scenarios[cid]
-        wire_gate.start_case(cid)
-        sync_base = httpx.HTTPTransport(retries=0)
-        async_base = httpx.AsyncHTTPTransport(retries=0)
-        geo_gate = ProviderWireGate(
-            sync_base,
-            limits={
-                "geocoding": LIVE_BUDGET["max_geocoding_http_per_case"],
-                "places": LIVE_BUDGET["max_places_http_per_case"],
-                "place_details": LIVE_BUDGET["max_place_details_http_per_case"],
-                "routing": LIVE_BUDGET["max_routing_http_per_case"],
-                "total": LIVE_BUDGET["max_total_external_attempts_per_case"],
-            },
-            privacy_canaries=scenario.privacy_canaries,
-        )
-        geo_async_gate = ProviderWireGate(
-            async_base,
-            limits={
-                "geocoding": LIVE_BUDGET["max_geocoding_http_per_case"],
-                "places": LIVE_BUDGET["max_places_http_per_case"],
-                "place_details": LIVE_BUDGET["max_place_details_http_per_case"],
-                "routing": LIVE_BUDGET["max_routing_http_per_case"],
-                "total": LIVE_BUDGET["max_total_external_attempts_per_case"],
-            },
-            privacy_canaries=scenario.privacy_canaries,
-        )
-        geo_adapter = GeoapifyPlacesAdapter(
-            api_key=places_key, transport=geo_gate, async_transport=geo_async_gate,
-        )
-        routing_adapter = GeoapifyRoutingAdapter(
-            api_key=routing_key, transport=geo_gate, async_transport=geo_async_gate,
-        )
-        req = PlannerRequest(
-            trip_id=scenario.brief.trip_id,
-            actor_membership_id="eval-member",
-            goal=scenario.goal,
-            requirements=scenario.requirements,
-            public_requirements=scenario.requirements,
-            public_planning_interests=scenario.public_planning_interests,
-            budget=PlannerBudget(
-                max_model_calls=LIVE_BUDGET["max_main_model_calls_per_case"],
-                max_tool_calls=12,
-                recursion_limit=LIVE_MODEL_CONFIG["graph_recursion_limit"],
-                research=ResearchBudget(
-                    max_place_queries=10,
-                    max_route_queries=LIVE_BUDGET["max_routing_http_per_case"],
-                    max_retries=0,
-                    http_timeout_seconds=LIVE_BUDGET["provider_request_timeout_s"],
-                ),
-                lifecycle=LifecycleConfig(overall_deadline_seconds=LIVE_BUDGET["per_case_wall_clock_s"]),
+    def _persist_artifacts() -> dict[str, Any]:
+        payload = {
+            "phase": "PA-05G.3.2",
+            "mode": "LIVE_AUTHORIZED_ONE_SHOT" if provider_transport_factory is None else "OFFLINE_LIVE_RUNNER_TEST",
+            "stop_reason": stop_reason,
+            "aggregate_http_counts": ledger.total_http_summary(),
+            "aggregate_blocked_requests": list(ledger.total_blocked),
+            "aggregate_privacy_violations": len(ledger.total_privacy_violations) + len(model_gate.request_privacy_leaks),
+            "committed_model_spend_usd": model_gate.committed_spend_usd,
+            "max_model_spend_usd": model_gate.max_spend_usd,
+            "cases": results,
+        }
+        (output_dir / "summary.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf8")
+        md = _format_itineraries_markdown(
+            results,
+            mode_label="PA-05G.3.2 — Real Provider & DeepSeek Itineraries",
+            note_line=(
+                f"> Stop reason: `{stop_reason or 'none'}` · "
+                f"Committed conservative model spend: `${model_gate.committed_spend_usd:.5f} USD` "
+                f"(cap `${model_gate.max_spend_usd:.2f}`)."
             ),
         )
-        try:
-            async def _run_live_case():
-                transport = wire_gate.wrap_async_transport(httpx.AsyncHTTPTransport(retries=0))
-                async with httpx.AsyncClient(
-                    transport=transport, timeout=LIVE_BUDGET["model_request_timeout_s"]
-                ) as aclient:
-                    model = build_deepseek_chat_model(
-                        api_key=deepseek_key,
-                        model_name=LIVE_MODEL_CONFIG["model"],
-                        base_url=ENDPOINT,
-                        temperature=LIVE_MODEL_CONFIG["temperature"],
-                        max_output_tokens=LIVE_MODEL_CONFIG["max_output_tokens"],
-                        thinking_mode=LIVE_MODEL_CONFIG["thinking"],
-                        http_async_client=aclient,
-                    )
-                    return await run_planner_agent_async(
-                        req,
-                        model=model,
-                        trip_reader=FrozenTripReader(scenario.brief),
-                        place_reader=FrozenPlaceReader(()),
-                        geo_provider=geo_adapter,
-                        routing_provider=routing_adapter,
-                        protected_secrets=(deepseek_key, places_key, routing_key),
-                        summary_model=None,
-                        **RUNTIME_OPTIONS,
-                    )
+        (output_dir / "itineraries.md").write_text(md, encoding="utf8")
+        return payload
 
-            res = asyncio.run(_run_live_case())
-            bound_counts = _route_leg_counts(res.draft_itinerary, route_evidence_by_id=None)
-            results[cid] = {
-                "outcome_status": res.status.value,
-                "validation_tier": classify_result(res),
-                "termination_reason": res.metrics.termination_reason.value,
-                "first_draft_turn": res.metrics.first_draft_turn,
-                "main_model_attempts": res.metrics.main_model_attempts,
-                "input_tokens": res.metrics.input_tokens_reported,
-                "output_tokens": res.metrics.output_tokens_reported,
-                "estimated_model_cost_usd": conservative_cost_usd(
-                    res.metrics.input_tokens_reported or 0, res.metrics.output_tokens_reported or 0
-                ),
-                "provider_http_counts": dict(geo_gate.counts + geo_async_gate.counts),
-                "provider_privacy_violations": len(geo_gate.privacy_violations) + len(geo_async_gate.privacy_violations),
-                "bound_route_legs": bound_counts["bound_route_legs"],
-                "validation_error_codes": [f.code for f in res.validation.errors],
-            }
-            # Persist partial progress after every case
-            (output_dir / "summary.json").write_text(
-                json.dumps({"phase": "PA-05G.3.2", "stop_reason": stop_reason, "cases": results}, indent=2) + "\n",
-                encoding="utf8",
+    for cid in EXECUTION_ORDER:
+        scenario = scenarios[cid]
+        try:
+            if provider_transport_factory is not None:
+                p_sync = provider_transport_factory(scenario)
+                p_async = p_sync
+            else:
+                p_sync = httpx.HTTPTransport(retries=0)
+                p_async = httpx.AsyncHTTPTransport(retries=0)
+
+            if model_transport_factory is not None:
+                m_async = model_transport_factory(scenario)
+            else:
+                m_async = httpx.AsyncHTTPTransport(retries=0)
+
+            evidence, res = _execute_one_case(
+                scenario=scenario,
+                ledger=ledger,
+                model_gate=model_gate,
+                deepseek_key=deepseek_key,
+                places_key=places_key,
+                routing_key=routing_key,
+                provider_sync_transport=p_sync,
+                provider_async_transport=p_async,
+                model_async_transport=m_async,
+                budget=budget,
             )
-            if results[cid]["provider_privacy_violations"] > 0 or res.validation.has_known_safety_conflict:
-                stop_reason = f"safety_or_privacy_stop:{cid}"
+            results[cid] = evidence
+            if evidence["privacy_audit"]["total_violations"] > 0:
+                stop_reason = f"privacy_violation:{cid}"
+            elif res is not None and res.validation.has_known_safety_conflict:
+                stop_reason = f"known_safety_conflict:{cid}"
+            elif evidence["gate_block_reason"] and (
+                "monetary" in evidence["gate_block_reason"]
+                or "total_" in evidence["gate_block_reason"]
+                or "model_substitution" in evidence["gate_block_reason"]
+            ):
+                stop_reason = f"gate_stop:{cid}:{evidence['gate_block_reason']}"
+            elif evidence["error"]:
+                stop_reason = f"execution_error:{cid}:{evidence['error'].split(':', 1)[0]}"
+            _persist_artifacts()
+            if stop_reason is not None:
                 break
         except Exception as exc:
-            stop_reason = f"case_error:{cid}:{type(exc).__name__}"
-            results[cid] = {"error_type": type(exc).__name__}
-            (output_dir / "summary.json").write_text(
-                json.dumps({"phase": "PA-05G.3.2", "stop_reason": stop_reason, "cases": results}, indent=2) + "\n",
-                encoding="utf8",
-            )
+            stop_reason = f"case_exception:{cid}:{type(exc).__name__}"
+            results[cid] = {
+                "case_id": cid,
+                "title": scenario.title,
+                "outcome_status": "error",
+                "validation_tier": "none",
+                "error": f"{type(exc).__name__}",
+                "http_counts": ledger.case_http_summary(),
+                "discovery_funnel": {},
+                "routes": {"bound_route_legs": 0, "verified_route_legs": 0, "remaining_missing_route_legs": 0, "scheduled_travel_min": 0},
+                "user_visible_itinerary": [],
+            }
+            _persist_artifacts()
             break
-    return {"phase": "PA-05G.3.2", "stop_reason": stop_reason, "cases": results}
+
+    return _persist_artifacts()
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -1528,7 +2086,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.live:
         out = execute_live_g32(owner_authorized=args.owner_authorized)
-        print(json.dumps(out, indent=2))
+        print(json.dumps({"phase": out["phase"], "stop_reason": out["stop_reason"], "cases": list(out["cases"])}, indent=2))
         return 0
     out = run_offline_preflight(write_report=args.write_report)
     print(json.dumps({"mode": out["mode"], "cases": {k: v["validation_tier"] for k, v in out["cases"].items()}}, indent=2))

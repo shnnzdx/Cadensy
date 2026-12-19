@@ -5,7 +5,7 @@
 
 ## G31-A — Anchored Chicago (`incomplete` / `provisional_draft`)
 
-- **HTTP calls (mocked):** geocoding=3, places=6, routing=4, deepseek=1
+- **HTTP calls:** geocoding=3, places=6, details=0, routing=4, deepseek=1 (total=14, blocked=0)
 - **Discovery funnel:** raw=29 -> unique=9 -> eligible=6 -> shortlist=5
 - **Routes:** bound=4, verified=4, missing=0, scheduled_travel_min=37
 
@@ -20,7 +20,7 @@
 
 ## G31-B — Open-ended Lisbon (`incomplete` / `provisional_draft`)
 
-- **HTTP calls (mocked):** geocoding=1, places=4, routing=2, deepseek=1
+- **HTTP calls:** geocoding=1, places=4, details=0, routing=2, deepseek=1 (total=8, blocked=0)
 - **Discovery funnel:** raw=12 -> unique=8 -> eligible=8 -> shortlist=6
 - **Routes:** bound=2, verified=2, missing=0, scheduled_travel_min=8
 
@@ -33,7 +33,7 @@
 
 ## G31-C — Open-ended Paris (Unseen City) (`completed` / `completed`)
 
-- **HTTP calls (mocked):** geocoding=1, places=4, routing=4, deepseek=3
+- **HTTP calls:** geocoding=1, places=4, details=0, routing=4, deepseek=3 (total=12, blocked=0)
 - **Discovery funnel:** raw=11 -> unique=7 -> eligible=7 -> shortlist=7
 - **Routes:** bound=4, verified=4, missing=0, scheduled_travel_min=111
 

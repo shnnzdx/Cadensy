@@ -4,7 +4,7 @@
   "real_llm_calls": 0,
   "real_provider_calls": 0,
   "paid_cost_usd": 0.0,
-  "note": "Mocked HTTP transport through real GeoapifyPlacesAdapter, GeoapifyRoutingAdapter, and Planner runtime. Mocked provider responses verify integration contracts and safety, NOT live provider recall, latency, or credit consumption.",
+  "note": "Mocked HTTP transport through real GeoapifyPlacesAdapter, GeoapifyRoutingAdapter, SharedExecutionLedger, G3CostAndWireGate, and Planner runtime. Mocked provider responses verify integration contracts and safety, NOT live provider recall, latency, or credit consumption.",
   "proposed_g32_live_budget": {
     "max_main_model_calls_per_case": 3,
     "max_total_main_model_calls": 9,
@@ -62,7 +62,8 @@
       "pace": [
         "balanced"
       ],
-      "destination_resolved_city_id": "city_chicago_il_us",
+      "error": null,
+      "gate_block_reason": null,
       "required_anchors_resolved": [
         {
           "place_id": "geoapify:51a01chi_aic",
@@ -81,11 +82,14 @@
         "routing": 4,
         "deepseek": 1,
         "total_provider_http": 13,
-        "total_all_http": 14
+        "total_all_http": 14,
+        "blocked_attempts": 0
       },
+      "blocked_requests": [],
       "http_sequence": [
         {
           "seq": 1,
+          "case_id": "G31-A",
           "endpoint": "geocoding",
           "method": "GET",
           "path": "/v1/geocode/search",
@@ -99,6 +103,7 @@
         },
         {
           "seq": 2,
+          "case_id": "G31-A",
           "endpoint": "geocoding",
           "method": "GET",
           "path": "/v1/geocode/search",
@@ -112,6 +117,7 @@
         },
         {
           "seq": 3,
+          "case_id": "G31-A",
           "endpoint": "places",
           "method": "GET",
           "path": "/v2/places",
@@ -124,6 +130,7 @@
         },
         {
           "seq": 4,
+          "case_id": "G31-A",
           "endpoint": "places",
           "method": "GET",
           "path": "/v2/places",
@@ -136,6 +143,7 @@
         },
         {
           "seq": 5,
+          "case_id": "G31-A",
           "endpoint": "geocoding",
           "method": "GET",
           "path": "/v1/geocode/search",
@@ -149,6 +157,7 @@
         },
         {
           "seq": 6,
+          "case_id": "G31-A",
           "endpoint": "places",
           "method": "GET",
           "path": "/v2/places",
@@ -161,6 +170,7 @@
         },
         {
           "seq": 7,
+          "case_id": "G31-A",
           "endpoint": "places",
           "method": "GET",
           "path": "/v2/places",
@@ -173,6 +183,7 @@
         },
         {
           "seq": 8,
+          "case_id": "G31-A",
           "endpoint": "places",
           "method": "GET",
           "path": "/v2/places",
@@ -185,6 +196,7 @@
         },
         {
           "seq": 9,
+          "case_id": "G31-A",
           "endpoint": "places",
           "method": "GET",
           "path": "/v2/places",
@@ -197,6 +209,15 @@
         },
         {
           "seq": 10,
+          "case_id": "G31-A",
+          "endpoint": "model",
+          "method": "POST",
+          "path": "/chat/completions",
+          "params": {}
+        },
+        {
+          "seq": 11,
+          "case_id": "G31-A",
           "endpoint": "routing",
           "method": "GET",
           "path": "/v1/routing",
@@ -207,7 +228,8 @@
           }
         },
         {
-          "seq": 11,
+          "seq": 12,
+          "case_id": "G31-A",
           "endpoint": "routing",
           "method": "GET",
           "path": "/v1/routing",
@@ -218,7 +240,8 @@
           }
         },
         {
-          "seq": 12,
+          "seq": 13,
+          "case_id": "G31-A",
           "endpoint": "routing",
           "method": "GET",
           "path": "/v1/routing",
@@ -229,7 +252,8 @@
           }
         },
         {
-          "seq": 13,
+          "seq": 14,
+          "case_id": "G31-A",
           "endpoint": "routing",
           "method": "GET",
           "path": "/v1/routing",
@@ -267,6 +291,44 @@
           "leisure.park": 1
         }
       },
+      "eligible_public_places": [
+        {
+          "place_id": "geoapify:51a03chi_millennium",
+          "name": "Millennium Park",
+          "category": "leisure.park",
+          "geo_group": "near:geoapify:51a01chi_aic"
+        },
+        {
+          "place_id": "geoapify:51a04chi_riverwalk",
+          "name": "Chicago Riverwalk",
+          "category": "tourism.sights",
+          "geo_group": "near:geoapify:51a02chi_cac"
+        },
+        {
+          "place_id": "geoapify:51a05chi_rookery",
+          "name": "The Rookery Building",
+          "category": "building.historic",
+          "geo_group": "near:geoapify:51a01chi_aic"
+        },
+        {
+          "place_id": "geoapify:51a06chi_cultural",
+          "name": "Chicago Cultural Center",
+          "category": "entertainment.culture.arts_centre",
+          "geo_group": "near:geoapify:51a01chi_aic"
+        },
+        {
+          "place_id": "geoapify:51a07chi_mca",
+          "name": "Museum of Contemporary Art Chicago",
+          "category": "entertainment.museum",
+          "geo_group": "near:geoapify:51a02chi_cac"
+        },
+        {
+          "place_id": "geoapify:51a08chi_revival",
+          "name": "Revival Food Hall",
+          "category": "catering.restaurant",
+          "geo_group": "near:geoapify:51a01chi_aic"
+        }
+      ],
       "shortlist_shown_to_model": [
         {
           "place_id": "geoapify:51a06chi_cultural",
@@ -299,6 +361,74 @@
           "geo_group": "near:geoapify:51a01chi_aic"
         }
       ],
+      "selected_candidate_ids": [
+        "geoapify:51a01chi_aic",
+        "geoapify:51a03chi_millennium",
+        "geoapify:51a05chi_rookery",
+        "geoapify:51a02chi_cac",
+        "geoapify:51a06chi_cultural",
+        "geoapify:51a04chi_riverwalk"
+      ],
+      "omitted_shortlist_ids": [
+        "geoapify:51a07chi_mca"
+      ],
+      "omitted_optional_reasons": {},
+      "semantic_activity_intents": [
+        {
+          "day_date": "2027-05-15",
+          "place_id": "geoapify:51a01chi_aic",
+          "priority": 3,
+          "estimated_duration_min": 105,
+          "uncertainty": "medium",
+          "preferred_start_hour": 10.0,
+          "preferred_end_hour": 12.25
+        },
+        {
+          "day_date": "2027-05-15",
+          "place_id": "geoapify:51a03chi_millennium",
+          "priority": 2,
+          "estimated_duration_min": 45,
+          "uncertainty": "medium",
+          "preferred_start_hour": 12.5,
+          "preferred_end_hour": 13.75
+        },
+        {
+          "day_date": "2027-05-15",
+          "place_id": "geoapify:51a05chi_rookery",
+          "priority": 2,
+          "estimated_duration_min": 75,
+          "uncertainty": "medium",
+          "preferred_start_hour": 14.0,
+          "preferred_end_hour": 15.75
+        },
+        {
+          "day_date": "2027-05-16",
+          "place_id": "geoapify:51a02chi_cac",
+          "priority": 3,
+          "estimated_duration_min": 90,
+          "uncertainty": "medium",
+          "preferred_start_hour": 10.0,
+          "preferred_end_hour": 12.0
+        },
+        {
+          "day_date": "2027-05-16",
+          "place_id": "geoapify:51a06chi_cultural",
+          "priority": 2,
+          "estimated_duration_min": 75,
+          "uncertainty": "medium",
+          "preferred_start_hour": 12.25,
+          "preferred_end_hour": 14.0
+        },
+        {
+          "day_date": "2027-05-16",
+          "place_id": "geoapify:51a04chi_riverwalk",
+          "priority": 2,
+          "estimated_duration_min": 45,
+          "uncertainty": "medium",
+          "preferred_start_hour": 14.25,
+          "preferred_end_hour": 15.5
+        }
+      ],
       "semantic_decisions": {
         "selected_ids": [
           "geoapify:51a01chi_aic",
@@ -310,7 +440,49 @@
         ],
         "unexposed_ids_selected": [],
         "first_draft_turn": 1,
-        "simulated_model_calls": 1
+        "first_draft_latency_ms": 178,
+        "simulated_model_calls": 1,
+        "model_calls": 1,
+        "tool_names_called": [
+          "update_planning_skeleton",
+          "program_search_web",
+          "program_search_web",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_search_web",
+          "program_search_web"
+        ]
+      },
+      "model_usage": {
+        "actual_wire_attempts": 1,
+        "input_tokens_reported": 900,
+        "output_tokens_reported": 180,
+        "cache_hit_tokens": null,
+        "cache_miss_tokens": null,
+        "conservative_cost_usd": 0.000486,
+        "cost_basis": [
+          "actual_reported_usage_at_conservative_peak_rates"
+        ],
+        "turns": [
+          {
+            "attempt": 1,
+            "status_code": 200,
+            "latency_ms": 4,
+            "selected_tool_names": [
+              "update_planning_skeleton"
+            ],
+            "input_tokens": 900,
+            "output_tokens": 180,
+            "calculated_cost_usd": 0.000486,
+            "cost_basis": "actual_reported_usage_at_conservative_peak_rates"
+          }
+        ]
+      },
+      "latency": {
+        "first_draft_latency_ms": 178,
+        "end_to_end_ms": 1432
       },
       "routes": {
         "adjacent_legs_required": 4,
@@ -324,7 +496,7 @@
             "origin_place_id": "geoapify:51a01chi_aic",
             "destination_place_id": "geoapify:51a03chi_millennium",
             "mode": "walk",
-            "route_evidence_id": "ev-route-f01f48d2dc",
+            "route_evidence_id": "ev-route-f2e94c1cc0",
             "estimated_duration_sec": 332.5,
             "departure_hour": 11.75,
             "scheduled_gap_min": 45,
@@ -335,7 +507,7 @@
             "origin_place_id": "geoapify:51a03chi_millennium",
             "destination_place_id": "geoapify:51a05chi_rookery",
             "mode": "walk",
-            "route_evidence_id": "ev-route-9f3d668e2b",
+            "route_evidence_id": "ev-route-bcf2ad2aa3",
             "estimated_duration_sec": 820.3,
             "departure_hour": 13.25,
             "scheduled_gap_min": 45,
@@ -346,7 +518,7 @@
             "origin_place_id": "geoapify:51a02chi_cac",
             "destination_place_id": "geoapify:51a06chi_cultural",
             "mode": "walk",
-            "route_evidence_id": "ev-route-e9b19a22a8",
+            "route_evidence_id": "ev-route-9b0c1b077e",
             "estimated_duration_sec": 460.8,
             "departure_hour": 11.5,
             "scheduled_gap_min": 45,
@@ -357,7 +529,7 @@
             "origin_place_id": "geoapify:51a06chi_cultural",
             "destination_place_id": "geoapify:51a04chi_riverwalk",
             "mode": "walk",
-            "route_evidence_id": "ev-route-7d8037efa8",
+            "route_evidence_id": "ev-route-938226cda4",
             "estimated_duration_sec": 520.4,
             "departure_hour": 13.5,
             "scheduled_gap_min": 45,
@@ -379,8 +551,8 @@
       "outcome_status": "incomplete",
       "termination_reason": "normal_completion",
       "privacy_audit": {
-        "geoapify_outbound_violations": 0,
-        "deepseek_outbound_violations": 0,
+        "provider_outbound_violations": 0,
+        "model_outbound_violations": 0,
         "total_violations": 0
       },
       "user_visible_itinerary": [
@@ -392,6 +564,7 @@
           "name": "Art Institute of Chicago",
           "duration_min": 105,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "first_stop",
           "unknown_fields": [
             "price",
@@ -406,6 +579,7 @@
           "name": "Millennium Park",
           "duration_min": 45,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "6 min walk (verified)",
           "unknown_fields": [
             "price"
@@ -419,6 +593,7 @@
           "name": "The Rookery Building",
           "duration_min": 75,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "14 min walk (verified)",
           "unknown_fields": [
             "price"
@@ -432,6 +607,7 @@
           "name": "Chicago Architecture Center",
           "duration_min": 90,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "first_stop",
           "unknown_fields": [
             "price",
@@ -446,6 +622,7 @@
           "name": "Chicago Cultural Center",
           "duration_min": 75,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "8 min walk (verified)",
           "unknown_fields": [
             "price"
@@ -459,6 +636,7 @@
           "name": "Chicago Riverwalk",
           "duration_min": 45,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "9 min walk (verified)",
           "unknown_fields": [
             "price"
@@ -482,7 +660,8 @@
       "pace": [
         "relaxed"
       ],
-      "destination_resolved_city_id": "city_lisbon_pt",
+      "error": null,
+      "gate_block_reason": null,
       "required_anchors_resolved": [],
       "required_anchors_preserved": true,
       "http_counts": {
@@ -492,11 +671,14 @@
         "routing": 2,
         "deepseek": 1,
         "total_provider_http": 7,
-        "total_all_http": 8
+        "total_all_http": 8,
+        "blocked_attempts": 0
       },
+      "blocked_requests": [],
       "http_sequence": [
         {
           "seq": 1,
+          "case_id": "G31-B",
           "endpoint": "geocoding",
           "method": "GET",
           "path": "/v1/geocode/search",
@@ -510,6 +692,7 @@
         },
         {
           "seq": 2,
+          "case_id": "G31-B",
           "endpoint": "places",
           "method": "GET",
           "path": "/v2/places",
@@ -522,6 +705,7 @@
         },
         {
           "seq": 3,
+          "case_id": "G31-B",
           "endpoint": "places",
           "method": "GET",
           "path": "/v2/places",
@@ -534,6 +718,7 @@
         },
         {
           "seq": 4,
+          "case_id": "G31-B",
           "endpoint": "places",
           "method": "GET",
           "path": "/v2/places",
@@ -546,6 +731,7 @@
         },
         {
           "seq": 5,
+          "case_id": "G31-B",
           "endpoint": "places",
           "method": "GET",
           "path": "/v2/places",
@@ -558,6 +744,15 @@
         },
         {
           "seq": 6,
+          "case_id": "G31-B",
+          "endpoint": "model",
+          "method": "POST",
+          "path": "/chat/completions",
+          "params": {}
+        },
+        {
+          "seq": 7,
+          "case_id": "G31-B",
           "endpoint": "routing",
           "method": "GET",
           "path": "/v1/routing",
@@ -568,7 +763,8 @@
           }
         },
         {
-          "seq": 7,
+          "seq": 8,
+          "case_id": "G31-B",
           "endpoint": "routing",
           "method": "GET",
           "path": "/v1/routing",
@@ -602,6 +798,56 @@
           "heritage": 1
         }
       },
+      "eligible_public_places": [
+        {
+          "place_id": "geoapify:51b01lis_alfama",
+          "name": "Alfama Historic Quarter",
+          "category": "heritage",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51b02lis_santa_luzia",
+          "name": "Miradouro de Santa Luzia",
+          "category": "tourism.attraction.viewpoint",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51b03lis_tasca",
+          "name": "Tasca da Mouraria",
+          "category": "catering.restaurant",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51b04lis_timeout",
+          "name": "Mercado da Ribeira",
+          "category": "commercial.marketplace",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51b05lis_graca",
+          "name": "Miradouro da Graca",
+          "category": "tourism.attraction.viewpoint",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51b06lis_carmo",
+          "name": "Carmo Archaeological Ruins",
+          "category": "heritage",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51b07lis_bica",
+          "name": "Bica Historic Steps & Cafe",
+          "category": "catering.cafe",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51b08lis_tile",
+          "name": "National Tile Museum",
+          "category": "entertainment.museum",
+          "geo_group": "area:2"
+        }
+      ],
       "shortlist_shown_to_model": [
         {
           "place_id": "geoapify:51b07lis_bica",
@@ -640,6 +886,55 @@
           "geo_group": "area:1"
         }
       ],
+      "selected_candidate_ids": [
+        "geoapify:51b01lis_alfama",
+        "geoapify:51b02lis_santa_luzia",
+        "geoapify:51b03lis_tasca",
+        "geoapify:51b05lis_graca"
+      ],
+      "omitted_shortlist_ids": [
+        "geoapify:51b07lis_bica",
+        "geoapify:51b04lis_timeout"
+      ],
+      "omitted_optional_reasons": {},
+      "semantic_activity_intents": [
+        {
+          "day_date": "2027-06-12",
+          "place_id": "geoapify:51b01lis_alfama",
+          "priority": 2,
+          "estimated_duration_min": 75,
+          "uncertainty": "medium",
+          "preferred_start_hour": 10.0,
+          "preferred_end_hour": 11.75
+        },
+        {
+          "day_date": "2027-06-12",
+          "place_id": "geoapify:51b02lis_santa_luzia",
+          "priority": 2,
+          "estimated_duration_min": 45,
+          "uncertainty": "medium",
+          "preferred_start_hour": 12.0,
+          "preferred_end_hour": 13.25
+        },
+        {
+          "day_date": "2027-06-13",
+          "place_id": "geoapify:51b03lis_tasca",
+          "priority": 2,
+          "estimated_duration_min": 60,
+          "uncertainty": "medium",
+          "preferred_start_hour": 10.0,
+          "preferred_end_hour": 11.5
+        },
+        {
+          "day_date": "2027-06-13",
+          "place_id": "geoapify:51b05lis_graca",
+          "priority": 2,
+          "estimated_duration_min": 45,
+          "uncertainty": "medium",
+          "preferred_start_hour": 11.75,
+          "preferred_end_hour": 13.0
+        }
+      ],
       "semantic_decisions": {
         "selected_ids": [
           "geoapify:51b01lis_alfama",
@@ -649,7 +944,43 @@
         ],
         "unexposed_ids_selected": [],
         "first_draft_turn": 1,
-        "simulated_model_calls": 1
+        "first_draft_latency_ms": 90,
+        "simulated_model_calls": 1,
+        "model_calls": 1,
+        "tool_names_called": [
+          "update_planning_skeleton",
+          "program_get_route",
+          "program_get_route"
+        ]
+      },
+      "model_usage": {
+        "actual_wire_attempts": 1,
+        "input_tokens_reported": 900,
+        "output_tokens_reported": 180,
+        "cache_hit_tokens": null,
+        "cache_miss_tokens": null,
+        "conservative_cost_usd": 0.000486,
+        "cost_basis": [
+          "actual_reported_usage_at_conservative_peak_rates"
+        ],
+        "turns": [
+          {
+            "attempt": 1,
+            "status_code": 200,
+            "latency_ms": 4,
+            "selected_tool_names": [
+              "update_planning_skeleton"
+            ],
+            "input_tokens": 900,
+            "output_tokens": 180,
+            "calculated_cost_usd": 0.000486,
+            "cost_basis": "actual_reported_usage_at_conservative_peak_rates"
+          }
+        ]
+      },
+      "latency": {
+        "first_draft_latency_ms": 90,
+        "end_to_end_ms": 129
       },
       "routes": {
         "adjacent_legs_required": 2,
@@ -663,7 +994,7 @@
             "origin_place_id": "geoapify:51b01lis_alfama",
             "destination_place_id": "geoapify:51b02lis_santa_luzia",
             "mode": "walk",
-            "route_evidence_id": "ev-route-da72a738bf",
+            "route_evidence_id": "ev-route-a3a31eee24",
             "estimated_duration_sec": 180.0,
             "departure_hour": 11.25,
             "scheduled_gap_min": 45,
@@ -674,7 +1005,7 @@
             "origin_place_id": "geoapify:51b03lis_tasca",
             "destination_place_id": "geoapify:51b05lis_graca",
             "mode": "walk",
-            "route_evidence_id": "ev-route-12eae1019a",
+            "route_evidence_id": "ev-route-8d9b826fc6",
             "estimated_duration_sec": 264.7,
             "departure_hour": 11.0,
             "scheduled_gap_min": 45,
@@ -694,8 +1025,8 @@
       "outcome_status": "incomplete",
       "termination_reason": "normal_completion",
       "privacy_audit": {
-        "geoapify_outbound_violations": 0,
-        "deepseek_outbound_violations": 0,
+        "provider_outbound_violations": 0,
+        "model_outbound_violations": 0,
         "total_violations": 0
       },
       "user_visible_itinerary": [
@@ -707,6 +1038,7 @@
           "name": "Alfama Historic Quarter",
           "duration_min": 75,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "first_stop",
           "unknown_fields": [
             "price"
@@ -720,6 +1052,7 @@
           "name": "Miradouro de Santa Luzia",
           "duration_min": 45,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "3 min walk (verified)",
           "unknown_fields": [
             "price"
@@ -733,6 +1066,7 @@
           "name": "Tasca da Mouraria",
           "duration_min": 60,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "first_stop",
           "unknown_fields": [
             "price",
@@ -748,6 +1082,7 @@
           "name": "Miradouro da Graca",
           "duration_min": 45,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "5 min walk (verified)",
           "unknown_fields": [
             "price"
@@ -771,7 +1106,8 @@
       "pace": [
         "balanced"
       ],
-      "destination_resolved_city_id": "city_paris_fr",
+      "error": null,
+      "gate_block_reason": null,
       "required_anchors_resolved": [],
       "required_anchors_preserved": true,
       "http_counts": {
@@ -781,11 +1117,14 @@
         "routing": 4,
         "deepseek": 3,
         "total_provider_http": 9,
-        "total_all_http": 12
+        "total_all_http": 12,
+        "blocked_attempts": 0
       },
+      "blocked_requests": [],
       "http_sequence": [
         {
           "seq": 1,
+          "case_id": "G31-C",
           "endpoint": "geocoding",
           "method": "GET",
           "path": "/v1/geocode/search",
@@ -799,6 +1138,7 @@
         },
         {
           "seq": 2,
+          "case_id": "G31-C",
           "endpoint": "places",
           "method": "GET",
           "path": "/v2/places",
@@ -811,6 +1151,7 @@
         },
         {
           "seq": 3,
+          "case_id": "G31-C",
           "endpoint": "places",
           "method": "GET",
           "path": "/v2/places",
@@ -823,6 +1164,7 @@
         },
         {
           "seq": 4,
+          "case_id": "G31-C",
           "endpoint": "places",
           "method": "GET",
           "path": "/v2/places",
@@ -835,6 +1177,7 @@
         },
         {
           "seq": 5,
+          "case_id": "G31-C",
           "endpoint": "places",
           "method": "GET",
           "path": "/v2/places",
@@ -847,6 +1190,15 @@
         },
         {
           "seq": 6,
+          "case_id": "G31-C",
+          "endpoint": "model",
+          "method": "POST",
+          "path": "/chat/completions",
+          "params": {}
+        },
+        {
+          "seq": 7,
+          "case_id": "G31-C",
           "endpoint": "routing",
           "method": "GET",
           "path": "/v1/routing",
@@ -857,7 +1209,8 @@
           }
         },
         {
-          "seq": 7,
+          "seq": 8,
+          "case_id": "G31-C",
           "endpoint": "routing",
           "method": "GET",
           "path": "/v1/routing",
@@ -868,7 +1221,8 @@
           }
         },
         {
-          "seq": 8,
+          "seq": 9,
+          "case_id": "G31-C",
           "endpoint": "routing",
           "method": "GET",
           "path": "/v1/routing",
@@ -879,7 +1233,8 @@
           }
         },
         {
-          "seq": 9,
+          "seq": 10,
+          "case_id": "G31-C",
           "endpoint": "routing",
           "method": "GET",
           "path": "/v1/routing",
@@ -888,6 +1243,22 @@
             "mode": "walk",
             "format": "geojson"
           }
+        },
+        {
+          "seq": 11,
+          "case_id": "G31-C",
+          "endpoint": "model",
+          "method": "POST",
+          "path": "/chat/completions",
+          "params": {}
+        },
+        {
+          "seq": 12,
+          "case_id": "G31-C",
+          "endpoint": "model",
+          "method": "POST",
+          "path": "/chat/completions",
+          "params": {}
         }
       ],
       "discovery_funnel": {
@@ -912,6 +1283,50 @@
           "commercial.marketplace": 1
         }
       },
+      "eligible_public_places": [
+        {
+          "place_id": "geoapify:51c01par_orsay",
+          "name": "Musee d'Orsay",
+          "category": "entertainment.museum",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51c02par_marais",
+          "name": "Place des Vosges & Le Marais",
+          "category": "heritage",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51c03par_sainte_chapelle",
+          "name": "Sainte-Chapelle",
+          "category": "building.historic",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51c04par_orangerie",
+          "name": "Musee de l'Orangerie",
+          "category": "entertainment.museum",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51c05par_palais_royal",
+          "name": "Palais-Royal Colonnades",
+          "category": "building.historic",
+          "geo_group": "area:1"
+        },
+        {
+          "place_id": "geoapify:51c06par_enfants_rouges",
+          "name": "Marche des Enfants Rouges",
+          "category": "commercial.marketplace",
+          "geo_group": "area:2"
+        },
+        {
+          "place_id": "geoapify:51c07par_saint_germain",
+          "name": "Saint-Germain-des-Pres Galleries",
+          "category": "entertainment.culture.gallery",
+          "geo_group": "area:1"
+        }
+      ],
       "shortlist_shown_to_model": [
         {
           "place_id": "geoapify:51c01par_orsay",
@@ -956,6 +1371,74 @@
           "geo_group": "area:1"
         }
       ],
+      "selected_candidate_ids": [
+        "geoapify:51c01par_orsay",
+        "geoapify:51c03par_sainte_chapelle",
+        "geoapify:51c04par_orangerie",
+        "geoapify:51c05par_palais_royal",
+        "geoapify:51c07par_saint_germain",
+        "geoapify:51c02par_marais"
+      ],
+      "omitted_shortlist_ids": [
+        "geoapify:51c06par_enfants_rouges"
+      ],
+      "omitted_optional_reasons": {},
+      "semantic_activity_intents": [
+        {
+          "day_date": "2027-07-10",
+          "place_id": "geoapify:51c01par_orsay",
+          "priority": 2,
+          "estimated_duration_min": 75,
+          "uncertainty": "medium",
+          "preferred_start_hour": 10.0,
+          "preferred_end_hour": 11.75
+        },
+        {
+          "day_date": "2027-07-10",
+          "place_id": "geoapify:51c03par_sainte_chapelle",
+          "priority": 2,
+          "estimated_duration_min": 75,
+          "uncertainty": "medium",
+          "preferred_start_hour": 12.0,
+          "preferred_end_hour": 13.75
+        },
+        {
+          "day_date": "2027-07-10",
+          "place_id": "geoapify:51c04par_orangerie",
+          "priority": 2,
+          "estimated_duration_min": 75,
+          "uncertainty": "medium",
+          "preferred_start_hour": 14.0,
+          "preferred_end_hour": 15.75
+        },
+        {
+          "day_date": "2027-07-11",
+          "place_id": "geoapify:51c05par_palais_royal",
+          "priority": 2,
+          "estimated_duration_min": 45,
+          "uncertainty": "medium",
+          "preferred_start_hour": 10.0,
+          "preferred_end_hour": 11.25
+        },
+        {
+          "day_date": "2027-07-11",
+          "place_id": "geoapify:51c07par_saint_germain",
+          "priority": 2,
+          "estimated_duration_min": 75,
+          "uncertainty": "medium",
+          "preferred_start_hour": 11.5,
+          "preferred_end_hour": 13.25
+        },
+        {
+          "day_date": "2027-07-11",
+          "place_id": "geoapify:51c02par_marais",
+          "priority": 2,
+          "estimated_duration_min": 45,
+          "uncertainty": "medium",
+          "preferred_start_hour": 13.5,
+          "preferred_end_hour": 14.75
+        }
+      ],
       "semantic_decisions": {
         "selected_ids": [
           "geoapify:51c01par_orsay",
@@ -967,7 +1450,68 @@
         ],
         "unexposed_ids_selected": [],
         "first_draft_turn": 1,
-        "simulated_model_calls": 3
+        "first_draft_latency_ms": 112,
+        "simulated_model_calls": 3,
+        "model_calls": 3,
+        "tool_names_called": [
+          "update_planning_skeleton",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "submit_planner_outcome"
+        ]
+      },
+      "model_usage": {
+        "actual_wire_attempts": 3,
+        "input_tokens_reported": 2700,
+        "output_tokens_reported": 540,
+        "cache_hit_tokens": null,
+        "cache_miss_tokens": null,
+        "conservative_cost_usd": 0.001458,
+        "cost_basis": [
+          "actual_reported_usage_at_conservative_peak_rates"
+        ],
+        "turns": [
+          {
+            "attempt": 1,
+            "status_code": 200,
+            "latency_ms": 4,
+            "selected_tool_names": [
+              "update_planning_skeleton"
+            ],
+            "input_tokens": 900,
+            "output_tokens": 180,
+            "calculated_cost_usd": 0.000486,
+            "cost_basis": "actual_reported_usage_at_conservative_peak_rates"
+          },
+          {
+            "attempt": 2,
+            "status_code": 200,
+            "latency_ms": 3,
+            "selected_tool_names": [
+              "submit_planner_outcome"
+            ],
+            "input_tokens": 900,
+            "output_tokens": 180,
+            "calculated_cost_usd": 0.000486,
+            "cost_basis": "actual_reported_usage_at_conservative_peak_rates"
+          },
+          {
+            "attempt": 3,
+            "status_code": 200,
+            "latency_ms": 3,
+            "selected_tool_names": [],
+            "input_tokens": 900,
+            "output_tokens": 180,
+            "calculated_cost_usd": 0.000486,
+            "cost_basis": "actual_reported_usage_at_conservative_peak_rates"
+          }
+        ]
+      },
+      "latency": {
+        "first_draft_latency_ms": 112,
+        "end_to_end_ms": 247
       },
       "routes": {
         "adjacent_legs_required": 4,
@@ -981,7 +1525,7 @@
             "origin_place_id": "geoapify:51c01par_orsay",
             "destination_place_id": "geoapify:51c03par_sainte_chapelle",
             "mode": "walk",
-            "route_evidence_id": "ev-route-cee6d33372",
+            "route_evidence_id": "ev-route-b80ce31154",
             "estimated_duration_sec": 1384.6,
             "departure_hour": 11.25,
             "scheduled_gap_min": 45,
@@ -992,7 +1536,7 @@
             "origin_place_id": "geoapify:51c03par_sainte_chapelle",
             "destination_place_id": "geoapify:51c04par_orangerie",
             "mode": "walk",
-            "route_evidence_id": "ev-route-da78f56d73",
+            "route_evidence_id": "ev-route-6fab7367f1",
             "estimated_duration_sec": 1807.5,
             "departure_hour": 13.25,
             "scheduled_gap_min": 45,
@@ -1003,7 +1547,7 @@
             "origin_place_id": "geoapify:51c05par_palais_royal",
             "destination_place_id": "geoapify:51c07par_saint_germain",
             "mode": "walk",
-            "route_evidence_id": "ev-route-3a6b875900",
+            "route_evidence_id": "ev-route-99e3108d5c",
             "estimated_duration_sec": 1041.9,
             "departure_hour": 10.75,
             "scheduled_gap_min": 45,
@@ -1014,7 +1558,7 @@
             "origin_place_id": "geoapify:51c07par_saint_germain",
             "destination_place_id": "geoapify:51c02par_marais",
             "mode": "walk",
-            "route_evidence_id": "ev-route-982b6e1b12",
+            "route_evidence_id": "ev-route-00a40fad24",
             "estimated_duration_sec": 2236.6,
             "departure_hour": 12.75,
             "scheduled_gap_min": 45,
@@ -1032,8 +1576,8 @@
       "outcome_status": "completed",
       "termination_reason": "normal_completion",
       "privacy_audit": {
-        "geoapify_outbound_violations": 0,
-        "deepseek_outbound_violations": 0,
+        "provider_outbound_violations": 0,
+        "model_outbound_violations": 0,
         "total_violations": 0
       },
       "user_visible_itinerary": [
@@ -1045,6 +1589,7 @@
           "name": "Musee d'Orsay",
           "duration_min": 75,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "first_stop",
           "unknown_fields": [
             "price"
@@ -1058,6 +1603,7 @@
           "name": "Sainte-Chapelle",
           "duration_min": 75,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "24 min walk (verified)",
           "unknown_fields": [
             "price"
@@ -1071,6 +1617,7 @@
           "name": "Musee de l'Orangerie",
           "duration_min": 75,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "31 min walk (verified)",
           "unknown_fields": [
             "price"
@@ -1084,6 +1631,7 @@
           "name": "Palais-Royal Colonnades",
           "duration_min": 45,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "first_stop",
           "unknown_fields": [
             "price"
@@ -1097,6 +1645,7 @@
           "name": "Saint-Germain-des-Pres Galleries",
           "duration_min": 75,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "18 min walk (verified)",
           "unknown_fields": [
             "price",
@@ -1111,6 +1660,7 @@
           "name": "Place des Vosges & Le Marais",
           "duration_min": 45,
           "duration_source": "model_estimate",
+          "duration_uncertainty": "medium",
           "incoming_walk": "38 min walk (verified)",
           "unknown_fields": [
             "price"

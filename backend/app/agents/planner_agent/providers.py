@@ -259,21 +259,6 @@ class DeepSeekSearchAdapter:
         self._url = base_url
         self._transport = transport
         self._async_transport = async_transport
-        # Run/instance-scoped city boundary cache: (normalized_destination, lang) -> geoapify place_id.
-        # Prevents redundant /v1/geocode/search calls across thematic category searches in one run
-        # without cross-city contamination or persistent state.
-        self._destination_lock = threading.Lock()
-        self._destination_place_ids: dict[tuple[str, str], str] = {}
-
-    def _cached_destination_place_id(self, destination: str, lang: str = "en") -> str | None:
-        key = (" ".join(destination.strip().casefold().split()), lang)
-        with self._destination_lock:
-            return self._destination_place_ids.get(key)
-
-    def _store_destination_place_id(self, destination: str, place_id: str, lang: str = "en") -> None:
-        key = (" ".join(destination.strip().casefold().split()), lang)
-        with self._destination_lock:
-            self._destination_place_ids[key] = place_id
 
     async def asearch(
         self,
@@ -448,21 +433,6 @@ class DeepSeekFetchAdapter:
         self._url = base_url
         self._transport = transport
         self._async_transport = async_transport
-        # Run/instance-scoped city boundary cache: (normalized_destination, lang) -> geoapify place_id.
-        # Prevents redundant /v1/geocode/search calls across thematic category searches in one run
-        # without cross-city contamination or persistent state.
-        self._destination_lock = threading.Lock()
-        self._destination_place_ids: dict[tuple[str, str], str] = {}
-
-    def _cached_destination_place_id(self, destination: str, lang: str = "en") -> str | None:
-        key = (" ".join(destination.strip().casefold().split()), lang)
-        with self._destination_lock:
-            return self._destination_place_ids.get(key)
-
-    def _store_destination_place_id(self, destination: str, place_id: str, lang: str = "en") -> None:
-        key = (" ".join(destination.strip().casefold().split()), lang)
-        with self._destination_lock:
-            self._destination_place_ids[key] = place_id
 
     async def aextract(
         self,
@@ -587,21 +557,6 @@ class TavilySearchAdapter:
         self._url = base_url
         self._transport = transport
         self._async_transport = async_transport
-        # Run/instance-scoped city boundary cache: (normalized_destination, lang) -> geoapify place_id.
-        # Prevents redundant /v1/geocode/search calls across thematic category searches in one run
-        # without cross-city contamination or persistent state.
-        self._destination_lock = threading.Lock()
-        self._destination_place_ids: dict[tuple[str, str], str] = {}
-
-    def _cached_destination_place_id(self, destination: str, lang: str = "en") -> str | None:
-        key = (" ".join(destination.strip().casefold().split()), lang)
-        with self._destination_lock:
-            return self._destination_place_ids.get(key)
-
-    def _store_destination_place_id(self, destination: str, place_id: str, lang: str = "en") -> None:
-        key = (" ".join(destination.strip().casefold().split()), lang)
-        with self._destination_lock:
-            self._destination_place_ids[key] = place_id
 
     async def asearch(
         self,
@@ -787,21 +742,6 @@ class TavilyExtractAdapter:
         self._url = base_url
         self._transport = transport
         self._async_transport = async_transport
-        # Run/instance-scoped city boundary cache: (normalized_destination, lang) -> geoapify place_id.
-        # Prevents redundant /v1/geocode/search calls across thematic category searches in one run
-        # without cross-city contamination or persistent state.
-        self._destination_lock = threading.Lock()
-        self._destination_place_ids: dict[tuple[str, str], str] = {}
-
-    def _cached_destination_place_id(self, destination: str, lang: str = "en") -> str | None:
-        key = (" ".join(destination.strip().casefold().split()), lang)
-        with self._destination_lock:
-            return self._destination_place_ids.get(key)
-
-    def _store_destination_place_id(self, destination: str, place_id: str, lang: str = "en") -> None:
-        key = (" ".join(destination.strip().casefold().split()), lang)
-        with self._destination_lock:
-            self._destination_place_ids[key] = place_id
 
     async def aextract(
         self,

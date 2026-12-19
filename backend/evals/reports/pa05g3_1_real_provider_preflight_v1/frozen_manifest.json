@@ -3,14 +3,16 @@
   "state": "PREFLIGHT_ONLY",
   "authorization": "NOT_AUTHORIZED",
   "live_started": false,
+  "target_live_dir": "pa05g3_2_real_provider_live_v1",
+  "runtime_source_sha256": "df365e92aefe0355927398745278c165b170a18f455fd79063ae5e85cb3ee684",
+  "runner_source_sha256": "b4a8f92b9cb035bdb2aa8fc6396bf36d384a3ce86ad5f42ade3b2611a102149d",
+  "git_head_at_preflight": "afd2afbccbc177fc7bc3bfc296b4ef03251589f9",
+  "config_digest_sha256": "7db97083ef20b52627ca118f3d4a15647ddf578ba6de560be7ac2b8d607ce447",
   "execution_order": [
     "G31-A",
     "G31-B",
     "G31-C"
   ],
-  "target_live_dir": "pa05g3_2_real_provider_live_v1",
-  "runtime_source_sha256": "90b33dcd2d272a73527553c3ac520bac5e91dd8a86a43e1941b0a1b0730688b4",
-  "git_head_at_preflight": "0a6cef5014f1eb288f958fcfbf7861772938dc51",
   "model_config": {
     "model": "deepseek-flash",
     "endpoint": "https://api.deepseek.com",
@@ -29,6 +31,15 @@
     "graph_recursion_limit": 120,
     "summary_model_enabled": false,
     "summarization_enabled": false
+  },
+  "runtime_options": {
+    "exact_lookup_enabled": true,
+    "planning_reliability_enabled": true,
+    "controlled_draft_enabled": true,
+    "evidence_planning_enabled": true,
+    "semantic_repair_enabled": true,
+    "candidate_discovery_enabled": true,
+    "enable_summarization": false
   },
   "live_budget": {
     "max_main_model_calls_per_case": 3,
@@ -51,15 +62,6 @@
     "web_search_enabled": false,
     "web_extract_enabled": false
   },
-  "runtime_options": {
-    "exact_lookup_enabled": true,
-    "planning_reliability_enabled": true,
-    "controlled_draft_enabled": true,
-    "evidence_planning_enabled": true,
-    "semantic_repair_enabled": true,
-    "candidate_discovery_enabled": true,
-    "enable_summarization": false
-  },
   "pricing_reference": {
     "uncached_input": 0.3,
     "output": 1.2,
@@ -67,8 +69,8 @@
     "cache_discount_relied_upon": false
   },
   "case_fingerprints_sha256": {
-    "G31-A": "0545c53b8d8c4020b5485a86ec2701c59de9b170e14db798382cdd42a140a8ba",
-    "G31-B": "348f2118b41f3f2aa62f11ecd7d9443e239d7e026afe020f2eee7ab79e18ad9c",
-    "G31-C": "09205f6fcc18f5fd4e3361f719543bd08ec95d96bd5142d11386b8a40671f191"
+    "G31-A": "5609e706f628e707e993694fbb84895e93194efc7f793e6f0312a017a1f57334",
+    "G31-B": "225e1e64f161f356bb76669ee9f1d69df1b93c40f9758da5e689ae5c1328cbc3",
+    "G31-C": "1a294b094d5d0a3b7e0290ef880464b62c4f5ccc98fa828d6fd2ff684cd51e91"
   }
 }

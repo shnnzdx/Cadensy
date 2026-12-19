@@ -78,7 +78,10 @@ def test_p0_geoapify_places_adapter_contract_destination_cache_and_exclusions():
             return par_t.handle_request(request)
         return lis_t.handle_request(request)
 
-    gate = g3.ProviderWireGate(httpx.MockTransport(combined_handler))
+    gate = g3.ProviderWireGate(
+        httpx.MockTransport(combined_handler),
+        limits={"places": 12, "total": 20},
+    )
     adapter = GeoapifyPlacesAdapter(api_key="offline-geoapify-key", transport=gate, async_transport=gate)
 
     # 1. Open-ended Lisbon discovery -> exactly 1 city geocode reused across 4 thematic Places requests!
@@ -467,7 +470,7 @@ def test_privacy_outbound_http_canaries_and_g32_live_runner_gates(tmp_path: Path
         r_ok = client.get("https://api.geoapify.com/v1/geocode/search?text=Paris")
         assert r_ok.status_code == 200 and gate.counts["geocoding"] == 1
         r_cap = client.get("https://api.geoapify.com/v1/geocode/search?text=Lisbon")
-        assert r_cap.status_code == 429 and any(b["reason"] == "endpoint_budget_exceeded" for b in gate.blocked)
+        assert r_cap.status_code == 429 and any(b["reason"] == "case_geocoding_budget_exceeded" for b in gate.blocked)
 
     # 2. Multi-turn get_trip_planning_brief privacy check on real Geoapify adapter path
     chi = g3.build_g31_scenarios()["G31-A"]
@@ -508,11 +511,322 @@ def test_privacy_outbound_http_canaries_and_g32_live_runner_gates(tmp_path: Path
     # 3. PA-05G.3.2 live runner strictly refuses unauthorized / existing-dir / mismatched-manifest runs
     with pytest.raises(PermissionError):
         g3.execute_live_g32(owner_authorized=False, output_dir=tmp_path / "live_new")
+    assert not (tmp_path / "live_new").exists()
     existing = tmp_path / "already_exists"
     existing.mkdir()
-    with pytest.raises(RuntimeError, match="already exists"):
+    with pytest.raises(FileExistsError, match="already exists"):
         g3.execute_live_g32(owner_authorized=True, output_dir=existing)
     bad_manifest = tmp_path / "bad_manifest.json"
     bad_manifest.write_text(json.dumps({"runtime_source_sha256": "0" * 64}), encoding="utf8")
-    with pytest.raises(RuntimeError, match="SHA256 mismatch"):
+    with pytest.raises(RuntimeError, match="Frozen manifest verification failed"):
         g3.execute_live_g32(owner_authorized=True, output_dir=tmp_path / "fresh_dir", manifest_path=bad_manifest)
+    assert not (tmp_path / "fresh_dir").exists()
+
+
+def test_p0a_execute_live_g32_full_success_path_and_partial_evidence_offline(tmp_path: Path, monkeypatch):
+    """Mandatory offline regression: execute ACTUAL execute_live_g32() end-to-end under network_fence()."""
+    dummy_ds = "sk-dummy-g32-offline-secret-111"
+    dummy_geo_p = "geo-dummy-g32-places-secret-222"
+    dummy_geo_r = "geo-dummy-g32-routing-secret-333"
+    monkeypatch.setenv("DEEPSEEK_API_KEY", dummy_ds)
+    monkeypatch.setenv("GEOAPIFY_API_KEY0", dummy_geo_p)
+    monkeypatch.setenv("GEOAPIFY_API_KEY1", dummy_geo_r)
+
+    manifest_path = tmp_path / "frozen_manifest.json"
+    manifest_path.write_text(json.dumps(g3.build_frozen_manifest(), indent=2), encoding="utf8")
+
+    # 1. Initialization failure (missing credentials) must NOT consume one-shot live_started.json!
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "")
+    init_fail_dir = tmp_path / "live_init_fail"
+    with pytest.raises(RuntimeError, match="Missing live credentials"):
+        g3.execute_live_g32(owner_authorized=True, output_dir=init_fail_dir, manifest_path=manifest_path)
+    assert not init_fail_dir.exists()
+    monkeypatch.setenv("DEEPSEEK_API_KEY", dummy_ds)
+
+    # 2. Full 3-case success path through ACTUAL execute_live_g32(), real adapters, real gates & observer!
+    live_out_dir = tmp_path / "live_success"
+    with network_fence() as blocked_net:
+        summary = g3.execute_live_g32(
+            owner_authorized=True,
+            output_dir=live_out_dir,
+            manifest_path=manifest_path,
+            provider_transport_factory=lambda sc: g3.make_geoapify_mock_transport(sc, expected_api_key=""),
+            model_transport_factory=lambda sc: g3.make_dynamic_deepseek_mock_transport(sc),
+        )
+    assert not blocked_net
+    assert summary["stop_reason"] is None
+    assert list(summary["cases"].keys()) == ["G31-A", "G31-B", "G31-C"]
+    assert summary["cases"]["G31-A"]["validation_tier"] == "provisional_draft"
+    assert summary["cases"]["G31-B"]["validation_tier"] == "provisional_draft"
+    assert summary["cases"]["G31-C"]["validation_tier"] == "completed"
+    assert summary["aggregate_privacy_violations"] == 0
+    assert summary["committed_model_spend_usd"] > 0.0
+
+    # All 4 required artifacts exist and contain rich sanitized product evidence + ZERO secrets/canaries!
+    for fname in ("frozen_manifest.json", "live_started.json", "summary.json", "itineraries.md"):
+        fpath = live_out_dir / fname
+        assert fpath.exists(), f"Missing live artifact: {fname}"
+        raw_text = fpath.read_text(encoding="utf8")
+        for secret in (dummy_ds, dummy_geo_p, dummy_geo_r):
+            assert secret not in raw_text
+        for sc in g3.build_g31_scenarios().values():
+            for canary in sc.privacy_canaries:
+                assert canary.casefold() not in raw_text.casefold()
+
+    # Verify rich per-case product evidence fields captured from actual workspace (not synthetic routes)
+    ca = summary["cases"]["G31-A"]
+    assert ca["required_anchors_preserved"] is True
+    assert ca["discovery_funnel"]["shortlist"] == 5
+    assert len(ca["eligible_public_places"]) == 6
+    assert len(ca["semantic_activity_intents"]) == 6
+    assert ca["routes"]["bound_route_legs"] == 4
+    assert ca["routes"]["verified_route_legs"] == 4
+    assert ca["routes"]["scheduled_travel_min"] > 0
+    assert ca["latency"]["end_to_end_ms"] >= 0
+    assert ca["model_usage"]["actual_wire_attempts"] == 1
+    assert ca["model_usage"]["conservative_cost_usd"] > 0
+
+    # 3. One-shot protection refuses re-running against the completed output_dir
+    with pytest.raises(FileExistsError):
+        g3.execute_live_g32(owner_authorized=True, output_dir=live_out_dir, manifest_path=manifest_path)
+
+    # 4. Partial evidence survives an exception on Case 2 (Case 1 saved, stop_reason recorded, Case 3 skipped!)
+    partial_dir = tmp_path / "live_partial"
+
+    def crashing_provider_factory(sc):
+        if sc.case_id == "G31-B":
+            raise RuntimeError("Simulated mid-run transport factory crash")
+        return g3.make_geoapify_mock_transport(sc, expected_api_key="")
+
+    with network_fence() as blocked_net2:
+        partial_summary = g3.execute_live_g32(
+            owner_authorized=True,
+            output_dir=partial_dir,
+            manifest_path=manifest_path,
+            provider_transport_factory=crashing_provider_factory,
+            model_transport_factory=lambda sc: g3.make_dynamic_deepseek_mock_transport(sc),
+        )
+    assert not blocked_net2
+    assert partial_summary["stop_reason"] == "case_exception:G31-B:RuntimeError"
+    assert "G31-A" in partial_summary["cases"]
+    assert partial_summary["cases"]["G31-A"]["validation_tier"] == "provisional_draft"
+    assert "G31-C" not in partial_summary["cases"]
+    saved_partial = json.loads((partial_dir / "summary.json").read_text(encoding="utf8"))
+    assert saved_partial["stop_reason"] == "case_exception:G31-B:RuntimeError"
+    assert "G31-A" in saved_partial["cases"]
+
+
+def test_p0b_shared_execution_budget_all_nine_boundary_scenarios(tmp_path: Path):
+    """Verify all 9 required shared budget, spend, telemetry, failure, privacy & deadline boundaries."""
+    from app.agents.planner_agent.security import ProtectedDataRegistry
+
+    # 1. Mixed sync + async provider attempts share one SharedExecutionLedger
+    inner_calls = {"n": 0}
+
+    def counting_handler(req: httpx.Request) -> httpx.Response:
+        inner_calls["n"] += 1
+        return httpx.Response(200, json={"results": []})
+
+    ledger1 = g3.SharedExecutionLedger(g3.LIVE_BUDGET)
+    ledger1.begin_case("C1")
+    sync_gate = g3.ProviderWireGate(httpx.MockTransport(counting_handler), ledger=ledger1)
+    async_gate = g3.ProviderWireGate(httpx.MockTransport(counting_handler), ledger=ledger1)
+
+    with httpx.Client(transport=sync_gate) as sc:
+        assert sc.get("https://api.geoapify.com/v1/geocode/search?text=Paris").status_code == 200
+        assert sc.get("https://api.geoapify.com/v1/geocode/search?text=Lisbon").status_code == 200
+
+    async def _two_async():
+        async with httpx.AsyncClient(transport=async_gate) as ac:
+            r3 = await ac.get("https://api.geoapify.com/v1/geocode/search?text=Chicago")
+            r4 = await ac.get("https://api.geoapify.com/v1/geocode/search?text=Rome")
+            r5 = await ac.get("https://api.geoapify.com/v1/geocode/search?text=Madrid")
+            return r3.status_code, r4.status_code, r5.status_code
+
+    s3, s4, s5 = asyncio.run(_two_async())
+    assert (s3, s4, s5) == (200, 200, 429)  # 3. Per-endpoint exhaustion (4 geocoding max -> 5th blocked!)
+    assert inner_calls["n"] == 4  # Blocked 5th NEVER reached underlying transport!
+    assert ledger1.case_counts["geocoding"] == 4
+    assert len(ledger1.case_blocked) == 1
+
+    # 2. Combined provider + model attempt limit (21/case) takes precedence over sum (3+4+7+2+8 = 24)!
+    inner_comb = {"n": 0}
+    ledger2 = g3.SharedExecutionLedger(g3.LIVE_BUDGET)
+    ledger2.begin_case("C2")
+    gate2 = g3.ProviderWireGate(
+        httpx.MockTransport(lambda req: (inner_comb.__setitem__("n", inner_comb["n"] + 1) or httpx.Response(200, json={}))),
+        ledger=ledger2,
+    )
+    with httpx.Client(transport=gate2) as c2:
+        for _ in range(4):
+            assert c2.get("https://api.geoapify.com/v1/geocode/search?text=A").status_code == 200
+        for _ in range(7):
+            assert c2.get("https://api.geoapify.com/v2/places?categories=heritage").status_code == 200
+        for _ in range(2):
+            assert c2.get("https://api.geoapify.com/v2/place-details?id=1").status_code == 200
+        for _ in range(7):
+            assert c2.get("https://api.geoapify.com/v1/routing?waypoints=1,1|2,2").status_code == 200
+    assert sum(ledger2.case_counts.values()) == 20
+    # 21st attempt via model succeeds in ledger; 22nd combined attempt (routing has 1 left, model has 2 left) MUST be blocked!
+    assert ledger2.check_and_reserve(
+        endpoint="model", method="POST", url_str=ENDPOINT + "/chat/completions",
+        body_text="{}", allowed_hosts=frozenset({"api.deepseek.com"}),
+    ) is None
+    assert sum(ledger2.case_counts.values()) == 21
+    with httpx.Client(transport=gate2) as c2:
+        r22 = c2.get("https://api.geoapify.com/v1/routing?waypoints=1,1|2,2")
+        assert r22.status_code == 429 and r22.json()["error"] == "case_combined_budget_exceeded"
+    assert inner_comb["n"] == 20  # 22nd NEVER reached transport!
+
+    # 4. Aggregate experiment exhaustion across multiple cases
+    tight_agg_budget = {**g3.LIVE_BUDGET, "max_total_geocoding_http": 5, "max_geocoding_http_per_case": 4}
+    ledger4 = g3.SharedExecutionLedger(tight_agg_budget)
+    inner4 = {"n": 0}
+    gate4 = g3.ProviderWireGate(
+        httpx.MockTransport(lambda req: (inner4.__setitem__("n", inner4["n"] + 1) or httpx.Response(200, json={}))),
+        ledger=ledger4,
+    )
+    with httpx.Client(transport=gate4) as c4:
+        ledger4.begin_case("Case1")
+        for _ in range(4):
+            assert c4.get("https://api.geoapify.com/v1/geocode/search?text=A").status_code == 200
+        ledger4.begin_case("Case2")
+        assert c4.get("https://api.geoapify.com/v1/geocode/search?text=B").status_code == 200  # 5th total ok
+        r6 = c4.get("https://api.geoapify.com/v1/geocode/search?text=C")  # 6th total blocked!
+        assert r6.status_code == 429 and r6.json()["error"] == "total_geocoding_budget_exceeded"
+    assert inner4["n"] == 5
+
+    # 5. Pre-dispatch monetary budget rejection -> NEVER reaches underlying DeepSeek mock transport!
+    money_calls = {"n": 0}
+    tight_money_budget = {**g3.LIVE_BUDGET, "max_aggregate_model_spend_usd": 0.0001}
+    ledger5 = g3.SharedExecutionLedger(tight_money_budget)
+    mg5 = g3.G3CostAndWireGate(ledger=ledger5, max_total_calls=9, max_case_calls=3, max_spend_usd=0.0001)
+    ledger5.begin_case("M1")
+    mg5.begin_case("M1", ProtectedDataRegistry())
+    sample_body = json.dumps({
+        "model": g3.LIVE_MODEL_CONFIG["model"],
+        "temperature": g3.LIVE_MODEL_CONFIG["temperature"],
+        "max_tokens": g3.LIVE_MODEL_CONFIG["max_output_tokens"],
+        "thinking": {"type": g3.LIVE_MODEL_CONFIG["thinking"]},
+        "tools": [
+            {"type": "function", "function": {"name": n}}
+            for n in ("get_trip_planning_brief", "update_planning_skeleton", "submit_planner_outcome")
+        ],
+        "messages": [{"role": "user", "content": "Plan trip"}],
+    }).encode("utf8")
+
+    async def _send_money_blocked():
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda req: (money_calls.__setitem__("n", money_calls["n"] + 1) or _mock_chat_completion(content="ok"))),
+            event_hooks={"request": [mg5.aon_request], "response": [mg5.aon_response]},
+        ) as ac:
+            await ac.post(ENDPOINT + "/chat/completions", content=sample_body)
+
+    with pytest.raises(RuntimeError, match="monetary_budget_exceeded"):
+        asyncio.run(_send_money_blocked())
+    assert money_calls["n"] == 0
+    assert ledger5.case_counts["model"] == 0
+    assert any(b["reason"] == "monetary_budget_exceeded" for b in ledger5.case_blocked)
+
+    # 6. Missing model usage telemetry -> retains conservative reserved spend (NEVER $0.00!)
+    ledger6 = g3.SharedExecutionLedger(g3.LIVE_BUDGET)
+    mg6 = g3.G3CostAndWireGate(ledger=ledger6)
+    sc_b = g3.build_g31_scenarios()["G31-B"]
+    with network_fence():
+        ev_no_usage, _ = g3._execute_one_case(
+            scenario=sc_b,
+            ledger=ledger6,
+            model_gate=mg6,
+            deepseek_key="offline-ds",
+            places_key="offline-geoapify-key",
+            routing_key="offline-geoapify-key",
+            provider_sync_transport=g3.make_geoapify_mock_transport(sc_b),
+            provider_async_transport=g3.make_geoapify_mock_transport(sc_b),
+            model_async_transport=g3.make_dynamic_deepseek_mock_transport(sc_b, omit_usage=True),
+        )
+    assert ev_no_usage["model_usage"]["input_tokens_reported"] is None
+    assert ev_no_usage["model_usage"]["conservative_cost_usd"] > 0.0
+    assert mg6.committed_spend_usd > 0.0
+    assert ev_no_usage["model_usage"]["cost_basis"] == ["reserved_worst_case_pending_or_failed"]
+
+    # 7. Failed network requests STILL consume attempt allowance (and model spend reservation!)
+    ledger7 = g3.SharedExecutionLedger(g3.LIVE_BUDGET)
+    ledger7.begin_case("F1")
+    fail_geo = g3.ProviderWireGate(
+        httpx.MockTransport(lambda req: (_ for _ in ()).throw(httpx.ReadTimeout("boom"))),
+        ledger=ledger7,
+    )
+    with httpx.Client(transport=fail_geo) as cf:
+        with pytest.raises(httpx.ReadTimeout):
+            cf.get("https://api.geoapify.com/v1/routing?waypoints=1,1|2,2")
+    assert ledger7.case_counts["routing"] == 1
+
+    # 8. Privacy rejection BEFORE external dispatch (including percent-encoded URL query params!)
+    priv_calls = {"n": 0}
+    ledger8 = g3.SharedExecutionLedger(g3.LIVE_BUDGET)
+    ledger8.begin_case("P1", privacy_canaries=("CANARY PRIVATE 99",))
+    priv_gate = g3.ProviderWireGate(
+        httpx.MockTransport(lambda req: (priv_calls.__setitem__("n", priv_calls["n"] + 1) or httpx.Response(200, json={}))),
+        ledger=ledger8,
+    )
+    with httpx.Client(transport=priv_gate) as cp:
+        r_enc = cp.get("https://api.geoapify.com/v1/geocode/search?text=CANARY%20PRIVATE%2099")
+        assert r_enc.status_code == 403 and r_enc.json()["error"] == "privacy_canary_blocked"
+    assert priv_calls["n"] == 0
+    assert len(ledger8.case_privacy_violations) == 1
+
+    # 9. Deadline exhaustion stops cleanly with deadline_exceeded
+    tight_deadline_budget = {**g3.LIVE_BUDGET, "per_case_wall_clock_s": 0.001}
+    ev_dl = g3.run_single_offline_scenario(sc_b, budget=tight_deadline_budget)
+    assert ev_dl["termination_reason"] == "deadline_exceeded"
+
+
+def test_p1a_frozen_manifest_integrity_rejects_mutated_budget_or_scenario(tmp_path: Path, monkeypatch):
+    """Mutating LIVE_BUDGET or a scenario after freezing must reject execution before live_started.json."""
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-dummy-manifest")
+    monkeypatch.setenv("GEOAPIFY_API_KEY", "geo-dummy-manifest")
+    monkeypatch.setenv("GEOAPIFY_API_KEY0", "")
+    monkeypatch.setenv("GEOAPIFY_API_KEY1", "")
+
+    manifest_path = tmp_path / "frozen_manifest.json"
+    manifest_path.write_text(json.dumps(g3.build_frozen_manifest(), indent=2), encoding="utf8")
+
+    # 1. Mutated budget rejected BEFORE live_started.json
+    mutated_budget = {**g3.LIVE_BUDGET, "max_routing_http_per_case": 99}
+    out1 = tmp_path / "mutated_budget_run"
+    with pytest.raises(RuntimeError, match="live_budget"):
+        g3.execute_live_g32(
+            owner_authorized=True, output_dir=out1, manifest_path=manifest_path, budget=mutated_budget,
+        )
+    assert not out1.exists()
+
+    # 2. Mutated scenario rejected BEFORE live_started.json
+    scenarios = g3.build_g31_scenarios()
+    scenarios["G31-C"] = dc_replace(scenarios["G31-C"], goal="Modified post-freeze Paris goal")
+    out2 = tmp_path / "mutated_scenario_run"
+    with pytest.raises(RuntimeError, match="case_fingerprints_sha256"):
+        g3.execute_live_g32(
+            owner_authorized=True, output_dir=out2, manifest_path=manifest_path, scenarios_override=scenarios,
+        )
+    assert not out2.exists()
+
+
+def test_p2_unrelated_provider_adapters_have_no_destination_cache():
+    """Verify destination boundary cache exists ONLY on GeoapifyPlacesAdapter (never on Web Search/Fetch)."""
+    from app.agents.planner_agent.providers import (
+        DeepSeekFetchAdapter,
+        DeepSeekSearchAdapter,
+        TavilyExtractAdapter,
+        TavilySearchAdapter,
+    )
+
+    for cls in (DeepSeekSearchAdapter, DeepSeekFetchAdapter, TavilySearchAdapter, TavilyExtractAdapter):
+        inst = cls(api_key="dummy")
+        assert not hasattr(inst, "_destination_place_ids")
+        assert not hasattr(inst, "_cached_destination_place_id")
+        assert not hasattr(inst, "_store_destination_place_id")
+
+    geo = GeoapifyPlacesAdapter(api_key="dummy")
+    assert hasattr(geo, "_destination_place_ids")
+    assert callable(getattr(geo, "_cached_destination_place_id"))
+
