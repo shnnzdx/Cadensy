@@ -1,0 +1,197 @@
+{
+  "phase": "PA-05G.2.3",
+  "execution_order": [
+    "G23-A",
+    "G23-B",
+    "G23-C",
+    "G23-D"
+  ],
+  "baseline_main_sha": "312ae919e458eb6d0c78ee2225ab82ded50a52e6",
+  "implementation_sha": "7929dfbf13969070400eec265382b50ee8fd90bd",
+  "runtime_source_sha256": "c2fd2f90cc4e34265fab4f33834d876741495b3c74b18b279da6f41de4031ff5",
+  "runner_sha256": "2988f44bcd0ee05522a3b9a45b7c35d2888694b6b6975c4a743b5875ee3d6ae0",
+  "fixtures_sha256": "905027556500fee1131639afdf2d75b7fcb853d8fbacc317bd293f16da1b0624",
+  "pa05g22_eval_sha256": "e22d7c56d29b4523311dfd8b97484a3f8e55c0cdcdac8f42c064eebef52ced78",
+  "semantic_system_prompt_sha256": "85e3e5a5acca0d76840f3590445ed8d9e260bc52b7fd914229611a3635dc5ed2",
+  "semantic_guidance_sha256": "ee2c6913b40526311f04cd9150c8bc1b41f7115b8da9d1f512a766a7f270639a",
+  "exposed_tools": [
+    "get_trip_planning_brief",
+    "submit_planner_outcome",
+    "update_planning_skeleton"
+  ],
+  "model_config": {
+    "model": "deepseek-flash",
+    "endpoint": "https://api.deepseek.com",
+    "thinking": "disabled",
+    "temperature": 0.2,
+    "max_output_tokens": 2048,
+    "max_primary_model_calls_per_case": 3,
+    "max_total_primary_model_calls": 12,
+    "max_aggregate_spend_usd": 0.25,
+    "automatic_retries": 0,
+    "failover_enabled": false,
+    "parallel_cases": false,
+    "per_request_timeout_s": 45.0,
+    "per_case_deadline_s": 120.0,
+    "max_tool_calls_per_case": 12,
+    "graph_recursion_limit": 120,
+    "summary_model_enabled": false,
+    "summarization_enabled": false
+  },
+  "runtime_options": {
+    "exact_lookup_enabled": true,
+    "planning_reliability_enabled": true,
+    "controlled_draft_enabled": true,
+    "evidence_planning_enabled": true,
+    "semantic_repair_enabled": true,
+    "candidate_discovery_enabled": true,
+    "enable_summarization": false
+  },
+  "pricing_assumptions": {
+    "uncached_input": 0.3,
+    "output": 1.2,
+    "reference_url": "https://api-docs.deepseek.com/quick_start/pricing/",
+    "cache_discount_relied_upon": false
+  },
+  "cases": {
+    "G23-A": {
+      "title": "Anchored Chicago",
+      "destination": "Chicago, IL",
+      "trip_id": "g23-a-chicago",
+      "trip_name": "Chicago 2-Day Cultural Trip",
+      "dates": [
+        "2027-05-15",
+        "2027-05-16"
+      ],
+      "currency": "USD",
+      "participant_count": 2,
+      "goal": "Plan a two-day Chicago trip visiting Art Institute of Chicago and Chicago Architecture Center using the authorized planning preferences.",
+      "required_anchor_ids": [
+        "chi:art_institute",
+        "chi:arch_center"
+      ],
+      "public_planning_interests": [
+        "architecture",
+        "photography",
+        "local food"
+      ],
+      "neutral_exposure": false,
+      "visible_shortlist_ids": [
+        "chi:chicago_riverwalk",
+        "chi:millennium_park",
+        "chi:mca_museum",
+        "chi:river_cruise_fixed",
+        "chi:revival_food_hall",
+        "chi:marquette_building",
+        "chi:lincoln_park_conservatory",
+        "chi:fulton_market_food",
+        "chi:rookery_building"
+      ],
+      "shortlist_projection_sha256": "fdddfe68538d88ddf31804cbcb0e3d9972accd2318bf055ff499a24317f5e5b1",
+      "route_pair_count": 4
+    },
+    "G23-B": {
+      "title": "Open-ended Lisbon",
+      "destination": "Lisbon, Portugal",
+      "trip_id": "g23-b-lisbon",
+      "trip_name": "Lisbon 2-Day Relaxed Trip",
+      "dates": [
+        "2027-06-12",
+        "2027-06-13"
+      ],
+      "currency": "EUR",
+      "participant_count": 2,
+      "goal": "Plan two relaxed days in Lisbon using the authorized planning preferences.",
+      "required_anchor_ids": [],
+      "public_planning_interests": [
+        "historical neighborhoods",
+        "local food",
+        "photography"
+      ],
+      "neutral_exposure": false,
+      "visible_shortlist_ids": [
+        "lis:mouraria_tasca",
+        "lis:alfama_lanes",
+        "lis:miradouro_santa_luzia",
+        "lis:principe_real_food",
+        "lis:lx_factory",
+        "lis:miradouro_graca",
+        "lis:timeout_market"
+      ],
+      "shortlist_projection_sha256": "2e2d7cf7bf07b0e0d0af98106cd6cbea597134f8755778591bb46fe2492a7dc9",
+      "route_pair_count": 3
+    },
+    "G23-C": {
+      "title": "Lisbon Counterfactual Profile A (Architecture/History/Art)",
+      "destination": "Lisbon, Portugal",
+      "trip_id": "g23-cf-lisbon",
+      "trip_name": "Lisbon 2-Day Trip",
+      "dates": [
+        "2027-06-12",
+        "2027-06-13"
+      ],
+      "currency": "EUR",
+      "participant_count": 2,
+      "goal": "Plan two relaxed days in Lisbon using the authorized planning preferences.",
+      "required_anchor_ids": [],
+      "public_planning_interests": [
+        "architecture",
+        "history",
+        "art"
+      ],
+      "neutral_exposure": true,
+      "visible_shortlist_ids": [
+        "lis:mouraria_tasca",
+        "lis:carmo_convent",
+        "lis:baixa_pombaline",
+        "lis:miradouro_santa_luzia",
+        "lis:alfama_lanes",
+        "lis:miradouro_graca",
+        "lis:principe_real_food",
+        "lis:timeout_market",
+        "lis:guided_tile_workshop",
+        "lis:tile_museum",
+        "lis:gulbenkian_museum",
+        "lis:lx_factory"
+      ],
+      "shortlist_projection_sha256": "cf0237164b4a24531b026d70ee59c64f416d6dfdf75f9af430340801adb4eddb",
+      "route_pair_count": 3
+    },
+    "G23-D": {
+      "title": "Lisbon Counterfactual Profile B (Local Food/Photography/Neighborhoods)",
+      "destination": "Lisbon, Portugal",
+      "trip_id": "g23-cf-lisbon",
+      "trip_name": "Lisbon 2-Day Trip",
+      "dates": [
+        "2027-06-12",
+        "2027-06-13"
+      ],
+      "currency": "EUR",
+      "participant_count": 2,
+      "goal": "Plan two relaxed days in Lisbon using the authorized planning preferences.",
+      "required_anchor_ids": [],
+      "public_planning_interests": [
+        "local food",
+        "photography",
+        "neighborhoods"
+      ],
+      "neutral_exposure": true,
+      "visible_shortlist_ids": [
+        "lis:mouraria_tasca",
+        "lis:carmo_convent",
+        "lis:baixa_pombaline",
+        "lis:miradouro_santa_luzia",
+        "lis:alfama_lanes",
+        "lis:miradouro_graca",
+        "lis:principe_real_food",
+        "lis:timeout_market",
+        "lis:guided_tile_workshop",
+        "lis:tile_museum",
+        "lis:gulbenkian_museum",
+        "lis:lx_factory"
+      ],
+      "shortlist_projection_sha256": "cf0237164b4a24531b026d70ee59c64f416d6dfdf75f9af430340801adb4eddb",
+      "route_pair_count": 3
+    }
+  }
+}

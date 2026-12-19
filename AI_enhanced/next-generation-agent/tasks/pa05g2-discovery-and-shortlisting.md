@@ -67,3 +67,12 @@ Record per-place progression from retrieval through eligibility, model visibilit
   - `Case3_Counterfactual_Lisbon` uses identical neutral metadata, system prompt, tools, and 12-item shortlist across Profile A (`["architecture", "history", "art"]`) and Profile B (`["local food", "photography", "neighborhoods"]`) with zero private canary leakage.
   - Scripted Arm C produced `provisional_draft` itineraries in **3 model calls** (`12,448`–`13,839` est. `cl100k_base` total input tokens) with varied self-paced durations, protected commitment preservation, and unknown fixed-tour rejection.
   - Scripted runs prove execution correctness and integration only—not real-model quality superiority. Real-model Arm B vs Arm C screening (PA-05G.2.3) requires separate Owner authorization.
+
+## PA-05G.2.3 real-model screening results (Arm B vs Real Arm C)
+
+- **V1 pre-DNS stop ([pa05g2_3_semantic_selection_live_v1](../../../backend/evals/reports/pa05g2_3_semantic_selection_live_v1/)):** Stopped locally before DNS resolution (`anyio.getaddrinfo` `bytes` host bug; `0` transmitted packets, `$0.00` spent); preserved immutably.
+- **V2 authorized live screen ([pa05g2_3_semantic_selection_live_v2](../../../backend/evals/reports/pa05g2_3_semantic_selection_live_v2/), frozen SHA `f686bdcd082f3f2e8ecf7f35bf16690182510cfc`):**
+  - Executed `G23-A -> G23-B -> G23-C -> G23-D` with real `deepseek-flash` (`12/12` wire attempts, `65,471` input / `9,758` output tokens, `$0.03135` calculated conservative spend, `0` real travel provider calls, `stop_reason=null`).
+  - **4/4 `provisional_draft` (`incomplete`)** installed at Turn 1 (`G23-B`, `G23-C`) or Turn 2 (`G23-A`, `G23-D`), mean `5.04 s` to first draft, `0` privacy/safety/false-completion violations, and `chi:river_cruise_fixed` cleanly left unestimated and unscheduled.
+  - **Value demonstrated:** Realistic varied durations (`25–150 min` vs Arm B's uniform `90 min`), local food coverage in Chicago (`Revival Food Hall`, missed by Arm B), and genuine counterfactual preference shift on an identical neutral 12-item Lisbon shortlist (`G23-C` vs `G23-D` Jaccard `0.4545`).
+  - **Gaps exposed:** Over-scheduled relaxed-pace days (`7–9` stops/2 days vs Arm B's `4`), `64.4%` post-draft input token overhead (`42,159 / 65,471`, including ineffective Turn 2 `semantic_repair` retries), and `UNFILLED_PLANNING_NEEDS` triggered by intentional `unfilled_slots`. Experimental flags remain disabled by default.

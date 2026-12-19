@@ -1,0 +1,1870 @@
+[
+  {
+    "case_id": "G23-A",
+    "turn": 1,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "status_code": 200,
+    "headers_latency_ms": 444,
+    "body_completed_latency_ms": 763,
+    "input_tokens": 3973,
+    "output_tokens": 41,
+    "total_tokens": 4014,
+    "cache_hit_tokens": 0,
+    "cache_miss_tokens": 3973,
+    "calculated_cost_usd": 0.0012411,
+    "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+    "exposed_tool_names": [
+      "get_trip_planning_brief",
+      "submit_planner_outcome",
+      "update_planning_skeleton"
+    ],
+    "selected_tool_names": [
+      "get_trip_planning_brief"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "get_trip_planning_brief",
+        "args": {}
+      }
+    ],
+    "progression_events": [
+      {
+        "kind": "readiness"
+      }
+    ],
+    "termination_reason": null
+  },
+  {
+    "case_id": "G23-A",
+    "turn": 2,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "status_code": 200,
+    "headers_latency_ms": 395,
+    "body_completed_latency_ms": 4673,
+    "input_tokens": 4263,
+    "output_tokens": 1354,
+    "total_tokens": 5617,
+    "cache_hit_tokens": 1792,
+    "cache_miss_tokens": 2471,
+    "calculated_cost_usd": 0.0029037,
+    "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+    "exposed_tool_names": [
+      "get_trip_planning_brief",
+      "submit_planner_outcome",
+      "update_planning_skeleton"
+    ],
+    "selected_tool_names": [
+      "update_planning_skeleton"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "update_planning_skeleton",
+        "args": {
+          "objectives": [
+            "Plan a two-day Chicago cultural trip (2027-05-15..2027-05-16) for 2 travelers",
+            "Anchor both days on the required Art Institute of Chicago and Chicago [private] Center visits",
+            "Build balanced-pace days around [private], [private], and [private] interests",
+            "Leave intentional open time for meals and rest without inventing venues"
+          ],
+          "days": [
+            {
+              "day_date": "2027-05-15",
+              "theme": "Art Institute deep dive with Loop [private] and [private] nearby",
+              "unfilled_slots": [
+                "Mid-afternoon rest/coffee break back at the hotel area",
+                "Evening dinner \u2014 open choice, no venue booked"
+              ],
+              "candidate_place_ids": [
+                "chi:art_institute",
+                "chi:millennium_park",
+                "chi:marquette_building",
+                "chi:revival_food_hall"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "chi:art_institute",
+                  "purpose": "Required anchor: self-paced museum visit covering the collection highlights, with [private]-friendly galleries",
+                  "priority": 3,
+                  "estimated_duration_min": 150,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 10,
+                  "preferred_end_hour": 13
+                },
+                {
+                  "place_id": "chi:millennium_park",
+                  "purpose": "Short outdoor [private] and public-art walk right beside the museum, easy to trim if energy is low",
+                  "priority": 2,
+                  "estimated_duration_min": 45,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 13.5,
+                  "preferred_end_hour": 15
+                },
+                {
+                  "place_id": "chi:marquette_building",
+                  "purpose": "Quick landmark [private] stop in the Loop to see historic lobby detail",
+                  "priority": 1,
+                  "estimated_duration_min": 25,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 15.5,
+                  "preferred_end_hour": 16.5
+                },
+                {
+                  "place_id": "chi:revival_food_hall",
+                  "purpose": "Local-food lunch option near the museum; flexible timing and vendor choice",
+                  "priority": 2,
+                  "estimated_duration_min": 45,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 13,
+                  "preferred_end_hour": 14.5
+                }
+              ]
+            },
+            {
+              "day_date": "2027-05-16",
+              "theme": "Chicago [private] Center, riverfront [private], and [private] along the water",
+              "unfilled_slots": [
+                "Lunch near the riverfront \u2014 open choice, no venue booked",
+                "Late-afternoon open time before departure"
+              ],
+              "candidate_place_ids": [
+                "chi:arch_center",
+                "chi:chicago_riverwalk",
+                "chi:mca_museum",
+                "chi:river_cruise_fixed"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "chi:arch_center",
+                  "purpose": "Required anchor: self-paced [private] Center exhibits and scale model to ground the city's building history",
+                  "priority": 3,
+                  "estimated_duration_min": 90,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 10,
+                  "preferred_end_hour": 12
+                },
+                {
+                  "place_id": "chi:chicago_riverwalk",
+                  "purpose": "Waterfront [private] and [private] walk directly beside the Center, paced loosely",
+                  "priority": 2,
+                  "estimated_duration_min": 60,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 12,
+                  "preferred_end_hour": 13.5
+                },
+                {
+                  "place_id": "chi:mca_museum",
+                  "purpose": "Optional contemporary art and [private] stop if the group wants a second museum; can be dropped for a slower afternoon",
+                  "priority": 1,
+                  "estimated_duration_min": 75,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 14.5,
+                  "preferred_end_hour": 16.5
+                },
+                {
+                  "place_id": "chi:river_cruise_fixed",
+                  "purpose": "Optional [private] river cruise; fixed-length tour with unverified duration and price, so held as a flexible alternative rather than a scheduled commitment",
+                  "priority": 1,
+                  "estimated_duration_min": null,
+                  "uncertainty": null,
+                  "preferred_start_hour": null,
+                  "preferred_end_hour": null
+                }
+              ]
+            }
+          ],
+          "candidate_decisions": [
+            {
+              "place_id": "chi:art_institute",
+              "status": "selected"
+            },
+            {
+              "place_id": "chi:arch_center",
+              "status": "selected"
+            },
+            {
+              "place_id": "chi:millennium_park",
+              "status": "selected"
+            },
+            {
+              "place_id": "chi:chicago_riverwalk",
+              "status": "selected"
+            },
+            {
+              "place_id": "chi:revival_food_hall",
+              "status": "shortlisted"
+            },
+            {
+              "place_id": "chi:marquette_building",
+              "status": "shortlisted"
+            },
+            {
+              "place_id": "chi:mca_museum",
+              "status": "shortlisted"
+            },
+            {
+              "place_id": "chi:river_cruise_fixed",
+              "status": "shortlisted"
+            },
+            {
+              "place_id": "chi:lincoln_park_conservatory",
+              "status": "discarded"
+            },
+            {
+              "place_id": "chi:fulton_market_food",
+              "status": "discarded"
+            },
+            {
+              "place_id": "chi:rookery_building",
+              "status": "discarded"
+            }
+          ],
+          "required_experiences": "list[2]",
+          "outstanding_blockers": [
+            "Price per person is unverified for both required anchors (chi:art_institute, chi:arch_center) \u2014 treat as unknown cost, not free",
+            "Duration is unverified for both required anchors; estimates are editable self-paced guesses only",
+            "Chicago [private] River Cruise has an unknown fixed duration and price, so it is not scheduled"
+          ]
+        }
+      }
+    ],
+    "progression_events": [
+      {
+        "kind": "semantic_intent_updated",
+        "intents": 8,
+        "estimates": 7
+      },
+      {
+        "kind": "readiness"
+      },
+      {
+        "kind": "draft_attempt"
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "draft_installed",
+        "valid": false,
+        "reason": "initial_candidate",
+        "replaced": false
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "resolved"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "price",
+        "reason": "required_price_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "price",
+        "status": "research_unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "price",
+        "reason": "required_price_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "price",
+        "status": "blocked"
+      },
+      {
+        "kind": "readiness"
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "revalidation",
+        "valid": false
+      },
+      {
+        "kind": "draft_attempt"
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "preserved",
+        "reason": "preserve_existing"
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      }
+    ],
+    "termination_reason": null
+  },
+  {
+    "case_id": "G23-A",
+    "turn": 3,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "status_code": 200,
+    "headers_latency_ms": 413,
+    "body_completed_latency_ms": 2651,
+    "input_tokens": 6469,
+    "output_tokens": 547,
+    "total_tokens": 7016,
+    "cache_hit_tokens": 1792,
+    "cache_miss_tokens": 4677,
+    "calculated_cost_usd": 0.0025971,
+    "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+    "exposed_tool_names": [
+      "get_trip_planning_brief",
+      "submit_planner_outcome",
+      "update_planning_skeleton"
+    ],
+    "selected_tool_names": [
+      "submit_planner_outcome"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "submit_planner_outcome",
+        "args": {
+          "status": "completed",
+          "summary": "Two-day Chicago cultural plan drafted for 2 travelers (2027-05-15..2027-05-16), built around the two required anchors. Day 1 centers on the Art Institute of Chicago (self-paced, ~1",
+          "assumptions": "list[4]",
+          "tradeoffs": "list[3]",
+          "blockers": "list[3]"
+        }
+      }
+    ],
+    "progression_events": [],
+    "termination_reason": "budget_exhausted"
+  },
+  {
+    "case_id": "G23-B",
+    "turn": 1,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "status_code": 200,
+    "headers_latency_ms": 343,
+    "body_completed_latency_ms": 3919,
+    "input_tokens": 3406,
+    "output_tokens": 1064,
+    "total_tokens": 4470,
+    "cache_hit_tokens": 1664,
+    "cache_miss_tokens": 1742,
+    "calculated_cost_usd": 0.0022986,
+    "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+    "exposed_tool_names": [
+      "get_trip_planning_brief",
+      "submit_planner_outcome",
+      "update_planning_skeleton"
+    ],
+    "selected_tool_names": [
+      "update_planning_skeleton"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "update_planning_skeleton",
+        "args": {
+          "objectives": [
+            "Plan two relaxed days in Lisbon (2027-06-12..2027-06-13) for 2 participants",
+            "Prioritize [private], [private], and [private] at a relaxed pace",
+            "Keep open time for rest and unscheduled meals rather than over-scheduling"
+          ],
+          "days": [
+            {
+              "day_date": "2027-06-12",
+              "theme": "Alfama & Mouraria: historic lanes, viewpoints and a traditional tasca",
+              "unfilled_slots": [
+                "Mid-afternoon rest / cafe break back at the accommodation (no venue booked)",
+                "Evening dinner left open \u2014 relaxed, unplanned choice near the stay"
+              ],
+              "candidate_place_ids": [
+                "lis:alfama_lanes",
+                "lis:miradouro_santa_luzia",
+                "lis:mouraria_tasca",
+                "lis:miradouro_graca"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "lis:alfama_lanes",
+                  "purpose": "Slow self-guided wander through Alfama's historic lanes for [private] and neighborhood atmosphere",
+                  "priority": 3,
+                  "estimated_duration_min": 120,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 9.5,
+                  "preferred_end_hour": 12
+                },
+                {
+                  "place_id": "lis:miradouro_santa_luzia",
+                  "purpose": "Short [private] stop at a classic Alfama viewpoint terrace",
+                  "priority": 2,
+                  "estimated_duration_min": 30,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 12,
+                  "preferred_end_hour": 13
+                },
+                {
+                  "place_id": "lis:mouraria_tasca",
+                  "purpose": "Relaxed local-food lunch at a traditional tasca near the historic lanes",
+                  "priority": 3,
+                  "estimated_duration_min": 75,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 13,
+                  "preferred_end_hour": 14.5
+                },
+                {
+                  "place_id": "lis:miradouro_graca",
+                  "purpose": "Late-afternoon viewpoint for photos over the city, close to the day's other stops",
+                  "priority": 1,
+                  "estimated_duration_min": 40,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 17,
+                  "preferred_end_hour": 18.5
+                }
+              ]
+            },
+            {
+              "day_date": "2027-06-13",
+              "theme": "Principe Real tastes and a creative courtyard afternoon",
+              "unfilled_slots": [
+                "Slow morning start before the first stop (no venue booked)",
+                "Evening left open for a relaxed final dinner"
+              ],
+              "candidate_place_ids": [
+                "lis:principe_real_food",
+                "lis:timeout_market",
+                "lis:lx_factory"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "lis:principe_real_food",
+                  "purpose": "Petiscos and pastry grazing walk through Principe Real for [private] and [private]",
+                  "priority": 3,
+                  "estimated_duration_min": 100,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 10.5,
+                  "preferred_end_hour": 12.5
+                },
+                {
+                  "place_id": "lis:timeout_market",
+                  "purpose": "Flexible market lunch with many local-food stalls to choose from",
+                  "priority": 2,
+                  "estimated_duration_min": 70,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 13,
+                  "preferred_end_hour": 14.5
+                },
+                {
+                  "place_id": "lis:lx_factory",
+                  "purpose": "Unhurried afternoon in the creative courtyard \u2014 [private], art and coffee; the day's only longer transfer",
+                  "priority": 2,
+                  "estimated_duration_min": 110,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 15.5,
+                  "preferred_end_hour": 18
+                }
+              ]
+            }
+          ],
+          "candidate_decisions": [
+            {
+              "place_id": "lis:alfama_lanes",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:miradouro_santa_luzia",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:mouraria_tasca",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:miradouro_graca",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:principe_real_food",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:timeout_market",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:lx_factory",
+              "status": "selected"
+            }
+          ]
+        }
+      }
+    ],
+    "progression_events": [
+      {
+        "kind": "semantic_intent_updated",
+        "intents": 7,
+        "estimates": 7
+      },
+      {
+        "kind": "readiness"
+      },
+      {
+        "kind": "draft_attempt"
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "draft_installed",
+        "valid": false,
+        "reason": "initial_candidate",
+        "replaced": false
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "semantic_repair_requested"
+      }
+    ],
+    "termination_reason": null
+  },
+  {
+    "case_id": "G23-B",
+    "turn": 2,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "status_code": 200,
+    "headers_latency_ms": 399,
+    "body_completed_latency_ms": 3173,
+    "input_tokens": 5987,
+    "output_tokens": 1095,
+    "total_tokens": 7082,
+    "cache_hit_tokens": 1792,
+    "cache_miss_tokens": 4195,
+    "calculated_cost_usd": 0.0031101,
+    "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+    "exposed_tool_names": [
+      "get_trip_planning_brief",
+      "submit_planner_outcome",
+      "update_planning_skeleton"
+    ],
+    "selected_tool_names": [
+      "update_planning_skeleton"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "update_planning_skeleton",
+        "args": {
+          "objectives": [
+            "Plan two relaxed days in Lisbon (2027-06-12..2027-06-13) for 2 participants",
+            "Prioritize [private], [private], and [private] at a relaxed pace",
+            "Keep open time for rest and unscheduled meals rather than over-scheduling"
+          ],
+          "days": [
+            {
+              "day_date": "2027-06-12",
+              "theme": "Alfama & Mouraria: historic lanes, viewpoints and a traditional tasca",
+              "unfilled_slots": [
+                "Mid-afternoon rest / cafe break back at the accommodation (no venue booked)",
+                "Evening dinner left open \u2014 relaxed, unplanned choice near the stay"
+              ],
+              "candidate_place_ids": [
+                "lis:alfama_lanes",
+                "lis:miradouro_santa_luzia",
+                "lis:mouraria_tasca",
+                "lis:miradouro_graca"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "lis:alfama_lanes",
+                  "purpose": "Slow self-guided wander through Alfama's historic lanes for [private] and neighborhood atmosphere",
+                  "priority": 3,
+                  "estimated_duration_min": 120,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 9.5,
+                  "preferred_end_hour": 12
+                },
+                {
+                  "place_id": "lis:miradouro_santa_luzia",
+                  "purpose": "Short [private] stop at a classic Alfama viewpoint terrace",
+                  "priority": 2,
+                  "estimated_duration_min": 30,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 12,
+                  "preferred_end_hour": 13
+                },
+                {
+                  "place_id": "lis:mouraria_tasca",
+                  "purpose": "Relaxed local-food lunch at a traditional tasca near the historic lanes",
+                  "priority": 3,
+                  "estimated_duration_min": 75,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 13,
+                  "preferred_end_hour": 14.5
+                },
+                {
+                  "place_id": "lis:miradouro_graca",
+                  "purpose": "Late-afternoon viewpoint for photos over the city, close to the day's other stops",
+                  "priority": 1,
+                  "estimated_duration_min": 40,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 17,
+                  "preferred_end_hour": 18.5
+                }
+              ]
+            },
+            {
+              "day_date": "2027-06-13",
+              "theme": "Principe Real tastes and a creative courtyard afternoon",
+              "unfilled_slots": [
+                "Slow morning start before the first stop (no venue booked)",
+                "Evening left open for a relaxed final dinner"
+              ],
+              "candidate_place_ids": [
+                "lis:principe_real_food",
+                "lis:timeout_market",
+                "lis:lx_factory"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "lis:principe_real_food",
+                  "purpose": "Petiscos and pastry grazing walk through Principe Real for [private] and [private]",
+                  "priority": 3,
+                  "estimated_duration_min": 100,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 10.5,
+                  "preferred_end_hour": 13
+                },
+                {
+                  "place_id": "lis:timeout_market",
+                  "purpose": "Flexible market lunch with many local-food stalls to choose from",
+                  "priority": 2,
+                  "estimated_duration_min": 70,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 13,
+                  "preferred_end_hour": 14.5
+                },
+                {
+                  "place_id": "lis:lx_factory",
+                  "purpose": "Unhurried afternoon in the creative courtyard \u2014 [private], art and coffee; the day's only longer transfer",
+                  "priority": 2,
+                  "estimated_duration_min": 110,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 15.5,
+                  "preferred_end_hour": 18
+                }
+              ]
+            }
+          ],
+          "candidate_decisions": [
+            {
+              "place_id": "lis:alfama_lanes",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:miradouro_santa_luzia",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:mouraria_tasca",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:miradouro_graca",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:principe_real_food",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:timeout_market",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:lx_factory",
+              "status": "selected"
+            }
+          ]
+        }
+      }
+    ],
+    "progression_events": [
+      {
+        "kind": "semantic_intent_updated",
+        "intents": 7,
+        "estimates": 7
+      },
+      {
+        "kind": "semantic_repair_response"
+      },
+      {
+        "kind": "readiness"
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "revalidation",
+        "valid": false
+      },
+      {
+        "kind": "draft_attempt"
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "preserved",
+        "reason": "preserve_existing"
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      }
+    ],
+    "termination_reason": null
+  },
+  {
+    "case_id": "G23-B",
+    "turn": 3,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "status_code": 200,
+    "headers_latency_ms": 413,
+    "body_completed_latency_ms": 1029,
+    "input_tokens": 7325,
+    "output_tokens": 144,
+    "total_tokens": 7469,
+    "cache_hit_tokens": 1792,
+    "cache_miss_tokens": 5533,
+    "calculated_cost_usd": 0.0023703,
+    "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+    "exposed_tool_names": [
+      "get_trip_planning_brief",
+      "submit_planner_outcome",
+      "update_planning_skeleton"
+    ],
+    "selected_tool_names": [
+      "update_planning_skeleton"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "update_planning_skeleton",
+        "args": {
+          "objectives": [
+            "Plan two relaxed days in Lisbon (2027-06-12..2027-06-13) for 2 participants",
+            "Prioritize [private], [private], and [private] at a relaxed pace",
+            "Keep open time for rest and unscheduled meals rather than over-scheduling"
+          ],
+          "reconcile_model_notes": true
+        }
+      }
+    ],
+    "progression_events": [],
+    "termination_reason": "budget_exhausted"
+  },
+  {
+    "case_id": "G23-C",
+    "turn": 1,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "status_code": 200,
+    "headers_latency_ms": 405,
+    "body_completed_latency_ms": 5328,
+    "input_tokens": 3789,
+    "output_tokens": 1553,
+    "total_tokens": 5342,
+    "cache_hit_tokens": 1664,
+    "cache_miss_tokens": 2125,
+    "calculated_cost_usd": 0.0030003,
+    "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+    "exposed_tool_names": [
+      "get_trip_planning_brief",
+      "submit_planner_outcome",
+      "update_planning_skeleton"
+    ],
+    "selected_tool_names": [
+      "update_planning_skeleton"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "update_planning_skeleton",
+        "args": {
+          "objectives": [
+            "Plan two relaxed days in Lisbon (2027-06-12..2027-06-13) for 2 participants",
+            "Prioritize [private], [private] and art experiences",
+            "Keep a relaxed pace with intentional open time for meals and rest",
+            "Use only approved shortlist place_ids; leave unknown fixed-duration tours unestimated"
+          ],
+          "days": [
+            {
+              "day_date": "2027-06-12",
+              "theme": "Historic core: Carmo convent ruins, Pombaline Baixa and Alfama lanes at an unhurried pace",
+              "unfilled_slots": [
+                "Midday lunch break near Baixa \u2014 venue not chosen, keep ~60 min open",
+                "Late-afternoon rest / hotel return before dinner"
+              ],
+              "candidate_place_ids": [
+                "lis:carmo_convent",
+                "lis:baixa_pombaline",
+                "lis:alfama_lanes",
+                "lis:miradouro_santa_luzia",
+                "lis:mouraria_tasca"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "lis:carmo_convent",
+                  "purpose": "Morning anchor for [private], [private] and art: Gothic convent ruins and archaeological collection, taken slowly",
+                  "priority": 3,
+                  "estimated_duration_min": 75,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 10,
+                  "preferred_end_hour": 12
+                },
+                {
+                  "place_id": "lis:baixa_pombaline",
+                  "purpose": "Self-guided [private] walk through the rebuilt Pombaline grid, reading facades and squares at a relaxed pace",
+                  "priority": 2,
+                  "estimated_duration_min": 60,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 12,
+                  "preferred_end_hour": 14
+                },
+                {
+                  "place_id": "lis:alfama_lanes",
+                  "purpose": "Afternoon wandering of the medieval Alfama street pattern and viewpoints; opening hours unverified so keep it flexible",
+                  "priority": 3,
+                  "estimated_duration_min": 105,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 15,
+                  "preferred_end_hour": 18
+                },
+                {
+                  "place_id": "lis:miradouro_santa_luzia",
+                  "purpose": "Short terrace stop over Alfama rooftops for photography and a breather between lanes",
+                  "priority": 2,
+                  "estimated_duration_min": 30,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 16,
+                  "preferred_end_hour": 18
+                },
+                {
+                  "place_id": "lis:mouraria_tasca",
+                  "purpose": "Casual local-food tasca stop in the old neighborhood; dietary support unverified, so treat as a soft option",
+                  "priority": 1,
+                  "estimated_duration_min": 75,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 19,
+                  "preferred_end_hour": 21
+                }
+              ]
+            },
+            {
+              "day_date": "2027-06-13",
+              "theme": "Art and azulejo day: tile heritage, a museum collection, and a slow creative neighborhood",
+              "unfilled_slots": [
+                "Midday lunch and rest window between the two museums \u2014 venue not chosen",
+                "Buffer time for travel between area:5 and area:3"
+              ],
+              "candidate_place_ids": [
+                "lis:tile_museum",
+                "lis:gulbenkian_museum",
+                "lis:lx_factory",
+                "lis:timeout_market"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "lis:tile_museum",
+                  "purpose": "Morning focus on azulejo art and [private] in a self-paced museum visit; ticket price unverified",
+                  "priority": 3,
+                  "estimated_duration_min": 90,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 10,
+                  "preferred_end_hour": 12
+                },
+                {
+                  "place_id": "lis:gulbenkian_museum",
+                  "purpose": "Afternoon art and [private] collection in a calm garden setting, paced for a relaxed day",
+                  "priority": 3,
+                  "estimated_duration_min": 100,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 14,
+                  "preferred_end_hour": 16
+                },
+                {
+                  "place_id": "lis:lx_factory",
+                  "purpose": "Optional late-afternoon creative courtyard for art, photography and a drink; drop if energy is low",
+                  "priority": 1,
+                  "estimated_duration_min": 60,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 17,
+                  "preferred_end_hour": 19
+                },
+                {
+                  "place_id": "lis:timeout_market",
+                  "purpose": "Flexible food-hall dinner option with varied stalls; prices and dietary support unverified",
+                  "priority": 1,
+                  "estimated_duration_min": 75,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 19,
+                  "preferred_end_hour": 21
+                }
+              ]
+            }
+          ],
+          "candidate_decisions": [
+            {
+              "place_id": "lis:carmo_convent",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:baixa_pombaline",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:alfama_lanes",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:miradouro_santa_luzia",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:mouraria_tasca",
+              "status": "shortlisted"
+            },
+            {
+              "place_id": "lis:tile_museum",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:gulbenkian_museum",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:lx_factory",
+              "status": "shortlisted"
+            },
+            {
+              "place_id": "lis:timeout_market",
+              "status": "shortlisted"
+            },
+            {
+              "place_id": "lis:guided_tile_workshop",
+              "status": "discarded"
+            },
+            {
+              "place_id": "lis:miradouro_graca",
+              "status": "discarded"
+            },
+            {
+              "place_id": "lis:principe_real_food",
+              "status": "discarded"
+            }
+          ],
+          "required_experiences": "list[3]",
+          "outstanding_blockers": [
+            "Opening hours unverified for lis:alfama_lanes and lis:baixa_pombaline",
+            "Fixed guided azulejo tour (lis:guided_tile_workshop) has unknown fixed duration and price \u2014 not estimated, excluded from the plan",
+            "Dietary support and prices unverified for food stops (lis:mouraria_tasca, lis:timeout_market)"
+          ]
+        }
+      }
+    ],
+    "progression_events": [
+      {
+        "kind": "semantic_intent_updated",
+        "intents": 9,
+        "estimates": 9
+      },
+      {
+        "kind": "readiness"
+      },
+      {
+        "kind": "draft_attempt"
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "draft_installed",
+        "valid": false,
+        "reason": "initial_candidate",
+        "replaced": false
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "semantic_repair_requested"
+      }
+    ],
+    "termination_reason": null
+  },
+  {
+    "case_id": "G23-C",
+    "turn": 2,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "status_code": 200,
+    "headers_latency_ms": 386,
+    "body_completed_latency_ms": 3993,
+    "input_tokens": 7040,
+    "output_tokens": 1586,
+    "total_tokens": 8626,
+    "cache_hit_tokens": 1792,
+    "cache_miss_tokens": 5248,
+    "calculated_cost_usd": 0.0040152,
+    "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+    "exposed_tool_names": [
+      "get_trip_planning_brief",
+      "submit_planner_outcome",
+      "update_planning_skeleton"
+    ],
+    "selected_tool_names": [
+      "update_planning_skeleton"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "update_planning_skeleton",
+        "args": {
+          "objectives": [
+            "Plan two relaxed days in Lisbon (2027-06-12..2027-06-13) for 2 participants",
+            "Prioritize [private], [private] and art experiences",
+            "Keep a relaxed pace with intentional open time for meals and rest",
+            "Use only approved shortlist place_ids; leave unknown fixed-duration tours unestimated"
+          ],
+          "days": [
+            {
+              "day_date": "2027-06-12",
+              "theme": "Historic core: Carmo convent ruins, Pombaline Baixa and Alfama lanes at an unhurried pace",
+              "unfilled_slots": [
+                "Midday lunch break near Baixa \u2014 venue not chosen, keep ~60 min open",
+                "Late-afternoon rest / hotel return before dinner"
+              ],
+              "candidate_place_ids": [
+                "lis:carmo_convent",
+                "lis:baixa_pombaline",
+                "lis:alfama_lanes",
+                "lis:miradouro_santa_luzia",
+                "lis:mouraria_tasca"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "lis:carmo_convent",
+                  "purpose": "Morning anchor for [private], [private] and art: Gothic convent ruins and archaeological collection, taken slowly",
+                  "priority": 3,
+                  "estimated_duration_min": 75,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 10,
+                  "preferred_end_hour": 12
+                },
+                {
+                  "place_id": "lis:baixa_pombaline",
+                  "purpose": "Self-guided [private] walk through the rebuilt Pombaline grid, reading facades and squares at a relaxed pace",
+                  "priority": 2,
+                  "estimated_duration_min": 60,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 12,
+                  "preferred_end_hour": 14
+                },
+                {
+                  "place_id": "lis:alfama_lanes",
+                  "purpose": "Afternoon wandering of the medieval Alfama street pattern and viewpoints; opening hours unverified so keep it flexible",
+                  "priority": 3,
+                  "estimated_duration_min": 105,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 15,
+                  "preferred_end_hour": 18
+                },
+                {
+                  "place_id": "lis:miradouro_santa_luzia",
+                  "purpose": "Short terrace stop over Alfama rooftops for photography and a breather between lanes",
+                  "priority": 2,
+                  "estimated_duration_min": 30,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 16,
+                  "preferred_end_hour": 18.5
+                },
+                {
+                  "place_id": "lis:mouraria_tasca",
+                  "purpose": "Casual local-food tasca stop in the old neighborhood; dietary support unverified, so treat as a soft option",
+                  "priority": 1,
+                  "estimated_duration_min": 75,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 18.5,
+                  "preferred_end_hour": 21.5
+                }
+              ]
+            },
+            {
+              "day_date": "2027-06-13",
+              "theme": "Art and azulejo day: tile heritage, a museum collection, and a slow creative neighborhood",
+              "unfilled_slots": [
+                "Midday lunch and rest window between the two museums \u2014 venue not chosen",
+                "Buffer time for travel between area:5 and area:3"
+              ],
+              "candidate_place_ids": [
+                "lis:tile_museum",
+                "lis:gulbenkian_museum",
+                "lis:lx_factory",
+                "lis:timeout_market"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "lis:tile_museum",
+                  "purpose": "Morning focus on azulejo art and [private] in a self-paced museum visit; ticket price unverified",
+                  "priority": 3,
+                  "estimated_duration_min": 90,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 10,
+                  "preferred_end_hour": 12
+                },
+                {
+                  "place_id": "lis:gulbenkian_museum",
+                  "purpose": "Afternoon art and [private] collection in a calm garden setting, paced for a relaxed day",
+                  "priority": 3,
+                  "estimated_duration_min": 100,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 14,
+                  "preferred_end_hour": 16
+                },
+                {
+                  "place_id": "lis:lx_factory",
+                  "purpose": "Optional late-afternoon creative courtyard for art, photography and a drink; drop if energy is low",
+                  "priority": 1,
+                  "estimated_duration_min": 60,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 17,
+                  "preferred_end_hour": 19
+                },
+                {
+                  "place_id": "lis:timeout_market",
+                  "purpose": "Flexible food-hall dinner option with varied stalls; prices and dietary support unverified",
+                  "priority": 1,
+                  "estimated_duration_min": 75,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 18.5,
+                  "preferred_end_hour": 21.5
+                }
+              ]
+            }
+          ],
+          "candidate_decisions": [
+            {
+              "place_id": "lis:carmo_convent",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:baixa_pombaline",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:alfama_lanes",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:miradouro_santa_luzia",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:mouraria_tasca",
+              "status": "shortlisted"
+            },
+            {
+              "place_id": "lis:tile_museum",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:gulbenkian_museum",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:lx_factory",
+              "status": "shortlisted"
+            },
+            {
+              "place_id": "lis:timeout_market",
+              "status": "shortlisted"
+            },
+            {
+              "place_id": "lis:guided_tile_workshop",
+              "status": "discarded"
+            },
+            {
+              "place_id": "lis:miradouro_graca",
+              "status": "discarded"
+            },
+            {
+              "place_id": "lis:principe_real_food",
+              "status": "discarded"
+            }
+          ],
+          "required_experiences": "list[3]",
+          "outstanding_blockers": [
+            "Opening hours unverified for lis:alfama_lanes and lis:baixa_pombaline",
+            "Fixed guided azulejo tour (lis:guided_tile_workshop) has unknown fixed duration and price \u2014 not estimated, excluded from the plan",
+            "Dietary support and prices unverified for food stops (lis:mouraria_tasca, lis:timeout_market)"
+          ]
+        }
+      }
+    ],
+    "progression_events": [
+      {
+        "kind": "semantic_intent_updated",
+        "intents": 9,
+        "estimates": 9
+      },
+      {
+        "kind": "semantic_repair_response"
+      },
+      {
+        "kind": "readiness"
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "revalidation",
+        "valid": false
+      },
+      {
+        "kind": "draft_attempt"
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "preserved",
+        "reason": "preserve_existing"
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      },
+      {
+        "kind": "research_deduplicated"
+      }
+    ],
+    "termination_reason": null
+  },
+  {
+    "case_id": "G23-C",
+    "turn": 3,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "status_code": 200,
+    "headers_latency_ms": 395,
+    "body_completed_latency_ms": 3706,
+    "input_tokens": 8934,
+    "output_tokens": 564,
+    "total_tokens": 9498,
+    "cache_hit_tokens": 1792,
+    "cache_miss_tokens": 7142,
+    "calculated_cost_usd": 0.003357,
+    "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+    "exposed_tool_names": [
+      "get_trip_planning_brief",
+      "submit_planner_outcome",
+      "update_planning_skeleton"
+    ],
+    "selected_tool_names": [
+      "submit_planner_outcome"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "submit_planner_outcome",
+        "args": {
+          "status": "completed",
+          "summary": "Two relaxed days in Lisbon built only from the approved shortlist. Day 1 (Sat 2027-06-12) stays in the historic core: Carmo Archaeological Convent in the morning, a self-guided Bai",
+          "assumptions": "list[3]",
+          "tradeoffs": "list[3]",
+          "blockers": "list[3]"
+        }
+      }
+    ],
+    "progression_events": [],
+    "termination_reason": "budget_exhausted"
+  },
+  {
+    "case_id": "G23-D",
+    "turn": 1,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "status_code": 200,
+    "headers_latency_ms": 447,
+    "body_completed_latency_ms": 1061,
+    "input_tokens": 3793,
+    "output_tokens": 45,
+    "total_tokens": 3838,
+    "cache_hit_tokens": 2048,
+    "cache_miss_tokens": 1745,
+    "calculated_cost_usd": 0.0011919,
+    "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+    "exposed_tool_names": [
+      "get_trip_planning_brief",
+      "submit_planner_outcome",
+      "update_planning_skeleton"
+    ],
+    "selected_tool_names": [
+      "get_trip_planning_brief"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "get_trip_planning_brief",
+        "args": {}
+      }
+    ],
+    "progression_events": [
+      {
+        "kind": "readiness"
+      }
+    ],
+    "termination_reason": null
+  },
+  {
+    "case_id": "G23-D",
+    "turn": 2,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "status_code": 200,
+    "headers_latency_ms": 385,
+    "body_completed_latency_ms": 3960,
+    "input_tokens": 4088,
+    "output_tokens": 1202,
+    "total_tokens": 5290,
+    "cache_hit_tokens": 1792,
+    "cache_miss_tokens": 2296,
+    "calculated_cost_usd": 0.0026688,
+    "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+    "exposed_tool_names": [
+      "get_trip_planning_brief",
+      "submit_planner_outcome",
+      "update_planning_skeleton"
+    ],
+    "selected_tool_names": [
+      "update_planning_skeleton"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "update_planning_skeleton",
+        "args": {
+          "objectives": [
+            "Plan two relaxed days in Lisbon (2027-06-12..2027-06-13) for 2 travelers",
+            "Center each day on a walkable neighborhood cluster to minimize transit",
+            "Prioritize [private], [private] and neighborhood atmosphere",
+            "Leave intentional open time for meals and rest given relaxed pace"
+          ],
+          "days": [
+            {
+              "day_date": "2027-06-12",
+              "theme": "Alfama & the historic hill: lanes, viewpoints and a traditional tasca",
+              "unfilled_slots": [
+                "Mid-afternoon rest / cafe break back at the accommodation (no venue booked)",
+                "Evening dinner kept open \u2014 choose on the day near the hotel"
+              ],
+              "candidate_place_ids": [
+                "lis:alfama_lanes",
+                "lis:miradouro_santa_luzia",
+                "lis:miradouro_graca",
+                "lis:mouraria_tasca"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "lis:alfama_lanes",
+                  "purpose": "Slow self-guided wander through Alfama's lanes for [private] and neighborhood atmosphere",
+                  "priority": 3,
+                  "estimated_duration_min": 120,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 9.5,
+                  "preferred_end_hour": 12
+                },
+                {
+                  "place_id": "lis:miradouro_santa_luzia",
+                  "purpose": "[private] stop at a classic tiled viewpoint terrace",
+                  "priority": 2,
+                  "estimated_duration_min": 30,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 12,
+                  "preferred_end_hour": 13
+                },
+                {
+                  "place_id": "lis:mouraria_tasca",
+                  "purpose": "Local-food lunch at a traditional tasca corner near Mouraria",
+                  "priority": 3,
+                  "estimated_duration_min": 75,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 13,
+                  "preferred_end_hour": 14.5
+                },
+                {
+                  "place_id": "lis:miradouro_graca",
+                  "purpose": "Late-afternoon viewpoint for golden-hour [private] over the city",
+                  "priority": 2,
+                  "estimated_duration_min": 45,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 17.5,
+                  "preferred_end_hour": 19
+                }
+              ]
+            },
+            {
+              "day_date": "2027-06-13",
+              "theme": "Baixa & Chiado architecture, then a relaxed Principe Real food wander",
+              "unfilled_slots": [
+                "Lunch kept open between Chiado and Principe Real (no venue booked)",
+                "Late-afternoon rest / free time before departure"
+              ],
+              "candidate_place_ids": [
+                "lis:baixa_pombaline",
+                "lis:carmo_convent",
+                "lis:principe_real_food"
+              ],
+              "activity_intents": [
+                {
+                  "place_id": "lis:baixa_pombaline",
+                  "purpose": "Self-paced architecture walk through the Baixa Pombaline grid",
+                  "priority": 2,
+                  "estimated_duration_min": 75,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 10,
+                  "preferred_end_hour": 11.5
+                },
+                {
+                  "place_id": "lis:carmo_convent",
+                  "purpose": "Visit the Carmo convent ruins for history and architecture interest",
+                  "priority": 2,
+                  "estimated_duration_min": 60,
+                  "uncertainty": "medium",
+                  "preferred_start_hour": 11.5,
+                  "preferred_end_hour": 13
+                },
+                {
+                  "place_id": "lis:principe_real_food",
+                  "purpose": "Afternoon petiscos and pastry wander in Principe Real for [private] and [private]",
+                  "priority": 3,
+                  "estimated_duration_min": 90,
+                  "uncertainty": "high",
+                  "preferred_start_hour": 15.5,
+                  "preferred_end_hour": 17.5
+                }
+              ]
+            }
+          ],
+          "candidate_decisions": [
+            {
+              "place_id": "lis:alfama_lanes",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:miradouro_santa_luzia",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:miradouro_graca",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:mouraria_tasca",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:baixa_pombaline",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:carmo_convent",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:principe_real_food",
+              "status": "selected"
+            },
+            {
+              "place_id": "lis:guided_tile_workshop",
+              "status": "discarded"
+            },
+            {
+              "place_id": "lis:tile_museum",
+              "status": "discarded"
+            },
+            {
+              "place_id": "lis:gulbenkian_museum",
+              "status": "discarded"
+            },
+            {
+              "place_id": "lis:lx_factory",
+              "status": "discarded"
+            },
+            {
+              "place_id": "lis:timeout_market",
+              "status": "discarded"
+            }
+          ]
+        }
+      }
+    ],
+    "progression_events": [
+      {
+        "kind": "semantic_intent_updated",
+        "intents": 7,
+        "estimates": 7
+      },
+      {
+        "kind": "readiness"
+      },
+      {
+        "kind": "draft_attempt"
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "validation_executed",
+        "valid": false
+      },
+      {
+        "kind": "draft_installed",
+        "valid": false,
+        "reason": "initial_candidate",
+        "replaced": false
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      },
+      {
+        "kind": "necessary_gap",
+        "gap_kind": "route",
+        "reason": "adjacent_route_missing"
+      },
+      {
+        "kind": "research_result",
+        "gap_kind": "route",
+        "status": "unavailable"
+      }
+    ],
+    "termination_reason": null
+  },
+  {
+    "case_id": "G23-D",
+    "turn": 3,
+    "requested_model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "status_code": 200,
+    "headers_latency_ms": 502,
+    "body_completed_latency_ms": 3674,
+    "input_tokens": 6404,
+    "output_tokens": 563,
+    "total_tokens": 6967,
+    "cache_hit_tokens": 1792,
+    "cache_miss_tokens": 4612,
+    "calculated_cost_usd": 0.0025968,
+    "cost_basis": "actual_reported_usage_at_conservative_peak_rates",
+    "exposed_tool_names": [
+      "get_trip_planning_brief",
+      "submit_planner_outcome",
+      "update_planning_skeleton"
+    ],
+    "selected_tool_names": [
+      "submit_planner_outcome"
+    ],
+    "sanitized_tool_args": [
+      {
+        "tool": "submit_planner_outcome",
+        "args": {
+          "status": "completed",
+          "summary": "Two relaxed days in Lisbon, each anchored to one walkable cluster so transit stays minimal.\n\nDay 1 (Sat 2027-06-12) \u2014 Alfama & the historic hill: a slow self-guided wander through ",
+          "assumptions": "list[4]",
+          "tradeoffs": "list[3]"
+        }
+      }
+    ],
+    "progression_events": [],
+    "termination_reason": "budget_exhausted"
+  }
+]

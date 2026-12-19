@@ -1,0 +1,14 @@
+{
+  "phase": "PA-05G.2.3",
+  "attempt": "live_v1",
+  "status": "STOPPED_BEFORE_FIRST_NETWORK_PACKET",
+  "implementation_sha": "7929dfbf13969070400eec265382b50ee8fd90bd",
+  "real_deepseek_http_requests_transmitted": 0,
+  "real_travel_provider_requests_transmitted": 0,
+  "provider_billed_spend_usd": 0.0,
+  "root_causes": [
+    "anyio.getaddrinfo passes hostnames as bytes (b'api.deepseek.com') to socket.getaddrinfo; live_deepseek_network_fence normalized host via str(host) -> \"b'api.deepseek.com'\", raising AssertionError before DNS resolution or TCP connect could occur.",
+    "After breaking out of the case loop on G23-A, _render_reports iterated all EXECUTION_ORDER keys instead of executed case_summaries, raising KeyError: 'G23-B' before persisting partial summary.json."
+  ],
+  "recovery_policy": "Preserved live_v1/frozen_manifest.json and live_v1/live_started.json immutably; did NOT perform an unauthorized automatic recovery run. Fixed both defects offline with regression tests; live_v2 remains uninitialized awaiting Architect review and Owner sign-off."
+}

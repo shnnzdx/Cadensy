@@ -1,0 +1,11 @@
+{
+  "phase": "PA-05G.2.3",
+  "started_at_utc": "2026-12-19T16:04:37.692963+00:00",
+  "implementation_sha": "f686bdcd082f3f2e8ecf7f35bf16690182510cfc",
+  "runtime_source_sha256": "c2fd2f90cc4e34265fab4f33834d876741495b3c74b18b279da6f41de4031ff5",
+  "runner_sha256": "b8b77b758a6c17cb317f193a6ee8cb271ed47dff4517e290252628cab8f84aa3",
+  "owner_authorized": true,
+  "max_total_calls": 12,
+  "max_case_calls": 3,
+  "max_aggregate_spend_usd": 0.25
+}

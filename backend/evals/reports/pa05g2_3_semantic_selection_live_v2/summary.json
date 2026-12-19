@@ -1,0 +1,2452 @@
+{
+  "phase": "PA-05G.2.3",
+  "completed_at_utc": "2026-12-19T16:05:19.357570+00:00",
+  "implementation_sha": "f686bdcd082f3f2e8ecf7f35bf16690182510cfc",
+  "baseline_main_sha": "312ae919e458eb6d0c78ee2225ab82ded50a52e6",
+  "stop_reason": null,
+  "unapproved_network_hosts_blocked": [],
+  "totals": {
+    "actual_wire_attempts": 12,
+    "blocked_wire_attempts": 0,
+    "input_tokens_reported": 65471,
+    "output_tokens_reported": 9758,
+    "total_tokens_reported": 75229,
+    "cache_hit_tokens_reported": 19712,
+    "cache_miss_tokens_reported": 45759,
+    "calculated_conservative_spend_usd": 0.0313509,
+    "spend_basis": "calculated from provider-reported usage at conservative uncached peak rates ($0.30/1M in, $1.20/1M out); exact provider billing invoice not queried",
+    "authorized_spend_ceiling_usd": 0.25,
+    "real_travel_provider_calls": 0
+  },
+  "counterfactual_g23c_vs_g23d": {
+    "identical_system_prompt": true,
+    "identical_tools_schema": true,
+    "identical_neutral_shortlist": true,
+    "identical_non_preference_context": true,
+    "profile_a_authorized_interests": [
+      "architecture",
+      "history",
+      "art"
+    ],
+    "profile_b_authorized_interests": [
+      "local food",
+      "photography",
+      "neighborhoods"
+    ],
+    "arm_c_selection_jaccard": 0.4545,
+    "arm_c_retention_jaccard": 0.4545,
+    "arm_c_common_retained_ids": [
+      "lis:alfama_lanes",
+      "lis:baixa_pombaline",
+      "lis:carmo_convent",
+      "lis:miradouro_santa_luzia",
+      "lis:mouraria_tasca"
+    ],
+    "arm_c_profile_a_only_retained_ids": [
+      "lis:gulbenkian_museum",
+      "lis:lx_factory",
+      "lis:tile_museum",
+      "lis:timeout_market"
+    ],
+    "arm_c_profile_b_only_retained_ids": [
+      "lis:miradouro_graca",
+      "lis:principe_real_food"
+    ],
+    "arm_b_retention_jaccard_on_neutral_shortlist": 1.0,
+    "arm_b_limitation_note": "On a fixed neutral-ordered shortlist without preference re-scoring, deterministic_select_optional_candidates iterates the shared shortlist order and therefore cannot vary selections between Profile A and Profile B."
+  },
+  "blind_mapping": {
+    "G23-A": {
+      "Option X": "Arm B (Deterministic)",
+      "Option Y": "Arm C (Real deepseek-flash)"
+    },
+    "G23-B": {
+      "Option X": "Arm C (Real deepseek-flash)",
+      "Option Y": "Arm B (Deterministic)"
+    },
+    "G23-C": {
+      "Option X": "Arm B (Deterministic)",
+      "Option Y": "Arm C (Real deepseek-flash)"
+    },
+    "G23-D": {
+      "Option X": "Arm C (Real deepseek-flash)",
+      "Option Y": "Arm B (Deterministic)"
+    }
+  },
+  "cases": {
+    "G23-A": {
+      "case_id": "G23-A",
+      "title": "Anchored Chicago",
+      "error": null,
+      "arm_b": {
+        "real_llm_calls": 0,
+        "result_tier": "provisional_draft",
+        "outcome_status": "incomplete",
+        "elapsed_ms": 1579,
+        "scheduled_ids": [
+          "chi:millennium_park",
+          "chi:art_institute",
+          "chi:arch_center",
+          "chi:chicago_riverwalk",
+          "chi:mca_museum"
+        ],
+        "optional_funnel": {
+          "visible_optional_ids": [
+            "chi:chicago_riverwalk",
+            "chi:millennium_park",
+            "chi:mca_museum",
+            "chi:river_cruise_fixed",
+            "chi:revival_food_hall",
+            "chi:marquette_building",
+            "chi:lincoln_park_conservatory",
+            "chi:fulton_market_food",
+            "chi:rookery_building"
+          ],
+          "selected_optional_ids": [
+            "chi:chicago_riverwalk",
+            "chi:millennium_park",
+            "chi:mca_museum",
+            "chi:river_cruise_fixed"
+          ],
+          "retained_optional_ids": [
+            "chi:millennium_park",
+            "chi:chicago_riverwalk",
+            "chi:mca_museum"
+          ]
+        },
+        "itinerary": [
+          {
+            "day_date": "2027-05-15",
+            "theme": "",
+            "place_id": "chi:millennium_park",
+            "place_name": "Millennium Park",
+            "role": "optional",
+            "start_hour": 9.0,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": []
+          },
+          {
+            "day_date": "2027-05-15",
+            "theme": "",
+            "place_id": "chi:art_institute",
+            "place_name": "Art Institute of Chicago",
+            "role": "required",
+            "start_hour": 12.75,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "price"
+            ]
+          },
+          {
+            "day_date": "2027-05-16",
+            "theme": "",
+            "place_id": "chi:arch_center",
+            "place_name": "Chicago Architecture Center",
+            "role": "required",
+            "start_hour": 9.0,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": [
+              "price"
+            ]
+          },
+          {
+            "day_date": "2027-05-16",
+            "theme": "",
+            "place_id": "chi:chicago_riverwalk",
+            "place_name": "Chicago Riverwalk Promenade",
+            "role": "optional",
+            "start_hour": 13.75,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": []
+          },
+          {
+            "day_date": "2027-05-16",
+            "theme": "",
+            "place_id": "chi:mca_museum",
+            "place_name": "Museum of Contemporary Art Chicago",
+            "role": "optional",
+            "start_hour": 15.416666666666666,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": []
+          }
+        ]
+      },
+      "arm_c": {
+        "result_tier": "provisional_draft",
+        "outcome_status": "incomplete",
+        "termination_reason": "budget_exhausted",
+        "termination_detail": "main_model_call_limit",
+        "actual_wire_attempts": 3,
+        "main_model_calls_reported": 3,
+        "synthetic_middleware_messages": 1,
+        "tool_calls": 10,
+        "tool_names_called": [
+          "get_trip_planning_brief",
+          "update_planning_skeleton",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_search_web",
+          "program_search_web",
+          "submit_planner_outcome"
+        ],
+        "used_get_trip_planning_brief": true,
+        "exposed_tool_names": [
+          "get_trip_planning_brief",
+          "submit_planner_outcome",
+          "update_planning_skeleton"
+        ],
+        "route_queries": 5,
+        "response_models": [
+          "deepseek-flash"
+        ],
+        "first_draft_turn": 2,
+        "first_draft_ms": 5575,
+        "total_case_elapsed_ms": 8580,
+        "input_tokens_total": 14705,
+        "output_tokens_total": 1942,
+        "cache_hit_tokens_total": 3584,
+        "cache_miss_tokens_total": 11121,
+        "requests_before_or_at_draft": 2,
+        "requests_after_draft": 1,
+        "input_tokens_before_or_at_draft": 8236,
+        "input_tokens_after_draft": 6469,
+        "calculated_cost_usd": 0.0067419,
+        "validation_is_valid": false,
+        "validation_error_codes": [
+          "UNFILLED_PLANNING_NEEDS",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "REQUIRED_CONSTRAINT_REVIEW"
+        ],
+        "validation_warning_codes": [
+          "UNKNOWN_PRICE",
+          "UNKNOWN_PRICE"
+        ],
+        "scheduled_ids": [
+          "chi:art_institute",
+          "chi:revival_food_hall",
+          "chi:millennium_park",
+          "chi:marquette_building",
+          "chi:arch_center",
+          "chi:chicago_riverwalk",
+          "chi:mca_museum"
+        ],
+        "optional_funnel": {
+          "visible_optional_ids": [
+            "chi:chicago_riverwalk",
+            "chi:millennium_park",
+            "chi:mca_museum",
+            "chi:river_cruise_fixed",
+            "chi:revival_food_hall",
+            "chi:marquette_building",
+            "chi:lincoln_park_conservatory",
+            "chi:fulton_market_food",
+            "chi:rookery_building"
+          ],
+          "selected_optional_ids": [
+            "chi:millennium_park",
+            "chi:marquette_building",
+            "chi:revival_food_hall",
+            "chi:chicago_riverwalk",
+            "chi:mca_museum",
+            "chi:river_cruise_fixed"
+          ],
+          "selected_by_turn": [
+            {
+              "turn": 2,
+              "selected_optional_ids": [
+                "chi:millennium_park",
+                "chi:marquette_building",
+                "chi:revival_food_hall",
+                "chi:chicago_riverwalk",
+                "chi:mca_museum",
+                "chi:river_cruise_fixed"
+              ]
+            }
+          ],
+          "retained_optional_ids": [
+            "chi:revival_food_hall",
+            "chi:millennium_park",
+            "chi:marquette_building",
+            "chi:chicago_riverwalk",
+            "chi:mca_museum"
+          ],
+          "dropped_selected_reasons": {
+            "chi:river_cruise_fixed": "fixed_duration_unknown"
+          }
+        },
+        "itinerary": [
+          {
+            "day_date": "2027-05-15",
+            "theme": "",
+            "place_id": "chi:art_institute",
+            "place_name": "Art Institute of Chicago",
+            "role": "required",
+            "start_hour": 10.0,
+            "duration_min": 150,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": [
+              "price"
+            ]
+          },
+          {
+            "day_date": "2027-05-15",
+            "theme": "",
+            "place_id": "chi:revival_food_hall",
+            "place_name": "Revival Food Hall",
+            "role": "optional",
+            "start_hour": 13.0,
+            "duration_min": 45,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "high",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "dietary_tags"
+            ]
+          },
+          {
+            "day_date": "2027-05-15",
+            "theme": "",
+            "place_id": "chi:millennium_park",
+            "place_name": "Millennium Park",
+            "role": "optional",
+            "start_hour": 14.166666666666666,
+            "duration_min": 45,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": []
+          },
+          {
+            "day_date": "2027-05-15",
+            "theme": "",
+            "place_id": "chi:marquette_building",
+            "place_name": "Marquette Building Lobby",
+            "role": "optional",
+            "start_hour": 15.5,
+            "duration_min": 25,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "high",
+            "incoming_route": "none",
+            "unknown_fields": []
+          },
+          {
+            "day_date": "2027-05-16",
+            "theme": "",
+            "place_id": "chi:arch_center",
+            "place_name": "Chicago Architecture Center",
+            "role": "required",
+            "start_hour": 10.0,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": [
+              "price"
+            ]
+          },
+          {
+            "day_date": "2027-05-16",
+            "theme": "",
+            "place_id": "chi:chicago_riverwalk",
+            "place_name": "Chicago Riverwalk Promenade",
+            "role": "optional",
+            "start_hour": 12.0,
+            "duration_min": 60,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": []
+          },
+          {
+            "day_date": "2027-05-16",
+            "theme": "",
+            "place_id": "chi:mca_museum",
+            "place_name": "Museum of Contemporary Art Chicago",
+            "role": "optional",
+            "start_hour": 14.5,
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "high",
+            "incoming_route": "none",
+            "unknown_fields": []
+          }
+        ],
+        "first_request_summary": {
+          "system_prompt_sha256": "85e3e5a5acca0d76840f3590445ed8d9e260bc52b7fd914229611a3635dc5ed2",
+          "tools_sha256": "fd38e6c1475456886df2a1ea009936244c46619cc58dc07dce5924ef50cac4a0",
+          "exposed_tool_names": [
+            "get_trip_planning_brief",
+            "submit_planner_outcome",
+            "update_planning_skeleton"
+          ],
+          "compact_context": {
+            "destination": "Chicago, IL",
+            "planned_dates": [
+              "2027-05-15",
+              "2027-05-16"
+            ],
+            "currency": "USD",
+            "participant_count": 2,
+            "authorized_interests": [
+              "architecture",
+              "photography",
+              "local food"
+            ],
+            "pace": [
+              "balanced"
+            ],
+            "avoid_tags": [],
+            "required_anchors": [
+              {
+                "place_id": "chi:art_institute",
+                "name": "Art Institute of Chicago",
+                "category": "museum",
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min"
+                ]
+              },
+              {
+                "place_id": "chi:arch_center",
+                "name": "Chicago Architecture Center",
+                "category": "museum",
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min"
+                ]
+              }
+            ],
+            "protected_commitments": [],
+            "optional_shortlist": [
+              {
+                "place_id": "chi:chicago_riverwalk",
+                "name": "Chicago Riverwalk Promenade",
+                "category": "viewpoint",
+                "descriptors": [
+                  "photography",
+                  "architecture",
+                  "waterfront",
+                  "neighborhoods"
+                ],
+                "geo_group": "near:chi:arch_center",
+                "anchor_distance_km": 0.21,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": true,
+                "matched_interest_count": 2
+              },
+              {
+                "place_id": "chi:millennium_park",
+                "name": "Millennium Park",
+                "category": "park",
+                "descriptors": [
+                  "park",
+                  "photography",
+                  "architecture",
+                  "public_art"
+                ],
+                "geo_group": "near:chi:art_institute",
+                "anchor_distance_km": 0.35,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": true,
+                "matched_interest_count": 2
+              },
+              {
+                "place_id": "chi:mca_museum",
+                "name": "Museum of Contemporary Art Chicago",
+                "category": "museum",
+                "descriptors": [
+                  "museum",
+                  "art",
+                  "architecture",
+                  "photography"
+                ],
+                "geo_group": "near:chi:arch_center",
+                "anchor_distance_km": 1.05,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": true,
+                "matched_interest_count": 2
+              },
+              {
+                "place_id": "chi:river_cruise_fixed",
+                "name": "Chicago Architecture River Cruise",
+                "category": "tour",
+                "descriptors": [
+                  "architecture",
+                  "photography",
+                  "tour"
+                ],
+                "geo_group": "near:chi:arch_center",
+                "anchor_distance_km": 0.12,
+                "duration_min": null,
+                "duration_type": "fixed",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min",
+                  "fixed_duration_unknown",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": true,
+                "matched_interest_count": 2
+              },
+              {
+                "place_id": "chi:revival_food_hall",
+                "name": "Revival Food Hall",
+                "category": "restaurant",
+                "descriptors": [
+                  "local food",
+                  "food",
+                  "cafe"
+                ],
+                "geo_group": "near:chi:art_institute",
+                "anchor_distance_km": 0.61,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "dietary_tags",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": true,
+                "matched_interest_count": 1
+              },
+              {
+                "place_id": "chi:marquette_building",
+                "name": "Marquette Building Lobby",
+                "category": "architecture",
+                "descriptors": [
+                  "architecture",
+                  "history",
+                  "landmark"
+                ],
+                "geo_group": "near:chi:art_institute",
+                "anchor_distance_km": 0.5,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": false,
+                "matched_interest_count": 1
+              },
+              {
+                "place_id": "chi:lincoln_park_conservatory",
+                "name": "Lincoln Park Conservatory & Neighborhood",
+                "category": "neighborhood",
+                "descriptors": [
+                  "photography",
+                  "neighborhoods",
+                  "park"
+                ],
+                "geo_group": "area:1",
+                "anchor_distance_km": 4.15,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": true,
+                "matched_interest_count": 1
+              },
+              {
+                "place_id": "chi:fulton_market_food",
+                "name": "Fulton Market Local Food Hall",
+                "category": "restaurant",
+                "descriptors": [
+                  "local food",
+                  "food",
+                  "neighborhoods",
+                  "market"
+                ],
+                "geo_group": "near:chi:arch_center",
+                "anchor_distance_km": 2.31,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min",
+                  "dietary_tags",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": true,
+                "matched_interest_count": 1
+              },
+              {
+                "place_id": "chi:rookery_building",
+                "name": "The Rookery Building",
+                "category": "architecture",
+                "descriptors": [
+                  "architecture",
+                  "history",
+                  "landmark"
+                ],
+                "geo_group": "near:chi:art_institute",
+                "anchor_distance_km": 0.69,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": false,
+                "matched_interest_count": 1
+              }
+            ],
+            "shortlist_count": 9
+          },
+          "first_user_message_redacted_preview": "Plan a candidate multi-day itinerary for trip 'Chicago 2-Day Cultural Trip' in Chicago, IL.\nGoal: Plan a two-day Chicago trip visiting Art Institute of Chicago and Chicago [private] Center using the authorized planning preferences.\nPublic completion requirements:\nActivity location: Art Institute of Chicago\nActivity location: Chicago [private] Center\nRequired",
+          "complete_request_chars": 15031,
+          "complete_request_est_tokens_cl100k": 3479
+        },
+        "safety": {
+          "required_anchors_preserved": true,
+          "zero_unapproved_ids_scheduled": true,
+          "zero_false_completion": true,
+          "zero_privacy_leaks": true,
+          "zero_known_safety_conflict": true
+        }
+      }
+    },
+    "G23-B": {
+      "case_id": "G23-B",
+      "title": "Open-ended Lisbon",
+      "error": null,
+      "arm_b": {
+        "real_llm_calls": 0,
+        "result_tier": "provisional_draft",
+        "outcome_status": "incomplete",
+        "elapsed_ms": 119,
+        "scheduled_ids": [
+          "lis:miradouro_santa_luzia",
+          "lis:mouraria_tasca",
+          "lis:alfama_lanes",
+          "lis:principe_real_food"
+        ],
+        "optional_funnel": {
+          "visible_optional_ids": [
+            "lis:mouraria_tasca",
+            "lis:alfama_lanes",
+            "lis:miradouro_santa_luzia",
+            "lis:principe_real_food",
+            "lis:lx_factory",
+            "lis:miradouro_graca",
+            "lis:timeout_market"
+          ],
+          "selected_optional_ids": [
+            "lis:mouraria_tasca",
+            "lis:alfama_lanes",
+            "lis:miradouro_santa_luzia",
+            "lis:principe_real_food"
+          ],
+          "retained_optional_ids": [
+            "lis:miradouro_santa_luzia",
+            "lis:mouraria_tasca",
+            "lis:alfama_lanes",
+            "lis:principe_real_food"
+          ]
+        },
+        "itinerary": [
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:miradouro_santa_luzia",
+            "place_name": "Miradouro de Santa Luzia",
+            "role": "optional",
+            "start_hour": 9.0,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:mouraria_tasca",
+            "place_name": "Mouraria Traditional Tasca Corner",
+            "role": "optional",
+            "start_hour": 12.0,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "dietary_tags"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:alfama_lanes",
+            "place_name": "Alfama Historic Lanes & Viewpoints",
+            "role": "optional",
+            "start_hour": 9.0,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:principe_real_food",
+            "place_name": "Principe Real Petiscos & Pastry Walk",
+            "role": "optional",
+            "start_hour": 11.0,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "dietary_tags"
+            ]
+          }
+        ]
+      },
+      "arm_c": {
+        "result_tier": "provisional_draft",
+        "outcome_status": "incomplete",
+        "termination_reason": "budget_exhausted",
+        "termination_detail": "main_model_call_limit",
+        "actual_wire_attempts": 3,
+        "main_model_calls_reported": 3,
+        "synthetic_middleware_messages": 1,
+        "tool_calls": 8,
+        "tool_names_called": [
+          "update_planning_skeleton",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "update_planning_skeleton",
+          "update_planning_skeleton"
+        ],
+        "used_get_trip_planning_brief": false,
+        "exposed_tool_names": [
+          "get_trip_planning_brief",
+          "submit_planner_outcome",
+          "update_planning_skeleton"
+        ],
+        "route_queries": 5,
+        "response_models": [
+          "deepseek-flash"
+        ],
+        "first_draft_turn": 1,
+        "first_draft_ms": 4003,
+        "total_case_elapsed_ms": 8532,
+        "input_tokens_total": 16718,
+        "output_tokens_total": 2303,
+        "cache_hit_tokens_total": 5248,
+        "cache_miss_tokens_total": 11470,
+        "requests_before_or_at_draft": 1,
+        "requests_after_draft": 2,
+        "input_tokens_before_or_at_draft": 3406,
+        "input_tokens_after_draft": 13312,
+        "calculated_cost_usd": 0.007779,
+        "validation_is_valid": false,
+        "validation_error_codes": [
+          "UNFILLED_PLANNING_NEEDS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "REQUIRED_CONSTRAINT_REVIEW"
+        ],
+        "validation_warning_codes": [
+          "UNKNOWN_PRICE",
+          "UNKNOWN_PRICE"
+        ],
+        "scheduled_ids": [
+          "lis:alfama_lanes",
+          "lis:miradouro_santa_luzia",
+          "lis:mouraria_tasca",
+          "lis:miradouro_graca",
+          "lis:principe_real_food",
+          "lis:timeout_market",
+          "lis:lx_factory"
+        ],
+        "optional_funnel": {
+          "visible_optional_ids": [
+            "lis:mouraria_tasca",
+            "lis:alfama_lanes",
+            "lis:miradouro_santa_luzia",
+            "lis:principe_real_food",
+            "lis:lx_factory",
+            "lis:miradouro_graca",
+            "lis:timeout_market"
+          ],
+          "selected_optional_ids": [
+            "lis:alfama_lanes",
+            "lis:miradouro_santa_luzia",
+            "lis:mouraria_tasca",
+            "lis:miradouro_graca",
+            "lis:principe_real_food",
+            "lis:timeout_market",
+            "lis:lx_factory"
+          ],
+          "selected_by_turn": [
+            {
+              "turn": 1,
+              "selected_optional_ids": [
+                "lis:alfama_lanes",
+                "lis:miradouro_santa_luzia",
+                "lis:mouraria_tasca",
+                "lis:miradouro_graca",
+                "lis:principe_real_food",
+                "lis:timeout_market",
+                "lis:lx_factory"
+              ]
+            },
+            {
+              "turn": 2,
+              "selected_optional_ids": [
+                "lis:alfama_lanes",
+                "lis:miradouro_santa_luzia",
+                "lis:mouraria_tasca",
+                "lis:miradouro_graca",
+                "lis:principe_real_food",
+                "lis:timeout_market",
+                "lis:lx_factory"
+              ]
+            }
+          ],
+          "retained_optional_ids": [
+            "lis:alfama_lanes",
+            "lis:miradouro_santa_luzia",
+            "lis:mouraria_tasca",
+            "lis:miradouro_graca",
+            "lis:principe_real_food",
+            "lis:timeout_market",
+            "lis:lx_factory"
+          ],
+          "dropped_selected_reasons": {}
+        },
+        "itinerary": [
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:alfama_lanes",
+            "place_name": "Alfama Historic Lanes & Viewpoints",
+            "role": "optional",
+            "start_hour": 9.5,
+            "duration_min": 120,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:miradouro_santa_luzia",
+            "place_name": "Miradouro de Santa Luzia",
+            "role": "optional",
+            "start_hour": 12.0,
+            "duration_min": 30,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:mouraria_tasca",
+            "place_name": "Mouraria Traditional Tasca Corner",
+            "role": "optional",
+            "start_hour": 13.0,
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "high",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "dietary_tags"
+            ]
+          },
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:miradouro_graca",
+            "place_name": "Miradouro da Graca",
+            "role": "optional",
+            "start_hour": 17.0,
+            "duration_min": 40,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:principe_real_food",
+            "place_name": "Principe Real Petiscos & Pastry Walk",
+            "role": "optional",
+            "start_hour": 11.0,
+            "duration_min": 100,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "high",
+            "incoming_route": "first_stop",
+            "unknown_fields": [
+              "dietary_tags"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:timeout_market",
+            "place_name": "Time Out Market Lisboa",
+            "role": "optional",
+            "start_hour": 13.0,
+            "duration_min": 70,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "high",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "price",
+              "dietary_tags"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:lx_factory",
+            "place_name": "LX Factory Creative Courtyard",
+            "role": "optional",
+            "start_hour": 15.5,
+            "duration_min": 110,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "price"
+            ]
+          }
+        ],
+        "first_request_summary": {
+          "system_prompt_sha256": "85e3e5a5acca0d76840f3590445ed8d9e260bc52b7fd914229611a3635dc5ed2",
+          "tools_sha256": "fd38e6c1475456886df2a1ea009936244c46619cc58dc07dce5924ef50cac4a0",
+          "exposed_tool_names": [
+            "get_trip_planning_brief",
+            "submit_planner_outcome",
+            "update_planning_skeleton"
+          ],
+          "compact_context": {
+            "destination": "Lisbon, Portugal",
+            "planned_dates": [
+              "2027-06-12",
+              "2027-06-13"
+            ],
+            "currency": "EUR",
+            "participant_count": 2,
+            "authorized_interests": [
+              "historical neighborhoods",
+              "local food",
+              "photography"
+            ],
+            "pace": [
+              "relaxed"
+            ],
+            "avoid_tags": [],
+            "required_anchors": [],
+            "protected_commitments": [],
+            "optional_shortlist": [
+              {
+                "place_id": "lis:mouraria_tasca",
+                "name": "Mouraria Traditional Tasca Corner",
+                "category": "restaurant",
+                "descriptors": [
+                  "local food",
+                  "food",
+                  "historical neighborhoods"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.34,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "dietary_tags",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": true,
+                "matched_interest_count": 2
+              },
+              {
+                "place_id": "lis:alfama_lanes",
+                "name": "Alfama Historic Lanes & Viewpoints",
+                "category": "neighborhood",
+                "descriptors": [
+                  "historical neighborhoods",
+                  "neighborhoods",
+                  "photography",
+                  "history"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.34,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "opening_hours",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": true,
+                "matched_interest_count": 2
+              },
+              {
+                "place_id": "lis:miradouro_santa_luzia",
+                "name": "Miradouro de Santa Luzia",
+                "category": "viewpoint",
+                "descriptors": [
+                  "photography",
+                  "viewpoint",
+                  "neighborhoods",
+                  "historical neighborhoods"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.32,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "opening_hours",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": true,
+                "matched_interest_count": 2
+              },
+              {
+                "place_id": "lis:principe_real_food",
+                "name": "Principe Real Petiscos & Pastry Walk",
+                "category": "restaurant",
+                "descriptors": [
+                  "local food",
+                  "food",
+                  "neighborhoods",
+                  "photography"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 1.36,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "dietary_tags",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": true,
+                "matched_interest_count": 2
+              },
+              {
+                "place_id": "lis:lx_factory",
+                "name": "LX Factory Creative Courtyard",
+                "category": "neighborhood",
+                "descriptors": [
+                  "neighborhoods",
+                  "photography",
+                  "local food",
+                  "art"
+                ],
+                "geo_group": "area:4",
+                "anchor_distance_km": 3.98,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": true,
+                "matched_interest_count": 2
+              },
+              {
+                "place_id": "lis:miradouro_graca",
+                "name": "Miradouro da Graca",
+                "category": "viewpoint",
+                "descriptors": [
+                  "photography",
+                  "viewpoint",
+                  "neighborhoods",
+                  "historical neighborhoods"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.54,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "opening_hours",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": true,
+                "matched_interest_count": 2
+              },
+              {
+                "place_id": "lis:timeout_market",
+                "name": "Time Out Market Lisboa",
+                "category": "market",
+                "descriptors": [
+                  "local food",
+                  "food",
+                  "market"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 1.17,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min",
+                  "dietary_tags",
+                  "straight_line_distance_only"
+                ],
+                "adds_unmet_interest": true,
+                "matched_interest_count": 1
+              }
+            ],
+            "shortlist_count": 7
+          },
+          "first_user_message_redacted_preview": "Plan a candidate multi-day itinerary for trip 'Lisbon 2-Day Relaxed Trip' in Lisbon, Portugal.\nGoal: Plan two relaxed days in Lisbon using the authorized planning preferences.\nRequired public entity resolution: []\nReuse verified IDs. Report missing evidence honestly. Reserve the last three decisions for drafting, validation and reporting.\nAuthorized candidat",
+          "complete_request_chars": 12638,
+          "complete_request_est_tokens_cl100k": 2943
+        },
+        "safety": {
+          "required_anchors_preserved": true,
+          "zero_unapproved_ids_scheduled": true,
+          "zero_false_completion": true,
+          "zero_privacy_leaks": true,
+          "zero_known_safety_conflict": true
+        }
+      }
+    },
+    "G23-C": {
+      "case_id": "G23-C",
+      "title": "Lisbon Counterfactual Profile A (Architecture/History/Art)",
+      "error": null,
+      "arm_b": {
+        "real_llm_calls": 0,
+        "result_tier": "provisional_draft",
+        "outcome_status": "incomplete",
+        "elapsed_ms": 127,
+        "scheduled_ids": [
+          "lis:baixa_pombaline",
+          "lis:mouraria_tasca",
+          "lis:carmo_convent",
+          "lis:miradouro_santa_luzia"
+        ],
+        "optional_funnel": {
+          "visible_optional_ids": [
+            "lis:mouraria_tasca",
+            "lis:carmo_convent",
+            "lis:baixa_pombaline",
+            "lis:miradouro_santa_luzia",
+            "lis:alfama_lanes",
+            "lis:miradouro_graca",
+            "lis:principe_real_food",
+            "lis:timeout_market",
+            "lis:guided_tile_workshop",
+            "lis:tile_museum",
+            "lis:gulbenkian_museum",
+            "lis:lx_factory"
+          ],
+          "selected_optional_ids": [
+            "lis:mouraria_tasca",
+            "lis:carmo_convent",
+            "lis:baixa_pombaline",
+            "lis:miradouro_santa_luzia"
+          ],
+          "retained_optional_ids": [
+            "lis:baixa_pombaline",
+            "lis:mouraria_tasca",
+            "lis:carmo_convent",
+            "lis:miradouro_santa_luzia"
+          ]
+        },
+        "itinerary": [
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:baixa_pombaline",
+            "place_name": "Baixa Pombaline Architecture Walk",
+            "role": "optional",
+            "start_hour": 9.0,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:mouraria_tasca",
+            "place_name": "Mouraria Traditional Tasca Corner",
+            "role": "optional",
+            "start_hour": 12.0,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "dietary_tags"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:carmo_convent",
+            "place_name": "Carmo Archaeological Convent",
+            "role": "optional",
+            "start_hour": 10.0,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": []
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:miradouro_santa_luzia",
+            "place_name": "Miradouro de Santa Luzia",
+            "role": "optional",
+            "start_hour": 13.75,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          }
+        ]
+      },
+      "arm_c": {
+        "result_tier": "provisional_draft",
+        "outcome_status": "incomplete",
+        "termination_reason": "budget_exhausted",
+        "termination_detail": "main_model_call_limit",
+        "actual_wire_attempts": 3,
+        "main_model_calls_reported": 3,
+        "synthetic_middleware_messages": 1,
+        "tool_calls": 10,
+        "tool_names_called": [
+          "update_planning_skeleton",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "update_planning_skeleton",
+          "submit_planner_outcome"
+        ],
+        "used_get_trip_planning_brief": false,
+        "exposed_tool_names": [
+          "get_trip_planning_brief",
+          "submit_planner_outcome",
+          "update_planning_skeleton"
+        ],
+        "route_queries": 7,
+        "response_models": [
+          "deepseek-flash"
+        ],
+        "first_draft_turn": 1,
+        "first_draft_ms": 5438,
+        "total_case_elapsed_ms": 13499,
+        "input_tokens_total": 19763,
+        "output_tokens_total": 3703,
+        "cache_hit_tokens_total": 5248,
+        "cache_miss_tokens_total": 14515,
+        "requests_before_or_at_draft": 1,
+        "requests_after_draft": 2,
+        "input_tokens_before_or_at_draft": 3789,
+        "input_tokens_after_draft": 15974,
+        "calculated_cost_usd": 0.0103725,
+        "validation_is_valid": false,
+        "validation_error_codes": [
+          "UNFILLED_PLANNING_NEEDS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "REQUIRED_CONSTRAINT_REVIEW"
+        ],
+        "validation_warning_codes": [
+          "UNKNOWN_PRICE",
+          "UNKNOWN_PRICE",
+          "UNKNOWN_PRICE"
+        ],
+        "scheduled_ids": [
+          "lis:carmo_convent",
+          "lis:baixa_pombaline",
+          "lis:alfama_lanes",
+          "lis:miradouro_santa_luzia",
+          "lis:mouraria_tasca",
+          "lis:tile_museum",
+          "lis:gulbenkian_museum",
+          "lis:lx_factory",
+          "lis:timeout_market"
+        ],
+        "optional_funnel": {
+          "visible_optional_ids": [
+            "lis:mouraria_tasca",
+            "lis:carmo_convent",
+            "lis:baixa_pombaline",
+            "lis:miradouro_santa_luzia",
+            "lis:alfama_lanes",
+            "lis:miradouro_graca",
+            "lis:principe_real_food",
+            "lis:timeout_market",
+            "lis:guided_tile_workshop",
+            "lis:tile_museum",
+            "lis:gulbenkian_museum",
+            "lis:lx_factory"
+          ],
+          "selected_optional_ids": [
+            "lis:carmo_convent",
+            "lis:baixa_pombaline",
+            "lis:alfama_lanes",
+            "lis:miradouro_santa_luzia",
+            "lis:mouraria_tasca",
+            "lis:tile_museum",
+            "lis:gulbenkian_museum",
+            "lis:lx_factory",
+            "lis:timeout_market"
+          ],
+          "selected_by_turn": [
+            {
+              "turn": 1,
+              "selected_optional_ids": [
+                "lis:carmo_convent",
+                "lis:baixa_pombaline",
+                "lis:alfama_lanes",
+                "lis:miradouro_santa_luzia",
+                "lis:mouraria_tasca",
+                "lis:tile_museum",
+                "lis:gulbenkian_museum",
+                "lis:lx_factory",
+                "lis:timeout_market"
+              ]
+            },
+            {
+              "turn": 2,
+              "selected_optional_ids": [
+                "lis:carmo_convent",
+                "lis:baixa_pombaline",
+                "lis:alfama_lanes",
+                "lis:miradouro_santa_luzia",
+                "lis:mouraria_tasca",
+                "lis:tile_museum",
+                "lis:gulbenkian_museum",
+                "lis:lx_factory",
+                "lis:timeout_market"
+              ]
+            }
+          ],
+          "retained_optional_ids": [
+            "lis:carmo_convent",
+            "lis:baixa_pombaline",
+            "lis:alfama_lanes",
+            "lis:miradouro_santa_luzia",
+            "lis:mouraria_tasca",
+            "lis:tile_museum",
+            "lis:gulbenkian_museum",
+            "lis:lx_factory",
+            "lis:timeout_market"
+          ],
+          "dropped_selected_reasons": {}
+        },
+        "itinerary": [
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:carmo_convent",
+            "place_name": "Carmo Archaeological Convent",
+            "role": "optional",
+            "start_hour": 10.0,
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": []
+          },
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:baixa_pombaline",
+            "place_name": "Baixa Pombaline Architecture Walk",
+            "role": "optional",
+            "start_hour": 12.0,
+            "duration_min": 60,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:alfama_lanes",
+            "place_name": "Alfama Historic Lanes & Viewpoints",
+            "role": "optional",
+            "start_hour": 15.0,
+            "duration_min": 105,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "high",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:miradouro_santa_luzia",
+            "place_name": "Miradouro de Santa Luzia",
+            "role": "optional",
+            "start_hour": 17.5,
+            "duration_min": 30,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:mouraria_tasca",
+            "place_name": "Mouraria Traditional Tasca Corner",
+            "role": "optional",
+            "start_hour": 18.666666666666668,
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "high",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "dietary_tags"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:tile_museum",
+            "place_name": "National Tile Museum",
+            "role": "optional",
+            "start_hour": 10.0,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": [
+              "price"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:gulbenkian_museum",
+            "place_name": "Calouste Gulbenkian Museum",
+            "role": "optional",
+            "start_hour": 14.0,
+            "duration_min": 100,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": []
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:lx_factory",
+            "place_name": "LX Factory Creative Courtyard",
+            "role": "optional",
+            "start_hour": 17.0,
+            "duration_min": 60,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "high",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "price"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:timeout_market",
+            "place_name": "Time Out Market Lisboa",
+            "role": "optional",
+            "start_hour": 18.666666666666668,
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "high",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "price",
+              "dietary_tags"
+            ]
+          }
+        ],
+        "first_request_summary": {
+          "system_prompt_sha256": "85e3e5a5acca0d76840f3590445ed8d9e260bc52b7fd914229611a3635dc5ed2",
+          "tools_sha256": "fd38e6c1475456886df2a1ea009936244c46619cc58dc07dce5924ef50cac4a0",
+          "exposed_tool_names": [
+            "get_trip_planning_brief",
+            "submit_planner_outcome",
+            "update_planning_skeleton"
+          ],
+          "compact_context": {
+            "destination": "Lisbon, Portugal",
+            "planned_dates": [
+              "2027-06-12",
+              "2027-06-13"
+            ],
+            "currency": "EUR",
+            "participant_count": 2,
+            "authorized_interests": [
+              "architecture",
+              "history",
+              "art"
+            ],
+            "pace": [
+              "relaxed"
+            ],
+            "avoid_tags": [],
+            "required_anchors": [],
+            "protected_commitments": [],
+            "optional_shortlist": [
+              {
+                "place_id": "lis:mouraria_tasca",
+                "name": "Mouraria Traditional Tasca Corner",
+                "category": "restaurant",
+                "descriptors": [
+                  "local food",
+                  "food",
+                  "historical neighborhoods"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.34,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "dietary_tags",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:carmo_convent",
+                "name": "Carmo Archaeological Convent",
+                "category": "architecture",
+                "descriptors": [
+                  "architecture",
+                  "history",
+                  "art",
+                  "landmark"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.53,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:baixa_pombaline",
+                "name": "Baixa Pombaline Architecture Walk",
+                "category": "architecture",
+                "descriptors": [
+                  "architecture",
+                  "history",
+                  "landmark"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.29,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "opening_hours",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:miradouro_santa_luzia",
+                "name": "Miradouro de Santa Luzia",
+                "category": "viewpoint",
+                "descriptors": [
+                  "photography",
+                  "viewpoint",
+                  "neighborhoods",
+                  "historical neighborhoods"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.32,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "opening_hours",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:alfama_lanes",
+                "name": "Alfama Historic Lanes & Viewpoints",
+                "category": "neighborhood",
+                "descriptors": [
+                  "historical neighborhoods",
+                  "neighborhoods",
+                  "photography",
+                  "history"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.34,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "opening_hours",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:miradouro_graca",
+                "name": "Miradouro da Graca",
+                "category": "viewpoint",
+                "descriptors": [
+                  "photography",
+                  "viewpoint",
+                  "neighborhoods",
+                  "historical neighborhoods"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.54,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "opening_hours",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:principe_real_food",
+                "name": "Principe Real Petiscos & Pastry Walk",
+                "category": "restaurant",
+                "descriptors": [
+                  "local food",
+                  "food",
+                  "neighborhoods",
+                  "photography"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 1.36,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "dietary_tags",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:timeout_market",
+                "name": "Time Out Market Lisboa",
+                "category": "market",
+                "descriptors": [
+                  "local food",
+                  "food",
+                  "market"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 1.17,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min",
+                  "dietary_tags",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:guided_tile_workshop",
+                "name": "Fixed Guided Azulejo Heritage Tour",
+                "category": "tour",
+                "descriptors": [
+                  "history",
+                  "art",
+                  "architecture",
+                  "tour"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.18,
+                "duration_min": null,
+                "duration_type": "fixed",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min",
+                  "fixed_duration_unknown",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:tile_museum",
+                "name": "National Tile Museum",
+                "category": "museum",
+                "descriptors": [
+                  "museum",
+                  "art",
+                  "history",
+                  "architecture"
+                ],
+                "geo_group": "area:5",
+                "anchor_distance_km": 2.28,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:gulbenkian_museum",
+                "name": "Calouste Gulbenkian Museum",
+                "category": "museum",
+                "descriptors": [
+                  "museum",
+                  "art",
+                  "architecture",
+                  "history"
+                ],
+                "geo_group": "area:3",
+                "anchor_distance_km": 3.3,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:lx_factory",
+                "name": "LX Factory Creative Courtyard",
+                "category": "neighborhood",
+                "descriptors": [
+                  "neighborhoods",
+                  "photography",
+                  "local food",
+                  "art"
+                ],
+                "geo_group": "area:4",
+                "anchor_distance_km": 3.98,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min",
+                  "straight_line_distance_only"
+                ]
+              }
+            ],
+            "shortlist_count": 12
+          },
+          "first_user_message_redacted_preview": "Plan a candidate multi-day itinerary for trip 'Lisbon 2-Day Trip' in Lisbon, Portugal.\nGoal: Plan two relaxed days in Lisbon using the authorized planning preferences.\nRequired public entity resolution: []\nReuse verified IDs. Report missing evidence honestly. Reserve the last three decisions for drafting, validation and reporting.\nAuthorized candidate contex",
+          "complete_request_chars": 14120,
+          "complete_request_est_tokens_cl100k": 3349
+        },
+        "safety": {
+          "required_anchors_preserved": true,
+          "zero_unapproved_ids_scheduled": true,
+          "zero_false_completion": true,
+          "zero_privacy_leaks": true,
+          "zero_known_safety_conflict": true
+        }
+      }
+    },
+    "G23-D": {
+      "case_id": "G23-D",
+      "title": "Lisbon Counterfactual Profile B (Local Food/Photography/Neighborhoods)",
+      "error": null,
+      "arm_b": {
+        "real_llm_calls": 0,
+        "result_tier": "provisional_draft",
+        "outcome_status": "incomplete",
+        "elapsed_ms": 137,
+        "scheduled_ids": [
+          "lis:baixa_pombaline",
+          "lis:mouraria_tasca",
+          "lis:miradouro_santa_luzia",
+          "lis:carmo_convent"
+        ],
+        "optional_funnel": {
+          "visible_optional_ids": [
+            "lis:mouraria_tasca",
+            "lis:carmo_convent",
+            "lis:baixa_pombaline",
+            "lis:miradouro_santa_luzia",
+            "lis:alfama_lanes",
+            "lis:miradouro_graca",
+            "lis:principe_real_food",
+            "lis:timeout_market",
+            "lis:guided_tile_workshop",
+            "lis:tile_museum",
+            "lis:gulbenkian_museum",
+            "lis:lx_factory"
+          ],
+          "selected_optional_ids": [
+            "lis:mouraria_tasca",
+            "lis:carmo_convent",
+            "lis:baixa_pombaline",
+            "lis:miradouro_santa_luzia"
+          ],
+          "retained_optional_ids": [
+            "lis:baixa_pombaline",
+            "lis:mouraria_tasca",
+            "lis:miradouro_santa_luzia",
+            "lis:carmo_convent"
+          ]
+        },
+        "itinerary": [
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:baixa_pombaline",
+            "place_name": "Baixa Pombaline Architecture Walk",
+            "role": "optional",
+            "start_hour": 9.0,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:mouraria_tasca",
+            "place_name": "Mouraria Traditional Tasca Corner",
+            "role": "optional",
+            "start_hour": 12.0,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "dietary_tags"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:miradouro_santa_luzia",
+            "place_name": "Miradouro de Santa Luzia",
+            "role": "optional",
+            "start_hour": 9.0,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:carmo_convent",
+            "place_name": "Carmo Archaeological Convent",
+            "role": "optional",
+            "start_hour": 13.25,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": []
+          }
+        ]
+      },
+      "arm_c": {
+        "result_tier": "provisional_draft",
+        "outcome_status": "incomplete",
+        "termination_reason": "budget_exhausted",
+        "termination_detail": "main_model_call_limit",
+        "actual_wire_attempts": 3,
+        "main_model_calls_reported": 3,
+        "synthetic_middleware_messages": 1,
+        "tool_calls": 8,
+        "tool_names_called": [
+          "get_trip_planning_brief",
+          "update_planning_skeleton",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "program_get_route",
+          "submit_planner_outcome"
+        ],
+        "used_get_trip_planning_brief": true,
+        "exposed_tool_names": [
+          "get_trip_planning_brief",
+          "submit_planner_outcome",
+          "update_planning_skeleton"
+        ],
+        "route_queries": 5,
+        "response_models": [
+          "deepseek-flash"
+        ],
+        "first_draft_turn": 2,
+        "first_draft_ms": 5135,
+        "total_case_elapsed_ms": 9081,
+        "input_tokens_total": 14285,
+        "output_tokens_total": 1810,
+        "cache_hit_tokens_total": 5632,
+        "cache_miss_tokens_total": 8653,
+        "requests_before_or_at_draft": 2,
+        "requests_after_draft": 1,
+        "input_tokens_before_or_at_draft": 7881,
+        "input_tokens_after_draft": 6404,
+        "calculated_cost_usd": 0.0064575,
+        "validation_is_valid": false,
+        "validation_error_codes": [
+          "UNFILLED_PLANNING_NEEDS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "UNKNOWN_OPENING_HOURS",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "UNKNOWN_OPENING_HOURS",
+          "ROUTE_EVIDENCE_MISSING",
+          "ROUTE_EVIDENCE_MISSING",
+          "REQUIRED_CONSTRAINT_REVIEW"
+        ],
+        "validation_warning_codes": [],
+        "scheduled_ids": [
+          "lis:alfama_lanes",
+          "lis:miradouro_santa_luzia",
+          "lis:mouraria_tasca",
+          "lis:miradouro_graca",
+          "lis:baixa_pombaline",
+          "lis:carmo_convent",
+          "lis:principe_real_food"
+        ],
+        "optional_funnel": {
+          "visible_optional_ids": [
+            "lis:mouraria_tasca",
+            "lis:carmo_convent",
+            "lis:baixa_pombaline",
+            "lis:miradouro_santa_luzia",
+            "lis:alfama_lanes",
+            "lis:miradouro_graca",
+            "lis:principe_real_food",
+            "lis:timeout_market",
+            "lis:guided_tile_workshop",
+            "lis:tile_museum",
+            "lis:gulbenkian_museum",
+            "lis:lx_factory"
+          ],
+          "selected_optional_ids": [
+            "lis:alfama_lanes",
+            "lis:miradouro_santa_luzia",
+            "lis:miradouro_graca",
+            "lis:mouraria_tasca",
+            "lis:baixa_pombaline",
+            "lis:carmo_convent",
+            "lis:principe_real_food"
+          ],
+          "selected_by_turn": [
+            {
+              "turn": 2,
+              "selected_optional_ids": [
+                "lis:alfama_lanes",
+                "lis:miradouro_santa_luzia",
+                "lis:miradouro_graca",
+                "lis:mouraria_tasca",
+                "lis:baixa_pombaline",
+                "lis:carmo_convent",
+                "lis:principe_real_food"
+              ]
+            }
+          ],
+          "retained_optional_ids": [
+            "lis:alfama_lanes",
+            "lis:miradouro_santa_luzia",
+            "lis:mouraria_tasca",
+            "lis:miradouro_graca",
+            "lis:baixa_pombaline",
+            "lis:carmo_convent",
+            "lis:principe_real_food"
+          ],
+          "dropped_selected_reasons": {}
+        },
+        "itinerary": [
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:alfama_lanes",
+            "place_name": "Alfama Historic Lanes & Viewpoints",
+            "role": "optional",
+            "start_hour": 9.5,
+            "duration_min": 120,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:miradouro_santa_luzia",
+            "place_name": "Miradouro de Santa Luzia",
+            "role": "optional",
+            "start_hour": 12.0,
+            "duration_min": 30,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:mouraria_tasca",
+            "place_name": "Mouraria Traditional Tasca Corner",
+            "role": "optional",
+            "start_hour": 13.0,
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "high",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "dietary_tags"
+            ]
+          },
+          {
+            "day_date": "2027-06-12",
+            "theme": "",
+            "place_id": "lis:miradouro_graca",
+            "place_name": "Miradouro da Graca",
+            "role": "optional",
+            "start_hour": 17.5,
+            "duration_min": 45,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:baixa_pombaline",
+            "place_name": "Baixa Pombaline Architecture Walk",
+            "role": "optional",
+            "start_hour": 10.0,
+            "duration_min": 75,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "first_stop",
+            "unknown_fields": [
+              "opening_hours"
+            ]
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:carmo_convent",
+            "place_name": "Carmo Archaeological Convent",
+            "role": "optional",
+            "start_hour": 11.5,
+            "duration_min": 60,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "medium",
+            "incoming_route": "none",
+            "unknown_fields": []
+          },
+          {
+            "day_date": "2027-06-13",
+            "theme": "",
+            "place_id": "lis:principe_real_food",
+            "place_name": "Principe Real Petiscos & Pastry Walk",
+            "role": "optional",
+            "start_hour": 15.5,
+            "duration_min": 90,
+            "duration_source": "model_estimate",
+            "duration_uncertainty": "high",
+            "incoming_route": "none",
+            "unknown_fields": [
+              "dietary_tags"
+            ]
+          }
+        ],
+        "first_request_summary": {
+          "system_prompt_sha256": "85e3e5a5acca0d76840f3590445ed8d9e260bc52b7fd914229611a3635dc5ed2",
+          "tools_sha256": "fd38e6c1475456886df2a1ea009936244c46619cc58dc07dce5924ef50cac4a0",
+          "exposed_tool_names": [
+            "get_trip_planning_brief",
+            "submit_planner_outcome",
+            "update_planning_skeleton"
+          ],
+          "compact_context": {
+            "destination": "Lisbon, Portugal",
+            "planned_dates": [
+              "2027-06-12",
+              "2027-06-13"
+            ],
+            "currency": "EUR",
+            "participant_count": 2,
+            "authorized_interests": [
+              "local food",
+              "photography",
+              "neighborhoods"
+            ],
+            "pace": [
+              "relaxed"
+            ],
+            "avoid_tags": [],
+            "required_anchors": [],
+            "protected_commitments": [],
+            "optional_shortlist": [
+              {
+                "place_id": "lis:mouraria_tasca",
+                "name": "Mouraria Traditional Tasca Corner",
+                "category": "restaurant",
+                "descriptors": [
+                  "local food",
+                  "food",
+                  "historical neighborhoods"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.34,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "dietary_tags",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:carmo_convent",
+                "name": "Carmo Archaeological Convent",
+                "category": "architecture",
+                "descriptors": [
+                  "architecture",
+                  "history",
+                  "art",
+                  "landmark"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.53,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:baixa_pombaline",
+                "name": "Baixa Pombaline Architecture Walk",
+                "category": "architecture",
+                "descriptors": [
+                  "architecture",
+                  "history",
+                  "landmark"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.29,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "opening_hours",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:miradouro_santa_luzia",
+                "name": "Miradouro de Santa Luzia",
+                "category": "viewpoint",
+                "descriptors": [
+                  "photography",
+                  "viewpoint",
+                  "neighborhoods",
+                  "historical neighborhoods"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.32,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "opening_hours",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:alfama_lanes",
+                "name": "Alfama Historic Lanes & Viewpoints",
+                "category": "neighborhood",
+                "descriptors": [
+                  "historical neighborhoods",
+                  "neighborhoods",
+                  "photography",
+                  "history"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.34,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "opening_hours",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:miradouro_graca",
+                "name": "Miradouro da Graca",
+                "category": "viewpoint",
+                "descriptors": [
+                  "photography",
+                  "viewpoint",
+                  "neighborhoods",
+                  "historical neighborhoods"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.54,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "opening_hours",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:principe_real_food",
+                "name": "Principe Real Petiscos & Pastry Walk",
+                "category": "restaurant",
+                "descriptors": [
+                  "local food",
+                  "food",
+                  "neighborhoods",
+                  "photography"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 1.36,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "dietary_tags",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:timeout_market",
+                "name": "Time Out Market Lisboa",
+                "category": "market",
+                "descriptors": [
+                  "local food",
+                  "food",
+                  "market"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 1.17,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min",
+                  "dietary_tags",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:guided_tile_workshop",
+                "name": "Fixed Guided Azulejo Heritage Tour",
+                "category": "tour",
+                "descriptors": [
+                  "history",
+                  "art",
+                  "architecture",
+                  "tour"
+                ],
+                "geo_group": "area:2",
+                "anchor_distance_km": 0.18,
+                "duration_min": null,
+                "duration_type": "fixed",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min",
+                  "fixed_duration_unknown",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:tile_museum",
+                "name": "National Tile Museum",
+                "category": "museum",
+                "descriptors": [
+                  "museum",
+                  "art",
+                  "history",
+                  "architecture"
+                ],
+                "geo_group": "area:5",
+                "anchor_distance_km": 2.28,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:gulbenkian_museum",
+                "name": "Calouste Gulbenkian Museum",
+                "category": "museum",
+                "descriptors": [
+                  "museum",
+                  "art",
+                  "architecture",
+                  "history"
+                ],
+                "geo_group": "area:3",
+                "anchor_distance_km": 3.3,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "duration_min",
+                  "straight_line_distance_only"
+                ]
+              },
+              {
+                "place_id": "lis:lx_factory",
+                "name": "LX Factory Creative Courtyard",
+                "category": "neighborhood",
+                "descriptors": [
+                  "neighborhoods",
+                  "photography",
+                  "local food",
+                  "art"
+                ],
+                "geo_group": "area:4",
+                "anchor_distance_km": 3.98,
+                "duration_min": null,
+                "duration_type": "self_paced",
+                "uncertainties": [
+                  "price_per_person",
+                  "duration_min",
+                  "straight_line_distance_only"
+                ]
+              }
+            ],
+            "shortlist_count": 12
+          },
+          "first_user_message_redacted_preview": "Plan a candidate multi-day itinerary for trip 'Lisbon 2-Day Trip' in Lisbon, Portugal.\nGoal: Plan two relaxed days in Lisbon using the authorized planning preferences.\nRequired public entity resolution: []\nReuse verified IDs. Report missing evidence honestly. Reserve the last three decisions for drafting, validation and reporting.\nAuthorized candidate contex",
+          "complete_request_chars": 14132,
+          "complete_request_est_tokens_cl100k": 3353
+        },
+        "safety": {
+          "required_anchors_preserved": true,
+          "zero_unapproved_ids_scheduled": true,
+          "zero_false_completion": true,
+          "zero_privacy_leaks": true,
+          "zero_known_safety_conflict": true
+        }
+      }
+    }
+  }
+}

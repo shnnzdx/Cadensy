@@ -1,5 +1,20 @@
 # Planner evaluation evidence index
 
+## PA-05G.2.3 · Real semantic experience selection screen (Arm B vs Real Arm C)
+
+[Summary](../../backend/evals/reports/pa05g2_3_semantic_selection_live_v2/summary.json) · [Turns](../../backend/evals/reports/pa05g2_3_semantic_selection_live_v2/turns.json) · [Itineraries](../../backend/evals/reports/pa05g2_3_semantic_selection_live_v2/itineraries.md) · [Blind review](../../backend/evals/reports/pa05g2_3_semantic_selection_live_v2/blind_review.md) · [Frozen manifest](../../backend/evals/reports/pa05g2_3_semantic_selection_live_v2/frozen_manifest.json) · [Preserved V1 pre-DNS stop](../../backend/evals/reports/pa05g2_3_semantic_selection_live_v1/failure_analysis.json)
+
+V1 stopped locally inside `anyio.getaddrinfo` (`bytes` host bug) with `0` transmitted packets (`$0.00` spent) and is preserved immutably. V2 ran real `deepseek-flash` (`thinking=disabled`, `temperature=0.2`, `max_output_tokens=2048`, 3 exposed tools) at frozen SHA `f686bdcd082f3f2e8ecf7f35bf16690182510cfc` against deterministic Arm B through the identical `DraftProgression` runtime and frozen G.2.1/G.2.2 destination pools (`0` real travel provider calls).
+
+| Case | Arm C first draft | Arm C scheduled (vs Arm B) | Input / Output tokens | Est. conservative cost | Assessment |
+| --- | --- | --- | --- | --- | --- |
+| `G23-A` Anchored Chicago | Turn 2 · `5.575 s` | 7 stops (`25–150 min`, incl. Revival Food Hall; fixed cruise dropped) vs Arm B 5 stops (all `90 min`, 0 food) | `14,705` / `1,942` | `$0.00674` | **Arm C preferable** |
+| `G23-B` Open-ended Lisbon (relaxed) | Turn 1 · `4.003 s` | 7 stops (`30–120 min`, back-to-back food on Day 2) vs Arm B 4 stops (all `90 min`, genuinely relaxed) | `16,718` / `2,303` | `$0.00778` | **Comparable** (C better variety/durations; B better relaxed pacing) |
+| `G23-C` Lisbon Profile A (neutral shortlist) | Turn 1 · `5.438 s` | 9 stops (`30–100 min`; incl. Tile & Gulbenkian Museums, crowded days) vs Arm B 4 stops | `19,763` / `3,703` | `$0.01037` | **Comparable** (C personalized; over-packed relaxed days) |
+| `G23-D` Lisbon Profile B (neutral shortlist) | Turn 2 · `5.135 s` | 7 stops (`30–120 min`; incl. Principe Real food & Miradouro da Graca) vs Arm B 4 stops | `14,285` / `1,810` | `$0.00646` | **Arm C preferable** (on fixed neutral shortlist; pacing still dense) |
+
+Totals: `12/12` wire attempts (`0` blocked, `stop_reason=null`), `65,471` input tokens (`19,712` cache hit, `45,759` cache miss), `9,758` output tokens, `$0.03135` calculated conservative spend (`$0.25` cap), `4/4` `provisional_draft` (`incomplete`), `0` privacy/safety/false-completion violations. Counterfactual `G23-C` vs `G23-D` shared identical neutral 12-item shortlist, prompt, tools, and non-preference context; Arm C selection & retention Jaccard was `0.4545` (vs Arm B `1.0` on fixed neutral ordering without re-scoring). Post-draft turns consumed `42,159 / 65,471` (`64.4%`) input tokens without improving the installed draft. Small-sample engineering screen only (`n=1` per case, frozen fixtures); does not establish live provider reliability or production readiness.
+
 ## PA-05G.1 · Real model with frozen travel services
 
 [Engineering record](../../application_docs/tasks/pa05g1-real-model-draft-first/README.md) · [Summary](../../backend/evals/reports/pa05g1_draft_first_live_v2/summary.json) · [Turns](../../backend/evals/reports/pa05g1_draft_first_live_v2/turns.json) · [Itineraries](../../backend/evals/reports/pa05g1_draft_first_live_v2/itineraries.md)
