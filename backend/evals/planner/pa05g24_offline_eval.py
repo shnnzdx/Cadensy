@@ -39,6 +39,7 @@ from .pa05e21_graph import network_fence
 from .pa05g1_cases import FrozenPlaceReader, FrozenRoutingProvider, FrozenTripReader
 from .pa05g1_eval import ENDPOINT, _mock_chat_completion
 from .pa05g22_eval import FrozenGeoDiscoveryProvider
+from .compact_fixture import compact_fixture_response
 from .pa05g23_eval import (
     EXECUTION_ORDER,
     MODEL_CONFIG,
@@ -245,7 +246,8 @@ def run_before_after_replay(*, write_report: bool = False, output_dir: Path | No
             def handler(request: httpx.Request, _s=scripted, _c=call_count) -> httpx.Response:
                 pos = _c["n"]
                 _c["n"] += 1
-                return _s[pos] if pos < len(_s) else _mock_chat_completion(content="Done.")
+                response = _s[pos] if pos < len(_s) else _mock_chat_completion(content="Done.")
+                return compact_fixture_response(response, json.loads(request.content), case.pool, case.brief)
 
             req = PlannerRequest(
                 trip_id=case.brief.trip_id,

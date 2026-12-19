@@ -59,6 +59,7 @@ from evals.planner import pa05g24_offline_eval as g24_eval
 from evals.planner.pa05e21_graph import network_fence
 from evals.planner.pa05g1_cases import FrozenPlaceReader, FrozenRoutingProvider, FrozenTripReader
 from evals.planner.pa05g1_eval import ENDPOINT, MODEL_CONFIG, _mock_chat_completion
+from evals.planner.compact_fixture import compact_fixture_response
 from evals.planner.pa05g2_fixtures import build_chicago_pool, build_lisbon_pool
 
 
@@ -535,7 +536,7 @@ def test_p1_bounded_early_termination_actionable_repair_and_sync_async_parity():
     sync_calls = {"n": 0}
     def sync_handler(request: httpx.Request) -> httpx.Response:
         sync_calls["n"] += 1
-        return _mock_chat_completion(tool_calls=[{"id": f"s{sync_calls['n']}", "name": "update_planning_skeleton", "args": clean_args}])
+        return compact_fixture_response(_mock_chat_completion(tool_calls=[{"id": f"s{sync_calls['n']}", "name": "update_planning_skeleton", "args": clean_args}]), json.loads(request.content), chi_pool, brief)
 
     with network_fence():
         with httpx.Client(transport=httpx.MockTransport(sync_handler)) as sclient:
@@ -551,7 +552,7 @@ def test_p1_bounded_early_termination_actionable_repair_and_sync_async_parity():
     async_calls = {"n": 0}
     def async_handler(request: httpx.Request) -> httpx.Response:
         async_calls["n"] += 1
-        return _mock_chat_completion(tool_calls=[{"id": f"a{async_calls['n']}", "name": "update_planning_skeleton", "args": clean_args}])
+        return compact_fixture_response(_mock_chat_completion(tool_calls=[{"id": f"a{async_calls['n']}", "name": "update_planning_skeleton", "args": clean_args}]), json.loads(request.content), chi_pool, brief)
 
     async def _go_async():
         async with httpx.AsyncClient(transport=httpx.MockTransport(async_handler)) as aclient:
@@ -584,9 +585,9 @@ def test_p1_bounded_early_termination_actionable_repair_and_sync_async_parity():
     repair_calls = {"n": 0}
     def repair_handler(request: httpx.Request) -> httpx.Response:
         repair_calls["n"] += 1
-        return _mock_chat_completion(
+        return compact_fixture_response(_mock_chat_completion(
             tool_calls=[{"id": f"rep{repair_calls['n']}", "name": "update_planning_skeleton", "args": conflict_window_args}]
-        )
+        ), json.loads(request.content), chi_pool, brief)
 
     async def _go_repair():
         async with httpx.AsyncClient(transport=httpx.MockTransport(repair_handler)) as aclient:
@@ -730,7 +731,8 @@ def test_p1_early_exit_eligibility_all_four_cases_and_empty_itinerary_sync_async
         def handler(request: httpx.Request) -> httpx.Response:
             idx = n["calls"]
             n["calls"] += 1
-            return scripted[idx] if idx < len(scripted) else _mock_chat_completion(content="Done.")
+            response = scripted[idx] if idx < len(scripted) else _mock_chat_completion(content="Done.")
+            return compact_fixture_response(response, json.loads(request.content), case.pool, case.brief)
         req = PlannerRequest(
             trip_id=case.brief.trip_id, actor_membership_id="m", goal=case.goal,
             requirements=case.requirements, public_requirements=case.requirements,

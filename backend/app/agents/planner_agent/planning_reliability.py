@@ -281,12 +281,15 @@ class ReliabilityObserver:
         # Keep the existing evidence projection while excluding unverified
         # model-supplied candidate names from the grounding keys.
         matches = {}
-        for match in workspace.entity_matches.values():
+        public_keys = {name.casefold() for name in workspace.required_public_entities}
+        for key, match in workspace.entity_matches.items():
             pid = match.matched_place_id
             place = workspace.evidence_by_place_id.get(pid)
             if (match.navigable and place is not None
                     and workspace.evidence_store.is_place_eligible(pid)):
-                matches[place.name] = match
+                # Preserve the authorized request name for required-anchor lookup.
+                # Provider display names may include a leading article.
+                matches[key if key.casefold() in public_keys else place.name] = match
         self.downstream.capture_final_grounding(replace(workspace, entity_matches=matches))
 
 

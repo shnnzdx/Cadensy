@@ -27,6 +27,8 @@ from typing import Any
 from unittest.mock import patch
 
 import httpx
+from .compact_fixture import compact_fixture_response
+from app.agents.planner_agent.semantic_refs import SemanticPlaceRefs
 
 from app.agents.planner_agent import (
     AnonymousMemberPreference,
@@ -167,7 +169,14 @@ def _sanitize_semantic_tool_args(args: Any, guard: ProtectedDataRegistry) -> dic
                 out[key] = [
                     {
                         "day_date": d.get("day_date"),
+                        "day": d.get("day"),
                         "theme": guard.redact(str(d.get("theme") or ""))[:120],
+                        "activities": [
+                            {"id": a.get("id"), "purpose": guard.redact(str(a.get("purpose") or ""))[:160],
+                             "priority": a.get("priority"), "duration": a.get("duration"),
+                             "uncertainty": a.get("uncertainty")}
+                            for a in (d.get("activities") or ()) if isinstance(a, dict)
+                        ],
                         "unfilled_slots": [
                             guard.redact(str(s))[:100]
                             for s in (d.get("unfilled_slots") or ())[:6]
@@ -701,7 +710,8 @@ def _run_arm_b_case(case: G23Case) -> dict[str, Any]:
     def handler(request: httpx.Request) -> httpx.Response:
         pos = idx["n"]
         idx["n"] += 1
-        return scripted[pos] if pos < len(scripted) else _mock_chat_completion(content="Done.")
+        response = scripted[pos] if pos < len(scripted) else _mock_chat_completion(content="Done.")
+        return compact_fixture_response(response, json.loads(request.content), case.pool, case.brief)
 
     req = PlannerRequest(
         trip_id=case.brief.trip_id,
@@ -860,6 +870,7 @@ def _optional_funnel(
     visible_ids = list(case.discovery.visible_ids)
     visible_set = set(visible_ids)
     required_set = {a.place_id for a in case.required_anchors}
+    refs = SemanticPlaceRefs.create([a.place_id for a in case.required_anchors] + visible_ids)
 
     # Selected optional IDs across skeleton calls
     selected_ids: list[str] = []
@@ -869,7 +880,10 @@ def _optional_funnel(
         for ta in rec.get("sanitized_tool_args", ()):
             if ta.get("tool") == "update_planning_skeleton":
                 for d in ta.get("args", {}).get("days", ()):
-                    for pid in d.get("candidate_place_ids", ()):
+                    ids = list(d.get("candidate_place_ids", ())) + [
+                        refs.by_ref.get(a.get("id"), "") for a in d.get("activities", ())
+                    ]
+                    for pid in ids:
                         if pid in visible_set and pid not in required_set and pid not in turn_sel:
                             turn_sel.append(pid)
                         if pid in visible_set and pid not in required_set and pid not in selected_ids:
@@ -1362,7 +1376,8 @@ def run_preflight() -> dict[str, Any]:
             def handler(request: httpx.Request, _s=script, _i=idx) -> httpx.Response:
                 pos = _i["n"]
                 _i["n"] += 1
-                return _s[pos] if pos < len(_s) else _mock_chat_completion(content="Done.")
+                response = _s[pos] if pos < len(_s) else _mock_chat_completion(content="Done.")
+                return compact_fixture_response(response, json.loads(request.content), case.pool, case.brief)
 
             arm_c = _run_arm_c_case(
                 case,

@@ -4,6 +4,49 @@
 
 **G.3.1 merged in [#174](https://github.com/shnnzdx/Cadensy/pull/174).** The offline preflight used real adapters with mocked HTTP responses. It made zero live requests and incurred no provider charges.
 
+## PA-05G.3.3 offline contract
+
+The [G.3.2 summary](../../../backend/evals/reports/pa05g3_2_real_provider_live_v1/summary.json) records 12 candidates per city, six HTTP 200 responses, six attempts at `update_planning_skeleton`, and 2,048 output tokens per response. No valid skeleton installed a draft. The [G.2.3 evidence](../../../backend/evals/reports/pa05g2_3_semantic_selection_live_v2/) used shorter synthetic IDs. Repeated long IDs and redundant fields increase estimated output size. Truncated JSON remains a hypothesis because the historical parse diagnostics are unavailable.
+
+### Contract and measurements
+
+The previous schema sent objectives, ISO dates, candidate IDs, activity intents and candidate decisions. The compact schema sends numbered days, themes, activities, explicit decisions and optional free or unfilled time. Activity IDs, purposes, priorities, self-paced durations, uncertainty and windows expand to the existing canonical inputs. Required anchors remain separate in the context. Omission has no rejection meaning.
+
+[Measurements](../../../backend/evals/reports/pa05g3_3_compact_contract/measurements.json) reconstruct equivalent intents from public G.3.2 IDs, with the Art Institute ID inferred from a recorded geographic group. These are estimated cl100k counts, not recovered responses or provider billing. Context includes the current prompt and reconstructed context. Schema estimates use the converted argument schemas separately. Identifier delta removes quoted IDs from the serialized payload.
+
+| Activities | A full IDs chars / tokens / occurrences / ID delta | B references, old schema | C compact |
+| --- | --- | --- | --- |
+| 4 | 2584 / 924 / 11 / 619 | 1316 / 334 / 11 / 29 | 813 / 225 / 5 / 15 |
+| 6 | 3790 / 1390 / 17 / 985 | 1778 / 452 / 17 / 47 | 1073 / 299 / 7 / 21 |
+| 8 | 5003 / 1858 / 23 / 1349 | 2241 / 572 / 23 / 63 | 1334 / 375 / 9 / 27 |
+| 12 | 7191 / 2714 / 35 / 2004 | 3133 / 807 / 35 / 97 | 1822 / 522 / 13 / 39 |
+
+Estimated context tokens A/B/C are 1876/550/550 and schema tokens 819/819/580. Margins below 2048 for 4, 6, 8 and 12 activities are A 1124/658/190/-666, B 1714/1596/1476/1241 and C 1823/1749/1673/1526. The output ceiling remains 2048.
+
+### Identity and recovery
+
+Run-local references cover approved anchors and registered optional candidates. The complete request resolves before planning mutation. Unknown, discarded, unapproved and canonical-ID inputs are rejected. Routing, evidence and validation retain canonical IDs. Model-facing messages project IDs and geographic labels through the same boundary.
+
+The mocked HTTP recovery test sends a 16,000-character malformed argument with a reported 2048 tokens. The actual second request contains the same tool-call ID, empty argument object and matching error reply requesting compact days and all anchors. The malformed text is absent. Two malformed responses stop after two requests. Sanitized diagnostics retain case, attempt, tool, finish reason, token count, length, parse category and position, eligibility and outcome.
+
+Chicago exact resolution accepts the recorded public name with a leading article under the existing identity rules. The observer previously keyed matches by provider display name, losing the original requested key during anchor lookup. A provider-shaped offline fixture reproduces and verifies the reporting correction. The historical live record cannot establish that this was the sole cause of its missing anchor.
+
+### Three-city offline drafts
+
+These are scripted model and provider responses through the real runtime with long provider-shaped IDs. They establish functional integration only. Times are local and durations are minutes.
+
+| City | Installed stops | Verified legs | Outcome |
+| --- | --- | --- | --- |
+| Chicago | May 15 Art Institute 10:00 (105), Rookery 12:30 (75), Cultural Center 14:30 (75). May 16 Architecture Center 10:00 (90), Millennium Park 12:15 (45), Riverwalk 13:45 (45). | 4 | Provisional, unknown hours and required constraint review |
+| Lisbon | June 12 Mercado da Ribeira 10:00 (60), Miradouro da Graça 11:45 (45). June 13 Alfama 10:00 (75), Bica Steps & Cafe 12:00 (60). | 2 | Provisional, unknown hours |
+| Paris | July 10 Orangerie 10:00 (75), Saint-Germain galleries 12:00 (75), Sainte-Chapelle 14:00 (75). July 11 Orsay 10:00 (75), Palais-Royal 12:00 (45), Marais 13:30 (45). | 4 | Completed in fixture |
+
+The acceptance checks cover reference rejection and atomicity, canonical routing, protected commitments, privacy canaries, genuine unfilled needs, invalid schema, recovery and sync/async parity. All PA-05G tests passed with zero external network attempts. Harness research and evaluation checks passed. Intelligence passed on retry after a timing-sensitive solver assertion on the first run. The separate database-backed PA-04B check was interrupted while waiting for PostgreSQL and is unverified.
+
+### Remaining risks
+
+Real-model adherence and live latency remain unmeasured. Candidate diversity and category concentration need separate evaluation. Opening hours and prices may remain unknown. The changed runner and runtime invalidate the historical frozen manifest. A separately authorized live rerun requires a newly reviewed manifest and explicit authorization. No live requests or production defaults were changed.
+
 ## PA-05G.3.2 one-shot evaluation
 
 On 2026-12-19 the Owner authorized one local run of the [frozen configuration](../../../backend/evals/reports/pa05g3_1_real_provider_preflight_v1/frozen_manifest.json) at merge `e94b040f029d53379920e72f78a7654c2787ac65`. The preflight manifest records the earlier state `NOT_AUTHORIZED`. Preserve it. Only the designated local operator may use the separate authorization once. This page grants no permission to repeat the experiment.
