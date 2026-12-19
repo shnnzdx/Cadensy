@@ -2,6 +2,12 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
+## Current handoff · PA-05G.3.6 evidence
+
+The authorized three-city run at 564fd590e6a1f57fbeafbd9c58af32da0822b4da is consumed. All three installed provisional drafts with 11 verified incoming legs. The [review](../../backend/evals/reports/pa05g3_6_duration_live_v1/review.md) and [analysis](../../backend/evals/reports/pa05g3_6_duration_live_v1/evidence_analysis.md) record latency, unsupported claims, Chicago constraint review and idle-gap bounds.
+
+Prices and opening hours remain unverified. Chicago's public budget cannot be verified from retained prices, and the privacy projection prevents recovery of the exact underlying constraint code. Keep production defaults unchanged. PA-05H has not begun. Further live execution requires fresh Owner authorization.
+
 ## Current handoff · PA-05G.3.5 offline duration resolution
 
 Discovery-enabled planning resolves known, model and conservative category durations before scheduling. Estimates remain editable and independently checked. The [task record](tasks/pa05g3-real-provider-integration.md#pa-05g35-offline-duration-resolution) and [decision](decisions/05e-duration-provenance.md) describe the limits.

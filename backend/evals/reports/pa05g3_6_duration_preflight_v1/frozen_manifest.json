@@ -1,0 +1,76 @@
+{
+  "phase": "PA-05G.3.6",
+  "target_live_dir": "pa05g3_6_duration_live_v1",
+  "runtime_source_sha256": "a0c6f2146ccff1e0d1f491f609b581f5b080d82f692caf0bdf9c00c2ac0be52d",
+  "evaluation_source_sha256": "168c5b51e3fa5e6abb27df3120079f69f020bdc05f14d34fce1ce2cfff93bc83",
+  "execution_order": [
+    "G31-A",
+    "G31-B",
+    "G31-C"
+  ],
+  "model_config": {
+    "model": "deepseek-flash",
+    "endpoint": "https://api.deepseek.com",
+    "thinking": "disabled",
+    "temperature": 0.2,
+    "max_output_tokens": 2048,
+    "max_primary_model_calls_per_case": 3,
+    "max_total_primary_model_calls": 9,
+    "max_aggregate_spend_usd": 0.2,
+    "automatic_retries": 0,
+    "failover_enabled": false,
+    "parallel_cases": false,
+    "per_request_timeout_s": 45.0,
+    "per_case_deadline_s": 120.0,
+    "max_tool_calls_per_case": 12,
+    "graph_recursion_limit": 120,
+    "summary_model_enabled": false,
+    "summarization_enabled": false
+  },
+  "runtime_options": {
+    "exact_lookup_enabled": true,
+    "planning_reliability_enabled": true,
+    "controlled_draft_enabled": true,
+    "evidence_planning_enabled": true,
+    "semantic_repair_enabled": true,
+    "candidate_discovery_enabled": true,
+    "enable_summarization": false
+  },
+  "live_budget": {
+    "max_main_model_calls_per_case": 3,
+    "max_total_main_model_calls": 9,
+    "max_geocoding_http_per_case": 4,
+    "max_total_geocoding_http": 12,
+    "max_places_http_per_case": 7,
+    "max_total_places_http": 21,
+    "max_place_details_http_per_case": 2,
+    "max_total_place_details_http": 6,
+    "max_routing_http_per_case": 8,
+    "max_total_routing_http": 24,
+    "max_total_external_attempts_per_case": 21,
+    "max_total_external_attempts": 63,
+    "provider_request_timeout_s": 20.0,
+    "model_request_timeout_s": 45.0,
+    "per_case_wall_clock_s": 120.0,
+    "max_aggregate_model_spend_usd": 0.2,
+    "automatic_retries": 0,
+    "web_search_enabled": false,
+    "web_extract_enabled": false
+  },
+  "pricing_reference": {
+    "uncached_input": 0.3,
+    "output": 1.2,
+    "reference_url": "https://api-docs.deepseek.com/quick_start/pricing/",
+    "cache_discount_relied_upon": false
+  },
+  "case_fingerprints_sha256": {
+    "G31-A": "5609e706f628e707e993694fbb84895e93194efc7f793e6f0312a017a1f57334",
+    "G31-B": "225e1e64f161f356bb76669ee9f1d69df1b93c40f9758da5e689ae5c1328cbc3",
+    "G31-C": "1a294b094d5d0a3b7e0290ef880464b62c4f5ccc98fa828d6fd2ff684cd51e91"
+  },
+  "state": "PREFLIGHT_ONLY",
+  "live_started": false,
+  "authorization": "SEPARATE_OWNER_FLAG_REQUIRED",
+  "git_head_at_preflight": "b6adffc531b9e4c94da93dd3c9632a1b0880ee8b",
+  "config_digest_sha256": "ffa631aec570eb9967c0ed667028b6dbd400c9a6a901318042c0e781f54594aa"
+}

@@ -1,0 +1,568 @@
+{
+  "phase": "PA-05G.3.6",
+  "mode": "OFFLINE_MOCK_PREFLIGHT",
+  "external_network_attempts": 0,
+  "stop_reason": null,
+  "cases": {
+    "G31-A": {
+      "draft_activities": 6,
+      "required_anchors_preserved": true,
+      "verified_route_legs": 4,
+      "duration_progression": {
+        "model_duration_count": 6,
+        "trusted_duration_count": 0,
+        "category_duration_count": 0,
+        "unresolved_duration_count": 0,
+        "model_intent_estimates": 6,
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "eligible": 2,
+            "placed": 0,
+            "supported": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 2,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "semantic_intent_updated",
+            "turn": 1,
+            "intents": 6,
+            "estimates": 6,
+            "uncertain": 6
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 6,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {
+              "model_estimate": 6
+            }
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 1,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 1,
+            "valid": false,
+            "reason": "initial_candidate",
+            "origin": "program"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "reason": "required_hours_missing",
+            "gap_kind": "opening_hours"
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "status": "research_unavailable",
+            "gap_kind": "opening_hours"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "reason": "required_hours_missing",
+            "gap_kind": "opening_hours"
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "status": "blocked",
+            "gap_kind": "opening_hours"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "reason": "required_price_missing",
+            "gap_kind": "price"
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "status": "research_unavailable",
+            "gap_kind": "price"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "reason": "required_price_missing",
+            "gap_kind": "price"
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "status": "blocked",
+            "gap_kind": "price"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 6,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {
+              "model_estimate": 6
+            }
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "revalidation",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 1,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 1,
+            "valid": false,
+            "reason": "better_task_coverage",
+            "origin": "program"
+          }
+        ]
+      },
+      "privacy_violations": 0
+    },
+    "G31-B": {
+      "draft_activities": 4,
+      "required_anchors_preserved": true,
+      "verified_route_legs": 2,
+      "duration_progression": {
+        "model_duration_count": 4,
+        "trusted_duration_count": 0,
+        "category_duration_count": 0,
+        "unresolved_duration_count": 0,
+        "model_intent_estimates": 4,
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "eligible": 0,
+            "placed": 0,
+            "supported": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "semantic_intent_updated",
+            "turn": 1,
+            "intents": 4,
+            "estimates": 4,
+            "uncertain": 4
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "eligible": 4,
+            "placed": 4,
+            "supported": 4,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {
+              "model_estimate": 4
+            }
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 1,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 1,
+            "valid": false,
+            "reason": "initial_candidate",
+            "origin": "program"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "eligible": 4,
+            "placed": 4,
+            "supported": 4,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {
+              "model_estimate": 4
+            }
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "revalidation",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 1,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 1,
+            "valid": false,
+            "reason": "better_task_coverage",
+            "origin": "program"
+          }
+        ]
+      },
+      "privacy_violations": 0
+    },
+    "G31-C": {
+      "draft_activities": 6,
+      "required_anchors_preserved": true,
+      "verified_route_legs": 4,
+      "duration_progression": {
+        "model_duration_count": 6,
+        "trusted_duration_count": 0,
+        "category_duration_count": 0,
+        "unresolved_duration_count": 0,
+        "model_intent_estimates": 6,
+        "events": [
+          {
+            "kind": "readiness",
+            "turn": 0,
+            "eligible": 0,
+            "placed": 0,
+            "supported": 0,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {}
+          },
+          {
+            "kind": "deferred",
+            "turn": 0,
+            "reason": "placement_or_entity_missing"
+          },
+          {
+            "kind": "semantic_intent_updated",
+            "turn": 1,
+            "intents": 6,
+            "estimates": 6,
+            "uncertain": 6
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 6,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {
+              "model_estimate": 6
+            }
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 1,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 1,
+            "valid": false,
+            "reason": "initial_candidate",
+            "origin": "program"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "necessary_gap",
+            "turn": 1,
+            "reason": "adjacent_route_missing",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "research_result",
+            "turn": 1,
+            "status": "resolved",
+            "gap_kind": "route"
+          },
+          {
+            "kind": "readiness",
+            "turn": 1,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 6,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {
+              "model_estimate": 6
+            }
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "revalidation",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "draft_attempt",
+            "turn": 1,
+            "origin": "program"
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": false
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": true
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 1,
+            "valid": true
+          },
+          {
+            "kind": "draft_installed",
+            "turn": 1,
+            "valid": true,
+            "reason": "better_task_coverage",
+            "origin": "program"
+          },
+          {
+            "kind": "readiness",
+            "turn": 2,
+            "eligible": 6,
+            "placed": 6,
+            "supported": 6,
+            "missing_duration": 0,
+            "missing_fixed": 0,
+            "missing_placement": 0,
+            "duration_sources": {
+              "model_estimate": 6
+            }
+          },
+          {
+            "kind": "validation_executed",
+            "turn": 2,
+            "valid": true
+          },
+          {
+            "kind": "revalidation",
+            "turn": 2,
+            "valid": true
+          }
+        ]
+      },
+      "privacy_violations": 0
+    }
+  }
+}

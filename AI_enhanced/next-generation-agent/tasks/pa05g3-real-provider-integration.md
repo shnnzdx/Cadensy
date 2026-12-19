@@ -191,3 +191,16 @@ The Geoapify conversion retains structured categories in tags. Supported subtype
 The [before trace](../../../backend/evals/reports/pa05g35_final_turn_before.json) and [offline hardening evidence](../../../backend/evals/reports/pa05g35_final_turn_after.json) capture the three-turn progression, category matrix and serialized guidance. Run `python -m evals.planner.pa05g35_final_turn` from the backend directory to regenerate the latter with mocked HTTP. The shared observer now records allowlisted subtypes, duration sources, readiness and repair events.
 
 The simulated estimates demonstrate progression only. Repeated 09:00, 14:00 and 18:30 starts and apparent idle gaps remain a future product-quality observation. No scheduling objective was changed. No live experiment was run or authorized.
+## PA-05G.3.6 live duration revalidation
+
+The Owner authorized one sequential three-city run on 2026-12-19. The [frozen preflight](../../../backend/evals/reports/pa05g3_6_duration_preflight_v1/frozen_manifest.json) retained the G.3.4 model, budgets, cases and runtime options. Execution used commit `564fd590e6a1f57fbeafbd9c58af32da0822b4da`. The [live review](../../../backend/evals/reports/pa05g3_6_duration_live_v1/review.md) links the retained one-shot marker, sanitized summary and itineraries.
+
+All three cases installed provisional drafts. The model supplied 21 duration recommendations and 17 activities were scheduled. All 11 scheduled route legs were verified. Independent validation retained unknown opening hours and a Chicago constraint review. The duration repair opportunity was not needed in this run.
+
+The run used 7 model calls and 31 provider requests. Conservative model cost was USD 0.0135894. No privacy violations or blocked requests were recorded. Provider credit charges remain unmeasured. Further live execution requires separate authorization.
+
+### G.3.6 evidence delivery
+
+The [full daily itineraries](../../../backend/evals/reports/pa05g3_6_duration_live_v1/itineraries.md) and [evidence analysis](../../../backend/evals/reports/pa05g3_6_duration_live_v1/evidence_analysis.md) retain the observed durations, incoming walks, unknown facts, latency and gap bounds. Chicago's projected required-constraint review includes an unverified public budget ceiling. The original constraint code was not retained.
+
+The frozen manifest and one-shot marker remain unchanged. All three drafts are provisional. Model claims about prices and proximity need independent verification. Production behavior is unchanged, the live authorization is consumed, and PA-05H remains deferred.
