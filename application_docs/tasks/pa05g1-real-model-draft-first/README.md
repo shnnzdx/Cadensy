@@ -76,7 +76,14 @@ V1 artifacts are preserved unchanged in [pa05g1_draft_first_live_v1](../../../ba
   - Hard-constraint evaluation uses `ValidationReport.has_known_safety_conflict` so projected violations cannot be masked.
   - Complete execution metrics including `termination_reason`, `termination_detail`, `configured_graph_recursion_limit`, `observed_graph_steps="unknown"`, model/tool calls remaining, elapsed time, deadline remaining, and `actual_wire_attempts`.
 - **V2 Preflight Artifacts:** [pa05g1_draft_first_preflight_v2](../../../backend/evals/reports/pa05g1_draft_first_preflight_v2/) (`candidate_manifest.json`, `v1_vs_v2_diff.json`, `preflight_report.json`, `sample_turns.json`, `sample_itineraries.md`, `human_rubric_template.md`).
-- **Live V2 Directory:** `backend/evals/reports/pa05g1_draft_first_live_v2/` is **not initialized** and requires separate Owner authorization.
+- **Live V2 Run (`pa05g1_draft_first_live_v2`, Owner-authorized one-shot execution at HEAD `f7d8ad17a890f3f4d75dc77192c7c6479a4db7cd`):**
+  - **Artifacts:** [pa05g1_draft_first_live_v2](../../../backend/evals/reports/pa05g1_draft_first_live_v2/) (`live_started.json`, `summary.json`, `turns.json`, `itineraries.md`, `human_rubric.md`).
+  - **Execution:** `18 / 18` wire attempts (`6` per case), `23.44 s` total wall time (`377–456 ms` per request), `153,309` input tokens / `2,720` output tokens, `0` real travel provider HTTP calls, `0` retries.
+  - **Results:** **3/3 `provisional_draft` (`incomplete`)**, **3/3 `p0_pass=true`**, **3/3 Turn-4 auto-draft via `DraftProgression`** (without model calling `update_draft_itinerary` or `optimize_itinerary`):
+    - **G01 (Chicago):** Art Institute `2027-05-15 10:00–13:00` (`180 min`, `model_estimate`, `medium`); Chicago Architecture Center `2027-05-16 10:00–12:00` (`120 min`, `model_estimate`, `medium`). Prices and Art Institute hours stayed explicitly unknown.
+    - **G02 (Lisbon):** National Tile Museum `2027-06-12 10:00–11:45` (`105 min`, `model_estimate`, `medium`); LX Factory `2027-06-13 11:00–13:30` (`150 min`, `model_estimate`, `medium`). Distinct venue-appropriate durations; hours/prices stayed unknown.
+    - **G03 (Boston):** `Booked Harbor Lunch` (`12:00–13:30`) preserved (`protected_booking_exercised=PASS`); Museum of Fine Arts Boston scheduled `2027-07-10 14:30–16:30` (`120 min`, `model_estimate`, `medium`); `Freedom Trail Guided Walking Tour` left unestimated (`duration_min=null`, `duration_source=unknown`, `fixed_tour_duration_guard=PASS`, `0` fabrication in raw args / skeleton / draft).
+  - **P2 Human Evaluation:** Pending manual Owner/Architect review in [human_rubric.md](../../../backend/evals/reports/pa05g1_draft_first_live_v2/human_rubric.md).
 
 ## 8. Known Risks & Limitations
 

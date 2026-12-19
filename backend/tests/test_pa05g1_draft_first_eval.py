@@ -114,7 +114,10 @@ def test_v2_manifest_frozen_comparability_and_live_v2_untouched():
     assert frozen["authorization"] == "NOT_AUTHORIZED"
     assert frozen["live_started"] is False
     assert frozen["budget_limits"]["configured_graph_recursion_limit"] == 120
-    assert not ev.LIVE_DIR.exists()
+    # One-shot live V2 run is completed and permanently locked against re-execution
+    assert (ev.LIVE_DIR / "live_started.json").exists()
+    with pytest.raises(FileExistsError):
+        ev.execute_live(owner_authorized=True, api_key="offline-placeholder")
 
     diff = ev.compare_v1_v2_manifests()
     assert diff["all_planning_invariants_preserved"] is True
@@ -393,7 +396,7 @@ def test_v2_preflight_end_to_end_and_artifacts(tmp_path):
     assert report["real_provider_http"] == 0
     assert report["external_connection_attempts"] == 0
     assert report["paid_cost"] == 0
-    assert report["live_v2_dir_initialized"] is False
+    assert report["live_v2_dir_initialized"] == ev.LIVE_DIR.exists()
     assert report["v1_vs_v2_comparability"]["all_planning_invariants_preserved"] is True
     assert (tmp_path / "v1_vs_v2_diff.json").exists()
     assert (tmp_path / "candidate_manifest.json").exists()
