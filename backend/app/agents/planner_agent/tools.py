@@ -70,6 +70,7 @@ from .cost_model import aggregate_cost_intervals
 from .effective_facts import reproject_draft_with_effective_facts, resolve_effective_activity_facts
 from .entity_resolution import resolve_web_candidate_to_places
 from .evidence import EvidenceStore
+from .semantic_refs import SemanticPlaceRefs
 from .router import AdaptiveResearchRouter
 from .security import (
     ProtectedDataRegistry,
@@ -119,6 +120,7 @@ class PlanningWorkspace:
     entity_matches: dict[str, PlaceEntityMatch] = field(default_factory=dict)
     required_public_entities: dict[str, str] = field(default_factory=dict)
     discovery_shortlist_ids: frozenset[str] | None = None
+    semantic_place_refs: SemanticPlaceRefs | None = None
     last_discovery_result: Any = None
     draft_itinerary: DraftItinerary | None = None
     planning_skeleton: PlanningSkeleton | None = None
@@ -147,6 +149,7 @@ class PlanningWorkspace:
     snapshot_stale_reason: str | None = None
     invalid_tool_recovery_attempts: int = 0
     invalid_tool_call_unrecovered: bool = False
+    invalid_tool_diagnostics: list[dict[str, Any]] = field(default_factory=list)
     _commit_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def commit_if_active(
@@ -540,6 +543,77 @@ class DiscoverySemanticSkeletonArgs(SemanticSkeletonArgs):
     days: list[DiscoverySemanticDayInput] = Field(default_factory=list)
 
 
+class CompactActivity(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    id: str = Field(description="Run-local P reference from the authorized candidate context.")
+    purpose: str = Field(min_length=1, max_length=160)
+    priority: int = Field(default=2, ge=0, le=3, strict=True)
+    duration: int | None = Field(default=None, ge=15, le=480, strict=True,
+        description="Editable self-paced minutes. Omit for unknown fixed durations.")
+    uncertainty: Literal["low", "medium", "high"] = "high"
+    window: tuple[float, float] | None = Field(default=None, description="Optional local hour bounds.")
+
+    @model_validator(mode="after")
+    def check_window(self):
+        if self.window is not None and not (0 <= self.window[0] < self.window[1] <= 24):
+            raise ValueError("Invalid preferred window")
+        return self
+
+
+class CompactDay(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    day: int = Field(ge=1, le=30, description="One-based index into the trip dates.")
+    theme: str = Field(default="", max_length=100)
+    activities: list[CompactActivity] = Field(default_factory=list, max_length=30)
+    free: list[IntentionalFreeTimeInput] = Field(default_factory=list, max_length=6)
+    unfilled: list[str] = Field(default_factory=list, description="Genuine unresolved needs only.")
+
+
+class CompactDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    status: Literal["shortlisted", "discarded"]
+
+
+class CompactSemanticArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    days: list[CompactDay] = Field(default_factory=list, max_length=30)
+    decisions: list[CompactDecision] = Field(default_factory=list, max_length=30,
+        description="Optional explicit backup or rejection decisions. Omission is not rejection.")
+    reconcile_model_notes: bool = False
+
+
+def expand_compact_semantics(args: CompactSemanticArgs, workspace: PlanningWorkspace, brief):
+    """Resolve the entire request before any planning state is changed."""
+    refs = workspace.semantic_place_refs
+    if refs is None:
+        raise ValueError("PLACE_REFERENCES_UNAVAILABLE")
+    if args.reconcile_model_notes and (args.days or args.decisions):
+        raise ValueError("RECONCILE_MUST_BE_SEPARATE")
+    days = []
+    for day in args.days:
+        if day.day > len(brief.planned_dates):
+            raise ValueError("INVALID_PLANNING_DAY")
+        intents = []
+        for activity in day.activities:
+            pid = refs.resolve(activity.id, workspace)
+            intents.append(ActivityIntentInput(
+                place_id=pid, purpose=activity.purpose, priority=activity.priority,
+                estimated_duration_min=activity.duration, uncertainty=activity.uncertainty,
+                preferred_start_hour=activity.window[0] if activity.window else None,
+                preferred_end_hour=activity.window[1] if activity.window else None))
+        days.append(DiscoverySemanticDayInput(
+            day_date=brief.planned_dates[day.day - 1].isoformat(), theme=day.theme,
+            candidate_place_ids=[i.place_id for i in intents], activity_intents=intents,
+            intentional_free_time=day.free, unfilled_slots=day.unfilled))
+    decisions = [CandidateDecisionInput(place_id=refs.resolve(d.id, workspace), status=d.status)
+                 for d in args.decisions]
+    if any(d.status == "discarded" and any(d.place_id in day.candidate_place_ids for day in days)
+           for d in decisions):
+        raise ValueError("DISCARDED_ACTIVITY")
+    return days, decisions
+
+
 class SubmitOutcomeArgs(BaseModel):
     status: Literal["completed", "needs_clarification", "infeasible", "incomplete"] = Field(
         description=(
@@ -716,8 +790,16 @@ def build_planner_tools(
 
     @tool(
         "update_planning_skeleton",
+        description=(
+            "Record semantic days using one-based day numbers and run-local P references. "
+            "Each activity has id and purpose, with optional priority, duration, uncertainty and window. "
+            "Use decisions only for explicit backups or rejections. Use free for intentional open time "
+            "and unfilled for genuine gaps. Set reconcile_model_notes alone to review stale notes."
+            if candidate_discovery_enabled and getattr(router, "draft_progression", None) is not None
+            else None
+        ),
         args_schema=(
-            DiscoverySemanticSkeletonArgs
+            CompactSemanticArgs
             if candidate_discovery_enabled and getattr(router, "draft_progression", None) is not None
             else (
                 SemanticSkeletonArgs
@@ -727,12 +809,13 @@ def build_planner_tools(
         ),
     )
     def update_planning_skeleton(
-        objectives: list[str],
+        objectives: list[str] | None = None,
         days: list[PlanningDayInput] | None = None,
         required_experiences: list[str] | None = None,
         outstanding_blockers: list[str] | None = None,
         candidate_decisions: list[CandidateDecisionInput] | None = None,
         reconcile_model_notes: bool = False,
+        decisions: list[CompactDecision] | None = None,
     ) -> dict[str, Any]:
         """Record revisable intent. Start with {"objectives":["Plan the trip"]}.
         Add dates with day_date and discovered candidate_place_ids only after search.
@@ -741,6 +824,20 @@ def build_planner_tools(
         """
         workspace.tool_call_names.append("update_planning_skeleton")
         brief = _ensure_brief()
+        if candidate_discovery_enabled and getattr(router, "draft_progression", None) is not None:
+            try:
+                if objectives is not None or required_experiences or outstanding_blockers or candidate_decisions:
+                    raise ValueError("LEGACY_FIELDS_NOT_ALLOWED")
+                compact = CompactSemanticArgs.model_validate({
+                    "days": days or [], "decisions": decisions or [],
+                    "reconcile_model_notes": reconcile_model_notes,
+                })
+                days, candidate_decisions = expand_compact_semantics(compact, workspace, brief)
+            except ValueError:
+                return {"status": "rejected", "code": "INVALID_COMPACT_SEMANTICS",
+                        "next_action": "Use only authorized P references and compact days."}
+            objectives = ["Plan the requested trip"]
+        objectives = objectives or []
         if reconcile_model_notes:
             from .completion import evaluate_requirements
             from .contracts import ConstraintEvaluationStatus

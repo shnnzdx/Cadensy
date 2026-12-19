@@ -2,6 +2,12 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
+## Current handoff · PA-05G.3.3 offline contract
+
+Discovery-enabled semantic planning now uses run-local place references and compact days. The existing scheduling and validation contracts remain canonical. Offline HTTP tests installed editable drafts in all three cities and verified bounded invalid-argument recovery. See the [task record](tasks/pa05g3-real-provider-integration.md#pa-05g33-offline-contract) and [decision](decisions/05d-compact-semantic-contract.md).
+
+The G.3.2 authorization remains consumed. No live rerun or production activation is authorized. Keep `candidate_discovery_enabled=False` in production. A future live evaluation needs separate Owner authorization and a newly reviewed frozen manifest.
+
 ## Current handoff · PA-05G.3.2 live closeout
 
 The single authorized run at `8bc9549f8bcf2cc5e42ae2954b11de017708f648` consumed the authorization. The [live evidence](../../backend/evals/reports/pa05g3_2_real_provider_live_v1/summary.json) records discovery in all three cities, zero installed drafts and `invalid_tool_call_unrecovered` for each. The one-shot marker is preserved. Do not rerun.

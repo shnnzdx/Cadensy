@@ -559,6 +559,7 @@ class G3WorkspaceObserver(TurnObserver):
 
     def capture_final_grounding(self, workspace: Any) -> None:
         super().capture_final_grounding(workspace)
+        self.invalid_tool_diagnostics = list(getattr(workspace, "invalid_tool_diagnostics", ()))
         reg = getattr(workspace, "protected_registry", None)
 
         def _pub(name: str) -> str:
@@ -1339,7 +1340,39 @@ def make_dynamic_deepseek_mock_transport(
         body_text = body_bytes.decode("utf-8", errors="ignore")
         if call_idx == 1:
             ctx = _extract_authorized_context_from_llm_body(body_bytes)
-            sk_args = _build_dynamic_semantic_skeleton_from_context(ctx)
+            # Keep this deterministic fixture's historical ordering independent of
+            # run-local reference numbering. Only exposed rows can be selected.
+            import copy
+            fixture_ids = {
+                p["properties"]["name"]: "geoapify:" + p["properties"]["place_id"]
+                for p in scenario.place_features
+            }
+            for rows in scenario.exact_rows_by_query.values():
+                fixture_ids.update({p["name"]: "geoapify:" + p["place_id"] for p in rows})
+            fixture_ctx = copy.deepcopy(ctx)
+            ref_to_id = {
+                p["place_id"]: fixture_ids[p["name"]]
+                for p in (*ctx.get("required_anchors", ()), *ctx.get("optional_shortlist", ()))
+                if p["name"] in fixture_ids
+            }
+            for p in (*fixture_ctx.get("required_anchors", ()), *fixture_ctx.get("optional_shortlist", ())):
+                p["place_id"] = ref_to_id[p["place_id"]]
+                group = p.get("geo_group", "")
+                if group.startswith("near:"):
+                    p["geo_group"] = "near:" + ref_to_id.get(group[5:], group[5:])
+            sk_args = _build_dynamic_semantic_skeleton_from_context(fixture_ctx)
+            id_to_ref = {pid: ref for ref, pid in ref_to_id.items()}
+            sk_args = {
+                "days": [
+                    {"day": i, "theme": d["theme"], "activities": [
+                        {"id": id_to_ref[a["place_id"]], "purpose": a["purpose"], "priority": a["priority"],
+                         "duration": a.get("estimated_duration_min"), "uncertainty": a["uncertainty"],
+                         "window": [a["preferred_start_hour"], a["preferred_end_hour"]]}
+                        for a in d["activity_intents"]
+                    ], "free": d["intentional_free_time"]}
+                    for i, d in enumerate(sk_args["days"], 1)
+                ],
+            }
             resp = _mock_chat_completion(
                 tool_calls=[{"id": f"{scenario.case_id}_t1", "name": "update_planning_skeleton", "args": sk_args}]
             )
@@ -1482,6 +1515,9 @@ def _build_sanitized_case_evidence(
         "omitted_shortlist_ids": omitted_shortlist_ids,
         "omitted_optional_reasons": omitted_for_pace,
         "semantic_activity_intents": observer.semantic_activity_intents,
+        "invalid_tool_diagnostics": [
+            {"case_id": scenario.case_id, **d} for d in getattr(observer, "invalid_tool_diagnostics", ())
+        ],
         "semantic_decisions": {
             "selected_ids": selected_ids,
             "unexposed_ids_selected": unexposed_selected,

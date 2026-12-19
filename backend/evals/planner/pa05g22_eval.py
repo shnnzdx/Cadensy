@@ -39,6 +39,7 @@ from app.agents.planner_agent.candidate_quality import classify_result
 from app.agents.planner_agent.context_management import estimate_text_tokens
 from app.agents.planner_agent.contracts import ActivityIntent, GoalRequirement
 from .pa05g1_cases import FrozenPlaceReader, FrozenRoutingProvider, FrozenTripReader
+from .compact_fixture import compact_fixture_response, reference_map
 from .pa05g1_eval import ENDPOINT, MODEL_CONFIG, _mock_chat_completion
 from .pa05g2_fixtures import (
     FrozenDiscoveryRetriever,
@@ -134,7 +135,8 @@ def _run_scripted_arm_c(
         idx["n"] += 1
         if i < len(scripted_responses):
             item = scripted_responses[i]
-            return item() if callable(item) else item
+            response = item() if callable(item) else item
+            return compact_fixture_response(response, body, pool, brief) if candidate_discovery_enabled else response
         return _mock_chat_completion(content="Provisional draft ready for traveler review.")
 
     req = PlannerRequest(
@@ -366,7 +368,8 @@ def run_comparison(*, write_report: bool = False, output_dir: Path | None = None
         ],
     )
     c1_ctx = _extract_shortlist_from_request(arm_c_c1["captured_requests"][0])
-    c1_exposed_ids = [x["place_id"] for x in c1_ctx.get("optional_shortlist", ())]
+    c1_refs = reference_map(arm_c_c1["captured_requests"][0], chi_pool)
+    c1_exposed_ids = [c1_refs[x["place_id"]] for x in c1_ctx.get("optional_shortlist", ())]
     assert c1_exposed_ids == list(disc_c1.visible_ids)
 
     chi_req_ids = {a.place_id for a in chi_anchors}
@@ -445,7 +448,8 @@ def run_comparison(*, write_report: bool = False, output_dir: Path | None = None
         ],
     )
     c2_ctx = _extract_shortlist_from_request(arm_c_c2["captured_requests"][0])
-    assert [x["place_id"] for x in c2_ctx.get("optional_shortlist", ())] == list(disc_c2.visible_ids)
+    c2_refs = reference_map(arm_c_c2["captured_requests"][0], lis_pool)
+    assert [c2_refs[x["place_id"]] for x in c2_ctx.get("optional_shortlist", ())] == list(disc_c2.visible_ids)
 
     itinerary_md_parts.append(_format_draft_table("Case 2 (Lisbon) — Arm B Deterministic (DraftProgression)", arm_b_c2["result"].draft_itinerary, set()))
     itinerary_md_parts.append(_format_draft_table("Case 2 (Lisbon) — Scripted Arm C Semantic Runtime", arm_c_c2["result"].draft_itinerary, set()))
@@ -607,7 +611,7 @@ def run_comparison(*, write_report: bool = False, output_dir: Path | None = None
                 "arm_c_semantic_selection_args": c1_skeleton_args,
             },
             "Case2_Lisbon": {
-                "identical_shortlist_exposure": [x["place_id"] for x in c2_ctx.get("optional_shortlist", ())] == list(disc_c2.visible_ids),
+                "identical_shortlist_exposure": [c2_refs[x["place_id"]] for x in c2_ctx.get("optional_shortlist", ())] == list(disc_c2.visible_ids),
                 "arm_b_execution_path": "DraftProgression_controlled_runtime",
                 "arm_b_retained_ids": _retained(arm_b_c2["result"].draft_itinerary),
                 "arm_b_result_tier": classify_result(arm_b_c2["result"]),

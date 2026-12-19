@@ -277,9 +277,8 @@ def test_case4_safety_guards_unapproved_id_fixed_tour_protected_commitment_and_e
         for m in out["captured_requests"][-1]["messages"]
         if m.get("role") == "tool"
     ]
-    assert "error" in tool_msgs_c4[0]
     assert tool_msgs_c4[0]["status"] == "rejected"
-    assert tool_msgs_c4[0]["code"] == "UNDISCOVERED_PLACE"
+    assert tool_msgs_c4[0]["code"] == "INVALID_COMPACT_SEMANTICS"
     scheduled_ids = {a.place_id for d in res.draft_itinerary.days for a in d.activities}
     assert {"chi:art_institute", "chi:arch_center"} <= scheduled_ids
     # Fixed tour with unknown duration NEVER scheduled in final draft

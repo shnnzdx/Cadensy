@@ -359,8 +359,20 @@ def test_p1_intentional_free_interval_vs_free_day_edge_case():
     }
 
     def _run_seq(args_list: list[dict]):
+        from app.agents.planner_agent.semantic_refs import SemanticPlaceRefs
+        refs = SemanticPlaceRefs.create(c.place_id for c in case.discovery.shortlist)
+        by_id = {pid: ref for ref, pid in refs.by_ref.items()}
+        def compact(a):
+            return {
+                "days": [{"day": case.brief.planned_dates.index(date.fromisoformat(d["day_date"])) + 1,
+                    "theme": d.get("theme", ""),
+                    "activities": [{"id": by_id[i["place_id"]], "purpose": i["purpose"],
+                        "priority": i["priority"], "duration": i.get("estimated_duration_min"),
+                        "uncertainty": i["uncertainty"]} for i in d.get("activity_intents", ())],
+                    "free": d.get("intentional_free_time", [])} for d in a["days"]]
+            }
         scripted = [
-            _mock_chat_completion(tool_calls=[{"id": f"fd{i}", "name": "update_planning_skeleton", "args": a}])
+            _mock_chat_completion(tool_calls=[{"id": f"fd{i}", "name": "update_planning_skeleton", "args": compact(a)}])
             for i, a in enumerate(args_list, 1)
         ]
         n = {"calls": 0}

@@ -14,6 +14,7 @@ These architecture decision records (ADRs) explain the choices that still shape 
 | PA-05E/F | [When is an incomplete draft useful?](05a-editable-drafts.md) | Opt-in draft path |
 | PA-05 through G.1.1 | [How did we distinguish a model failure from a graph limit?](05b-evaluation.md) | Observed and hardened |
 | PA-05G.2 | [Who should choose additional experiences?](05c-discovery.md) | Implemented behind an opt-in flag |
+| PA-05G.3.3 | [How should the model identify places?](05d-compact-semantic-contract.md) | Implemented for discovery planning |
 
 ## How to explain a decision
 

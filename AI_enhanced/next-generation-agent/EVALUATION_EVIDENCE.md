@@ -1,5 +1,11 @@
 # Planner evaluation evidence index
 
+## PA-05G.3.3 · Offline compact semantic contract
+
+[Task record](tasks/pa05g3-real-provider-integration.md#pa-05g33-offline-contract) · [Estimated contract comparison](../../backend/evals/reports/pa05g3_3_compact_contract/measurements.json) · [Reconstruction script](../../backend/evals/planner/pa05g33_contract_measurement.py) · [Runtime acceptance tests](../../backend/tests/test_pa05g33_compact_semantics.py)
+
+Mocked HTTP verifies draft installation, canonical routing, privacy and bounded recovery. Token estimates describe reconstructed payloads and cannot establish live model adherence or historical billing. The G.3.2 evidence remains unchanged.
+
 ## PA-05G.3.2 · One-shot live evaluation
 
 The [three-city review](tasks/pa05g3-real-provider-integration.md#pa-05g32-live-closeout) links the [live summary](../../backend/evals/reports/pa05g3_2_real_provider_live_v1/summary.json), [itineraries](../../backend/evals/reports/pa05g3_2_real_provider_live_v1/itineraries.md) and [one-shot marker](../../backend/evals/reports/pa05g3_2_real_provider_live_v1/live_started.json). All three cases ended incomplete with no installed draft. The run used 25 external attempts and $0.0279015 conservative model cost. The authorization is consumed. The offline preflight below used different provider and model responses and cannot establish a causal comparison.
