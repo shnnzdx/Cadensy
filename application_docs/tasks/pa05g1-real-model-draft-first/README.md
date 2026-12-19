@@ -43,15 +43,11 @@ Implemented in [pa05g1_eval.py](../../../backend/evals/planner/pa05g1_eval.py):
 
 ## 5. Offline Preflight Artifacts (Zero Paid Calls)
 
-Stored exclusively under [pa05g1_draft_first_preflight_v1](../../../backend/evals/reports/pa05g1_draft_first_preflight_v1/):
+Immutable historical V1 candidate manifest is preserved under [pa05g1_draft_first_preflight_v1](../../../backend/evals/reports/pa05g1_draft_first_preflight_v1/):
 
 - [candidate_manifest.json](../../../backend/evals/reports/pa05g1_draft_first_preflight_v1/candidate_manifest.json) (`state=PREFLIGHT_ONLY`, `authorization=NOT_AUTHORIZED`, `live_started=false`)
-- [preflight_report.json](../../../backend/evals/reports/pa05g1_draft_first_preflight_v1/preflight_report.json) (`real_llm_calls=0`, `real_provider_http=0`, `external_connection_attempts=0`, `paid_cost=0`)
-- [sample_turns.json](../../../backend/evals/reports/pa05g1_draft_first_preflight_v1/sample_turns.json) (sanitized per-turn observability records)
-- [sample_itineraries.md](../../../backend/evals/reports/pa05g1_draft_first_preflight_v1/sample_itineraries.md) (Architect-readable itinerary tables)
-- [human_rubric_template.md](../../../backend/evals/reports/pa05g1_draft_first_preflight_v1/human_rubric_template.md) (blank 1–5 P2 manual review table)
 
-`backend/evals/reports/pa05g1_draft_first_live_v1/` is **not initialized** and contains no execution marker.
+(Redundant mock preflight dump files `preflight_report.json`, `sample_turns.json`, `sample_itineraries.md`, and `human_rubric_template.md` were removed in PA-05G.1.1 cleanup while preserving all immutable manifests and live V1/V2 evidence.)
 
 ## 6. V1 Live Run Analysis & Preserved Evidence (`pa05g1_draft_first_live_v1`)
 
