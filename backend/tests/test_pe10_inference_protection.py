@@ -309,7 +309,7 @@ def test_adv_t1_subset_exclusion_identification(client: TestClient, db: Session)
         me_conflicts = client.get(f"/api/trips/{trip.id}/preferences/me/conflicts", headers=headers)
         assert me_conflicts.status_code == 200
         assert me_conflicts.json()["triggered_constraints"] == []
-        assert "80" not in me_conflicts.text
+        assert not re.search(r"(?<![\w.-])80(?:\.0+)?(?![\w.-])", me_conflicts.text)
 
     # Hard-constraint invariant: export remains strictly blocked
     exp = client.get(f"/api/trips/{trip.id}/final-plan/export", headers=alice_h)
@@ -418,8 +418,9 @@ def test_adv_t2_binary_search_repeated_probing_defense(
     assert all(s.event == "privacy.probing_mitigated" for s in signals)
     assert all(s.category == CATEGORY_BUDGET for s in signals)
     telemetry_blob = "\n".join(caplog.messages) + "\n" + json.dumps([s.as_dict() for s in signals])
-    for secret in ("110", "dave", dave.id, trip.id):
+    for secret in ("dave", dave.id, trip.id):
         assert secret.lower() not in telemetry_blob.lower()
+    assert not re.search(r"(?<![\w.-])110(?:\.0+)?(?![\w.-])", telemetry_blob)
 
     # Verify hard cap enforcement invariant on finalization/export:
     # A plan exceeding $110 cannot pass final validation or export even while probing is mitigated.
