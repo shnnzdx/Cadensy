@@ -111,6 +111,7 @@ def test_fixed_and_mixed_controls_through_real_runtime():
     assert mixed["readiness"]["duration_sources"] == {
         "place_fact": 1, "model_estimate": 1, "category_estimate": 1}
     assert mixed["unresolved_duration_count"] == 2
+    assert any(row["duration_source"] == "category_estimate" for row in mixed["itinerary"])
     assert "UNFILLED_PLANNING_NEEDS" in mixed["validation_findings"]
     assert mixed["outcome_tier"] == "provisional_draft"
 

@@ -43,3 +43,4 @@ No draft installed. Recorded categories do not establish safe durations.
 
 - 2027-06-12 09:00–10:35 · Known visit (95 min, place_fact) · first_stop
 - 2027-06-12 14:00–15:15 · Personal visit (75 min, model_estimate) · 3 min walk (verified)
+- 2027-06-13 09:00–10:00 · Gallery (60 min, category_estimate) · first_stop

@@ -91,7 +91,8 @@ def synthetic_case(control):
         features.append(feature)
         coords[pid] = (lat, lon)
         rows.append({"place_id": pid, "name": name, "category": category, "geo_group": "area:1"})
-        selected.append({"place_id": pid, "day_date": base.brief.planned_dates[0].isoformat(), "priority": 2})
+        day_index = 1 if control == "E" and n >= 2 else 0
+        selected.append({"place_id": pid, "day_date": base.brief.planned_dates[day_index].isoformat(), "priority": 2})
     ids = tuple(places)
     shortlist = tuple(ProjectedCandidate(pid, places[pid].name, places[pid].category, places[pid].tags,
         "area:1", None, "unknown", 0, False, places[pid].duration_min, places[pid].duration_type,

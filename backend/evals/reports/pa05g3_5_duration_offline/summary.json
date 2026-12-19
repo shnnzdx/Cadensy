@@ -20,7 +20,7 @@
         "readiness": {
           "kind": "readiness",
           "turn": 2,
-          "elapsed_ms": 122,
+          "elapsed_ms": 133,
           "eligible": 6,
           "placed": 6,
           "supported": 0,
@@ -33,7 +33,7 @@
           {
             "kind": "readiness",
             "turn": 0,
-            "elapsed_ms": 31,
+            "elapsed_ms": 32,
             "eligible": 2,
             "placed": 0,
             "supported": 0,
@@ -45,13 +45,13 @@
           {
             "kind": "deferred",
             "turn": 0,
-            "elapsed_ms": 31,
+            "elapsed_ms": 32,
             "reason": "placement_or_entity_missing"
           },
           {
             "kind": "readiness",
             "turn": 1,
-            "elapsed_ms": 100,
+            "elapsed_ms": 110,
             "eligible": 6,
             "placed": 6,
             "supported": 0,
@@ -63,13 +63,13 @@
           {
             "kind": "deferred",
             "turn": 1,
-            "elapsed_ms": 100,
+            "elapsed_ms": 111,
             "reason": "duration_missing"
           },
           {
             "kind": "readiness",
             "turn": 2,
-            "elapsed_ms": 122,
+            "elapsed_ms": 133,
             "eligible": 6,
             "placed": 6,
             "supported": 0,
@@ -179,7 +179,7 @@
         "readiness": {
           "kind": "readiness",
           "turn": 1,
-          "elapsed_ms": 64,
+          "elapsed_ms": 61,
           "eligible": 6,
           "placed": 6,
           "supported": 6,
@@ -194,7 +194,7 @@
           {
             "kind": "readiness",
             "turn": 0,
-            "elapsed_ms": 25,
+            "elapsed_ms": 22,
             "eligible": 2,
             "placed": 0,
             "supported": 0,
@@ -206,13 +206,13 @@
           {
             "kind": "deferred",
             "turn": 0,
-            "elapsed_ms": 25,
+            "elapsed_ms": 22,
             "reason": "placement_or_entity_missing"
           },
           {
             "kind": "readiness",
             "turn": 1,
-            "elapsed_ms": 53,
+            "elapsed_ms": 51,
             "eligible": 6,
             "placed": 6,
             "supported": 6,
@@ -226,25 +226,25 @@
           {
             "kind": "draft_attempt",
             "turn": 1,
-            "elapsed_ms": 54,
+            "elapsed_ms": 51,
             "origin": "program"
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 59,
+            "elapsed_ms": 57,
             "valid": false
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 60,
+            "elapsed_ms": 57,
             "valid": false
           },
           {
             "kind": "draft_installed",
             "turn": 1,
-            "elapsed_ms": 61,
+            "elapsed_ms": 58,
             "origin": "program",
             "valid": false,
             "reason": "initial_candidate",
@@ -253,7 +253,7 @@
           {
             "kind": "necessary_gap",
             "turn": 1,
-            "elapsed_ms": 61,
+            "elapsed_ms": 58,
             "gap_kind": "opening_hours",
             "reason": "required_hours_missing",
             "priority": 0
@@ -261,14 +261,14 @@
           {
             "kind": "research_result",
             "turn": 1,
-            "elapsed_ms": 61,
+            "elapsed_ms": 58,
             "gap_kind": "opening_hours",
             "status": "research_unavailable"
           },
           {
             "kind": "necessary_gap",
             "turn": 1,
-            "elapsed_ms": 61,
+            "elapsed_ms": 58,
             "gap_kind": "opening_hours",
             "reason": "required_hours_missing",
             "priority": 0
@@ -276,14 +276,14 @@
           {
             "kind": "research_result",
             "turn": 1,
-            "elapsed_ms": 61,
+            "elapsed_ms": 59,
             "gap_kind": "opening_hours",
             "status": "blocked"
           },
           {
             "kind": "necessary_gap",
             "turn": 1,
-            "elapsed_ms": 61,
+            "elapsed_ms": 59,
             "gap_kind": "route",
             "reason": "adjacent_route_missing",
             "priority": 1
@@ -291,14 +291,14 @@
           {
             "kind": "research_result",
             "turn": 1,
-            "elapsed_ms": 62,
+            "elapsed_ms": 59,
             "gap_kind": "route",
             "status": "resolved"
           },
           {
             "kind": "necessary_gap",
             "turn": 1,
-            "elapsed_ms": 62,
+            "elapsed_ms": 59,
             "gap_kind": "route",
             "reason": "adjacent_route_missing",
             "priority": 1
@@ -306,14 +306,14 @@
           {
             "kind": "research_result",
             "turn": 1,
-            "elapsed_ms": 62,
+            "elapsed_ms": 60,
             "gap_kind": "route",
             "status": "resolved"
           },
           {
             "kind": "necessary_gap",
             "turn": 1,
-            "elapsed_ms": 62,
+            "elapsed_ms": 60,
             "gap_kind": "route",
             "reason": "adjacent_route_missing",
             "priority": 1
@@ -321,14 +321,14 @@
           {
             "kind": "research_result",
             "turn": 1,
-            "elapsed_ms": 63,
+            "elapsed_ms": 60,
             "gap_kind": "route",
             "status": "resolved"
           },
           {
             "kind": "necessary_gap",
             "turn": 1,
-            "elapsed_ms": 63,
+            "elapsed_ms": 60,
             "gap_kind": "price",
             "reason": "required_price_missing",
             "priority": 2
@@ -336,14 +336,14 @@
           {
             "kind": "research_result",
             "turn": 1,
-            "elapsed_ms": 63,
+            "elapsed_ms": 60,
             "gap_kind": "price",
             "status": "research_unavailable"
           },
           {
             "kind": "necessary_gap",
             "turn": 1,
-            "elapsed_ms": 63,
+            "elapsed_ms": 60,
             "gap_kind": "price",
             "reason": "required_price_missing",
             "priority": 2
@@ -351,14 +351,14 @@
           {
             "kind": "research_result",
             "turn": 1,
-            "elapsed_ms": 63,
+            "elapsed_ms": 60,
             "gap_kind": "price",
             "status": "blocked"
           },
           {
             "kind": "readiness",
             "turn": 1,
-            "elapsed_ms": 64,
+            "elapsed_ms": 61,
             "eligible": 6,
             "placed": 6,
             "supported": 6,
@@ -372,43 +372,43 @@
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 64,
+            "elapsed_ms": 62,
             "valid": false
           },
           {
             "kind": "revalidation",
             "turn": 1,
-            "elapsed_ms": 64,
+            "elapsed_ms": 62,
             "valid": false
           },
           {
             "kind": "draft_attempt",
             "turn": 1,
-            "elapsed_ms": 64,
+            "elapsed_ms": 62,
             "origin": "program"
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 69,
+            "elapsed_ms": 67,
             "valid": false
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 70,
+            "elapsed_ms": 67,
             "valid": false
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 71,
+            "elapsed_ms": 68,
             "valid": false
           },
           {
             "kind": "draft_installed",
             "turn": 1,
-            "elapsed_ms": 72,
+            "elapsed_ms": 69,
             "origin": "program",
             "valid": false,
             "reason": "better_task_coverage",
@@ -578,7 +578,7 @@
         "readiness": {
           "kind": "readiness",
           "turn": 2,
-          "elapsed_ms": 63,
+          "elapsed_ms": 66,
           "eligible": 6,
           "placed": 6,
           "supported": 0,
@@ -609,7 +609,7 @@
           {
             "kind": "readiness",
             "turn": 1,
-            "elapsed_ms": 43,
+            "elapsed_ms": 45,
             "eligible": 6,
             "placed": 6,
             "supported": 0,
@@ -621,13 +621,13 @@
           {
             "kind": "deferred",
             "turn": 1,
-            "elapsed_ms": 43,
+            "elapsed_ms": 45,
             "reason": "duration_missing"
           },
           {
             "kind": "readiness",
             "turn": 2,
-            "elapsed_ms": 63,
+            "elapsed_ms": 66,
             "eligible": 6,
             "placed": 6,
             "supported": 0,
@@ -739,7 +739,7 @@
         "readiness": {
           "kind": "readiness",
           "turn": 2,
-          "elapsed_ms": 63,
+          "elapsed_ms": 69,
           "eligible": 8,
           "placed": 8,
           "supported": 0,
@@ -752,7 +752,7 @@
           {
             "kind": "readiness",
             "turn": 0,
-            "elapsed_ms": 16,
+            "elapsed_ms": 15,
             "eligible": 0,
             "placed": 0,
             "supported": 0,
@@ -770,7 +770,7 @@
           {
             "kind": "readiness",
             "turn": 1,
-            "elapsed_ms": 42,
+            "elapsed_ms": 47,
             "eligible": 8,
             "placed": 8,
             "supported": 0,
@@ -782,13 +782,13 @@
           {
             "kind": "deferred",
             "turn": 1,
-            "elapsed_ms": 43,
+            "elapsed_ms": 47,
             "reason": "duration_missing"
           },
           {
             "kind": "readiness",
             "turn": 2,
-            "elapsed_ms": 63,
+            "elapsed_ms": 69,
             "eligible": 8,
             "placed": 8,
             "supported": 0,
@@ -902,7 +902,7 @@
         "readiness": {
           "kind": "readiness",
           "turn": 1,
-          "elapsed_ms": 52,
+          "elapsed_ms": 50,
           "eligible": 8,
           "placed": 8,
           "supported": 8,
@@ -935,7 +935,7 @@
           {
             "kind": "readiness",
             "turn": 1,
-            "elapsed_ms": 42,
+            "elapsed_ms": 40,
             "eligible": 8,
             "placed": 8,
             "supported": 8,
@@ -949,25 +949,25 @@
           {
             "kind": "draft_attempt",
             "turn": 1,
-            "elapsed_ms": 43,
+            "elapsed_ms": 40,
             "origin": "program"
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 48,
+            "elapsed_ms": 46,
             "valid": false
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 49,
+            "elapsed_ms": 47,
             "valid": false
           },
           {
             "kind": "draft_installed",
             "turn": 1,
-            "elapsed_ms": 50,
+            "elapsed_ms": 47,
             "origin": "program",
             "valid": false,
             "reason": "initial_candidate",
@@ -976,7 +976,7 @@
           {
             "kind": "necessary_gap",
             "turn": 1,
-            "elapsed_ms": 50,
+            "elapsed_ms": 47,
             "gap_kind": "route",
             "reason": "adjacent_route_missing",
             "priority": 1
@@ -984,14 +984,14 @@
           {
             "kind": "research_result",
             "turn": 1,
-            "elapsed_ms": 51,
+            "elapsed_ms": 48,
             "gap_kind": "route",
             "status": "resolved"
           },
           {
             "kind": "necessary_gap",
             "turn": 1,
-            "elapsed_ms": 51,
+            "elapsed_ms": 48,
             "gap_kind": "route",
             "reason": "adjacent_route_missing",
             "priority": 1
@@ -999,14 +999,14 @@
           {
             "kind": "research_result",
             "turn": 1,
-            "elapsed_ms": 51,
+            "elapsed_ms": 48,
             "gap_kind": "route",
             "status": "resolved"
           },
           {
             "kind": "necessary_gap",
             "turn": 1,
-            "elapsed_ms": 51,
+            "elapsed_ms": 48,
             "gap_kind": "route",
             "reason": "adjacent_route_missing",
             "priority": 1
@@ -1014,14 +1014,14 @@
           {
             "kind": "research_result",
             "turn": 1,
-            "elapsed_ms": 52,
+            "elapsed_ms": 49,
             "gap_kind": "route",
             "status": "resolved"
           },
           {
             "kind": "readiness",
             "turn": 1,
-            "elapsed_ms": 52,
+            "elapsed_ms": 50,
             "eligible": 8,
             "placed": 8,
             "supported": 8,
@@ -1035,43 +1035,43 @@
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 53,
+            "elapsed_ms": 50,
             "valid": false
           },
           {
             "kind": "revalidation",
             "turn": 1,
-            "elapsed_ms": 53,
+            "elapsed_ms": 50,
             "valid": false
           },
           {
             "kind": "draft_attempt",
             "turn": 1,
-            "elapsed_ms": 53,
+            "elapsed_ms": 50,
             "origin": "program"
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 59,
+            "elapsed_ms": 57,
             "valid": false
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 60,
+            "elapsed_ms": 58,
             "valid": false
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 60,
+            "elapsed_ms": 58,
             "valid": false
           },
           {
             "kind": "draft_installed",
             "turn": 1,
-            "elapsed_ms": 61,
+            "elapsed_ms": 59,
             "origin": "program",
             "valid": false,
             "reason": "better_task_coverage",
@@ -1242,7 +1242,7 @@
         "readiness": {
           "kind": "readiness",
           "turn": 2,
-          "elapsed_ms": 64,
+          "elapsed_ms": 67,
           "eligible": 8,
           "placed": 8,
           "supported": 0,
@@ -1255,7 +1255,7 @@
           {
             "kind": "readiness",
             "turn": 0,
-            "elapsed_ms": 18,
+            "elapsed_ms": 15,
             "eligible": 0,
             "placed": 0,
             "supported": 0,
@@ -1267,7 +1267,7 @@
           {
             "kind": "deferred",
             "turn": 0,
-            "elapsed_ms": 18,
+            "elapsed_ms": 15,
             "reason": "placement_or_entity_missing"
           },
           {
@@ -1285,13 +1285,13 @@
           {
             "kind": "deferred",
             "turn": 1,
-            "elapsed_ms": 44,
+            "elapsed_ms": 45,
             "reason": "duration_missing"
           },
           {
             "kind": "readiness",
             "turn": 2,
-            "elapsed_ms": 64,
+            "elapsed_ms": 67,
             "eligible": 8,
             "placed": 8,
             "supported": 0,
@@ -1407,7 +1407,7 @@
         "readiness": {
           "kind": "readiness",
           "turn": 2,
-          "elapsed_ms": 60,
+          "elapsed_ms": 65,
           "eligible": 6,
           "placed": 6,
           "supported": 0,
@@ -1420,7 +1420,7 @@
           {
             "kind": "readiness",
             "turn": 0,
-            "elapsed_ms": 15,
+            "elapsed_ms": 16,
             "eligible": 0,
             "placed": 0,
             "supported": 0,
@@ -1432,13 +1432,13 @@
           {
             "kind": "deferred",
             "turn": 0,
-            "elapsed_ms": 15,
+            "elapsed_ms": 16,
             "reason": "placement_or_entity_missing"
           },
           {
             "kind": "readiness",
             "turn": 1,
-            "elapsed_ms": 40,
+            "elapsed_ms": 42,
             "eligible": 6,
             "placed": 6,
             "supported": 0,
@@ -1450,13 +1450,13 @@
           {
             "kind": "deferred",
             "turn": 1,
-            "elapsed_ms": 40,
+            "elapsed_ms": 42,
             "reason": "duration_missing"
           },
           {
             "kind": "readiness",
             "turn": 2,
-            "elapsed_ms": 60,
+            "elapsed_ms": 65,
             "eligible": 6,
             "placed": 6,
             "supported": 0,
@@ -1566,7 +1566,7 @@
         "readiness": {
           "kind": "readiness",
           "turn": 1,
-          "elapsed_ms": 50,
+          "elapsed_ms": 54,
           "eligible": 6,
           "placed": 6,
           "supported": 6,
@@ -1581,7 +1581,7 @@
           {
             "kind": "readiness",
             "turn": 0,
-            "elapsed_ms": 16,
+            "elapsed_ms": 17,
             "eligible": 0,
             "placed": 0,
             "supported": 0,
@@ -1593,13 +1593,13 @@
           {
             "kind": "deferred",
             "turn": 0,
-            "elapsed_ms": 16,
+            "elapsed_ms": 17,
             "reason": "placement_or_entity_missing"
           },
           {
             "kind": "readiness",
             "turn": 1,
-            "elapsed_ms": 41,
+            "elapsed_ms": 45,
             "eligible": 6,
             "placed": 6,
             "supported": 6,
@@ -1613,25 +1613,25 @@
           {
             "kind": "draft_attempt",
             "turn": 1,
-            "elapsed_ms": 41,
+            "elapsed_ms": 45,
             "origin": "program"
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 46,
+            "elapsed_ms": 50,
             "valid": false
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 47,
+            "elapsed_ms": 51,
             "valid": false
           },
           {
             "kind": "draft_installed",
             "turn": 1,
-            "elapsed_ms": 48,
+            "elapsed_ms": 51,
             "origin": "program",
             "valid": false,
             "reason": "initial_candidate",
@@ -1640,7 +1640,7 @@
           {
             "kind": "necessary_gap",
             "turn": 1,
-            "elapsed_ms": 48,
+            "elapsed_ms": 51,
             "gap_kind": "route",
             "reason": "adjacent_route_missing",
             "priority": 1
@@ -1648,14 +1648,14 @@
           {
             "kind": "research_result",
             "turn": 1,
-            "elapsed_ms": 48,
+            "elapsed_ms": 52,
             "gap_kind": "route",
             "status": "resolved"
           },
           {
             "kind": "necessary_gap",
             "turn": 1,
-            "elapsed_ms": 48,
+            "elapsed_ms": 52,
             "gap_kind": "route",
             "reason": "adjacent_route_missing",
             "priority": 1
@@ -1663,14 +1663,14 @@
           {
             "kind": "research_result",
             "turn": 1,
-            "elapsed_ms": 49,
+            "elapsed_ms": 53,
             "gap_kind": "route",
             "status": "resolved"
           },
           {
             "kind": "necessary_gap",
             "turn": 1,
-            "elapsed_ms": 49,
+            "elapsed_ms": 53,
             "gap_kind": "route",
             "reason": "adjacent_route_missing",
             "priority": 1
@@ -1678,14 +1678,14 @@
           {
             "kind": "research_result",
             "turn": 1,
-            "elapsed_ms": 49,
+            "elapsed_ms": 53,
             "gap_kind": "route",
             "status": "resolved"
           },
           {
             "kind": "necessary_gap",
             "turn": 1,
-            "elapsed_ms": 49,
+            "elapsed_ms": 53,
             "gap_kind": "route",
             "reason": "adjacent_route_missing",
             "priority": 1
@@ -1693,14 +1693,14 @@
           {
             "kind": "research_result",
             "turn": 1,
-            "elapsed_ms": 50,
+            "elapsed_ms": 54,
             "gap_kind": "route",
             "status": "resolved"
           },
           {
             "kind": "readiness",
             "turn": 1,
-            "elapsed_ms": 50,
+            "elapsed_ms": 54,
             "eligible": 6,
             "placed": 6,
             "supported": 6,
@@ -1714,43 +1714,43 @@
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 51,
+            "elapsed_ms": 55,
             "valid": false
           },
           {
             "kind": "revalidation",
             "turn": 1,
-            "elapsed_ms": 51,
+            "elapsed_ms": 56,
             "valid": false
           },
           {
             "kind": "draft_attempt",
             "turn": 1,
-            "elapsed_ms": 51,
+            "elapsed_ms": 56,
             "origin": "program"
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 56,
+            "elapsed_ms": 61,
             "valid": false
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 57,
+            "elapsed_ms": 61,
             "valid": false
           },
           {
             "kind": "validation_executed",
             "turn": 1,
-            "elapsed_ms": 58,
+            "elapsed_ms": 62,
             "valid": false
           },
           {
             "kind": "draft_installed",
             "turn": 1,
-            "elapsed_ms": 59,
+            "elapsed_ms": 64,
             "origin": "program",
             "valid": false,
             "reason": "better_task_coverage",
@@ -1938,7 +1938,7 @@
         "readiness": {
           "kind": "readiness",
           "turn": 2,
-          "elapsed_ms": 64,
+          "elapsed_ms": 65,
           "eligible": 6,
           "placed": 6,
           "supported": 0,
@@ -1969,7 +1969,7 @@
           {
             "kind": "readiness",
             "turn": 1,
-            "elapsed_ms": 42,
+            "elapsed_ms": 44,
             "eligible": 6,
             "placed": 6,
             "supported": 0,
@@ -1981,13 +1981,13 @@
           {
             "kind": "deferred",
             "turn": 1,
-            "elapsed_ms": 43,
+            "elapsed_ms": 44,
             "reason": "duration_missing"
           },
           {
             "kind": "readiness",
             "turn": 2,
-            "elapsed_ms": 64,
+            "elapsed_ms": 65,
             "eligible": 6,
             "placed": 6,
             "supported": 0,
@@ -2100,7 +2100,7 @@
       "readiness": {
         "kind": "readiness",
         "turn": 2,
-        "elapsed_ms": 50,
+        "elapsed_ms": 53,
         "eligible": 2,
         "placed": 2,
         "supported": 0,
@@ -2113,7 +2113,7 @@
         {
           "kind": "readiness",
           "turn": 0,
-          "elapsed_ms": 15,
+          "elapsed_ms": 16,
           "eligible": 0,
           "placed": 0,
           "supported": 0,
@@ -2125,13 +2125,13 @@
         {
           "kind": "deferred",
           "turn": 0,
-          "elapsed_ms": 15,
+          "elapsed_ms": 16,
           "reason": "placement_or_entity_missing"
         },
         {
           "kind": "readiness",
           "turn": 1,
-          "elapsed_ms": 36,
+          "elapsed_ms": 37,
           "eligible": 2,
           "placed": 2,
           "supported": 0,
@@ -2143,13 +2143,13 @@
         {
           "kind": "deferred",
           "turn": 1,
-          "elapsed_ms": 36,
+          "elapsed_ms": 37,
           "reason": "duration_missing"
         },
         {
           "kind": "readiness",
           "turn": 2,
-          "elapsed_ms": 50,
+          "elapsed_ms": 53,
           "eligible": 2,
           "placed": 2,
           "supported": 0,
@@ -2225,7 +2225,7 @@
       "readiness": {
         "kind": "readiness",
         "turn": 2,
-        "elapsed_ms": 60,
+        "elapsed_ms": 59,
         "eligible": 5,
         "placed": 5,
         "supported": 3,
@@ -2233,8 +2233,8 @@
         "missing_duration": 2,
         "missing_fixed": 1,
         "duration_sources": {
-          "model_estimate": 1,
           "category_estimate": 1,
+          "model_estimate": 1,
           "place_fact": 1
         }
       },
@@ -2242,7 +2242,7 @@
         {
           "kind": "readiness",
           "turn": 0,
-          "elapsed_ms": 15,
+          "elapsed_ms": 14,
           "eligible": 0,
           "placed": 0,
           "supported": 0,
@@ -2254,13 +2254,13 @@
         {
           "kind": "deferred",
           "turn": 0,
-          "elapsed_ms": 15,
+          "elapsed_ms": 14,
           "reason": "placement_or_entity_missing"
         },
         {
           "kind": "readiness",
           "turn": 1,
-          "elapsed_ms": 36,
+          "elapsed_ms": 35,
           "eligible": 5,
           "placed": 5,
           "supported": 3,
@@ -2268,33 +2268,33 @@
           "missing_duration": 2,
           "missing_fixed": 1,
           "duration_sources": {
-            "model_estimate": 1,
             "category_estimate": 1,
+            "model_estimate": 1,
             "place_fact": 1
           }
         },
         {
           "kind": "draft_attempt",
           "turn": 1,
-          "elapsed_ms": 37,
+          "elapsed_ms": 35,
           "origin": "program"
         },
         {
           "kind": "validation_executed",
           "turn": 1,
-          "elapsed_ms": 39,
+          "elapsed_ms": 37,
           "valid": false
         },
         {
           "kind": "validation_executed",
           "turn": 1,
-          "elapsed_ms": 39,
+          "elapsed_ms": 37,
           "valid": false
         },
         {
           "kind": "draft_installed",
           "turn": 1,
-          "elapsed_ms": 39,
+          "elapsed_ms": 38,
           "origin": "program",
           "valid": false,
           "reason": "initial_candidate",
@@ -2303,7 +2303,7 @@
         {
           "kind": "necessary_gap",
           "turn": 1,
-          "elapsed_ms": 39,
+          "elapsed_ms": 38,
           "gap_kind": "route",
           "reason": "adjacent_route_missing",
           "priority": 1
@@ -2311,14 +2311,14 @@
         {
           "kind": "research_result",
           "turn": 1,
-          "elapsed_ms": 40,
+          "elapsed_ms": 38,
           "gap_kind": "route",
           "status": "resolved"
         },
         {
           "kind": "readiness",
           "turn": 1,
-          "elapsed_ms": 40,
+          "elapsed_ms": 39,
           "eligible": 5,
           "placed": 5,
           "supported": 3,
@@ -2326,51 +2326,51 @@
           "missing_duration": 2,
           "missing_fixed": 1,
           "duration_sources": {
-            "model_estimate": 1,
             "category_estimate": 1,
+            "model_estimate": 1,
             "place_fact": 1
           }
         },
         {
           "kind": "validation_executed",
           "turn": 1,
-          "elapsed_ms": 41,
+          "elapsed_ms": 39,
           "valid": false
         },
         {
           "kind": "revalidation",
           "turn": 1,
-          "elapsed_ms": 41,
+          "elapsed_ms": 39,
           "valid": false
         },
         {
           "kind": "draft_attempt",
           "turn": 1,
-          "elapsed_ms": 41,
+          "elapsed_ms": 39,
           "origin": "program"
         },
         {
           "kind": "validation_executed",
           "turn": 1,
-          "elapsed_ms": 43,
+          "elapsed_ms": 41,
           "valid": false
         },
         {
           "kind": "validation_executed",
           "turn": 1,
-          "elapsed_ms": 43,
+          "elapsed_ms": 42,
           "valid": false
         },
         {
           "kind": "validation_executed",
           "turn": 1,
-          "elapsed_ms": 44,
+          "elapsed_ms": 42,
           "valid": false
         },
         {
           "kind": "draft_installed",
           "turn": 1,
-          "elapsed_ms": 44,
+          "elapsed_ms": 43,
           "origin": "program",
           "valid": false,
           "reason": "better_task_coverage",
@@ -2379,7 +2379,7 @@
         {
           "kind": "readiness",
           "turn": 2,
-          "elapsed_ms": 60,
+          "elapsed_ms": 59,
           "eligible": 5,
           "placed": 5,
           "supported": 3,
@@ -2387,15 +2387,15 @@
           "missing_duration": 2,
           "missing_fixed": 1,
           "duration_sources": {
-            "model_estimate": 1,
             "category_estimate": 1,
+            "model_estimate": 1,
             "place_fact": 1
           }
         },
         {
           "kind": "validation_executed",
           "turn": 2,
-          "elapsed_ms": 60,
+          "elapsed_ms": 59,
           "valid": false
         },
         {
@@ -2411,7 +2411,7 @@
           "draft_status": {
             "installed": true,
             "preserved_existing": false,
-            "scheduled_activities": 2,
+            "scheduled_activities": 3,
             "validation_valid": false,
             "next_action": "review_unresolved_or_finalize",
             "unresolved_duration_refs": [
@@ -2425,7 +2425,7 @@
           "draft_status": {
             "installed": true,
             "preserved_existing": false,
-            "scheduled_activities": 2,
+            "scheduled_activities": 3,
             "validation_valid": false,
             "next_action": "review_unresolved_or_finalize",
             "unresolved_duration_refs": [
@@ -2447,7 +2447,7 @@
         "UNFILLED_PLANNING_NEEDS",
         "UNKNOWN_OPENING_HOURS",
         "UNKNOWN_OPENING_HOURS",
-        "EMPTY_DAY"
+        "UNKNOWN_OPENING_HOURS"
       ],
       "validation_valid": false,
       "outcome_tier": "provisional_draft",
@@ -2484,6 +2484,24 @@
           "incoming_mode": "walk",
           "route_status": "verified",
           "incoming_walk": "3 min walk (verified)",
+          "unknown_fields": [
+            "price",
+            "opening_hours"
+          ]
+        },
+        {
+          "day_date": "2027-06-13",
+          "start": "09:00",
+          "end": "10:00",
+          "place_id": "geoapify:synthetic-2",
+          "name": "Gallery",
+          "duration_min": 60,
+          "duration_source": "category_estimate",
+          "duration_uncertainty": "high",
+          "purpose": "Visit Gallery",
+          "incoming_mode": null,
+          "route_status": "first_stop",
+          "incoming_walk": "first_stop",
           "unknown_fields": [
             "price",
             "opening_hours"
