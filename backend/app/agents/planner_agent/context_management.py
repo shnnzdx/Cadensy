@@ -255,7 +255,8 @@ def build_domain_state_anchor(
         if brief.protected_commitments:
             essential_lines.append(
                 "Protected commitments (read-only): " + "; ".join(
-                    f"{c.item_id}@{c.day_date.isoformat()} {c.start_hour} {c.title} ({c.protection})"
+                    f"{c.item_id}@{c.day_date.isoformat()} {c.start_hour} "
+                    f"{workspace.protected_registry.redact(c.title)} ({c.protection})"
                     for c in brief.protected_commitments
                 )
             )

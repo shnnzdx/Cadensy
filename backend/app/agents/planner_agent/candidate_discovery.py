@@ -740,20 +740,28 @@ def format_compact_discovery_context(
     discovery: DiscoveryResult,
     required_anchors: Sequence[PlaceEvidence] = (),
     protected_registry: ProtectedDataRegistry | None = None,
+    registered_shortlist_ids: Sequence[str] | None = None,
+    public_planning_interests: Sequence[str] = (),
     neutral_exposure: bool = False,
 ) -> dict[str, Any]:
     """Build a compact, privacy-safe model context dict for semantic selection.
 
     Excludes raw provider payloads, full evidence histories, private member
-    attribution, and private free-text constraints. When ``neutral_exposure`` is
-    True, omits preference-dependent score and match-count fields so counterfactual
-    preference comparisons receive an identical ordered candidate projection.
+    attribution, private constraint values, and private free-text constraints.
+    Only explicitly authorized ``public_planning_interests`` and everyone-visible
+    ``avoid_tags`` are projected to the model; private exclusions remain enforced
+    locally during candidate filtering. When ``neutral_exposure`` is True, omits
+    preference-dependent score and match-count fields so counterfactual preference
+    comparisons receive an identical ordered candidate projection.
     """
     def _pub_name(name: str) -> str:
         return (
             protected_registry.redact_public_entity_name(name)
             if protected_registry is not None else name
         )
+
+    def _redact_text(text: str) -> str:
+        return protected_registry.redact(text) if protected_registry is not None else text
 
     anchors_out = [
         {
@@ -771,18 +779,25 @@ def format_compact_discovery_context(
             "day_date": c.day_date.isoformat(),
             "start_hour": c.start_hour,
             "duration_min": c.duration_min,
-            "title": c.title,
+            "title": _redact_text(c.title),
             "protection": c.protection,
         }
         for c in brief.protected_commitments
     ]
+    allowed_shortlist_set = set(registered_shortlist_ids) if registered_shortlist_ids is not None else None
     shortlist_out: list[dict[str, Any]] = []
     for c in discovery.shortlist:
+        if allowed_shortlist_set is not None and c.place_id not in allowed_shortlist_set:
+            continue
+        safe_descriptors = [
+            _pub_name(d) for d in c.descriptors
+            if not (protected_registry is not None and "[private]" in _pub_name(d))
+        ]
         row: dict[str, Any] = {
             "place_id": c.place_id,
-            "name": c.public_name,
+            "name": _pub_name(c.public_name),
             "category": c.category,
-            "descriptors": list(c.descriptors),
+            "descriptors": safe_descriptors,
             "geo_group": c.geo_group,
             "anchor_distance_km": c.anchor_distance_km,
             "duration_min": c.duration_min,
@@ -794,20 +809,40 @@ def format_compact_discovery_context(
             row["matched_interest_count"] = c.matched_interest_count
         shortlist_out.append(row)
 
-    # Privacy-safe preference summary: anonymized topic labels and pace only (never member attribution)
+    # Privacy-safe preference summary: ONLY explicitly authorized public topics,
+    # anonymized pace, and everyone-visible avoid_tags (never private constraints or member attribution).
+    authorized_interests: list[str] = []
+    for raw in public_planning_interests:
+        clean = str(raw).strip()
+        if not clean:
+            continue
+        sanitized = _pub_name(clean)
+        if "[private]" in sanitized or sanitized != clean:
+            continue
+        if sanitized not in authorized_interests:
+            authorized_interests.append(sanitized)
+
     pace_styles = sorted({
         (p.travel_style or "").strip().casefold()
         for p in brief.member_preferences if p.submitted and p.travel_style
     } | {s.strip().casefold() for s in brief.soft_preferences.travel_styles if s.strip()})
-    avoid_tags = sorted(_avoided_terms(brief))
+
+    public_avoid_tags = sorted({
+        _redact_text(str(tag).strip().casefold())
+        for hc in brief.hard_constraints
+        if hc.kind == "avoid_tag" and hc.visibility == "everyone"
+        for tag in hc.params.get("tags", ())
+        if str(tag).strip() and "[private]" not in _redact_text(str(tag).strip())
+    })
 
     return {
         "destination": brief.destination,
         "planned_dates": [d.isoformat() for d in brief.planned_dates],
         "currency": brief.currency,
         "participant_count": brief.participant_count,
+        "authorized_interests": authorized_interests,
         "pace": pace_styles or ["balanced"],
-        "avoid_tags": avoid_tags,
+        "avoid_tags": public_avoid_tags,
         "required_anchors": anchors_out,
         "protected_commitments": commitments_out,
         "optional_shortlist": shortlist_out,

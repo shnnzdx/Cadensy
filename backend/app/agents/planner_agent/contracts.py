@@ -956,6 +956,10 @@ class PlannerRequest:
     # Explicitly authorized for model display. These remain a subset of the
     # existing completion checks and never create additional checks.
     public_requirements: tuple[GoalRequirement, ...] = ()
+    # Explicitly authorized public/shared planning preference topics for model
+    # display in controlled semantic selection. Never auto-populated from
+    # private member profiles; sanitized against non-interest protected values.
+    public_planning_interests: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

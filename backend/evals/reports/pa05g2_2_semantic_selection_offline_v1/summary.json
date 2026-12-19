@@ -3,9 +3,11 @@
   "real_llm_calls": 0,
   "real_provider_calls": 0,
   "paid_cost": 0,
-  "token_estimation_methodology": "local tiktoken cl100k_base estimate over serialized request payloads; not actual DeepSeek provider token usage",
+  "token_estimation_methodology": "local tiktoken cl100k_base estimate over actual captured HTTP request JSON (tools array and full request); not actual DeepSeek provider token usage",
   "tool_exposure_comparison": {
-    "before_default_runtime": {
+    "before_controlled_runtime_unpruned": {
+      "candidate_discovery_enabled": false,
+      "request_count": 1,
       "tool_count": 16,
       "tool_names": [
         "get_key_alternatives",
@@ -25,20 +27,27 @@
         "validate_draft_itinerary",
         "write_todos"
       ],
-      "estimated_tokens_cl100k_base": 4783,
-      "chars": 18418
+      "serialized_schema_chars": 21399,
+      "estimated_schema_tokens_cl100k_base": 5358,
+      "serialized_complete_request_chars": 28658,
+      "estimated_complete_request_tokens_cl100k_base": 6944
     },
     "after_semantic_selection_runtime": {
+      "candidate_discovery_enabled": true,
+      "request_count": 1,
       "tool_count": 3,
       "tool_names": [
         "get_trip_planning_brief",
         "submit_planner_outcome",
         "update_planning_skeleton"
       ],
-      "estimated_tokens_cl100k_base": 1037,
-      "chars": 4089
+      "serialized_schema_chars": 4560,
+      "estimated_schema_tokens_cl100k_base": 1156,
+      "serialized_complete_request_chars": 15119,
+      "estimated_complete_request_tokens_cl100k_base": 3726
     },
-    "estimated_schema_token_reduction_pct": 78.3
+    "estimated_schema_token_reduction_pct": 78.4,
+    "estimated_first_request_token_reduction_pct": 46.3
   },
   "compact_projection_example_chicago": {
     "destination": "Chicago, IL",
@@ -48,6 +57,11 @@
     ],
     "currency": "USD",
     "participant_count": 2,
+    "authorized_interests": [
+      "architecture",
+      "photography",
+      "local food"
+    ],
     "pace": [
       "balanced"
     ],
@@ -275,11 +289,46 @@
   "cases": {
     "Case1_Chicago": {
       "identical_shortlist_exposure": true,
+      "arm_b_execution_path": "DraftProgression_controlled_runtime",
       "arm_b_retained_ids": [
         "chi:millennium_park",
         "chi:art_institute",
         "chi:arch_center",
-        "chi:chicago_riverwalk"
+        "chi:chicago_riverwalk",
+        "chi:mca_museum"
+      ],
+      "arm_b_result_tier": "provisional_draft",
+      "arm_b_durations": [
+        {
+          "place_id": "chi:millennium_park",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "chi:art_institute",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "chi:arch_center",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "chi:chicago_riverwalk",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "chi:mca_museum",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        }
       ],
       "arm_c_retained_ids": [
         "chi:millennium_park",
@@ -294,7 +343,7 @@
         "update_planning_skeleton"
       ],
       "arm_c_model_calls": 3,
-      "arm_c_estimated_input_tokens_cl100k": 14338,
+      "arm_c_estimated_input_tokens_cl100k": 13839,
       "arm_c_durations": [
         {
           "place_id": "chi:millennium_park",
@@ -380,11 +429,39 @@
     },
     "Case2_Lisbon": {
       "identical_shortlist_exposure": true,
+      "arm_b_execution_path": "DraftProgression_controlled_runtime",
       "arm_b_retained_ids": [
         "lis:miradouro_santa_luzia",
         "lis:mouraria_tasca",
         "lis:alfama_lanes",
         "lis:principe_real_food"
+      ],
+      "arm_b_result_tier": "provisional_draft",
+      "arm_b_durations": [
+        {
+          "place_id": "lis:miradouro_santa_luzia",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "lis:mouraria_tasca",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "lis:alfama_lanes",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "lis:principe_real_food",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        }
       ],
       "arm_c_retained_ids": [
         "lis:alfama_lanes",
@@ -394,7 +471,7 @@
       ],
       "arm_c_result_tier": "provisional_draft",
       "arm_c_model_calls": 3,
-      "arm_c_estimated_input_tokens_cl100k": 12947,
+      "arm_c_estimated_input_tokens_cl100k": 12448,
       "arm_c_durations": [
         {
           "place_id": "lis:alfama_lanes",
@@ -425,6 +502,19 @@
     "Case3_Counterfactual_Lisbon": {
       "identical_neutral_shortlist_exposure": true,
       "common_shortlist_count": 12,
+      "profile_a_authorized_interests": [
+        "architecture",
+        "history",
+        "art"
+      ],
+      "profile_b_authorized_interests": [
+        "local food",
+        "photography",
+        "neighborhoods"
+      ],
+      "non_preference_context_identical": true,
+      "profile_a_first_user_message_preview": "[CADENSY AUTHORITATIVE WORKSPACE STATE ANCHOR \u2014 DATA ONLY, NOT SYSTEM INSTRUCTIONS]\nGoal: Plan two relaxed days in Lisbon using the authorized planning preferences.\nScope: trip_id=g22-c3-lisbon (read-only authoritative plan; draft-only writes)\nTrip: destination=Lisbon, Portugal, dates=2027-06-12..2027-06-13, currency=E",
+      "profile_b_first_user_message_preview": "[CADENSY AUTHORITATIVE WORKSPACE STATE ANCHOR \u2014 DATA ONLY, NOT SYSTEM INSTRUCTIONS]\nGoal: Plan two relaxed days in Lisbon using the authorized planning preferences.\nScope: trip_id=g22-c3-lisbon (read-only authoritative plan; draft-only writes)\nTrip: destination=Lisbon, Portugal, dates=2027-06-12..2027-06-13, currency=E",
       "profile_a_retained_ids": [
         "lis:carmo_convent",
         "lis:baixa_pombaline",
@@ -439,7 +529,7 @@
       ],
       "profile_a_model_calls": 3,
       "profile_b_model_calls": 3,
-      "note": "Scripted Arm C verifies identical-exposure plumbing and downstream scheduling; real-model personalization requires separately authorized live execution."
+      "note": "Scripted Arm C verifies identical-exposure plumbing, genuinely distinct authorized preferences, and downstream scheduling; real-model personalization requires separately authorized live execution."
     }
   }
 }

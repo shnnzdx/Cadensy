@@ -34,21 +34,12 @@ from app.agents.planner_agent.candidate_discovery import (
     DiscoveryResult,
     deterministic_select_optional_candidates,
     discover_and_shortlist,
-    format_compact_discovery_context,
-    schedule_discovered_selection,
 )
 from app.agents.planner_agent.candidate_quality import classify_result
 from app.agents.planner_agent.context_management import estimate_text_tokens
 from app.agents.planner_agent.contracts import ActivityIntent, GoalRequirement
-from app.agents.planner_agent.runtime import (
-    EXPECTED_EXPOSED_TOOL_NAMES,
-    SEMANTIC_SELECTION_TOOL_NAMES,
-)
-from app.agents.planner_agent.tools import PlanningWorkspace, build_planner_tools
-from app.agents.planner_agent.router import AdaptiveResearchRouter
 from .pa05g1_cases import FrozenPlaceReader, FrozenRoutingProvider, FrozenTripReader
 from .pa05g1_eval import ENDPOINT, MODEL_CONFIG, _mock_chat_completion
-from .pa05g2_eval import _make_workspace
 from .pa05g2_fixtures import (
     FrozenDiscoveryRetriever,
     build_chicago_pool,
@@ -85,34 +76,36 @@ class FrozenGeoDiscoveryProvider(FrozenDiscoveryRetriever):
         return self.lookup_exact(**kwargs)
 
 
-def _estimate_tool_schema_tokens(brief: TripPlanningBrief, places: tuple[PlaceEvidence, ...], *, pruned: bool) -> dict[str, Any]:
-    ws = PlanningWorkspace(run_id="est", trip_id=brief.trip_id, actor_membership_id="m", brief=brief, semantic_planning_enabled=True)
-    router = AdaptiveResearchRouter(
-        budget=PlannerBudget().research,
-        evidence_store=ws.evidence_store,
-        protected_registry=ws.protected_registry,
-        place_reader=FrozenPlaceReader(places),
-        geo_provider=FrozenGeoDiscoveryProvider(places),
-        exact_lookup_enabled=True,
-    )
-    tools = build_planner_tools(
-        workspace=ws,
-        trip_reader=FrozenTripReader(brief),
-        place_reader=FrozenPlaceReader(places),
-        research_router=router,
-    )
-    if pruned:
-        tools = [t for t in tools if t.name in SEMANTIC_SELECTION_TOOL_NAMES]
-    payload = json.dumps([
-        {"name": t.name, "description": t.description, "args": t.args_schema.model_json_schema() if t.args_schema else {}}
-        for t in tools
-    ])
-    return {
-        "tool_count": len(tools) + (0 if pruned else 1),  # +1 for write_todos when unpruned
-        "tool_names": sorted([t.name for t in tools] + ([] if pruned else ["write_todos"])),
-        "estimated_tokens_cl100k_base": estimate_text_tokens(payload),
-        "chars": len(payload),
-    }
+def _day_intents_to_skeleton_args(
+    day_intents: dict[date, list[tuple[str, ActivityIntent]]],
+    *,
+    objectives: list[str],
+) -> dict[str, Any]:
+    """Translate deterministic_select_optional_candidates output into SemanticSkeletonArgs."""
+    days: list[dict[str, Any]] = []
+    for day_date in sorted(day_intents.keys()):
+        items = day_intents[day_date]
+        intents_payload: list[dict[str, Any]] = []
+        for _, intent in items:
+            entry: dict[str, Any] = {
+                "place_id": intent.place_id,
+                "purpose": intent.purpose,
+                "priority": intent.priority,
+            }
+            if intent.estimated_duration_min is not None:
+                entry["estimated_duration_min"] = intent.estimated_duration_min
+            if intent.uncertainty is not None:
+                entry["uncertainty"] = intent.uncertainty
+            intents_payload.append(entry)
+        days.append(
+            {
+                "day_date": day_date.isoformat(),
+                "theme": "Deterministic selection",
+                "candidate_place_ids": [pid for pid, _ in items],
+                "activity_intents": intents_payload,
+            }
+        )
+    return {"objectives": objectives, "days": days}
 
 
 def _run_scripted_arm_c(
@@ -123,11 +116,13 @@ def _run_scripted_arm_c(
     pool: tuple[PlaceEvidence, ...],
     routes: dict[tuple[str, str], Any],
     scripted_responses: list[Any],
+    public_planning_interests: tuple[str, ...] = (),
     fixed_shortlist: DiscoveryResult | None = None,
     neutral_exposure: bool = False,
+    candidate_discovery_enabled: bool = True,
     max_model_calls: int = 4,
 ) -> dict[str, Any]:
-    """Run scripted Arm C through the real async Planner runtime + DraftProgression."""
+    """Run a scripted submission through the real async Planner runtime + DraftProgression."""
     captured_requests: list[dict[str, Any]] = []
     idx = {"n": 0}
 
@@ -147,6 +142,7 @@ def _run_scripted_arm_c(
         goal=goal,
         requirements=requirements,
         public_requirements=requirements,
+        public_planning_interests=public_planning_interests,
         budget=PlannerBudget(max_model_calls=max_model_calls, max_tool_calls=12),
     )
 
@@ -173,7 +169,7 @@ def _run_scripted_arm_c(
                 controlled_draft_enabled=True,
                 evidence_planning_enabled=True,
                 semantic_repair_enabled=True,
-                candidate_discovery_enabled=True,
+                candidate_discovery_enabled=candidate_discovery_enabled,
                 fixed_shortlist_override=fixed_shortlist,
                 neutral_shortlist_exposure=neutral_exposure,
                 enable_summarization=False,
@@ -190,6 +186,53 @@ def _run_scripted_arm_c(
         "captured_requests": captured_requests,
         "estimated_input_tokens_per_call_cl100k": est_tokens_per_call,
         "estimated_total_input_tokens_cl100k": sum(est_tokens_per_call),
+    }
+
+
+def _measure_captured_tool_exposure(
+    *,
+    brief: TripPlanningBrief,
+    goal: str,
+    requirements: tuple[GoalRequirement, ...],
+    public_planning_interests: tuple[str, ...],
+    pool: tuple[PlaceEvidence, ...],
+    routes: dict[tuple[str, str], Any],
+    fixed_shortlist: DiscoveryResult,
+    candidate_discovery_enabled: bool,
+) -> dict[str, Any]:
+    """Measure the actual tools array and complete request payload from a real captured HTTP request."""
+    run = _run_scripted_arm_c(
+        brief=brief,
+        goal=goal,
+        requirements=requirements,
+        public_planning_interests=public_planning_interests,
+        pool=pool,
+        routes=routes,
+        fixed_shortlist=fixed_shortlist if candidate_discovery_enabled else None,
+        candidate_discovery_enabled=candidate_discovery_enabled,
+        max_model_calls=1,
+        scripted_responses=[
+            lambda: _mock_chat_completion(content="Measurement probe complete."),
+        ],
+    )
+    req0 = run["captured_requests"][0]
+    tools_arr = req0.get("tools", [])
+    tool_names = sorted(
+        t.get("function", {}).get("name", "")
+        for t in tools_arr
+        if isinstance(t, dict)
+    )
+    tools_json = json.dumps(tools_arr, ensure_ascii=True)
+    req_json = json.dumps(req0, ensure_ascii=True)
+    return {
+        "candidate_discovery_enabled": candidate_discovery_enabled,
+        "request_count": len(run["captured_requests"]),
+        "tool_count": len(tool_names),
+        "tool_names": tool_names,
+        "serialized_schema_chars": len(tools_json),
+        "estimated_schema_tokens_cl100k_base": estimate_text_tokens(tools_json),
+        "serialized_complete_request_chars": len(req_json),
+        "estimated_complete_request_tokens_cl100k_base": estimate_text_tokens(req_json),
     }
 
 
@@ -252,24 +295,32 @@ def run_comparison(*, write_report: bool = False, output_dir: Path | None = None
         brief=brief_c1, retriever=FrozenDiscoveryRetriever(chi_pool),
         required_anchors=chi_anchors, strategy="R1", max_visible=12,
     )
-    # Arm B (deterministic) over identical shortlist
-    ws_b1 = _make_workspace(brief_c1, chi_routes, reqs_c1)
-    anchor_intents_c1 = {
-        date(2027, 5, 15): [(chi_anchors[0].place_id, ActivityIntent(chi_anchors[0].place_id, "Required", 3, estimated_duration_min=150, uncertainty="medium"))],
-        date(2027, 5, 16): [(chi_anchors[1].place_id, ActivityIntent(chi_anchors[1].place_id, "Required", 3, estimated_duration_min=120, uncertainty="medium"))],
-    }
-    base_b1 = schedule_discovered_selection(
-        workspace=ws_b1, brief=brief_c1, discovery=disc_c1,
-        required_anchors=chi_anchors, day_intents=anchor_intents_c1, selected_optional_ids=(),
-    )
-    di_b1, sel_b1 = deterministic_select_optional_candidates(
+    # Arm B (deterministic selector translated into SemanticSkeletonArgs and executed
+    # through the IDENTICAL controlled DraftProgression runtime as Arm C; no hidden cap)
+    di_b1, _sel_b1 = deterministic_select_optional_candidates(
         brief=brief_c1, discovery=disc_c1, required_anchors=chi_anchors,
-        existing_draft=base_b1.draft, max_per_day_override=2,
     )
-    arm_b_c1 = schedule_discovered_selection(
-        workspace=ws_b1, brief=brief_c1, discovery=disc_c1,
-        required_anchors=chi_anchors, day_intents=di_b1,
-        selected_optional_ids=sel_b1, existing_draft=base_b1.draft,
+    b1_skeleton_args = _day_intents_to_skeleton_args(
+        di_b1,
+        objectives=[
+            "Preserve Art Institute and Chicago Architecture Center",
+            "Deterministic preference-ranked optional additions",
+        ],
+    )
+    c1_public_interests = ("architecture", "photography", "local food")
+    c1_goal = "Visit Art Institute of Chicago and Chicago Architecture Center."
+    arm_b_c1 = _run_scripted_arm_c(
+        brief=brief_c1,
+        goal=c1_goal,
+        requirements=reqs_c1,
+        public_planning_interests=c1_public_interests,
+        pool=chi_pool,
+        routes=chi_routes,
+        fixed_shortlist=disc_c1,
+        scripted_responses=[
+            lambda: _mock_chat_completion(tool_calls=[{"id": "b1_sk", "name": "update_planning_skeleton", "args": b1_skeleton_args}]),
+            lambda: _mock_chat_completion(tool_calls=[{"id": "b1_out", "name": "submit_planner_outcome", "args": {"status": "incomplete", "summary": "Deterministic Arm B Chicago provisional draft."}}]),
+        ],
     )
 
     # Scripted Arm C through real runtime + DraftProgression over IDENTICAL shortlist
@@ -301,8 +352,9 @@ def run_comparison(*, write_report: bool = False, output_dir: Path | None = None
     }
     arm_c_c1 = _run_scripted_arm_c(
         brief=brief_c1,
-        goal="Visit Art Institute of Chicago and Chicago Architecture Center with photography and local food.",
+        goal=c1_goal,
         requirements=reqs_c1,
+        public_planning_interests=c1_public_interests,
         pool=chi_pool,
         routes=chi_routes,
         fixed_shortlist=disc_c1,
@@ -316,7 +368,7 @@ def run_comparison(*, write_report: bool = False, output_dir: Path | None = None
     assert c1_exposed_ids == list(disc_c1.visible_ids)
 
     chi_req_ids = {a.place_id for a in chi_anchors}
-    itinerary_md_parts.append(_format_draft_table("Case 1 (Chicago) — Arm B Deterministic", arm_b_c1.draft, chi_req_ids))
+    itinerary_md_parts.append(_format_draft_table("Case 1 (Chicago) — Arm B Deterministic (DraftProgression)", arm_b_c1["result"].draft_itinerary, chi_req_ids))
     itinerary_md_parts.append(_format_draft_table("Case 1 (Chicago) — Scripted Arm C Semantic Runtime", arm_c_c1["result"].draft_itinerary, chi_req_ids))
 
     # ------------------------------------------------------------------
@@ -334,11 +386,25 @@ def run_comparison(*, write_report: bool = False, output_dir: Path | None = None
         brief=brief_c2, retriever=FrozenDiscoveryRetriever(lis_pool),
         strategy="R1", max_visible=12,
     )
-    ws_b2 = _make_workspace(brief_c2, lis_routes, ())
-    di_b2, sel_b2 = deterministic_select_optional_candidates(brief=brief_c2, discovery=disc_c2)
-    arm_b_c2 = schedule_discovered_selection(
-        workspace=ws_b2, brief=brief_c2, discovery=disc_c2,
-        required_anchors=(), day_intents=di_b2, selected_optional_ids=sel_b2,
+    c2_public_interests = ("historical neighborhoods", "local food", "photography")
+    c2_goal = "Plan two relaxed days in Lisbon using the authorized planning preferences."
+    di_b2, _sel_b2 = deterministic_select_optional_candidates(brief=brief_c2, discovery=disc_c2)
+    b2_skeleton_args = _day_intents_to_skeleton_args(
+        di_b2,
+        objectives=["Deterministic preference-ranked relaxed Lisbon itinerary"],
+    )
+    arm_b_c2 = _run_scripted_arm_c(
+        brief=brief_c2,
+        goal=c2_goal,
+        requirements=(),
+        public_planning_interests=c2_public_interests,
+        pool=lis_pool,
+        routes=lis_routes,
+        fixed_shortlist=disc_c2,
+        scripted_responses=[
+            lambda: _mock_chat_completion(tool_calls=[{"id": "b2_sk", "name": "update_planning_skeleton", "args": b2_skeleton_args}]),
+            lambda: _mock_chat_completion(tool_calls=[{"id": "b2_out", "name": "submit_planner_outcome", "args": {"status": "incomplete", "summary": "Deterministic Arm B Lisbon provisional draft."}}]),
+        ],
     )
     c2_skeleton_args = {
         "objectives": ["Design a relaxed 2-day Lisbon itinerary highlighting neighborhoods, photography, and local food"],
@@ -365,8 +431,9 @@ def run_comparison(*, write_report: bool = False, output_dir: Path | None = None
     }
     arm_c_c2 = _run_scripted_arm_c(
         brief=brief_c2,
-        goal="Plan two relaxed days in Lisbon enjoying historical neighborhoods, local food, and photography.",
+        goal=c2_goal,
         requirements=(),
+        public_planning_interests=c2_public_interests,
         pool=lis_pool,
         routes=lis_routes,
         fixed_shortlist=disc_c2,
@@ -378,34 +445,40 @@ def run_comparison(*, write_report: bool = False, output_dir: Path | None = None
     c2_ctx = _extract_shortlist_from_request(arm_c_c2["captured_requests"][0])
     assert [x["place_id"] for x in c2_ctx.get("optional_shortlist", ())] == list(disc_c2.visible_ids)
 
-    itinerary_md_parts.append(_format_draft_table("Case 2 (Lisbon) — Arm B Deterministic", arm_b_c2.draft, set()))
+    itinerary_md_parts.append(_format_draft_table("Case 2 (Lisbon) — Arm B Deterministic (DraftProgression)", arm_b_c2["result"].draft_itinerary, set()))
     itinerary_md_parts.append(_format_draft_table("Case 2 (Lisbon) — Scripted Arm C Semantic Runtime", arm_c_c2["result"].draft_itinerary, set()))
 
     # ------------------------------------------------------------------
     # Case 3 — Counterfactual Preferences on Identical Fixed Shortlist (Lisbon)
     # ------------------------------------------------------------------
-    def _lis_brief(tid: str, interests: tuple[str, ...]) -> TripPlanningBrief:
+    # Identical neutral trip_id, trip_name, constraint ID, and goal text across both
+    # profiles so ONLY explicitly authorized_interests differs in the model-visible request.
+    def _lis_brief(interests: tuple[str, ...]) -> TripPlanningBrief:
         return TripPlanningBrief(
-            trip_id=tid, trip_name=tid, destination="Lisbon, Portugal",
+            trip_id="g22-c3-lisbon", trip_name="Lisbon 2-Day Trip", destination="Lisbon, Portugal",
             start_date=date(2027, 6, 12), end_date=date(2027, 6, 13),
             currency="EUR", participant_count=2,
-            hard_constraints=(HardConstraintSpec(f"{tid}-b", "budget_ceiling", {"max_total_per_person": 140.0, "currency": "EUR"}, "Within EUR 140."),),
+            hard_constraints=(HardConstraintSpec("g22-c3-budget", "budget_ceiling", {"max_total_per_person": 140.0, "currency": "EUR"}, "Within EUR 140."),),
             soft_preferences=SoftPreferenceSummary(interests=interests, travel_styles=("relaxed",)),
             member_preferences=(AnonymousMemberPreference("slot-0", interests=interests, travel_style="relaxed"),),
         )
 
-    brief_neutral = _lis_brief("g22-c3-neutral", ())
+    brief_neutral = _lis_brief(())
     fixed_common_shortlist = discover_and_shortlist(
         brief=brief_neutral, retriever=FrozenDiscoveryRetriever(lis_pool),
         strategy="R0", max_visible=12,
     )
-    brief_pa = _lis_brief("g22-c3-profile-a", ("architecture", "history", "art"))
-    brief_pb = _lis_brief("g22-c3-profile-b", ("local food", "photography", "neighborhoods"))
+    profile_a_interests = ("architecture", "history", "art")
+    profile_b_interests = ("local food", "photography", "neighborhoods")
+    brief_pa = _lis_brief(profile_a_interests)
+    brief_pb = _lis_brief(profile_b_interests)
+    neutral_goal = "Plan two relaxed days in Lisbon using the authorized planning preferences."
 
     arm_c_pa = _run_scripted_arm_c(
         brief=brief_pa,
-        goal="Plan two relaxed days in Lisbon focused on architecture, history, and art.",
+        goal=neutral_goal,
         requirements=(),
+        public_planning_interests=profile_a_interests,
         pool=lis_pool,
         routes=lis_routes,
         fixed_shortlist=fixed_common_shortlist,
@@ -434,8 +507,9 @@ def run_comparison(*, write_report: bool = False, output_dir: Path | None = None
     )
     arm_c_pb = _run_scripted_arm_c(
         brief=brief_pb,
-        goal="Plan two relaxed days in Lisbon focused on local food, photography, and neighborhoods.",
+        goal=neutral_goal,
         requirements=(),
+        public_planning_interests=profile_b_interests,
         pool=lis_pool,
         routes=lis_routes,
         fixed_shortlist=fixed_common_shortlist,
@@ -466,9 +540,28 @@ def run_comparison(*, write_report: bool = False, output_dir: Path | None = None
     pb_ctx = _extract_shortlist_from_request(arm_c_pb["captured_requests"][0])
     identical_shortlist_exposure = (pa_ctx.get("optional_shortlist") == pb_ctx.get("optional_shortlist"))
 
-    # Tool schema before/after comparison (cl100k_base estimates)
-    tools_before = _estimate_tool_schema_tokens(brief_c1, chi_pool, pruned=False)
-    tools_after = _estimate_tool_schema_tokens(brief_c1, chi_pool, pruned=True)
+    # Tool schema & complete first-request comparison from ACTUAL captured HTTP requests
+    # under equivalent controlled runtime configs (both have DraftProgression attached).
+    tools_before = _measure_captured_tool_exposure(
+        brief=brief_c1,
+        goal=c1_goal,
+        requirements=reqs_c1,
+        public_planning_interests=c1_public_interests,
+        pool=chi_pool,
+        routes=chi_routes,
+        fixed_shortlist=disc_c1,
+        candidate_discovery_enabled=False,
+    )
+    tools_after = _measure_captured_tool_exposure(
+        brief=brief_c1,
+        goal=c1_goal,
+        requirements=reqs_c1,
+        public_planning_interests=c1_public_interests,
+        pool=chi_pool,
+        routes=chi_routes,
+        fixed_shortlist=disc_c1,
+        candidate_discovery_enabled=True,
+    )
 
     def _retained(draft: Any) -> list[str]:
         return [a.place_id for d in draft.days for a in d.activities] if draft else []
@@ -484,19 +577,25 @@ def run_comparison(*, write_report: bool = False, output_dir: Path | None = None
         "real_llm_calls": 0,
         "real_provider_calls": 0,
         "paid_cost": 0,
-        "token_estimation_methodology": "local tiktoken cl100k_base estimate over serialized request payloads; not actual DeepSeek provider token usage",
+        "token_estimation_methodology": "local tiktoken cl100k_base estimate over actual captured HTTP request JSON (tools array and full request); not actual DeepSeek provider token usage",
         "tool_exposure_comparison": {
-            "before_default_runtime": tools_before,
+            "before_controlled_runtime_unpruned": tools_before,
             "after_semantic_selection_runtime": tools_after,
             "estimated_schema_token_reduction_pct": round(
-                (1.0 - tools_after["estimated_tokens_cl100k_base"] / max(1, tools_before["estimated_tokens_cl100k_base"])) * 100.0, 1
+                (1.0 - tools_after["estimated_schema_tokens_cl100k_base"] / max(1, tools_before["estimated_schema_tokens_cl100k_base"])) * 100.0, 1
+            ),
+            "estimated_first_request_token_reduction_pct": round(
+                (1.0 - tools_after["estimated_complete_request_tokens_cl100k_base"] / max(1, tools_before["estimated_complete_request_tokens_cl100k_base"])) * 100.0, 1
             ),
         },
         "compact_projection_example_chicago": c1_ctx,
         "cases": {
             "Case1_Chicago": {
                 "identical_shortlist_exposure": c1_exposed_ids == list(disc_c1.visible_ids),
-                "arm_b_retained_ids": _retained(arm_b_c1.draft),
+                "arm_b_execution_path": "DraftProgression_controlled_runtime",
+                "arm_b_retained_ids": _retained(arm_b_c1["result"].draft_itinerary),
+                "arm_b_result_tier": classify_result(arm_b_c1["result"]),
+                "arm_b_durations": _durations(arm_b_c1["result"].draft_itinerary),
                 "arm_c_retained_ids": _retained(arm_c_c1["result"].draft_itinerary),
                 "arm_c_result_tier": classify_result(arm_c_c1["result"]),
                 "arm_c_exposed_tools": list(arm_c_c1["result"].metrics.exposed_tool_names),
@@ -507,7 +606,10 @@ def run_comparison(*, write_report: bool = False, output_dir: Path | None = None
             },
             "Case2_Lisbon": {
                 "identical_shortlist_exposure": [x["place_id"] for x in c2_ctx.get("optional_shortlist", ())] == list(disc_c2.visible_ids),
-                "arm_b_retained_ids": _retained(arm_b_c2.draft),
+                "arm_b_execution_path": "DraftProgression_controlled_runtime",
+                "arm_b_retained_ids": _retained(arm_b_c2["result"].draft_itinerary),
+                "arm_b_result_tier": classify_result(arm_b_c2["result"]),
+                "arm_b_durations": _durations(arm_b_c2["result"].draft_itinerary),
                 "arm_c_retained_ids": _retained(arm_c_c2["result"].draft_itinerary),
                 "arm_c_result_tier": classify_result(arm_c_c2["result"]),
                 "arm_c_model_calls": arm_c_c2["result"].metrics.main_model_calls,
@@ -517,11 +619,19 @@ def run_comparison(*, write_report: bool = False, output_dir: Path | None = None
             "Case3_Counterfactual_Lisbon": {
                 "identical_neutral_shortlist_exposure": identical_shortlist_exposure,
                 "common_shortlist_count": len(pa_ctx.get("optional_shortlist", ())),
+                "profile_a_authorized_interests": pa_ctx.get("authorized_interests", []),
+                "profile_b_authorized_interests": pb_ctx.get("authorized_interests", []),
+                "non_preference_context_identical": (
+                    {k: v for k, v in pa_ctx.items() if k != "authorized_interests"}
+                    == {k: v for k, v in pb_ctx.items() if k != "authorized_interests"}
+                ),
+                "profile_a_first_user_message_preview": arm_c_pa["captured_requests"][0]["messages"][1]["content"][:320],
+                "profile_b_first_user_message_preview": arm_c_pb["captured_requests"][0]["messages"][1]["content"][:320],
                 "profile_a_retained_ids": _retained(arm_c_pa["result"].draft_itinerary),
                 "profile_b_retained_ids": _retained(arm_c_pb["result"].draft_itinerary),
                 "profile_a_model_calls": arm_c_pa["result"].metrics.main_model_calls,
                 "profile_b_model_calls": arm_c_pb["result"].metrics.main_model_calls,
-                "note": "Scripted Arm C verifies identical-exposure plumbing and downstream scheduling; real-model personalization requires separately authorized live execution.",
+                "note": "Scripted Arm C verifies identical-exposure plumbing, genuinely distinct authorized preferences, and downstream scheduling; real-model personalization requires separately authorized live execution.",
             },
         },
     }

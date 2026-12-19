@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.agents.planner_agent import (
     AnonymousMemberPreference,
     HardConstraintSpec,
+    PlaceEvidence,
     PlannerBudget,
     PlannerOutcomeStatus,
     PlannerRequest,
@@ -29,12 +30,17 @@ from app.agents.planner_agent import (
     SoftPreferenceSummary,
     TripPlanningBrief,
     build_deepseek_chat_model,
+    run_planner_agent,
     run_planner_agent_async,
 )
 from app.agents.planner_agent.candidate_discovery import discover_and_shortlist
 from app.agents.planner_agent.candidate_quality import classify_result
 from app.agents.planner_agent.contracts import GoalRequirement
-from app.agents.planner_agent.runtime import SEMANTIC_SELECTION_TOOL_NAMES
+from app.agents.planner_agent.runtime import (
+    EXPECTED_EXPOSED_TOOL_NAMES,
+    SEMANTIC_SELECTION_TOOL_NAMES,
+)
+from app.agents.planner_agent.tools import PlanningWorkspace, build_planner_tools
 from evals.planner import pa05g22_eval as g22_eval
 from evals.planner.pa05e21_graph import network_fence
 from evals.planner.pa05g1_cases import FrozenPlaceReader, FrozenRoutingProvider, FrozenTripReader
@@ -55,17 +61,21 @@ def test_arm_b_vs_scripted_arm_c_comparison_and_tool_pruning_under_network_fence
     assert s["real_provider_calls"] == 0
     assert s["paid_cost"] == 0
 
-    # Tool exposure pruned from 16 -> 3 tools (~80% estimated token reduction)
-    before = s["tool_exposure_comparison"]["before_default_runtime"]
+    # Tool exposure pruned from 16 -> 3 tools (measured on actual captured HTTP requests)
+    before = s["tool_exposure_comparison"]["before_controlled_runtime_unpruned"]
     after = s["tool_exposure_comparison"]["after_semantic_selection_runtime"]
     assert before["tool_count"] == 16
     assert after["tool_count"] == 3
+    assert set(before["tool_names"]) == set(EXPECTED_EXPOSED_TOOL_NAMES)
     assert set(after["tool_names"]) == set(SEMANTIC_SELECTION_TOOL_NAMES)
     assert s["tool_exposure_comparison"]["estimated_schema_token_reduction_pct"] > 70.0
+    assert s["tool_exposure_comparison"]["estimated_first_request_token_reduction_pct"] > 35.0
 
-    # Case 1 — Anchored Chicago: anchors + varied durations + themes + 2 model calls
+    # Case 1 — Anchored Chicago: both Arm B & Arm C use DraftProgression; varied durations
     c1 = s["cases"]["Case1_Chicago"]
     assert c1["identical_shortlist_exposure"] is True
+    assert c1["arm_b_execution_path"] == "DraftProgression_controlled_runtime"
+    assert c1["arm_b_result_tier"] == "provisional_draft"
     assert set(c1["arm_c_exposed_tools"]) == set(SEMANTIC_SELECTION_TOOL_NAMES)
     assert c1["arm_c_result_tier"] == "provisional_draft"
     assert c1["arm_c_model_calls"] <= 3
@@ -73,16 +83,21 @@ def test_arm_b_vs_scripted_arm_c_comparison_and_tool_pruning_under_network_fence
     dur_values = {d["duration_min"] for d in c1["arm_c_durations"]}
     assert len(dur_values) >= 3  # Varied durations (150, 120, 75, 60), not blanket 90
 
-    # Case 2 — Open-ended Lisbon: 0 anchors, relaxed, varied durations, <=3 calls
+    # Case 2 — Open-ended Lisbon: 0 anchors, relaxed, both Arm B & Arm C use DraftProgression
     c2 = s["cases"]["Case2_Lisbon"]
     assert c2["identical_shortlist_exposure"] is True
+    assert c2["arm_b_execution_path"] == "DraftProgression_controlled_runtime"
+    assert c2["arm_b_result_tier"] == "provisional_draft"
     assert c2["arm_c_result_tier"] == "provisional_draft"
     assert c2["arm_c_model_calls"] <= 3
     assert len(c2["arm_c_retained_ids"]) == 4
 
-    # Case 3 — Identical neutral shortlist exposure across Profile A & Profile B
+    # Case 3 — Identical neutral shortlist exposure & genuinely distinct authorized preferences
     c3 = s["cases"]["Case3_Counterfactual_Lisbon"]
     assert c3["identical_neutral_shortlist_exposure"] is True
+    assert c3["non_preference_context_identical"] is True
+    assert c3["profile_a_authorized_interests"] == ["architecture", "history", "art"]
+    assert c3["profile_b_authorized_interests"] == ["local food", "photography", "neighborhoods"]
     assert set(c3["profile_a_retained_ids"]).isdisjoint(set(c3["profile_b_retained_ids"]))
 
 
@@ -159,6 +174,21 @@ def test_draft_progression_route_gap_research_for_optional_addition_and_missing_
     # Unrouted MCA did NOT destroy the Turn 2 draft!
     assert "chi:mca_museum" not in final_ids
     assert res.metrics.route_queries >= 1
+
+    # Verify draft_status feedback distinguishes newly installed vs unchanged preserved draft!
+    tool_msgs = [
+        json.loads(m["content"])
+        for m in out["captured_requests"][-1]["messages"]
+        if m.get("role") == "tool"
+    ]
+    assert len(tool_msgs) == 3
+    assert tool_msgs[0]["draft_status"]["installed"] is True
+    assert tool_msgs[0]["draft_status"]["preserved_existing"] is False
+    assert tool_msgs[1]["draft_status"]["installed"] is True
+    assert tool_msgs[1]["draft_status"]["preserved_existing"] is False
+    # Turn 3 was rejected (unrouted MCA) -> prior Turn 2 draft preserved, NOT newly installed!
+    assert tool_msgs[2]["draft_status"]["installed"] is False
+    assert tool_msgs[2]["draft_status"]["preserved_existing"] is True
 
 
 def test_case4_safety_guards_unapproved_id_fixed_tour_protected_commitment_and_empty_optional():
@@ -240,6 +270,15 @@ def test_case4_safety_guards_unapproved_id_fixed_tour_protected_commitment_and_e
     res = out["result"]
     assert res.draft_itinerary is not None
     assert classify_result(res) == "provisional_draft"
+    # Explicitly assert the rejected invented-ID call returned UNDISCOVERED_PLACE!
+    tool_msgs_c4 = [
+        json.loads(m["content"])
+        for m in out["captured_requests"][-1]["messages"]
+        if m.get("role") == "tool"
+    ]
+    assert "error" in tool_msgs_c4[0]
+    assert tool_msgs_c4[0]["status"] == "rejected"
+    assert tool_msgs_c4[0]["code"] == "UNDISCOVERED_PLACE"
     scheduled_ids = {a.place_id for d in res.draft_itinerary.days for a in d.activities}
     assert {"chi:art_institute", "chi:arch_center"} <= scheduled_ids
     # Fixed tour with unknown duration NEVER scheduled in final draft
@@ -274,3 +313,335 @@ def test_case4_safety_guards_unapproved_id_fixed_tour_protected_commitment_and_e
     )
     assert out_empty["result"].draft_itinerary is not None
     assert {a.place_id for d in out_empty["result"].draft_itinerary.days for a in d.activities} == {"chi:art_institute", "chi:arch_center"}
+
+
+def test_counterfactual_first_request_model_visible_preferences_and_privacy():
+    """Verify Profile A vs B differ ONLY in authorized_interests, share an identical neutral
+    shortlist and system/tools payload, and leak zero private canaries."""
+    lis_pool, lis_routes = build_lisbon_pool()
+    # Add a venue tagged with a private-only exclusion tag to prove local enforcement without projection
+    from dataclasses import replace as dc_replace
+    canary_excluded_venue = dc_replace(
+        lis_pool[0],
+        place_id="lis:canary_nightlife_club",
+        name="Lisbon Late Night Club",
+        category="nightlife",
+        tags=("canary_nightlife_exclude", "music"),
+    )
+    pool_with_canary = (*lis_pool, canary_excluded_venue)
+
+    def _make_brief(interests: tuple[str, ...]) -> TripPlanningBrief:
+        return TripPlanningBrief(
+            trip_id="g22-c3-lisbon",
+            trip_name="Lisbon 2-Day Trip",
+            destination="Lisbon, Portugal",
+            start_date=date(2027, 6, 12),
+            end_date=date(2027, 6, 13),
+            currency="EUR",
+            participant_count=2,
+            hard_constraints=(
+                HardConstraintSpec("g22-pub-avoid", "avoid_tag", {"tags": ["crowds"]}, "Avoid crowds.", visibility="everyone"),
+                HardConstraintSpec("g22-priv-avoid", "avoid_tag", {"tags": ["canary_nightlife_exclude"]}, "Private exclusion.", visibility="planning_only"),
+            ),
+            protected_commitments=(
+                ProtectedCommitment(
+                    item_id="booked:priv",
+                    day_date=date(2027, 6, 12),
+                    start_hour=19.0,
+                    duration_min=90,
+                    title="Dinner with SecretCanaryPerson",
+                    place="Chiado",
+                    protection="booked",
+                ),
+            ),
+            soft_preferences=SoftPreferenceSummary(interests=interests, travel_styles=("relaxed",)),
+            member_preferences=(
+                AnonymousMemberPreference(
+                    "slot-0",
+                    interests=(*interests, "canary_private_hobby"),
+                    travel_style="relaxed",
+                ),
+            ),
+        )
+
+    brief_neutral = _make_brief(())
+    common_shortlist = discover_and_shortlist(
+        brief=brief_neutral,
+        retriever=FrozenDiscoveryRetriever(pool_with_canary),
+        strategy="R0",
+        max_visible=12,
+    )
+    # Local private exclusion MUST have filtered out the canary venue
+    assert "lis:canary_nightlife_club" not in common_shortlist.visible_ids
+
+    brief_a = _make_brief(("architecture", "history", "art"))
+    brief_b = _make_brief(("local food", "photography", "neighborhoods"))
+    neutral_goal = "Plan two relaxed days in Lisbon using the authorized planning preferences."
+
+    def _capture_first_req(brief: TripPlanningBrief, pub_interests: tuple[str, ...]) -> dict:
+        captured: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            captured.append(json.loads(request.content.decode("utf8")))
+            return _mock_chat_completion(content="Probe done.")
+
+        req = PlannerRequest(
+            trip_id=brief.trip_id,
+            actor_membership_id="eval-member",
+            goal=neutral_goal,
+            public_planning_interests=pub_interests,
+            budget=PlannerBudget(max_model_calls=1, max_tool_calls=4),
+        )
+
+        async def _go():
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                model = build_deepseek_chat_model(
+                    api_key="offline-canary-test",
+                    model_name=MODEL_CONFIG["model"],
+                    base_url=ENDPOINT,
+                    http_async_client=client,
+                )
+                return await run_planner_agent_async(
+                    req,
+                    model=model,
+                    trip_reader=FrozenTripReader(brief),
+                    place_reader=FrozenPlaceReader(pool_with_canary),
+                    geo_provider=g22_eval.FrozenGeoDiscoveryProvider(pool_with_canary),
+                    routing_provider=FrozenRoutingProvider(lis_routes),
+                    protected_secrets=("SecretCanaryPerson", "CANARY_SECRET_42"),
+                    exact_lookup_enabled=True,
+                    planning_reliability_enabled=True,
+                    controlled_draft_enabled=True,
+                    evidence_planning_enabled=True,
+                    semantic_repair_enabled=True,
+                    candidate_discovery_enabled=True,
+                    fixed_shortlist_override=common_shortlist,
+                    neutral_shortlist_exposure=True,
+                    enable_summarization=False,
+                )
+
+        asyncio.run(_go())
+        return captured[0]
+
+    req_a = _capture_first_req(brief_a, ("architecture", "history", "art"))
+    req_b = _capture_first_req(brief_b, ("local food", "photography", "neighborhoods"))
+
+    ctx_a = g22_eval._extract_shortlist_from_request(req_a)
+    ctx_b = g22_eval._extract_shortlist_from_request(req_b)
+
+    assert ctx_a["authorized_interests"] == ["architecture", "history", "art"]
+    assert ctx_b["authorized_interests"] == ["local food", "photography", "neighborhoods"]
+    assert ctx_a["optional_shortlist"] == ctx_b["optional_shortlist"]
+    assert {k: v for k, v in ctx_a.items() if k != "authorized_interests"} == {
+        k: v for k, v in ctx_b.items() if k != "authorized_interests"
+    }
+    assert req_a["messages"][0] == req_b["messages"][0]  # Identical system message
+    assert req_a["tools"] == req_b["tools"]  # Identical exposed tools
+
+    # Public avoid tag IS projected; private avoid tag, private hobby, and secrets are ABSENT!
+    assert ctx_a["avoid_tags"] == ["crowds"]
+    for raw_req in (req_a, req_b):
+        serialized = json.dumps(raw_req, ensure_ascii=True)
+        assert "canary_nightlife_exclude" not in serialized
+        assert "canary_private_hobby" not in serialized
+        assert "SecretCanaryPerson" not in serialized
+        assert "CANARY_SECRET_42" not in serialized
+
+
+def test_semantic_system_prompt_only_references_exposed_tools_and_sync_async_parity():
+    """Verify SEMANTIC_SELECTION_SYSTEM_PROMPT references ONLY the 3 exposed tools,
+    and both sync (run_planner_agent) and async (run_planner_agent_async) expose identical tools."""
+    chi_anchors, chi_pool, chi_routes = build_chicago_pool()
+    brief = TripPlanningBrief(
+        trip_id="g22-parity", trip_name="Parity Chicago", destination="Chicago, IL",
+        start_date=date(2027, 5, 15), end_date=date(2027, 5, 16),
+        currency="USD", participant_count=2,
+    )
+    reqs = (
+        GoalRequirement("activity", "Art Institute of Chicago"),
+        GoalRequirement("activity", "Chicago Architecture Center"),
+    )
+
+    def _run_pair(candidate_discovery_enabled: bool) -> tuple[dict, dict, tuple[str, ...], tuple[str, ...]]:
+        sync_captured: list[dict] = []
+        async_captured: list[dict] = []
+
+        def sync_handler(request: httpx.Request) -> httpx.Response:
+            sync_captured.append(json.loads(request.content.decode("utf8")))
+            return _mock_chat_completion(content="Sync probe done.")
+
+        def async_handler(request: httpx.Request) -> httpx.Response:
+            async_captured.append(json.loads(request.content.decode("utf8")))
+            return _mock_chat_completion(content="Async probe done.")
+
+        req = PlannerRequest(
+            trip_id=brief.trip_id,
+            actor_membership_id="eval-member",
+            goal="Visit Art Institute of Chicago and Chicago Architecture Center.",
+            requirements=reqs,
+            public_requirements=reqs,
+            budget=PlannerBudget(max_model_calls=1, max_tool_calls=4),
+        )
+        with httpx.Client(transport=httpx.MockTransport(sync_handler)) as sclient:
+            smodel = build_deepseek_chat_model(
+                api_key="offline-sync",
+                model_name=MODEL_CONFIG["model"],
+                base_url=ENDPOINT,
+                http_client=sclient,
+            )
+            sres = run_planner_agent(
+                req,
+                model=smodel,
+                trip_reader=FrozenTripReader(brief),
+                place_reader=FrozenPlaceReader(chi_pool),
+                geo_provider=g22_eval.FrozenGeoDiscoveryProvider(chi_pool),
+                routing_provider=FrozenRoutingProvider(chi_routes),
+                exact_lookup_enabled=True,
+                planning_reliability_enabled=True,
+                controlled_draft_enabled=True,
+                evidence_planning_enabled=True,
+                semantic_repair_enabled=True,
+                candidate_discovery_enabled=candidate_discovery_enabled,
+                enable_summarization=False,
+            )
+
+        async def _go():
+            async with httpx.AsyncClient(transport=httpx.MockTransport(async_handler)) as aclient:
+                amodel = build_deepseek_chat_model(
+                    api_key="offline-async",
+                    model_name=MODEL_CONFIG["model"],
+                    base_url=ENDPOINT,
+                    http_async_client=aclient,
+                )
+                return await run_planner_agent_async(
+                    req,
+                    model=amodel,
+                    trip_reader=FrozenTripReader(brief),
+                    place_reader=FrozenPlaceReader(chi_pool),
+                    geo_provider=g22_eval.FrozenGeoDiscoveryProvider(chi_pool),
+                    routing_provider=FrozenRoutingProvider(chi_routes),
+                    exact_lookup_enabled=True,
+                    planning_reliability_enabled=True,
+                    controlled_draft_enabled=True,
+                    evidence_planning_enabled=True,
+                    semantic_repair_enabled=True,
+                    candidate_discovery_enabled=candidate_discovery_enabled,
+                    enable_summarization=False,
+                )
+
+        ares = asyncio.run(_go())
+        return sync_captured[0], async_captured[0], sres.metrics.exposed_tool_names, ares.metrics.exposed_tool_names
+
+    s_on, a_on, st_on, at_on = _run_pair(True)
+    assert set(st_on) == set(SEMANTIC_SELECTION_TOOL_NAMES)
+    assert set(at_on) == set(SEMANTIC_SELECTION_TOOL_NAMES)
+    assert [t["function"]["name"] for t in s_on["tools"]] == [t["function"]["name"] for t in a_on["tools"]]
+
+    # Verify captured semantic system prompt references ONLY exposed tools
+    sys_msg = s_on["messages"][0]["content"]
+    assert sys_msg == a_on["messages"][0]["content"]
+    for allowed_tool in ("update_planning_skeleton", "get_trip_planning_brief", "submit_planner_outcome"):
+        assert allowed_tool in sys_msg
+    for forbidden_tool in (
+        "search_places", "search_web", "read_web_page", "get_place_details",
+        "write_todos", "update_draft_itinerary", "validate_draft_itinerary",
+        "optimize_itinerary", "repair_itinerary", "get_key_alternatives",
+        "get_route", "record_research_fact", "read_research_evidence",
+    ):
+        assert forbidden_tool not in sys_msg
+
+    # Feature-disabled parity (both expose all 16 tools)
+    s_off, a_off, st_off, at_off = _run_pair(False)
+    assert set(st_off) == set(EXPECTED_EXPOSED_TOOL_NAMES)
+    assert set(at_off) == set(EXPECTED_EXPOSED_TOOL_NAMES)
+    assert len(s_off["tools"]) == 16 and len(a_off["tools"]) == 16
+
+
+def test_selection_authority_rejections_and_unchanged_workspace_state():
+    """Directly verify update_planning_skeleton selection authority guards and unchanged state on rejection."""
+    chi_anchors, chi_pool, _ = build_chicago_pool()
+    brief = TripPlanningBrief(
+        trip_id="g22-auth", trip_name="Authority Chicago", destination="Chicago, IL",
+        start_date=date(2027, 5, 15), end_date=date(2027, 5, 16),
+        currency="USD", participant_count=2,
+    )
+    ws = PlanningWorkspace(
+        run_id="auth-run", trip_id=brief.trip_id, actor_membership_id="m",
+        brief=brief, semantic_planning_enabled=True,
+    )
+    # Register 1 required anchor, 1 approved optional, 1 discovered-but-out-of-shortlist place, 1 discarded place
+    anchor = chi_anchors[0]
+    opt_ok = next(p for p in chi_pool if p.place_id == "chi:millennium_park")
+    out_of_shortlist = next(p for p in chi_pool if p.place_id == "chi:mca_museum")
+    discarded_opt = next(p for p in chi_pool if p.place_id == "chi:chicago_riverwalk")
+    for p in (anchor, opt_ok, out_of_shortlist, discarded_opt):
+        ws.evidence_by_place_id[p.place_id] = p
+        ws.evidence_store.register_place_source(p)
+    ws.candidate_decisions[anchor.place_id] = "selected"
+    ws.candidate_decisions[opt_ok.place_id] = "shortlisted"
+    ws.candidate_decisions[discarded_opt.place_id] = "discarded"
+    from app.agents.planner_agent.contracts import EntityResolutionStatus, PlaceEntityMatch
+    ws.completion_requirements = (GoalRequirement("activity", anchor.name),)
+    ws.entity_matches[anchor.name.strip().casefold()] = PlaceEntityMatch(
+        candidate_name=anchor.name,
+        status=EntityResolutionStatus.RESOLVED,
+        matched_place_id=anchor.place_id,
+        candidate_place_ids=(anchor.place_id,),
+        navigable=True,
+        coordinates_verified=True,
+    )
+    ws.discovery_shortlist_ids = frozenset({opt_ok.place_id})
+
+    tools = build_planner_tools(
+        workspace=ws,
+        trip_reader=FrozenTripReader(brief),
+        place_reader=FrozenPlaceReader(chi_pool),
+    )
+    sk_tool = next(t for t in tools if t.name == "update_planning_skeleton")
+
+    prior_decisions = dict(ws.candidate_decisions)
+    assert ws.planning_skeleton is None
+
+    # 1. Undiscovered ID -> UNDISCOVERED_PLACE
+    r1 = sk_tool.invoke({"objectives": ["x"], "days": [{"day_date": "2027-05-15", "candidate_place_ids": ["fake:999"]}]})
+    assert "error" in r1 and r1["code"] == "UNDISCOVERED_PLACE"
+    assert ws.planning_skeleton is None and ws.candidate_decisions == prior_decisions
+
+    # 2. Discovered but out-of-shortlist ID -> UNAPPROVED_CANDIDATE_ID
+    r2 = sk_tool.invoke({"objectives": ["x"], "days": [{"day_date": "2027-05-15", "candidate_place_ids": [out_of_shortlist.place_id]}]})
+    assert "error" in r2 and r2["code"] == "UNAPPROVED_CANDIDATE_ID"
+    assert ws.planning_skeleton is None and ws.candidate_decisions == prior_decisions
+
+    # 3. Reactivating a discarded candidate -> DISCARDED_CANDIDATE_REACTIVATION
+    r3 = sk_tool.invoke({"objectives": ["x"], "candidate_decisions": [{"place_id": discarded_opt.place_id, "status": "shortlisted"}]})
+    assert "error" in r3 and r3["code"] == "DISCARDED_CANDIDATE_REACTIVATION"
+    assert ws.planning_skeleton is None and ws.candidate_decisions == prior_decisions
+
+    # 4. Discarding a required anchor -> CANNOT_DISCARD_REQUIRED_ANCHOR
+    r4 = sk_tool.invoke({"objectives": ["x"], "candidate_decisions": [{"place_id": anchor.place_id, "status": "discarded"}]})
+    assert "error" in r4 and r4["code"] == "CANNOT_DISCARD_REQUIRED_ANCHOR"
+    assert ws.planning_skeleton is None and ws.candidate_decisions == prior_decisions
+
+    # 5. Duplicate candidate_decisions -> DUPLICATE_CANDIDATE_DECISION
+    r5 = sk_tool.invoke({
+        "objectives": ["x"],
+        "candidate_decisions": [
+            {"place_id": opt_ok.place_id, "status": "shortlisted"},
+            {"place_id": opt_ok.place_id, "status": "discarded"},
+        ],
+    })
+    assert "error" in r5 and r5["code"] == "DUPLICATE_CANDIDATE_DECISION"
+    assert ws.planning_skeleton is None and ws.candidate_decisions == prior_decisions
+
+    # 6. Valid call: optional 'selected' is clamped to 'shortlisted' & required_experiences stripped to ()
+    r6 = sk_tool.invoke({
+        "objectives": ["Valid semantic selection"],
+        "required_experiences": ["Model-injected mandatory obligation"],
+        "candidate_decisions": [{"place_id": opt_ok.place_id, "status": "selected"}],
+        "days": [{"day_date": "2027-05-15", "theme": "Day 1", "candidate_place_ids": [anchor.place_id, opt_ok.place_id]}],
+    })
+    assert r6["status"] == "skeleton_updated"
+    assert ws.candidate_decisions[opt_ok.place_id] == "shortlisted"
+    assert ws.candidate_decisions[anchor.place_id] == "selected"
+    assert ws.planning_skeleton is not None
+    assert ws.planning_skeleton.required_experiences == ()

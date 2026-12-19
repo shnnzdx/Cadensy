@@ -821,6 +821,18 @@ def build_planner_tools(
             return {"status": "rejected", "code": "UNDISCOVERED_PLACE",
                     "error": "Candidate decision references an undiscovered place.",
                     "next_action": "search_places_or_omit_candidate_decisions"}
+        if len({x.place_id for x in decisions}) != len(decisions):
+            return {"status": "rejected", "code": "DUPLICATE_CANDIDATE_DECISION",
+                    "error": "Conflicting duplicate candidate decisions for the same place_id."}
+        if strict_allowed_ids is not None:
+            for decision in decisions:
+                if (workspace.candidate_decisions.get(decision.place_id) == "discarded"
+                        and decision.status != "discarded"):
+                    return {"status": "rejected", "code": "DISCARDED_CANDIDATE_REACTIVATION",
+                            "error": "A previously discarded candidate cannot be reactivated."}
+                if decision.place_id in required_anchor_ids and decision.status == "discarded":
+                    return {"status": "rejected", "code": "CANNOT_DISCARD_REQUIRED_ANCHOR",
+                            "error": "A required trip anchor cannot be discarded."}
         if strict_allowed_ids is not None and any(x.place_id not in strict_allowed_ids for x in decisions):
             return {"status": "rejected", "code": "UNAPPROVED_CANDIDATE_ID",
                     "error": "Candidate decision references a place outside the approved shortlist."}
@@ -839,10 +851,16 @@ def build_planner_tools(
         # Pace is copied from authorized anonymous profiles, never inferred from the model.
         pace = pace_planning_considerations(brief.member_preferences)
         next_revision = 1 if workspace.planning_skeleton is None else workspace.planning_skeleton.revision + 1
+        # In controlled candidate-discovery mode, user requirements live in completion_requirements;
+        # do not allow model-supplied required_experiences to inject mandatory optimizer obligations.
+        effective_required_exp = (
+            () if strict_allowed_ids is not None
+            else tuple(safe_text(s.strip()) for s in required_experiences or () if s.strip())
+        )
         skeleton = PlanningSkeleton(
             objectives=tuple(safe_text(s.strip()) for s in objectives if s.strip()),
             days=tuple(parsed_days),
-            required_experiences=tuple(safe_text(s.strip()) for s in required_experiences or () if s.strip()),
+            required_experiences=effective_required_exp,
             outstanding_blockers=tuple(safe_text(s.strip()) for s in outstanding_blockers or () if s.strip()),
             pace_considerations=pace,
             fixed_commitments=brief.protected_commitments,
@@ -2438,7 +2456,7 @@ def build_planner_tools(
                     if blocked:
                         workspace.tool_call_names.append(t.name)
                         return blocked
-            def feedback(result):
+            def feedback(result, prev_event_count):
                 note = getattr(progression, "feedback", None)
                 if note and isinstance(result, dict):
                     result = dict(result, planning_feedback=note)
@@ -2449,10 +2467,13 @@ def build_planner_tools(
                       and result.get("status") == "skeleton_updated"
                       and workspace.discovery_shortlist_ids is not None
                       and workspace.draft_itinerary is not None):
+                    new_events = getattr(progression, "events", ())[prev_event_count:]
+                    new_installed = any(e.get("kind") == "draft_installed" for e in new_events)
                     result = dict(result, draft_status={
-                        "installed": True,
+                        "installed": new_installed,
+                        "preserved_existing": not new_installed,
                         "scheduled_activities": sum(len(d.activities) for d in workspace.draft_itinerary.days),
-                        "next_action": "finalize_or_summarize",
+                        "next_action": "finalize_or_summarize" if new_installed else "review_preserved_draft_or_finalize",
                     })
                 return result
             def observe_intents(result):
@@ -2474,18 +2495,20 @@ def build_planner_tools(
                 blocked = before(kwargs)
                 if blocked:
                     return blocked
+                prev_event_count = len(getattr(progression, "events", ()))
                 result = t.invoke(kwargs)
                 observe_intents(result)
                 after()
-                return feedback(result)
+                return feedback(result, prev_event_count)
             async def async_call(**kwargs):
                 blocked = await asyncio.to_thread(before, kwargs)
                 if blocked:
                     return blocked
+                prev_event_count = len(getattr(progression, "events", ()))
                 result = await t.ainvoke(kwargs)
                 observe_intents(result)
                 await asyncio.to_thread(after)
-                return feedback(result)
+                return feedback(result, prev_event_count)
             return StructuredTool.from_function(func=sync, coroutine=async_call, name=t.name,
                 description=t.description, args_schema=t.args_schema)
         raw_tools = [wrap_progression(t) for t in raw_tools]
