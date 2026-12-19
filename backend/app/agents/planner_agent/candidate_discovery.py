@@ -734,6 +734,155 @@ def validate_selected_candidate_ids(
     return tuple(accepted), tuple(rejected)
 
 
+def format_compact_discovery_context(
+    *,
+    brief: TripPlanningBrief,
+    discovery: DiscoveryResult,
+    required_anchors: Sequence[PlaceEvidence] = (),
+    protected_registry: ProtectedDataRegistry | None = None,
+    registered_shortlist_ids: Sequence[str] | None = None,
+    public_planning_interests: Sequence[str] = (),
+    neutral_exposure: bool = False,
+) -> dict[str, Any]:
+    """Build a compact, privacy-safe model context dict for semantic selection.
+
+    Excludes raw provider payloads, full evidence histories, private member
+    attribution, private constraint values, and private free-text constraints.
+    Only explicitly authorized ``public_planning_interests`` and everyone-visible
+    ``avoid_tags`` are projected to the model; private exclusions remain enforced
+    locally during candidate filtering. When ``neutral_exposure`` is True, omits
+    preference-dependent score and match-count fields so counterfactual preference
+    comparisons receive an identical ordered candidate projection.
+    """
+    def _pub_name(name: str) -> str:
+        return (
+            protected_registry.redact_public_entity_name(name)
+            if protected_registry is not None else name
+        )
+
+    def _redact_text(text: str) -> str:
+        return protected_registry.redact(text) if protected_registry is not None else text
+
+    anchors_out = [
+        {
+            "place_id": a.place_id,
+            "name": _pub_name(a.name),
+            "category": a.category,
+            "duration_min": a.duration_min,
+            "duration_type": getattr(a, "duration_type", "unknown"),
+            "uncertainties": list(a.unknown_fields),
+        }
+        for a in required_anchors
+    ]
+    commitments_out = [
+        {
+            "day_date": c.day_date.isoformat(),
+            "start_hour": c.start_hour,
+            "duration_min": c.duration_min,
+            "title": _redact_text(c.title),
+            "protection": c.protection,
+        }
+        for c in brief.protected_commitments
+    ]
+    allowed_shortlist_set = set(registered_shortlist_ids) if registered_shortlist_ids is not None else None
+    shortlist_out: list[dict[str, Any]] = []
+    for c in discovery.shortlist:
+        if allowed_shortlist_set is not None and c.place_id not in allowed_shortlist_set:
+            continue
+        safe_descriptors = [
+            _pub_name(d) for d in c.descriptors
+            if not (protected_registry is not None and "[private]" in _pub_name(d))
+        ]
+        row: dict[str, Any] = {
+            "place_id": c.place_id,
+            "name": _pub_name(c.public_name),
+            "category": c.category,
+            "descriptors": safe_descriptors,
+            "geo_group": c.geo_group,
+            "anchor_distance_km": c.anchor_distance_km,
+            "duration_min": c.duration_min,
+            "duration_type": c.duration_type,
+            "uncertainties": list(c.uncertainties),
+        }
+        if not neutral_exposure:
+            row["adds_unmet_interest"] = c.adds_unmet_interest
+            row["matched_interest_count"] = c.matched_interest_count
+        shortlist_out.append(row)
+
+    # Privacy-safe preference summary: ONLY explicitly authorized public topics,
+    # anonymized pace, and everyone-visible avoid_tags (never private constraints or member attribution).
+    authorized_interests: list[str] = []
+    for raw in public_planning_interests:
+        clean = str(raw).strip()
+        if not clean:
+            continue
+        sanitized = _pub_name(clean)
+        if "[private]" in sanitized or sanitized != clean:
+            continue
+        if sanitized not in authorized_interests:
+            authorized_interests.append(sanitized)
+
+    pace_styles = sorted({
+        (p.travel_style or "").strip().casefold()
+        for p in brief.member_preferences if p.submitted and p.travel_style
+    } | {s.strip().casefold() for s in brief.soft_preferences.travel_styles if s.strip()})
+
+    public_avoid_tags = sorted({
+        _redact_text(str(tag).strip().casefold())
+        for hc in brief.hard_constraints
+        if hc.kind == "avoid_tag" and hc.visibility == "everyone"
+        for tag in hc.params.get("tags", ())
+        if str(tag).strip() and "[private]" not in _redact_text(str(tag).strip())
+    })
+
+    return {
+        "destination": brief.destination,
+        "planned_dates": [d.isoformat() for d in brief.planned_dates],
+        "currency": brief.currency,
+        "participant_count": brief.participant_count,
+        "authorized_interests": authorized_interests,
+        "pace": pace_styles or ["balanced"],
+        "avoid_tags": public_avoid_tags,
+        "required_anchors": anchors_out,
+        "protected_commitments": commitments_out,
+        "optional_shortlist": shortlist_out,
+        "shortlist_count": len(shortlist_out),
+    }
+
+
+def register_discovery_shortlist_in_workspace(
+    *,
+    workspace: Any,
+    discovery: DiscoveryResult,
+    required_anchors: Sequence[PlaceEvidence] = (),
+) -> tuple[str, ...]:
+    """Register eligible shortlisted places in workspace as soft 'shortlisted' candidates.
+
+    Never promotes optional candidates to 'selected', never adds them to
+    ``workspace.entity_matches``, and never reactivates previously 'discarded' places.
+    """
+    required_ids = {a.place_id for a in required_anchors}
+    approved_ids: list[str] = []
+    for cand in discovery.shortlist:
+        pid = cand.place_id
+        if pid in required_ids:
+            continue
+        if workspace.candidate_decisions.get(pid) == "discarded":
+            continue
+        if not workspace.evidence_store.is_place_eligible(pid):
+            continue
+        place = discovery.eligible_places.get(pid)
+        if place is None or not place.provenance.verified:
+            continue
+        workspace.evidence_by_place_id[pid] = place
+        workspace.evidence_store.register_place_source(place)
+        if workspace.candidate_decisions.get(pid) != "selected":
+            workspace.candidate_decisions[pid] = "shortlisted"
+        approved_ids.append(pid)
+    workspace.discovery_shortlist_ids = frozenset(approved_ids)
+    return tuple(approved_ids)
+
+
 def discover_and_shortlist(
     *,
     brief: TripPlanningBrief,

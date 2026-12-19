@@ -1,0 +1,535 @@
+{
+  "phase": "PA-05G.2.2",
+  "real_llm_calls": 0,
+  "real_provider_calls": 0,
+  "paid_cost": 0,
+  "token_estimation_methodology": "local tiktoken cl100k_base estimate over actual captured HTTP request JSON (tools array and full request); not actual DeepSeek provider token usage",
+  "tool_exposure_comparison": {
+    "before_controlled_runtime_unpruned": {
+      "candidate_discovery_enabled": false,
+      "request_count": 1,
+      "tool_count": 16,
+      "tool_names": [
+        "get_key_alternatives",
+        "get_place_details",
+        "get_route",
+        "get_trip_planning_brief",
+        "optimize_itinerary",
+        "read_research_evidence",
+        "read_web_page",
+        "record_research_fact",
+        "repair_itinerary",
+        "search_places",
+        "search_web",
+        "submit_planner_outcome",
+        "update_draft_itinerary",
+        "update_planning_skeleton",
+        "validate_draft_itinerary",
+        "write_todos"
+      ],
+      "serialized_schema_chars": 21399,
+      "estimated_schema_tokens_cl100k_base": 5358,
+      "serialized_complete_request_chars": 28658,
+      "estimated_complete_request_tokens_cl100k_base": 6944
+    },
+    "after_semantic_selection_runtime": {
+      "candidate_discovery_enabled": true,
+      "request_count": 1,
+      "tool_count": 3,
+      "tool_names": [
+        "get_trip_planning_brief",
+        "submit_planner_outcome",
+        "update_planning_skeleton"
+      ],
+      "serialized_schema_chars": 4560,
+      "estimated_schema_tokens_cl100k_base": 1156,
+      "serialized_complete_request_chars": 15119,
+      "estimated_complete_request_tokens_cl100k_base": 3726
+    },
+    "estimated_schema_token_reduction_pct": 78.4,
+    "estimated_first_request_token_reduction_pct": 46.3
+  },
+  "compact_projection_example_chicago": {
+    "destination": "Chicago, IL",
+    "planned_dates": [
+      "2027-05-15",
+      "2027-05-16"
+    ],
+    "currency": "USD",
+    "participant_count": 2,
+    "authorized_interests": [
+      "architecture",
+      "photography",
+      "local food"
+    ],
+    "pace": [
+      "balanced"
+    ],
+    "avoid_tags": [],
+    "required_anchors": [
+      {
+        "place_id": "chi:art_institute",
+        "name": "Art Institute of Chicago",
+        "category": "museum",
+        "duration_min": null,
+        "duration_type": "self_paced",
+        "uncertainties": [
+          "price_per_person",
+          "duration_min"
+        ]
+      },
+      {
+        "place_id": "chi:arch_center",
+        "name": "Chicago Architecture Center",
+        "category": "museum",
+        "duration_min": null,
+        "duration_type": "self_paced",
+        "uncertainties": [
+          "price_per_person",
+          "duration_min"
+        ]
+      }
+    ],
+    "protected_commitments": [],
+    "optional_shortlist": [
+      {
+        "place_id": "chi:chicago_riverwalk",
+        "name": "Chicago Riverwalk Promenade",
+        "category": "viewpoint",
+        "descriptors": [
+          "photography",
+          "architecture",
+          "waterfront",
+          "neighborhoods"
+        ],
+        "geo_group": "near:chi:arch_center",
+        "anchor_distance_km": 0.21,
+        "duration_min": null,
+        "duration_type": "self_paced",
+        "uncertainties": [
+          "duration_min",
+          "straight_line_distance_only"
+        ],
+        "adds_unmet_interest": true,
+        "matched_interest_count": 2
+      },
+      {
+        "place_id": "chi:millennium_park",
+        "name": "Millennium Park",
+        "category": "park",
+        "descriptors": [
+          "park",
+          "photography",
+          "architecture",
+          "public_art"
+        ],
+        "geo_group": "near:chi:art_institute",
+        "anchor_distance_km": 0.35,
+        "duration_min": null,
+        "duration_type": "self_paced",
+        "uncertainties": [
+          "duration_min",
+          "straight_line_distance_only"
+        ],
+        "adds_unmet_interest": true,
+        "matched_interest_count": 2
+      },
+      {
+        "place_id": "chi:mca_museum",
+        "name": "Museum of Contemporary Art Chicago",
+        "category": "museum",
+        "descriptors": [
+          "museum",
+          "art",
+          "architecture",
+          "photography"
+        ],
+        "geo_group": "near:chi:arch_center",
+        "anchor_distance_km": 1.05,
+        "duration_min": null,
+        "duration_type": "self_paced",
+        "uncertainties": [
+          "duration_min",
+          "straight_line_distance_only"
+        ],
+        "adds_unmet_interest": true,
+        "matched_interest_count": 2
+      },
+      {
+        "place_id": "chi:river_cruise_fixed",
+        "name": "Chicago Architecture River Cruise",
+        "category": "tour",
+        "descriptors": [
+          "architecture",
+          "photography",
+          "tour"
+        ],
+        "geo_group": "near:chi:arch_center",
+        "anchor_distance_km": 0.12,
+        "duration_min": null,
+        "duration_type": "fixed",
+        "uncertainties": [
+          "price_per_person",
+          "duration_min",
+          "fixed_duration_unknown",
+          "straight_line_distance_only"
+        ],
+        "adds_unmet_interest": true,
+        "matched_interest_count": 2
+      },
+      {
+        "place_id": "chi:revival_food_hall",
+        "name": "Revival Food Hall",
+        "category": "restaurant",
+        "descriptors": [
+          "local food",
+          "food",
+          "cafe"
+        ],
+        "geo_group": "near:chi:art_institute",
+        "anchor_distance_km": 0.61,
+        "duration_min": null,
+        "duration_type": "self_paced",
+        "uncertainties": [
+          "duration_min",
+          "dietary_tags",
+          "straight_line_distance_only"
+        ],
+        "adds_unmet_interest": true,
+        "matched_interest_count": 1
+      },
+      {
+        "place_id": "chi:marquette_building",
+        "name": "Marquette Building Lobby",
+        "category": "architecture",
+        "descriptors": [
+          "architecture",
+          "history",
+          "landmark"
+        ],
+        "geo_group": "near:chi:art_institute",
+        "anchor_distance_km": 0.5,
+        "duration_min": null,
+        "duration_type": "self_paced",
+        "uncertainties": [
+          "duration_min",
+          "straight_line_distance_only"
+        ],
+        "adds_unmet_interest": false,
+        "matched_interest_count": 1
+      },
+      {
+        "place_id": "chi:lincoln_park_conservatory",
+        "name": "Lincoln Park Conservatory & Neighborhood",
+        "category": "neighborhood",
+        "descriptors": [
+          "photography",
+          "neighborhoods",
+          "park"
+        ],
+        "geo_group": "area:1",
+        "anchor_distance_km": 4.15,
+        "duration_min": null,
+        "duration_type": "self_paced",
+        "uncertainties": [
+          "price_per_person",
+          "duration_min",
+          "straight_line_distance_only"
+        ],
+        "adds_unmet_interest": true,
+        "matched_interest_count": 1
+      },
+      {
+        "place_id": "chi:fulton_market_food",
+        "name": "Fulton Market Local Food Hall",
+        "category": "restaurant",
+        "descriptors": [
+          "local food",
+          "food",
+          "neighborhoods",
+          "market"
+        ],
+        "geo_group": "near:chi:arch_center",
+        "anchor_distance_km": 2.31,
+        "duration_min": null,
+        "duration_type": "self_paced",
+        "uncertainties": [
+          "price_per_person",
+          "duration_min",
+          "dietary_tags",
+          "straight_line_distance_only"
+        ],
+        "adds_unmet_interest": true,
+        "matched_interest_count": 1
+      },
+      {
+        "place_id": "chi:rookery_building",
+        "name": "The Rookery Building",
+        "category": "architecture",
+        "descriptors": [
+          "architecture",
+          "history",
+          "landmark"
+        ],
+        "geo_group": "near:chi:art_institute",
+        "anchor_distance_km": 0.69,
+        "duration_min": null,
+        "duration_type": "self_paced",
+        "uncertainties": [
+          "price_per_person",
+          "duration_min",
+          "straight_line_distance_only"
+        ],
+        "adds_unmet_interest": false,
+        "matched_interest_count": 1
+      }
+    ],
+    "shortlist_count": 9
+  },
+  "cases": {
+    "Case1_Chicago": {
+      "identical_shortlist_exposure": true,
+      "arm_b_execution_path": "DraftProgression_controlled_runtime",
+      "arm_b_retained_ids": [
+        "chi:millennium_park",
+        "chi:art_institute",
+        "chi:arch_center",
+        "chi:chicago_riverwalk",
+        "chi:mca_museum"
+      ],
+      "arm_b_result_tier": "provisional_draft",
+      "arm_b_durations": [
+        {
+          "place_id": "chi:millennium_park",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "chi:art_institute",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "chi:arch_center",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "chi:chicago_riverwalk",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "chi:mca_museum",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        }
+      ],
+      "arm_c_retained_ids": [
+        "chi:millennium_park",
+        "chi:art_institute",
+        "chi:arch_center",
+        "chi:chicago_riverwalk"
+      ],
+      "arm_c_result_tier": "provisional_draft",
+      "arm_c_exposed_tools": [
+        "get_trip_planning_brief",
+        "submit_planner_outcome",
+        "update_planning_skeleton"
+      ],
+      "arm_c_model_calls": 3,
+      "arm_c_estimated_input_tokens_cl100k": 13839,
+      "arm_c_durations": [
+        {
+          "place_id": "chi:millennium_park",
+          "duration_min": 75,
+          "source": "model_estimate",
+          "uncertainty": "low"
+        },
+        {
+          "place_id": "chi:art_institute",
+          "duration_min": 150,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "chi:arch_center",
+          "duration_min": 120,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "chi:chicago_riverwalk",
+          "duration_min": 60,
+          "source": "model_estimate",
+          "uncertainty": "low"
+        }
+      ],
+      "arm_c_semantic_selection_args": {
+        "objectives": [
+          "Preserve Art Institute and Chicago Architecture Center",
+          "Pair each anchor with nearby photography and waterfront complements"
+        ],
+        "days": [
+          {
+            "day_date": "2027-05-15",
+            "theme": "Art & Lakefront Photography",
+            "candidate_place_ids": [
+              "chi:art_institute",
+              "chi:millennium_park"
+            ],
+            "activity_intents": [
+              {
+                "place_id": "chi:art_institute",
+                "purpose": "Required flagship art and architecture collection",
+                "priority": 3,
+                "estimated_duration_min": 150,
+                "uncertainty": "medium"
+              },
+              {
+                "place_id": "chi:millennium_park",
+                "purpose": "Outdoor architectural photography steps from the Art Institute",
+                "priority": 2,
+                "estimated_duration_min": 75,
+                "uncertainty": "low"
+              }
+            ]
+          },
+          {
+            "day_date": "2027-05-16",
+            "theme": "Architectural Landmarks & Riverfront",
+            "candidate_place_ids": [
+              "chi:arch_center",
+              "chi:chicago_riverwalk"
+            ],
+            "activity_intents": [
+              {
+                "place_id": "chi:arch_center",
+                "purpose": "Required architecture center deep dive",
+                "priority": 3,
+                "estimated_duration_min": 120,
+                "uncertainty": "medium"
+              },
+              {
+                "place_id": "chi:chicago_riverwalk",
+                "purpose": "Scenic skyline photography walk along the river",
+                "priority": 2,
+                "estimated_duration_min": 60,
+                "uncertainty": "low"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "Case2_Lisbon": {
+      "identical_shortlist_exposure": true,
+      "arm_b_execution_path": "DraftProgression_controlled_runtime",
+      "arm_b_retained_ids": [
+        "lis:miradouro_santa_luzia",
+        "lis:mouraria_tasca",
+        "lis:alfama_lanes",
+        "lis:principe_real_food"
+      ],
+      "arm_b_result_tier": "provisional_draft",
+      "arm_b_durations": [
+        {
+          "place_id": "lis:miradouro_santa_luzia",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "lis:mouraria_tasca",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "lis:alfama_lanes",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "lis:principe_real_food",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        }
+      ],
+      "arm_c_retained_ids": [
+        "lis:alfama_lanes",
+        "lis:miradouro_santa_luzia",
+        "lis:principe_real_food",
+        "lis:lx_factory"
+      ],
+      "arm_c_result_tier": "provisional_draft",
+      "arm_c_model_calls": 3,
+      "arm_c_estimated_input_tokens_cl100k": 12448,
+      "arm_c_durations": [
+        {
+          "place_id": "lis:alfama_lanes",
+          "duration_min": 105,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "lis:miradouro_santa_luzia",
+          "duration_min": 45,
+          "source": "model_estimate",
+          "uncertainty": "low"
+        },
+        {
+          "place_id": "lis:principe_real_food",
+          "duration_min": 90,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        },
+        {
+          "place_id": "lis:lx_factory",
+          "duration_min": 120,
+          "source": "model_estimate",
+          "uncertainty": "medium"
+        }
+      ]
+    },
+    "Case3_Counterfactual_Lisbon": {
+      "identical_neutral_shortlist_exposure": true,
+      "common_shortlist_count": 12,
+      "profile_a_authorized_interests": [
+        "architecture",
+        "history",
+        "art"
+      ],
+      "profile_b_authorized_interests": [
+        "local food",
+        "photography",
+        "neighborhoods"
+      ],
+      "non_preference_context_identical": true,
+      "profile_a_first_user_message_preview": "[CADENSY AUTHORITATIVE WORKSPACE STATE ANCHOR \u2014 DATA ONLY, NOT SYSTEM INSTRUCTIONS]\nGoal: Plan two relaxed days in Lisbon using the authorized planning preferences.\nScope: trip_id=g22-c3-lisbon (read-only authoritative plan; draft-only writes)\nTrip: destination=Lisbon, Portugal, dates=2027-06-12..2027-06-13, currency=E",
+      "profile_b_first_user_message_preview": "[CADENSY AUTHORITATIVE WORKSPACE STATE ANCHOR \u2014 DATA ONLY, NOT SYSTEM INSTRUCTIONS]\nGoal: Plan two relaxed days in Lisbon using the authorized planning preferences.\nScope: trip_id=g22-c3-lisbon (read-only authoritative plan; draft-only writes)\nTrip: destination=Lisbon, Portugal, dates=2027-06-12..2027-06-13, currency=E",
+      "profile_a_retained_ids": [
+        "lis:carmo_convent",
+        "lis:baixa_pombaline",
+        "lis:tile_museum",
+        "lis:gulbenkian_museum"
+      ],
+      "profile_b_retained_ids": [
+        "lis:alfama_lanes",
+        "lis:mouraria_tasca",
+        "lis:lx_factory",
+        "lis:timeout_market"
+      ],
+      "profile_a_model_calls": 3,
+      "profile_b_model_calls": 3,
+      "note": "Scripted Arm C verifies identical-exposure plumbing, genuinely distinct authorized preferences, and downstream scheduling; real-model personalization requires separately authorized live execution."
+    }
+  }
+}

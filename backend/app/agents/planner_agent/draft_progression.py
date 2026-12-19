@@ -441,9 +441,11 @@ class DraftProgression:
                                            replaced=original is not None)
                         else:
                             self.event("preserved", reason=reason)
+                            cand_exp = candidate_quality.experience(problem, candidate) if original else None
+                            orig_exp = candidate_quality.experience(problem, original) if original else None
                             if (original and reason == "worse_task_coverage"
-                                    and candidate_quality.experience(problem, candidate)["window_misses"]
-                                    < candidate_quality.experience(problem, original)["window_misses"]
+                                    and (cand_exp["priority_misses"] < orig_exp["priority_misses"]
+                                         or cand_exp["window_misses"] < orig_exp["window_misses"])
                                     and all(f.code in candidate_quality._MISSING for f in validate(candidate).errors)):
                                 proposed_gaps = necessary_research.route_gaps(w, candidate)
                 elif self.attempts >= 8 and token not in self._attempted:

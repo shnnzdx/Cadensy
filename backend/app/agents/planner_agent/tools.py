@@ -118,6 +118,7 @@ class PlanningWorkspace:
     )
     entity_matches: dict[str, PlaceEntityMatch] = field(default_factory=dict)
     required_public_entities: dict[str, str] = field(default_factory=dict)
+    discovery_shortlist_ids: frozenset[str] | None = None
     draft_itinerary: DraftItinerary | None = None
     planning_skeleton: PlanningSkeleton | None = None
     candidate_decisions: dict[str, str] = field(default_factory=dict)
@@ -668,7 +669,7 @@ def build_planner_tools(
         """Read authorized, privacy-safe trip facts, dates, anonymized hard constraints, and soft group preferences."""
         workspace.tool_call_names.append("get_trip_planning_brief")
         brief = _ensure_brief()
-        return _serialize_brief(brief)
+        return _serialize_brief(brief, protected_registry=workspace.protected_registry)
 
     @tool("update_planning_skeleton", args_schema=(SemanticSkeletonArgs if
           getattr(router, "draft_progression", None) is not None else UpdatePlanningSkeletonArgs))
@@ -739,6 +740,26 @@ def build_planner_tools(
         allowed_dates = set(brief.planned_dates)
         if days and not allowed_dates:
             return {"status": "rejected", "error": "Trip dates are unknown; record objectives without dated slots."}
+        # When candidate_discovery is active, enforce strict shortlist allowlist across
+        # candidate_place_ids, activity_intents, and candidate_decisions.
+        req_subjects = {
+            r.subject.strip().casefold()
+            for r in (workspace.completion_requirements or ())
+            if getattr(r, "kind", None) == "activity"
+        }
+        required_anchor_ids = {
+            m.matched_place_id
+            for key, m in workspace.entity_matches.items()
+            if m.navigable and m.matched_place_id and key.strip().casefold() in req_subjects
+        }
+        existing_draft_ids = (
+            {a.place_id for d in workspace.draft_itinerary.days for a in d.activities}
+            if workspace.draft_itinerary is not None else set()
+        )
+        strict_allowed_ids = (
+            (required_anchor_ids | set(workspace.discovery_shortlist_ids) | existing_draft_ids)
+            if workspace.discovery_shortlist_ids is not None else None
+        )
         parsed_days: list[PlanningDayIntent] = []
         rejected_duration_estimates: list[dict[str, str]] = []
         for raw in days or ():
@@ -752,10 +773,18 @@ def build_planner_tools(
             if any(pid not in workspace.evidence_by_place_id for pid in day.candidate_place_ids):
                 return {"status": "rejected", "code": "UNDISCOVERED_PLACE",
                         "error": "Day intent references an undiscovered place.", "next_action": "search_places"}
+            if strict_allowed_ids is not None and any(
+                pid not in strict_allowed_ids or workspace.candidate_decisions.get(pid) == "discarded"
+                for pid in day.candidate_place_ids
+            ):
+                return {"status": "rejected", "code": "UNAPPROVED_CANDIDATE_ID",
+                        "error": "Day intent references a place outside the approved shortlist or discarded."}
             intents = getattr(day, "activity_intents", ())
             if (len({i.place_id for i in intents}) != len(intents)
                     or any(i.place_id not in day.candidate_place_ids
-                           or not workspace.evidence_store.is_place_eligible(i.place_id) for i in intents)):
+                           or not workspace.evidence_store.is_place_eligible(i.place_id)
+                           or workspace.candidate_decisions.get(i.place_id) == "discarded"
+                           for i in intents)):
                 return {"status": "rejected", "code": "INELIGIBLE_INTENT"}
             if any(i.estimated_duration_min is not None
                    and workspace.evidence_by_place_id[i.place_id].duration_min is not None
@@ -792,18 +821,46 @@ def build_planner_tools(
             return {"status": "rejected", "code": "UNDISCOVERED_PLACE",
                     "error": "Candidate decision references an undiscovered place.",
                     "next_action": "search_places_or_omit_candidate_decisions"}
+        if len({x.place_id for x in decisions}) != len(decisions):
+            return {"status": "rejected", "code": "DUPLICATE_CANDIDATE_DECISION",
+                    "error": "Conflicting duplicate candidate decisions for the same place_id."}
+        if strict_allowed_ids is not None:
+            for decision in decisions:
+                if (workspace.candidate_decisions.get(decision.place_id) == "discarded"
+                        and decision.status != "discarded"):
+                    return {"status": "rejected", "code": "DISCARDED_CANDIDATE_REACTIVATION",
+                            "error": "A previously discarded candidate cannot be reactivated."}
+                if decision.place_id in required_anchor_ids and decision.status == "discarded":
+                    return {"status": "rejected", "code": "CANNOT_DISCARD_REQUIRED_ANCHOR",
+                            "error": "A required trip anchor cannot be discarded."}
+        if strict_allowed_ids is not None and any(x.place_id not in strict_allowed_ids for x in decisions):
+            return {"status": "rejected", "code": "UNAPPROVED_CANDIDATE_ID",
+                    "error": "Candidate decision references a place outside the approved shortlist."}
         new_decisions = dict(workspace.candidate_decisions)
         for decision in decisions:
-            new_decisions[decision.place_id] = decision.status
+            # Optional shortlist candidates cannot acquire mandatory 'selected' semantics from model decisions.
+            if (strict_allowed_ids is not None
+                    and decision.status == "selected"
+                    and decision.place_id not in required_anchor_ids):
+                if new_decisions.get(decision.place_id) != "discarded":
+                    new_decisions[decision.place_id] = "shortlisted"
+            else:
+                new_decisions[decision.place_id] = decision.status
         if any(new_decisions.get(pid) == "discarded" for day in parsed_days for pid in day.candidate_place_ids):
             return {"status": "rejected", "error": "A discarded candidate cannot remain in a day intent."}
         # Pace is copied from authorized anonymous profiles, never inferred from the model.
         pace = pace_planning_considerations(brief.member_preferences)
         next_revision = 1 if workspace.planning_skeleton is None else workspace.planning_skeleton.revision + 1
+        # In controlled candidate-discovery mode, user requirements live in completion_requirements;
+        # do not allow model-supplied required_experiences to inject mandatory optimizer obligations.
+        effective_required_exp = (
+            () if strict_allowed_ids is not None
+            else tuple(safe_text(s.strip()) for s in required_experiences or () if s.strip())
+        )
         skeleton = PlanningSkeleton(
             objectives=tuple(safe_text(s.strip()) for s in objectives if s.strip()),
             days=tuple(parsed_days),
-            required_experiences=tuple(safe_text(s.strip()) for s in required_experiences or () if s.strip()),
+            required_experiences=effective_required_exp,
             outstanding_blockers=tuple(safe_text(s.strip()) for s in outstanding_blockers or () if s.strip()),
             pace_considerations=pace,
             fixed_commitments=brief.protected_commitments,
@@ -2399,12 +2456,25 @@ def build_planner_tools(
                     if blocked:
                         workspace.tool_call_names.append(t.name)
                         return blocked
-            def feedback(result):
+            def feedback(result, prev_event_count):
                 note = getattr(progression, "feedback", None)
                 if note and isinstance(result, dict):
                     result = dict(result, planning_feedback=note)
                     progression.feedback = None
                     progression._semantic_feedback_delivered = True
+                elif (isinstance(result, dict)
+                      and t.name == "update_planning_skeleton"
+                      and result.get("status") == "skeleton_updated"
+                      and workspace.discovery_shortlist_ids is not None
+                      and workspace.draft_itinerary is not None):
+                    new_events = getattr(progression, "events", ())[prev_event_count:]
+                    new_installed = any(e.get("kind") == "draft_installed" for e in new_events)
+                    result = dict(result, draft_status={
+                        "installed": new_installed,
+                        "preserved_existing": not new_installed,
+                        "scheduled_activities": sum(len(d.activities) for d in workspace.draft_itinerary.days),
+                        "next_action": "finalize_or_summarize" if new_installed else "review_preserved_draft_or_finalize",
+                    })
                 return result
             def observe_intents(result):
                 if (t.name != "update_planning_skeleton" or not isinstance(result, dict)
@@ -2425,18 +2495,20 @@ def build_planner_tools(
                 blocked = before(kwargs)
                 if blocked:
                     return blocked
+                prev_event_count = len(getattr(progression, "events", ()))
                 result = t.invoke(kwargs)
                 observe_intents(result)
                 after()
-                return feedback(result)
+                return feedback(result, prev_event_count)
             async def async_call(**kwargs):
                 blocked = await asyncio.to_thread(before, kwargs)
                 if blocked:
                     return blocked
+                prev_event_count = len(getattr(progression, "events", ()))
                 result = await t.ainvoke(kwargs)
                 observe_intents(result)
                 await asyncio.to_thread(after)
-                return feedback(result)
+                return feedback(result, prev_event_count)
             return StructuredTool.from_function(func=sync, coroutine=async_call, name=t.name,
                 description=t.description, args_schema=t.args_schema)
         raw_tools = [wrap_progression(t) for t in raw_tools]
@@ -2511,15 +2583,30 @@ def build_planner_tools(
     return [_wrap_observed(t) for t in raw_tools]
 
 
-def _serialize_brief(brief: TripPlanningBrief) -> dict[str, Any]:
+def _serialize_brief(
+    brief: TripPlanningBrief,
+    *,
+    protected_registry: ProtectedDataRegistry | None = None,
+) -> dict[str, Any]:
     from .group_intelligence import shared_preferences
     submitted = [p for p in brief.member_preferences if p.submitted]
     shared_budgets = [p.ideal_budget_per_person for p in submitted]
     share_budget = (bool(submitted) and all(p.budget_visibility == "everyone"
                     and (p.budget_currency or brief.currency) == brief.currency
                     and p.ideal_budget_per_person is not None for p in submitted))
+
+    def _redact(text: str) -> str:
+        return protected_registry.redact(text) if protected_registry is not None else text
+
+    def _redact_public(text: str) -> str:
+        return (
+            protected_registry.redact_public_entity_name(text)
+            if protected_registry is not None
+            else text
+        )
+
     return {
-        "trip_name": brief.trip_name,
+        "trip_name": _redact_public(brief.trip_name),
         "destination": brief.destination,
         "start_date": brief.start_date.isoformat() if brief.start_date else None,
         "end_date": brief.end_date.isoformat() if brief.end_date else None,
@@ -2536,8 +2623,8 @@ def _serialize_brief(brief: TripPlanningBrief) -> dict[str, Any]:
                 "day_date": c.day_date.isoformat(),
                 "start_hour": c.start_hour,
                 "duration_min": c.duration_min,
-                "title": c.title,
-                "place": c.place,
+                "title": _redact(c.title),
+                "place": _redact(c.place) if c.place is not None else None,
                 "protection": c.protection,
                 "cost_status": "verified" if c.price_per_person is not None and c.price_source == "verified" and c.currency == brief.currency else "unknown",
                 "route_coordinates_verified": c.latitude is not None and c.longitude is not None and c.price_source == "verified",
