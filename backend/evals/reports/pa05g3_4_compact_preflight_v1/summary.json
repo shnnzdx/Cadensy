@@ -1,0 +1,59 @@
+{
+  "phase": "PA-05G.3.4",
+  "mode": "OFFLINE_MOCK_PREFLIGHT",
+  "external_network_attempts": 0,
+  "stop_reason": null,
+  "cases": {
+    "G31-A": {
+      "contract_outcome": "draft_with_validation_findings",
+      "draft_activities": 6,
+      "required_anchors_preserved": true,
+      "verified_route_legs": 4,
+      "privacy_violations": 0,
+      "mock_http_counts": {
+        "geocoding": 3,
+        "places": 6,
+        "place_details": 0,
+        "routing": 4,
+        "deepseek": 1,
+        "total_provider_http": 13,
+        "total_all_http": 14,
+        "blocked_attempts": 0
+      }
+    },
+    "G31-B": {
+      "contract_outcome": "draft_with_validation_findings",
+      "draft_activities": 4,
+      "required_anchors_preserved": true,
+      "verified_route_legs": 2,
+      "privacy_violations": 0,
+      "mock_http_counts": {
+        "geocoding": 1,
+        "places": 4,
+        "place_details": 0,
+        "routing": 2,
+        "deepseek": 1,
+        "total_provider_http": 7,
+        "total_all_http": 8,
+        "blocked_attempts": 0
+      }
+    },
+    "G31-C": {
+      "contract_outcome": "validated_completion",
+      "draft_activities": 6,
+      "required_anchors_preserved": true,
+      "verified_route_legs": 4,
+      "privacy_violations": 0,
+      "mock_http_counts": {
+        "geocoding": 1,
+        "places": 4,
+        "place_details": 0,
+        "routing": 4,
+        "deepseek": 3,
+        "total_provider_http": 9,
+        "total_all_http": 12,
+        "blocked_attempts": 0
+      }
+    }
+  }
+}
