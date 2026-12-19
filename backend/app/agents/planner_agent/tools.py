@@ -118,6 +118,7 @@ class PlanningWorkspace:
     )
     entity_matches: dict[str, PlaceEntityMatch] = field(default_factory=dict)
     required_public_entities: dict[str, str] = field(default_factory=dict)
+    discovery_shortlist_ids: frozenset[str] | None = None
     draft_itinerary: DraftItinerary | None = None
     planning_skeleton: PlanningSkeleton | None = None
     candidate_decisions: dict[str, str] = field(default_factory=dict)
@@ -739,6 +740,26 @@ def build_planner_tools(
         allowed_dates = set(brief.planned_dates)
         if days and not allowed_dates:
             return {"status": "rejected", "error": "Trip dates are unknown; record objectives without dated slots."}
+        # When candidate_discovery is active, enforce strict shortlist allowlist across
+        # candidate_place_ids, activity_intents, and candidate_decisions.
+        req_subjects = {
+            r.subject.strip().casefold()
+            for r in (workspace.completion_requirements or ())
+            if getattr(r, "kind", None) == "activity"
+        }
+        required_anchor_ids = {
+            m.matched_place_id
+            for key, m in workspace.entity_matches.items()
+            if m.navigable and m.matched_place_id and key.strip().casefold() in req_subjects
+        }
+        existing_draft_ids = (
+            {a.place_id for d in workspace.draft_itinerary.days for a in d.activities}
+            if workspace.draft_itinerary is not None else set()
+        )
+        strict_allowed_ids = (
+            (required_anchor_ids | set(workspace.discovery_shortlist_ids) | existing_draft_ids)
+            if workspace.discovery_shortlist_ids is not None else None
+        )
         parsed_days: list[PlanningDayIntent] = []
         rejected_duration_estimates: list[dict[str, str]] = []
         for raw in days or ():
@@ -752,10 +773,18 @@ def build_planner_tools(
             if any(pid not in workspace.evidence_by_place_id for pid in day.candidate_place_ids):
                 return {"status": "rejected", "code": "UNDISCOVERED_PLACE",
                         "error": "Day intent references an undiscovered place.", "next_action": "search_places"}
+            if strict_allowed_ids is not None and any(
+                pid not in strict_allowed_ids or workspace.candidate_decisions.get(pid) == "discarded"
+                for pid in day.candidate_place_ids
+            ):
+                return {"status": "rejected", "code": "UNAPPROVED_CANDIDATE_ID",
+                        "error": "Day intent references a place outside the approved shortlist or discarded."}
             intents = getattr(day, "activity_intents", ())
             if (len({i.place_id for i in intents}) != len(intents)
                     or any(i.place_id not in day.candidate_place_ids
-                           or not workspace.evidence_store.is_place_eligible(i.place_id) for i in intents)):
+                           or not workspace.evidence_store.is_place_eligible(i.place_id)
+                           or workspace.candidate_decisions.get(i.place_id) == "discarded"
+                           for i in intents)):
                 return {"status": "rejected", "code": "INELIGIBLE_INTENT"}
             if any(i.estimated_duration_min is not None
                    and workspace.evidence_by_place_id[i.place_id].duration_min is not None
@@ -792,9 +821,19 @@ def build_planner_tools(
             return {"status": "rejected", "code": "UNDISCOVERED_PLACE",
                     "error": "Candidate decision references an undiscovered place.",
                     "next_action": "search_places_or_omit_candidate_decisions"}
+        if strict_allowed_ids is not None and any(x.place_id not in strict_allowed_ids for x in decisions):
+            return {"status": "rejected", "code": "UNAPPROVED_CANDIDATE_ID",
+                    "error": "Candidate decision references a place outside the approved shortlist."}
         new_decisions = dict(workspace.candidate_decisions)
         for decision in decisions:
-            new_decisions[decision.place_id] = decision.status
+            # Optional shortlist candidates cannot acquire mandatory 'selected' semantics from model decisions.
+            if (strict_allowed_ids is not None
+                    and decision.status == "selected"
+                    and decision.place_id not in required_anchor_ids):
+                if new_decisions.get(decision.place_id) != "discarded":
+                    new_decisions[decision.place_id] = "shortlisted"
+            else:
+                new_decisions[decision.place_id] = decision.status
         if any(new_decisions.get(pid) == "discarded" for day in parsed_days for pid in day.candidate_place_ids):
             return {"status": "rejected", "error": "A discarded candidate cannot remain in a day intent."}
         # Pace is copied from authorized anonymous profiles, never inferred from the model.
@@ -2405,6 +2444,16 @@ def build_planner_tools(
                     result = dict(result, planning_feedback=note)
                     progression.feedback = None
                     progression._semantic_feedback_delivered = True
+                elif (isinstance(result, dict)
+                      and t.name == "update_planning_skeleton"
+                      and result.get("status") == "skeleton_updated"
+                      and workspace.discovery_shortlist_ids is not None
+                      and workspace.draft_itinerary is not None):
+                    result = dict(result, draft_status={
+                        "installed": True,
+                        "scheduled_activities": sum(len(d.activities) for d in workspace.draft_itinerary.days),
+                        "next_action": "finalize_or_summarize",
+                    })
                 return result
             def observe_intents(result):
                 if (t.name != "update_planning_skeleton" or not isinstance(result, dict)

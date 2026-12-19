@@ -2,7 +2,11 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
-## Current handoff · PA-05G.2.1 (offline discovery & shortlisting implemented)
+## Current handoff · PA-05G.2.2 (semantic selection integrated with Draft-first runtime)
+
+PA-05G.2.2 wired G.2.1 candidate discovery into the controlled `DraftProgression` runtime behind opt-in `candidate_discovery_enabled=False` ([runtime.py](../../backend/app/agents/planner_agent/runtime.py), [tools.py](../../backend/app/agents/planner_agent/tools.py), [draft_progression.py](../../backend/app/agents/planner_agent/draft_progression.py)): pruned exposed tools from 16 to 3 (~78.3% est. schema token reduction), enforced shortlist allowlists & optional-only semantics, extended bounded route-gap research to `priority_misses` improvements, and verified Arm B vs scripted Arm C offline over identical shortlists ([pa05g2_2_semantic_selection_offline_v1](../../backend/evals/reports/pa05g2_2_semantic_selection_offline_v1/)). Production defaults remain unchanged; zero real LLM/provider/paid calls were made. Ready for Architect review and separately authorized real-model screening (PA-05G.2.3).
+
+## Prior handoff · PA-05G.2.1 (offline discovery & shortlisting implemented)
 
 PA-05G.2.1 implemented reusable candidate discovery and preference-aware shortlisting ([candidate_discovery.py](../../backend/app/agents/planner_agent/candidate_discovery.py)), hardened required-vs-optional precedence in [draft_progression.py](../../backend/app/agents/planner_agent/draft_progression.py), and verified `G21-A` through `G21-F` offline via an offline scheduling adapter ([pa05g2_1_discovery_offline_v1](../../backend/evals/reports/pa05g2_1_discovery_offline_v1/)). Production defaults remain unchanged; zero live LLM or provider calls were made. Next step after Architect review: PA-05G.2.2 wiring semantic selection through the established `DraftProgression` path and comparing deterministic Arm B vs LLM semantic selection Arm C over the identical compact shortlist.
 

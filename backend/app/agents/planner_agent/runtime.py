@@ -86,6 +86,26 @@ _DRAFT_GUIDANCE = (
     "The application constructs and validates provisional drafts."
 )
 
+_SEMANTIC_SELECTION_GUIDANCE = (
+    "Design a coherent multi-day experience using ONLY approved place_ids from required_anchors "
+    "and optional_shortlist below (or decline all optional stops if unsuitable). Call "
+    "update_planning_skeleton with dated days, coherent daily themes, candidate_place_ids, and "
+    "activity_intents (purpose/rationale, priority 1-3, optional soft windows, and varied self-paced "
+    "estimated_duration_min + uncertainty based on venue type, interests, pace, and available time—"
+    "avoid a blanket 90-minute default). Never estimate unknown fixed-duration tours or override "
+    "trusted durations. Leave open time when pace or schedule warrants it; express unscheduled "
+    "meal/rest opportunities via unfilled_slots without inventing venues. When draft_status.installed "
+    "is true and no planning_feedback is returned, finalize concisely via submit_planner_outcome."
+)
+
+SEMANTIC_SELECTION_TOOL_NAMES: frozenset[str] = frozenset(
+    {
+        "update_planning_skeleton",
+        "get_trip_planning_brief",
+        "submit_planner_outcome",
+    }
+)
+
 
 PLANNER_SYSTEM_PROMPT = """You are Cadensy's collaborative travel Planner Agent.
 
@@ -518,6 +538,7 @@ def create_planner_agent(
     observer: Any = None,
     enable_pruning: bool = True,
     enable_summarization: bool = True,
+    candidate_discovery_enabled: bool = False,
 ) -> tuple[Any, tuple[str, ...]]:
     """Assemble the travel-scoped LangChain/LangGraph Planner Agent."""
     domain_tools = build_planner_tools(
@@ -529,6 +550,8 @@ def create_planner_agent(
         lifecycle=lifecycle,
         observer=observer,
     )
+    if candidate_discovery_enabled:
+        domain_tools = [t for t in domain_tools if t.name in SEMANTIC_SELECTION_TOOL_NAMES]
     workspace.goal = goal
 
     effective_main_model: BaseChatModel = model
@@ -553,8 +576,9 @@ def create_planner_agent(
             observer=observer,
         )
 
-    middleware: list[Any] = [
-        TodoListMiddleware(),
+    middleware: list[Any] = (
+        [] if candidate_discovery_enabled else [TodoListMiddleware()]
+    ) + [
         _PlannerModelCallLimit(workspace, lifecycle, budget.max_model_calls),
         ToolCallLimitMiddleware(
             run_limit=budget.max_tool_calls,
@@ -784,17 +808,99 @@ def _validate_experimental_options(
     controlled_draft_enabled: bool,
     evidence_planning_enabled: bool,
     semantic_repair_enabled: bool,
+    candidate_discovery_enabled: bool = False,
 ) -> None:
     if planning_reliability_enabled and not exact_lookup_enabled:
         raise ValueError("Planning reliability requires exact lookup")
     if controlled_draft_enabled and not planning_reliability_enabled:
         raise ValueError("Controlled drafting requires planning reliability")
+    if candidate_discovery_enabled and not controlled_draft_enabled:
+        raise ValueError("Candidate discovery requires controlled drafting")
     if (evidence_planning_enabled and not controlled_draft_enabled) or (
         semantic_repair_enabled and not evidence_planning_enabled
     ):
         raise ValueError(
             "Evidence planning requires controlled drafting; semantic repair requires evidence planning"
         )
+
+
+def _prepare_discovery_context(
+    *,
+    workspace: PlanningWorkspace,
+    brief: TripPlanningBrief,
+    geo_provider: Any,
+    place_reader: Any,
+    fixed_shortlist_override: Any = None,
+    neutral_shortlist_exposure: bool = False,
+) -> str:
+    """Run G.2.1 discovery (or apply fixed shortlist), register shortlisted places, and format compact context."""
+    from .candidate_discovery import (
+        discover_and_shortlist,
+        format_compact_discovery_context,
+        register_discovery_shortlist_in_workspace,
+    )
+    req_subjects = {
+        r.subject.strip().casefold()
+        for r in (workspace.completion_requirements or ())
+        if getattr(r, "kind", None) == "activity"
+    }
+    required_anchor_ids = [
+        m.matched_place_id
+        for key, m in workspace.entity_matches.items()
+        if m.navigable and m.matched_place_id and key.strip().casefold() in req_subjects
+    ]
+    required_anchors = tuple(
+        workspace.evidence_by_place_id[pid]
+        for pid in dict.fromkeys(required_anchor_ids)
+        if pid in workspace.evidence_by_place_id
+    )
+    if fixed_shortlist_override is not None:
+        discovery = fixed_shortlist_override
+        if not required_anchors and discovery.required_anchor_ids:
+            from .contracts import EntityResolutionStatus, PlaceEntityMatch
+            resolved_anchors = []
+            for pid in discovery.required_anchor_ids:
+                p = workspace.evidence_by_place_id.get(pid) or (
+                    place_reader.get_place_by_id(pid) if hasattr(place_reader, "get_place_by_id") else None
+                )
+                if p is not None and p.provenance.verified and p.name.strip().casefold() in req_subjects:
+                    workspace.evidence_by_place_id[p.place_id] = p
+                    workspace.evidence_store.register_place_source(p)
+                    workspace.candidate_decisions[p.place_id] = "selected"
+                    workspace.entity_matches[p.name.strip().casefold()] = PlaceEntityMatch(
+                        candidate_name=p.name,
+                        status=EntityResolutionStatus.RESOLVED,
+                        matched_place_id=p.place_id,
+                        candidate_place_ids=(p.place_id,),
+                        navigable=p.latitude is not None and p.longitude is not None,
+                        coordinates_verified=p.latitude is not None and p.longitude is not None,
+                    )
+                    resolved_anchors.append(p)
+            required_anchors = tuple(resolved_anchors)
+    else:
+        retriever = geo_provider if geo_provider is not None else place_reader
+        discovery = discover_and_shortlist(
+            brief=brief,
+            retriever=retriever,
+            required_anchors=required_anchors,
+            evidence_store=workspace.evidence_store,
+            protected_registry=workspace.protected_registry,
+            strategy="R1",
+            max_visible=12,
+        )
+    register_discovery_shortlist_in_workspace(
+        workspace=workspace,
+        discovery=discovery,
+        required_anchors=required_anchors,
+    )
+    compact = format_compact_discovery_context(
+        brief=brief,
+        discovery=discovery,
+        required_anchors=required_anchors,
+        protected_registry=workspace.protected_registry,
+        neutral_exposure=neutral_shortlist_exposure,
+    )
+    return "\nAuthorized candidate context (JSON):\n" + json.dumps(compact, ensure_ascii=True)
 
 
 def _create_progression(
@@ -867,6 +973,9 @@ async def run_planner_agent_async(
     controlled_draft_enabled: bool = False,
     evidence_planning_enabled: bool = False,
     semantic_repair_enabled: bool = False,
+    candidate_discovery_enabled: bool = False,
+    fixed_shortlist_override: Any = None,
+    neutral_shortlist_exposure: bool = False,
     routing_provider: RoutingProvider | None = None,
     protected_secrets: Iterable[str] = (),
     resolve_dns_on_extract: bool = False,
@@ -886,6 +995,7 @@ async def run_planner_agent_async(
         controlled_draft_enabled=controlled_draft_enabled,
         evidence_planning_enabled=evidence_planning_enabled,
         semantic_repair_enabled=semantic_repair_enabled,
+        candidate_discovery_enabled=candidate_discovery_enabled,
     )
     if planning_reliability_enabled:
         observer = ReliabilityObserver(observer)
@@ -1014,6 +1124,7 @@ async def run_planner_agent_async(
             observer=observer,
             enable_pruning=enable_pruning,
             enable_summarization=enable_summarization,
+            candidate_discovery_enabled=candidate_discovery_enabled,
         )
     except Exception:
         lifecycle.close_and_record_termination(ExecutionTerminationReason.INTERNAL_ERROR)
@@ -1037,9 +1148,19 @@ async def run_planner_agent_async(
             if reliability is not None:
                 await reliability.aresolve()
                 message += reliability.model_context()
+            if candidate_discovery_enabled:
+                message += await asyncio.to_thread(
+                    _prepare_discovery_context,
+                    workspace=workspace,
+                    brief=brief,
+                    geo_provider=geo_provider,
+                    place_reader=place_reader,
+                    fixed_shortlist_override=fixed_shortlist_override,
+                    neutral_shortlist_exposure=neutral_shortlist_exposure,
+                )
             if progression is not None:
                 await asyncio.to_thread(progression.check)
-                message += "\n" + _DRAFT_GUIDANCE
+                message += "\n" + (_SEMANTIC_SELECTION_GUIDANCE if candidate_discovery_enabled else _DRAFT_GUIDANCE)
             lifecycle.check_active()
             return await agent.ainvoke(
                 {"messages": [("user", message)]},
@@ -1257,6 +1378,9 @@ def run_planner_agent(
     controlled_draft_enabled: bool = False,
     evidence_planning_enabled: bool = False,
     semantic_repair_enabled: bool = False,
+    candidate_discovery_enabled: bool = False,
+    fixed_shortlist_override: Any = None,
+    neutral_shortlist_exposure: bool = False,
     routing_provider: RoutingProvider | None = None,
     protected_secrets: Iterable[str] = (),
     resolve_dns_on_extract: bool = False,
@@ -1275,6 +1399,7 @@ def run_planner_agent(
         controlled_draft_enabled=controlled_draft_enabled,
         evidence_planning_enabled=evidence_planning_enabled,
         semantic_repair_enabled=semantic_repair_enabled,
+        candidate_discovery_enabled=candidate_discovery_enabled,
     )
     if planning_reliability_enabled:
         observer = ReliabilityObserver(observer)
@@ -1369,9 +1494,18 @@ def run_planner_agent(
         if reliability is not None:
             reliability.resolve()
             user_message += reliability.model_context()
+        if candidate_discovery_enabled:
+            user_message += _prepare_discovery_context(
+                workspace=workspace,
+                brief=brief,
+                geo_provider=geo_provider,
+                place_reader=place_reader,
+                fixed_shortlist_override=fixed_shortlist_override,
+                neutral_shortlist_exposure=neutral_shortlist_exposure,
+            )
         if progression is not None:
             progression.check()
-            user_message += "\n" + _DRAFT_GUIDANCE
+            user_message += "\n" + (_SEMANTIC_SELECTION_GUIDANCE if candidate_discovery_enabled else _DRAFT_GUIDANCE)
         lifecycle.check_active()
         raw_state = agent.invoke(
             {"messages": [("user", user_message)]},
