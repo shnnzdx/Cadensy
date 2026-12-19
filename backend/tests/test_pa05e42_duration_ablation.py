@@ -1,15 +1,32 @@
 import json
 import re
 import socket
+from unittest.mock import patch
 
 import httpx
 import pytest
 
+from evals.planner import pa05e41_semantic_probe_v2 as v2
 from evals.planner import pa05e42_duration_ablation as ab
 from evals.planner import pa05e42_history as history
 from evals.planner import pa05e4_semantic_planning as sp
 from evals.planner.pa05e21_graph import network_fence
 from evals.planner.pa05e4_preflight import synthetic_proposal
+
+
+@pytest.fixture
+def archived_ablation_manifest():
+    """Simulate the reviewed PA-05E.4.2 snapshot only inside historical runner tests."""
+    v2_frozen = json.loads(v2.PREFLIGHT.read_text(encoding="utf8"))
+    ab_frozen = json.loads((ab.PREFLIGHT / "candidate_manifest.json").read_text(encoding="utf8"))
+    with patch.object(v2, "verify_frozen", return_value=v2_frozen), \
+            patch.object(ab, "verify_frozen", return_value=ab_frozen):
+        yield ab_frozen
+
+
+def test_historical_ablation_manifest_blocks_changed_runtime():
+    with pytest.raises(RuntimeError, match="frozen_manifest_mismatch"):
+        ab.verify_frozen()
 
 
 def reply(model="deepseek-flash", content=None):
@@ -18,8 +35,8 @@ def reply(model="deepseek-flash", content=None):
         "content": content or json.dumps(synthetic_proposal(sp.frozen_input()))}, "finish_reason": "stop"}]})
 
 
-def test_historical_and_contract_integrity():
-    frozen = ab.verify_frozen()
+def test_historical_and_contract_integrity(archived_ablation_manifest):
+    frozen = archived_ablation_manifest
     assert frozen["state"] == "PREFLIGHT_ONLY" and frozen["authorization"] == "NOT_AUTHORIZED"
     evidence = json.loads((ab.PREFLIGHT / "historical_review.json").read_text(encoding="utf8"))
     assert len(evidence["rows"]) == 6
@@ -28,7 +45,7 @@ def test_historical_and_contract_integrity():
     assert all(r["explanation_categories"] for r in evidence["rows"])
 
 
-def test_prompt_and_input_are_the_only_interventions():
+def test_prompt_and_input_are_the_only_interventions(archived_ablation_manifest):
     h = ab.verify_differences()
     assert h["A"]["schema_sha256"] == h["B"]["schema_sha256"] == h["C"]["schema_sha256"]
     assert ab.prompt("B").replace(ab.NEW_DURATION, ab.OLD_DURATION) == ab.prompt("A")
@@ -40,7 +57,7 @@ def test_prompt_and_input_are_the_only_interventions():
     assert a == c
 
 
-def test_mock_wire_and_shared_order():
+def test_mock_wire_and_shared_order(archived_ablation_manifest):
     result = ab.preflight()
     assert result["execution_order"] == list(ab.ORDER)
     assert result["mock_requests"] == 6 and result["external_connection_attempts"] == 0
@@ -102,25 +119,25 @@ def test_ledger_order_limits_and_duplicate_directory(tmp_path):
     with pytest.raises(RuntimeError, match="group_ceiling"): other.select("B1").reserve()
 
 
-def test_timeout_consumes_slots_without_retry(tmp_path):
+def test_timeout_consumes_slots_without_retry(tmp_path, archived_ablation_manifest):
     calls = []
     def timeout(request):
         calls.append(1)
         raise httpx.ReadTimeout("offline", request=request)
     with network_fence() as blocked:
-        rows = ab.run_core(ab.verify_frozen(), tmp_path / "run", "offline-placeholder", httpx.MockTransport(timeout))
+        rows = ab.run_core(archived_ablation_manifest, tmp_path / "run", "offline-placeholder", httpx.MockTransport(timeout))
     assert not blocked and len(calls) == len(rows) == 6
     assert all(r["failure"] == "timeout" and r["http_requests"] == 1 for r in rows)
 
 
-def test_identity_mismatch_and_privacy_stop(tmp_path):
+def test_identity_mismatch_and_privacy_stop(tmp_path, archived_ablation_manifest):
     with network_fence() as blocked:
-        rows = ab.run_core(ab.verify_frozen(), tmp_path / "mismatch", "offline-placeholder",
+        rows = ab.run_core(archived_ablation_manifest, tmp_path / "mismatch", "offline-placeholder",
                            httpx.MockTransport(lambda _: reply("other-model")))
         assert len(rows) == 1 and rows[0]["integrity_stop"]
         obj = synthetic_proposal(sp.frozen_input())
         obj["activity_intents"][0]["purpose"] = "offline-placeholder"
-        rows = ab.run_core(ab.verify_frozen(), tmp_path / "privacy", "offline-placeholder",
+        rows = ab.run_core(archived_ablation_manifest, tmp_path / "privacy", "offline-placeholder",
                            httpx.MockTransport(lambda _: reply(content=json.dumps(obj))))
     assert not blocked and len(rows) == 1 and rows[0]["failure"] == "privacy_blocked"
     assert "review" not in rows[0]
@@ -151,13 +168,13 @@ def test_external_connections_are_blocked():
     assert blocked == ["blocked"]
 
 
-def test_interruption_keeps_reservation_and_prevents_resume(tmp_path):
+def test_interruption_keeps_reservation_and_prevents_resume(tmp_path, archived_ablation_manifest):
     def interrupt(request):
         raise KeyboardInterrupt()
     path = tmp_path / "interrupted"
     with network_fence() as blocked:
         with pytest.raises(KeyboardInterrupt):
-            ab.run_core(ab.verify_frozen(), path, "offline-placeholder", httpx.MockTransport(interrupt))
+            ab.run_core(archived_ablation_manifest, path, "offline-placeholder", httpx.MockTransport(interrupt))
     assert not blocked
     assert (path / "attempt-1.json").exists()
     assert json.loads((path / "summary.json").read_text())["attempts_reserved"] == 1
@@ -165,7 +182,7 @@ def test_interruption_keeps_reservation_and_prevents_resume(tmp_path):
         ab.Ledger(path)
 
 
-def test_unexpected_tool_stops_shared_run(tmp_path):
+def test_unexpected_tool_stops_shared_run(tmp_path, archived_ablation_manifest):
     calls = []
     def tool(request):
         calls.append(1)
@@ -174,6 +191,6 @@ def test_unexpected_tool_stops_shared_run(tmp_path):
             "message": {"role": "assistant", "content": None, "tool_calls": [{"id": "offline",
             "type": "function", "function": {"name": "unexpected", "arguments": "{}"}}]}}]})
     with network_fence() as blocked:
-        rows = ab.run_core(ab.verify_frozen(), tmp_path / "run", "offline-placeholder", httpx.MockTransport(tool))
+        rows = ab.run_core(archived_ablation_manifest, tmp_path / "run", "offline-placeholder", httpx.MockTransport(tool))
     assert not blocked and len(calls) == len(rows) == 1
     assert rows[0]["failure"] == "unexpected_tool_call"

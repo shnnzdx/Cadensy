@@ -287,7 +287,7 @@ if __name__ == "__main__":
     parser.add_argument("--scenario", choices=SCENARIOS)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
-    paths = [f"app/agents/planner_agent/{n}.py" for n in ("candidate_quality", "evidence_planning",
+    paths = [f"app/agents/planner_agent/{n}.py" for n in ("candidate_quality",
         "necessary_research", "draft_progression", "runtime", "tools", "validator")]
     paths += ["evals/planner/pa05e2_offline.py", "evals/planner/pa05d1_offline.py",
               "evals/planner/pa05e1_progression.py"]

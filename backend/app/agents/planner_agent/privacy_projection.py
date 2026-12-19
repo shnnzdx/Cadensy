@@ -6,7 +6,7 @@ from ...domain.trips.probing_defense import (
     feasible_alternative_for_category,
     public_category_for_code,
 )
-from .contracts import ValidationFinding
+from .contracts import FactSourceKind, ValidationFinding
 
 
 def project_validation(report):
@@ -72,7 +72,8 @@ def project_outcome(result, workspace):
                     "priority": intent.priority, "preferred_start_hour": intent.preferred_start_hour,
                     "preferred_end_hour": intent.preferred_end_hour,
                     "duration_min": place.duration_min if place.duration_min is not None else intent.estimated_duration_min,
-                    "duration_source": ("place_fact" if place.duration_min is not None else
+                    "duration_source": (("user_provided" if place.provenance.source is FactSourceKind.CADENSY_TRIP_STORE else "place_fact")
+                                        if place.duration_min is not None else
                                         "model_estimate" if intent.estimated_duration_min is not None else "unknown"),
                     "uncertainty": intent.uncertainty if place.duration_min is None else None,
                 })

@@ -97,3 +97,21 @@ def assess(workspace, problem, before, after, validate):
                 e["idle_minutes"] if e["idle_minutes"] is not None else float("inf"))
     # Avoid treating a missing route as zero travel or idle.
     return (True, "better_experience") if score(after) < score(before) else (False, "preserve_existing")
+
+
+def classify_result(result) -> str:
+    """Classify a PlannerRunResult into the four Draft-first evaluation tiers.
+
+    Returns one of: ``completed``, ``verified_feasible``, ``provisional_draft``,
+    ``semantic_proposal``, or ``none``. Does not alter outcome enums or persistence.
+    """
+    if result.draft_itinerary is not None:
+        if result.validation.is_valid:
+            return "completed" if result.status.value == "completed" else "verified_feasible"
+        severe = [f.code for f in result.validation.errors if f.code not in _MISSING]
+        if not severe:
+            return "provisional_draft"
+    if result.semantic_plan and result.semantic_plan.get("days"):
+        return "semantic_proposal"
+    return "none"
+

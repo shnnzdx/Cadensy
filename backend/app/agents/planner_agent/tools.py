@@ -2369,11 +2369,11 @@ def build_planner_tools(
                 if t.name in {"search_places", "search_web", "read_web_page", "get_place_details",
                               "submit_planner_outcome"}:
                     progression.check()
-                if (hasattr(progression, "charge")
+                if (getattr(progression, "evidence_research", False)
                         and len(workspace.tool_call_names) >= progression.budget.max_tool_calls):
                     progression.event("tool_budget_blocked", request_kind=t.name)
                     return {"status": "budget_exceeded", "reason_code": "TOOL_BUDGET_EXHAUSTED"}
-                if hasattr(progression, "model_request"):
+                if getattr(progression, "evidence_research", False):
                     blocked = progression.model_request(t.name, kwargs)
                     if blocked:
                         workspace.tool_call_names.append(t.name)

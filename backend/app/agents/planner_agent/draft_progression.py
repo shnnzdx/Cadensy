@@ -1,18 +1,34 @@
-"""Opt-in run-local construction of review candidates from eligible planning inputs."""
+"""Unified opt-in run-local draft progression, bounded evidence research, and validation."""
 from copy import deepcopy
 from dataclasses import replace
+from datetime import date
+import threading
 
+from . import candidate_quality, necessary_research
+from .contracts import EntityResolutionStatus, EvidenceStatus, FactSourceKind, TransportMode, VerificationLevel
+from .effective_facts import current_fact_support
+from .goal_visibility import public_fact_templates
 from .group_alternatives import _brief_state
 from .optimization import OptimizationProblem, optimize_itinerary
 from .validator import validate_draft_itinerary
-from . import candidate_quality
+
+
+def _default_duration_source(place):
+    if place is not None and place.provenance.source is FactSourceKind.CADENSY_TRIP_STORE:
+        return "user_provided"
+    return "place_fact"
 
 
 class DraftProgression:
-    def __init__(self, workspace, lifecycle, trip_reader, budget):
+    def __init__(self, workspace, lifecycle, trip_reader, budget, router=None, *,
+                 evidence_research: bool = False, semantic_repair: bool = False):
         self.ws, self.life, self.reader, self.budget = workspace, lifecycle, trip_reader, budget
-        self.events = []
-        self._attempted = set()
+        self.router, self.evidence_research, self.semantic_repair = router, evidence_research, semantic_repair
+        self.events, self._attempted, self._running = [], set(), threading.Lock()
+        self._research, self._reported_dedup, self._requests, self._deferred = {}, set(), set(), set()
+        self._last_schedule = self._last_candidate = self._last_skeleton = self.feedback = self.termination = None
+        self._validated, self._semantic_requests = set(), set()
+        self.readiness_checks = self.attempts = 0
 
     def event(self, kind, **fields):
         # Only codes, counters and run-local fingerprints leave the controller.
@@ -21,146 +37,437 @@ class DraftProgression:
 
     def problem(self):
         w = self.ws
-        return OptimizationProblem(w.brief, deepcopy(w.evidence_by_place_id),
-            deepcopy(w.route_evidence_by_id), deepcopy(w.planning_skeleton),
-            dict(w.candidate_decisions), deepcopy(w.evidence_store))
+        return OptimizationProblem(w.brief, deepcopy(w.evidence_by_place_id), deepcopy(w.route_evidence_by_id),
+                                   deepcopy(w.planning_skeleton), dict(w.candidate_decisions), deepcopy(w.evidence_store))
+
+    def open(self):
+        return (self.life.can_commit_state() and not self.ws.snapshot_stale and not self.ws.repair_active
+                and self.ws.proposed_outcome is None
+                and self.life.model_usage.main_model_attempts < self.budget.max_model_calls
+                and len(self.ws.tool_call_names) < self.budget.max_tool_calls)
+
+    def _read_current_brief(self):
+        if self.ws.brief is None:
+            return None
+        try:
+            return self.life.run_sync_db_blocking(lambda: self.reader.read_trip_brief(
+                trip_id=self.ws.trip_id, actor_membership_id=self.ws.actor_membership_id))
+        except Exception:
+            return None
+
+    def authorized(self, expected_brief=None):
+        if not self.open() or self.ws.brief is None:
+            return False
+        current = self._read_current_brief()
+        return current is not None and _brief_state(current) == _brief_state(expected_brief or self.ws.brief)
+
+    def defer(self, token, reason):
+        key = (token, reason)
+        if key not in self._deferred:
+            self._deferred.add(key)
+            self.event("deferred", reason=reason)
 
     def scheduling_inputs(self, problem):
-        """Evaluate the same placement and duration rules under either controller's lock."""
-        w = self.ws
-        dates = problem.brief.planned_dates
-        days = [day for day in (problem.skeleton.days if problem.skeleton else ())
-                if day.day_date in dates]
-        required = {m.matched_place_id for m in w.entity_matches.values()
-                    if m.navigable and m.matched_place_id}
-        intended = {i.place_id for day in days for i in day.activity_intents}
-        selected = {pid for pid, decision in problem.decisions.items() if decision == "selected"}
+        """Evaluate placement and duration readiness under the workspace commit lock."""
+        w, dates = self.ws, problem.brief.planned_dates
+        days = [d for d in (problem.skeleton.days if problem.skeleton else ()) if d.day_date in dates]
+        required = {m.matched_place_id for m in w.entity_matches.values() if m.navigable and m.matched_place_id}
+        intended = {i.place_id for d in days for i in d.activity_intents}
+        selected = {pid for pid, dec in problem.decisions.items() if dec == "selected"}
         eligible = {pid for pid in (required | intended | selected) & set(problem.places)
                     if problem.decisions.get(pid) != "discarded"
                     and w.evidence_store.is_place_eligible(pid) and problem.places[pid].provenance.verified}
-        placed = eligible
-        if len(dates) > 1:
-            placed = eligible & {pid for day in days for pid in day.candidate_place_ids}
-        estimates = {i.place_id for day in days for i in day.activity_intents
-                     if (len(dates) == 1 or i.place_id in day.candidate_place_ids)
+        placed = eligible if len(dates) <= 1 else eligible & {pid for d in days for pid in d.candidate_place_ids}
+        estimates = {i.place_id for d in days for i in d.activity_intents
+                     if (len(dates) == 1 or i.place_id in d.candidate_place_ids)
                      and i.duration_source == "model_estimate"
                      and type(i.estimated_duration_min) is int and 15 <= i.estimated_duration_min <= 480
                      and i.uncertainty in {"low", "medium", "high"}}
-        supported = set()
-        for pid in placed:
-            duration = problem.places[pid].duration_min
-            if (type(duration) is int and duration > 0) or (duration is None and pid in estimates):
-                supported.add(pid)
+        supported = {pid for pid in placed
+                     if (type(problem.places[pid].duration_min) is int and problem.places[pid].duration_min > 0)
+                     or (problem.places[pid].duration_min is None and pid in estimates)}
         self.event("readiness", supported=len(supported), missing_placement=len(eligible - placed),
                    missing_duration=len(placed - supported))
         return required, placed, supported
 
-    def check(self):
-        w, life = self.ws, self.life
-        if (not life.can_commit_state() or w.snapshot_stale or w.repair_active
-                or w.proposed_outcome is not None):
-            return
-        if (life.model_usage.main_model_attempts >= self.budget.max_model_calls
-                or len(w.tool_call_names) >= self.budget.max_tool_calls):
-            self.event("deferred", reason="budget")
-            return
-        with w._commit_lock:
-            if w.brief is None or not w.brief.planned_dates:
-                return
-            problem = self.problem()
-            original = w.draft_itinerary
-            required, allowed, supported = self.scheduling_inputs(problem)
-            if not allowed:
-                return
-            token = problem.fingerprint
-            if token in self._attempted or len(self._attempted) >= 8:
-                return
-        if not supported:
-            self.event("deferred", reason="duration_missing")
-            return
-        try:
-            current = life.run_sync_db_blocking(lambda: self.reader.read_trip_brief(
-                trip_id=w.trip_id, actor_membership_id=w.actor_membership_id))
-        except Exception:
-            self.event("deferred", reason="authorization_unavailable")
-            return
-        if current is None or _brief_state(current) != _brief_state(problem.brief):
-            self.event("deferred", reason="stale_revision")
-            return
-        with w._commit_lock:
-            if (token in self._attempted or len(self._attempted) >= 8
-                    or not life.can_commit_state() or self.problem().fingerprint != token):
-                return
-            self._attempted.add(token)
-        # Restrict the search to supported explicit choices. The final fingerprint
-        # and independent validation bind to the full current workspace.
+    def scheduling_token(self, problem, allowed):
+        places = {p: problem.places[p] for p in allowed}
+        routes = {k: r for k, r in problem.routes.items()
+                  if r.origin_place_id in places and r.destination_place_id in places}
+        facts = tuple(sorted((k, repr(f)) for k, f in problem.evidence_store.facts_by_id.items()
+                             if f.subject_place_id in places and f.fact_type in {"opening_hours", "price", "dietary"}))
+        return repr((_brief_state(problem.brief), tuple(sorted(places.items())), tuple(sorted(routes.items())),
+                     problem.skeleton, tuple(sorted((p, problem.decisions.get(p)) for p in places)), facts))
+
+    def request_key(self, name, args):
+        if name == "search_web":
+            return (name, " ".join(str(args.get("query", "")).casefold().split()))
+        if name == "get_route":
+            return (name, args.get("origin_place_id"), args.get("destination_place_id"),
+                    args.get("mode", "walk"), args.get("departure_time_iso"))
+        return (name, args.get("url")) if name == "read_web_page" else None
+
+    def model_request(self, name, args):
+        key = self.request_key(name, args) if self.evidence_research else None
+        if key is None:
+            return None
+        if key in self._requests:
+            self.event("research_deduplicated", request_kind=name)
+            return {"status": "blocked", "reason_code": "RESEARCH_ALREADY_ATTEMPTED",
+                    "next_action": "reuse_evidence_or_report_gap"}
+        self._requests.add(key)
+        return None
+
+    def charge(self, name):
+        if not self.open():
+            return False
+        self.ws.tool_call_names.append("program_" + name)
+        return True
+
+    @staticmethod
+    def research_status(outcome):
+        codes = {e.get("code") for e in outcome.errors}
+        for code in ("timeout", "rate_limited", "auth_failed", "unavailable"):
+            if code in codes:
+                return code
+        return outcome.status
+
+    def research_gap(self, gap):
+        w = self.ws
+        p = w.evidence_by_place_id.get(gap.subject)
+        if not p or not p.provenance.verified or not w.evidence_store.is_place_eligible(gap.subject) or not self.authorized():
+            return "authorization_unavailable"
+        if gap.kind in {"opening_hours", "price"} and any(
+            f.verification_level == VerificationLevel.CONSTRAINT_ELIGIBLE for f in current_fact_support(
+                evidence_store=w.evidence_store, place_id=p.place_id, fact_type=gap.kind,
+                day_date=date.fromisoformat(gap.day), audience="adult" if gap.kind == "price" else None)):
+            self.event("fact_reused", gap_kind=gap.kind)
+            return "resolved"
+        if gap.kind == "route":
+            dest = w.evidence_by_place_id.get(gap.destination)
+            if not dest or not dest.provenance.verified or not w.evidence_store.is_place_eligible(gap.destination):
+                return "authorization_unavailable"
+            key = self.request_key("get_route", dict(origin_place_id=p.place_id, destination_place_id=dest.place_id, mode="walk"))
+            if key in self._requests:
+                return "deduplicated"
+            self._requests.add(key)
+            if not self.charge("get_route"):
+                return "budget"
+            if None in (p.latitude, p.longitude, dest.latitude, dest.longitude):
+                return "missing_coordinates"
+            outcome = self.router.get_route(origin_place_id=p.place_id, destination_place_id=dest.place_id,
+                origin_lat=p.latitude, origin_lon=p.longitude, destination_lat=dest.latitude,
+                destination_lon=dest.longitude, mode=TransportMode.WALK)
+            if not outcome.route:
+                return self.research_status(outcome)
+            if not self.authorized():
+                return "authorization_unavailable"
+            route = outcome.route
+            def install():
+                if not all(w.evidence_store.is_place_eligible(i) for i in (p.place_id, dest.place_id)):
+                    return False
+                w.route_evidence_by_id[route.route_evidence_id] = route
+                w.last_validation = None
+                return True
+            active, ok = w.commit_if_active(self.life, install)
+            return "resolved" if active and ok else "authorization_unavailable"
+        if sum(q.name.casefold() == p.name.casefold() for q in w.evidence_by_place_id.values()) > 1:
+            return "ambiguous_entity"
+        locality = p.city or (w.brief.destination.split(",")[0].strip() if w.brief else "")
+
+        def record_claim(page, claim):
+            if not self.authorized():
+                return "authorization_unavailable"
+            if not self.charge("record_fact"):
+                return "budget_exceeded"
+            def record():
+                if not w.evidence_store.is_place_eligible(p.place_id):
+                    return None
+                fact, _ = w.evidence_store.record_candidate_fact(subject_place_id=p.place_id,
+                    fact_type=gap.kind, source_evidence_id=page.evidence_id,
+                    verified_entity_names=tuple(n for n in (p.name, p.local_name) if n),
+                    subject_entity_name=p.name, entity_identity_verified=True, **claim)
+                w.last_validation = None
+                return fact
+            active, fact = w.commit_if_active(self.life, record)
+            if not active or fact is None:
+                return "authorization_unavailable"
+            if fact.status == EvidenceStatus.CONFLICTING:
+                return "conflicting_evidence"
+            return ("resolved" if fact.status == EvidenceStatus.SUPPORTED and
+                    fact.verification_level == VerificationLevel.CONSTRAINT_ELIGIBLE else "unsupported_evidence")
+
+        for page in w.evidence_store.pages_by_id.values():
+            claim = necessary_research.extract_claim(gap.kind, page, p.name, gap.day, w.brief.currency, locality)
+            if claim:
+                return record_claim(page, claim)
+        query = None
+        for req in w.completion_requirements or ():
+            match = w.entity_matches.get(req.subject.strip().casefold())
+            if (req.kind != "fact" or req.fact_type != gap.kind or not match
+                    or match.status is not EntityResolutionStatus.RESOLVED or not match.navigable
+                    or not match.coordinates_verified or match.matched_place_id != p.place_id):
+                continue
+            for cand in public_fact_templates(req.subject, req.fact_type, req.audience):
+                if " ".join(cand.casefold().split()) in w.protected_registry.public_fact_guards:
+                    query = cand
+                    break
+            if query:
+                break
+        query = query or public_fact_templates(p.name, gap.kind, "adult" if gap.kind == "price" else None)[0]
+        key = self.request_key("search_web", {"query": query})
+        if key in self._requests:
+            return "deduplicated"
+        self._requests.add(key)
+        if not self.charge("search_web"):
+            return "budget"
+        outcome = self.router.search_web(query=query, max_results=3)
+        if outcome.status != "ok" or not outcome.hits:
+            return self.research_status(outcome)
+        hit = outcome.hits[0]
+        cached_page = next((pg for pg in w.evidence_store.pages_by_id.values() if pg.url == hit.url), None)
+        key = self.request_key("read_web_page", {"url": hit.url})
+        if key in self._requests and cached_page is None:
+            return "deduplicated"
+        if cached_page is None:
+            self._requests.add(key)
+            if not self.charge("read_web_page"):
+                return "budget"
+            page = self.router.read_web_page(url=hit.url)
+            if page.status != "ok" or not page.page:
+                return self.research_status(page)
+            cached_page = page.page
+        claim = necessary_research.extract_claim(gap.kind, cached_page, p.name, gap.day, w.brief.currency, locality)
+        return record_claim(cached_page, claim) if claim else "unsupported_evidence"
+
+    def _build_candidate(self, problem, required, supported, *, stop_check):
         decisions = {p: s for p, s in problem.decisions.items() if p in supported}
         decisions.update({p: "selected" for p in required & supported})
         search = replace(problem, places={p: problem.places[p] for p in supported}, decisions=decisions)
-        self.event("draft_attempt", origin="program")
         class Stop:
             def is_set(self):
-                return not life.can_commit_state()
+                return stop_check()
         result = optimize_itinerary(search, use_solver=False, cancel_event=Stop())
         if result.draft is None:
-            self.event("deferred", reason="no_supported_schedule")
-            return
+            return None
         intents = {(d.day_date, i.place_id): i for d in (problem.skeleton.days if problem.skeleton else ())
                    for i in d.activity_intents}
-        compromises = []
-        days = []
+        compromises, days = [], []
         for day in result.draft.days:
             activities = []
-            for activity in day.activities:
-                intent = intents.get((day.day_date, activity.place_id))
-                if intent and intent.preferred_start_hour is not None and not (
-                    activity.start_hour >= intent.preferred_start_hour
-                    and activity.start_hour + activity.duration_min / 60 <= intent.preferred_end_hour):
+            for act in day.activities:
+                intent = intents.get((day.day_date, act.place_id))
+                if (intent and intent.preferred_start_hour is not None and intent.preferred_end_hour is not None
+                        and act.duration_min is not None and not (
+                            act.start_hour >= intent.preferred_start_hour
+                            and act.start_hour + act.duration_min / 60 <= intent.preferred_end_hour)):
                     compromises.append("A preferred time window could not be met.")
-                activities.append(replace(activity,
-                    rationale=intent.purpose if intent else activity.rationale,
-                    duration_source=activity.duration_source or "place_fact"))
+                activities.append(replace(act, rationale=intent.purpose if intent else act.rationale,
+                    duration_source=act.duration_source or _default_duration_source(problem.places.get(act.place_id))))
             days.append(replace(day, activities=tuple(activities)))
-        candidate = replace(result.draft, days=tuple(days), optimization_source_fingerprint=problem.fingerprint,
+        return replace(result.draft, days=tuple(days), optimization_source_fingerprint=problem.fingerprint,
             assumptions=result.draft.assumptions + ("Start times are proposals pending review.",),
-            tradeoffs=tuple(dict.fromkeys(compromises)))
-        def validate(draft):
-            report = validate_draft_itinerary(brief=problem.brief, draft=draft,
-                verified_places=problem.places, evidence_store=problem.evidence_store,
-                route_evidence_by_id=problem.routes, planning_skeleton=problem.skeleton,
-                candidate_decisions=problem.decisions, current_optimization_fingerprint=problem.fingerprint,
-                current_brief=current, require_current_brief=True)
-            self.event("validation_executed", valid=report.is_valid)
-            return report
-        report = validate(candidate)
-        self.event("independent_validation", valid=report.is_valid)
-        install, reason = candidate_quality.assess(w, problem, original, candidate, validate)
-        if not install:
-            self.event("preserved", reason=reason)
-            return
-        try:
-            latest = life.run_sync_db_blocking(lambda: self.reader.read_trip_brief(
-                trip_id=w.trip_id, actor_membership_id=w.actor_membership_id))
-        except Exception:
-            latest = None
-        if latest is None or _brief_state(latest) != _brief_state(current):
-            self.event("deferred", reason="stale_revision")
-            return
+            tradeoffs=tuple(dict.fromkeys((*result.draft.tradeoffs, *compromises))))
+
+    def _validate(self, problem, draft, *, current_brief, rebind_fingerprint=False):
+        target = (replace(draft, optimization_source_fingerprint=problem.fingerprint)
+                  if (rebind_fingerprint and draft and draft.optimization_source_fingerprint is not None) else draft)
+        report = validate_draft_itinerary(brief=problem.brief, draft=target, verified_places=problem.places,
+            evidence_store=problem.evidence_store, route_evidence_by_id=problem.routes,
+            planning_skeleton=problem.skeleton, candidate_decisions=problem.decisions,
+            current_optimization_fingerprint=problem.fingerprint, current_brief=current_brief, require_current_brief=True)
+        self.event("validation_executed", valid=report.is_valid)
+        return report
+
+    def _install_candidate(self, problem, original, candidate, report):
+        w, life = self.ws, self.life
         def commit():
             if (w.draft_itinerary != original or self.problem().fingerprint != problem.fingerprint
                     or w.snapshot_stale or w.repair_active or w.proposed_outcome is not None):
                 return False
-            w.draft_itinerary = candidate
-            w.last_validation = report
-            w.group_analysis = None
-            w.optimization_fingerprint = problem.fingerprint
+            w.draft_itinerary, w.last_validation = candidate, report
+            w.group_analysis, w.optimization_fingerprint = None, problem.fingerprint
             w.planning_events.append("draft_program")
             if w.first_draft_turn is None:
                 w.first_draft_turn = life.model_usage.main_model_attempts
             w.last_progress_turn = life.model_usage.main_model_attempts
             return True
-        active, installed = w.commit_if_active(life, commit)
+        return w.commit_if_active(life, commit)
+
+    def _rebind_unchanged(self, problem, original, validate):
+        w = self.ws
+        if (original is not None and original is self._last_candidate and w.draft_itinerary is original
+                and original.optimization_source_fingerprint != problem.fingerprint):
+            rebound = replace(original, optimization_source_fingerprint=problem.fingerprint)
+            report = validate(rebound)
+            def refresh():
+                if w.draft_itinerary is original and self.problem().fingerprint == problem.fingerprint:
+                    w.draft_itinerary, w.last_validation, self._last_candidate = rebound, report, rebound
+            w.commit_if_active(self.life, refresh)
+
+    def check(self):
+        if not self.evidence_research:
+            self._check_draft_only()
+            return
+        if not self._running.acquire(blocking=False):
+            return
+        try:
+            self._check_with_research()
+        finally:
+            self._running.release()
+
+    def _check_draft_only(self):
+        w, life = self.ws, self.life
+        if not life.can_commit_state() or w.snapshot_stale or w.repair_active or w.proposed_outcome is not None:
+            return
+        if life.model_usage.main_model_attempts >= self.budget.max_model_calls or len(w.tool_call_names) >= self.budget.max_tool_calls:
+            self.event("deferred", reason="budget")
+            return
+        with w._commit_lock:
+            if w.brief is None or not w.brief.planned_dates:
+                return
+            problem, original = self.problem(), w.draft_itinerary
+            token = problem.fingerprint
+            if token in self._attempted or len(self._attempted) >= 8:
+                return
+            required, allowed, supported = self.scheduling_inputs(problem)
+            if not allowed:
+                return
+        if not supported:
+            self.event("deferred", reason="duration_missing")
+            return
+        current = self._read_current_brief()
+        if current is None:
+            self.event("deferred", reason="authorization_unavailable")
+            return
+        if _brief_state(current) != _brief_state(problem.brief):
+            self.event("deferred", reason="stale_revision")
+            return
+        with w._commit_lock:
+            if token in self._attempted or len(self._attempted) >= 8 or not life.can_commit_state() or self.problem().fingerprint != token:
+                return
+            self._attempted.add(token)
+        self.event("draft_attempt", origin="program")
+        candidate = self._build_candidate(problem, required, supported, stop_check=lambda: not life.can_commit_state())
+        if candidate is None:
+            self.event("deferred", reason="no_supported_schedule")
+            return
+        validate = lambda draft: self._validate(problem, draft, current_brief=current)
+        report = validate(candidate)
+        self.event("independent_validation", valid=report.is_valid)
+        install, reason = candidate_quality.assess(w, problem, original, candidate, validate)
+        if not install:
+            self.event("preserved", reason=reason)
+            self._rebind_unchanged(problem, original, validate)
+            return
+        latest = self._read_current_brief()
+        if latest is None or _brief_state(latest) != _brief_state(current):
+            self.event("deferred", reason="stale_revision")
+            return
+        active, installed = self._install_candidate(problem, original, candidate, report)
         if active and installed:
+            self._last_candidate, self._last_skeleton = candidate, problem.skeleton
             self.event("draft_installed", origin="program", valid=report.is_valid, reason=reason,
-                       replaced=original is not None,
-                       finding_codes=sorted({f.code for f in report.findings}))
+                       replaced=original is not None, finding_codes=sorted({f.code for f in report.findings}))
+
+    def _check_with_research(self):
+        w = self.ws
+        if not self.open():
+            self.termination = "lifecycle_or_budget"
+            return
+        for _ in range(8):
+            if not self.open():
+                self.termination = "lifecycle_or_budget"
+                return
+            self.readiness_checks += 1
+            proposed_gaps = ()
+            with w._commit_lock:
+                if not w.brief or not w.brief.planned_dates:
+                    self.defer("dates", "dates_missing")
+                    self.termination = "dates_missing"
+                    return
+                problem, original = self.problem(), w.draft_itinerary
+                required, allowed, supported = self.scheduling_inputs(problem)
+                token = self.scheduling_token(problem, allowed)
+            if not self.authorized(problem.brief):
+                self.defer(token, "authorization_unavailable")
+                self.termination = "authorization_unavailable"
+                return
+            if not supported:
+                self.defer(token, "duration_missing" if allowed else "placement_or_entity_missing")
+            else:
+                validate = lambda draft: self._validate(problem, draft, current_brief=problem.brief, rebind_fingerprint=True)
+                unchanged_feasible = False
+                if original:
+                    report = validate(original)
+                    vkey = (problem.fingerprint, original)
+                    if vkey not in self._validated:
+                        self._validated.add(vkey)
+                        self.event("revalidation", valid=report.is_valid)
+                    unchanged_feasible = report.is_valid and original is self._last_candidate and problem.skeleton == self._last_skeleton
+                if token not in self._attempted and self.attempts < 8 and not unchanged_feasible:
+                    self._attempted.add(token)
+                    self.attempts += 1
+                    self.event("draft_attempt", origin="program")
+                    candidate = self._build_candidate(problem, required, supported, stop_check=lambda: not self.open())
+                    if candidate is not None:
+                        decision, reason = candidate_quality.assess(w, problem, original, candidate, validate)
+                        if decision and self.authorized(problem.brief):
+                            report = validate(candidate)
+                            active, ok = self._install_candidate(problem, original, candidate, report)
+                            if active and ok:
+                                self._last_candidate, self._last_schedule, self._last_skeleton = candidate, token, problem.skeleton
+                                self.event("draft_installed", origin="program", valid=report.is_valid, reason=reason,
+                                           replaced=original is not None)
+                        else:
+                            self.event("preserved", reason=reason)
+                            if (original and reason == "worse_task_coverage"
+                                    and candidate_quality.experience(problem, candidate)["window_misses"]
+                                    < candidate_quality.experience(problem, original)["window_misses"]
+                                    and all(f.code in candidate_quality._MISSING for f in validate(candidate).errors)):
+                                proposed_gaps = necessary_research.route_gaps(w, candidate)
+                elif self.attempts >= 8 and token not in self._attempted:
+                    self.defer(token, "construction_budget")
+                self._rebind_unchanged(problem, original, validate)
+            gaps = tuple(dict.fromkeys((*necessary_research.identify(w), *proposed_gaps)))
+            changed = False
+            for gap in gaps:
+                if gap in self._research:
+                    if gap not in self._reported_dedup:
+                        self._reported_dedup.add(gap)
+                        self.event("research_deduplicated", request_kind=gap.kind)
+                    continue
+                self.event("necessary_gap", gap_kind=gap.kind, reason=gap.reason, priority=gap.priority)
+                try:
+                    status = self.research_gap(gap)
+                except Exception:
+                    status = "research_failed"
+                self._research[gap] = status
+                self.event("research_result", gap_kind=gap.kind, status=status)
+                changed |= status == "resolved"
+                if not self.open():
+                    break
+            if not changed:
+                self.termination = "no_actionable_gap" if not gaps else "unresolved_evidence"
+                if self.semantic_repair and w.draft_itinerary and w.planning_skeleton:
+                    quality = candidate_quality.experience(self.problem(), w.draft_itinerary)
+                    if quality["window_misses"] and self.attempts < 8:
+                        key = self.scheduling_token(self.problem(), set(w.evidence_by_place_id))
+                        if key not in self._semantic_requests and len(self._semantic_requests) < 2:
+                            self._semantic_requests.add(key)
+                            self.feedback = {
+                                "reason": "preferred_window_conflict", "scope": "activity_intents",
+                                "goal": "respect_preferred_windows_when_feasible", "window_misses": quality["window_misses"],
+                                "candidate": [{"place_id": a.place_id, "start_hour": a.start_hour, "duration_min": a.duration_min}
+                                              for d in w.draft_itinerary.days for a in d.activities
+                                              if w.evidence_store.is_place_eligible(a.place_id)],
+                                "preferred_windows": [{"place_id": i.place_id, "start": i.preferred_start_hour, "end": i.preferred_end_hour}
+                                                      for d in w.planning_skeleton.days for i in d.activity_intents
+                                                      if w.evidence_store.is_place_eligible(i.place_id)],
+                                "verified_fact_kinds": sorted({f.fact_type for f in w.evidence_store.facts_by_id.values()
+                                    if f.status == EvidenceStatus.SUPPORTED and f.verification_level == VerificationLevel.CONSTRAINT_ELIGIBLE
+                                    and w.evidence_store.is_place_eligible(f.subject_place_id)}),
+                                "constraint_kinds": sorted({c.kind for c in w.brief.hard_constraints})}
+                            self.event("semantic_repair_requested", count=len(self._semantic_requests))
+                return
+        self.termination = "round_limit"
