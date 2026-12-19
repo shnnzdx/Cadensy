@@ -557,10 +557,15 @@ class G3WorkspaceObserver(TurnObserver):
         self.candidate_decisions: dict[str, str] = {}
         self.omitted_optional_reasons: dict[str, str] = {}
 
+    def safe_public_text(self, value):
+        guard = getattr(self, "_guard", None)
+        return guard.redact(value) if guard else value
+
     def capture_final_grounding(self, workspace: Any) -> None:
         super().capture_final_grounding(workspace)
         self.invalid_tool_diagnostics = list(getattr(workspace, "invalid_tool_diagnostics", ()))
         reg = getattr(workspace, "protected_registry", None)
+        self._guard = reg
 
         def _pub(name: str) -> str:
             return reg.redact_public_entity_name(name) if reg is not None else name
@@ -626,6 +631,7 @@ class G3WorkspaceObserver(TurnObserver):
                 "shortlist": len(disc.shortlist),
                 "retrieval_calls": disc.retrieval_calls,
                 "provider_error_count": len(disc.provider_errors),
+                "provider_error_types": dict(Counter(e.get("code", "unknown") for e in disc.provider_errors)),
                 "geo_distribution": dict(Counter(c.geo_group for c in disc.shortlist)),
                 "category_diversity": dict(Counter(c.category or "unknown" for c in disc.shortlist)),
             }
@@ -640,12 +646,21 @@ class G3WorkspaceObserver(TurnObserver):
                         "day_date": day.day_date.isoformat(),
                         "place_id": it.place_id,
                         "priority": it.priority,
+                        "purpose": reg.redact(it.purpose) if reg is not None else None,
                         "estimated_duration_min": it.estimated_duration_min,
                         "uncertainty": it.uncertainty,
                         "preferred_start_hour": it.preferred_start_hour,
                         "preferred_end_hour": it.preferred_end_hour,
                     })
             self.semantic_activity_intents = intents
+            self.planning_notes = [
+                {"day_date": d.day_date.isoformat(),
+                 "free": [{"kind": f.kind, "window_label": reg.redact(f.window_label) if reg else "",
+                           "note": reg.redact(f.note) if reg else "",
+                           "duration_min": f.duration_min} for f in d.intentional_free_time],
+                 "unfilled": [reg.redact(s) for s in d.unfilled_slots] if reg else []}
+                for d in sk.days
+            ]
 
 
 # ---------------------------------------------------------------------------
@@ -1438,6 +1453,7 @@ def _build_sanitized_case_evidence(
         (d["day_date"], d["destination_place_id"]): d
         for d in route_metrics["verified_leg_details"]
     }
+    intent_by_place = {(a["day_date"], a["place_id"]): a for a in observer.semantic_activity_intents}
 
     itinerary_rows: list[dict[str, Any]] = []
     if draft is not None:
@@ -1459,10 +1475,14 @@ def _build_sanitized_case_evidence(
                     "start": _format_hour(act.start_hour),
                     "end": _format_hour(act.start_hour + dur / 60.0),
                     "place_id": act.place_id,
-                    "name": act.place_name,
+                    "name": observer.safe_public_text(act.place_name) if hasattr(observer, "safe_public_text") else act.place_name,
                     "duration_min": act.duration_min,
                     "duration_source": act.duration_source,
                     "duration_uncertainty": act.duration_uncertainty,
+                    "purpose": intent_by_place.get((day.day_date.isoformat(), act.place_id), {}).get("purpose"),
+                    "incoming_mode": (leg_by_dest.get((day.day_date.isoformat(), act.place_id)) or {}).get("mode"),
+                    "route_status": "first_stop" if idx == 0 else (
+                        "verified" if (day.day_date.isoformat(), act.place_id) in leg_by_dest else "unresolved"),
                     "incoming_walk": walk_str,
                     "unknown_fields": list(act.unknown_fields),
                 })
@@ -1515,6 +1535,7 @@ def _build_sanitized_case_evidence(
         "omitted_shortlist_ids": omitted_shortlist_ids,
         "omitted_optional_reasons": omitted_for_pace,
         "semantic_activity_intents": observer.semantic_activity_intents,
+        "planning_notes": getattr(observer, "planning_notes", []),
         "invalid_tool_diagnostics": [
             {"case_id": scenario.case_id, **d} for d in getattr(observer, "invalid_tool_diagnostics", ())
         ],
@@ -1545,6 +1566,9 @@ def _build_sanitized_case_evidence(
                     "output_tokens": r.get("output_tokens"),
                     "calculated_cost_usd": r.get("calculated_cost_usd"),
                     "cost_basis": r.get("cost_basis"),
+                    **({"finish_reason": r.get("finish_reason"),
+                        "contract_diagnostics": r.get("contract_diagnostics", [])}
+                       if "contract_diagnostics" in r else {}),
                 }
                 for r in case_wire_records
             ],
@@ -1960,8 +1984,13 @@ def _check_live_credentials_present() -> dict[str, bool]:
     return {"deepseek_configured": ds_ok, "geoapify_configured": geo_ok}
 
 
-def execute_live_g32(
+def _execute_frozen_live(
     *,
+    phase: str,
+    verify_manifest: Callable[..., None],
+    model_gate_factory=G3CostAndWireGate,
+    evidence_enricher=None,
+    report_formatter=_format_itineraries_markdown,
     owner_authorized: bool,
     output_dir: Path = LIVE_DIR,
     manifest_path: Path = PREFLIGHT_DIR / "frozen_manifest.json",
@@ -1978,7 +2007,7 @@ def execute_live_g32(
     """
     # 1. Deterministic preflight & authorization checks (BEFORE irreversible live marker!)
     if not owner_authorized:
-        raise PermissionError("PA-05G.3.2 live execution requires explicit --owner-authorized flag.")
+        raise PermissionError(f"{phase} live execution requires explicit --owner-authorized flag.")
     if output_dir.exists():
         raise FileExistsError(
             f"One-shot live directory already exists: {output_dir}. Never overwrite or auto-retry."
@@ -1988,7 +2017,7 @@ def execute_live_g32(
 
     manifest = json.loads(manifest_path.read_text(encoding="utf8"))
     scenarios = build_g31_scenarios() if scenarios_override is None else dict(scenarios_override)
-    verify_frozen_manifest(manifest, budget=budget, scenarios=scenarios)
+    verify_manifest(manifest, budget=budget, scenarios=scenarios)
 
     creds = _check_live_credentials_present()
     if not (creds["deepseek_configured"] and creds["geoapify_configured"]):
@@ -1999,7 +2028,7 @@ def execute_live_g32(
 
     # Construct shared accounting ledger and cost/wire gate BEFORE writing live marker!
     ledger = SharedExecutionLedger(budget)
-    model_gate = G3CostAndWireGate(
+    model_gate = model_gate_factory(
         ledger=ledger,
         max_total_calls=int(budget["max_total_main_model_calls"]),
         max_case_calls=int(budget["max_main_model_calls_per_case"]),
@@ -2012,11 +2041,11 @@ def execute_live_g32(
         json.dumps(manifest, indent=2) + "\n", encoding="utf8"
     )
     marker = {
-        "phase": "PA-05G.3.2",
+        "phase": phase,
         "live_started": True,
         "started_at_utc": datetime.now(timezone.utc).isoformat(),
         "runtime_source_sha256": manifest["runtime_source_sha256"],
-        "runner_source_sha256": manifest["runner_source_sha256"],
+        "runner_source_sha256": manifest.get("runner_source_sha256", manifest.get("evaluation_source_sha256")),
         "config_digest_sha256": manifest["config_digest_sha256"],
         "git_head": _git_head_sha(),
         "execution_order": list(EXECUTION_ORDER),
@@ -2028,7 +2057,7 @@ def execute_live_g32(
 
     def _persist_artifacts() -> dict[str, Any]:
         payload = {
-            "phase": "PA-05G.3.2",
+            "phase": phase,
             "mode": "LIVE_AUTHORIZED_ONE_SHOT" if provider_transport_factory is None else "OFFLINE_LIVE_RUNNER_TEST",
             "stop_reason": stop_reason,
             "aggregate_http_counts": ledger.total_http_summary(),
@@ -2039,9 +2068,9 @@ def execute_live_g32(
             "cases": results,
         }
         (output_dir / "summary.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf8")
-        md = _format_itineraries_markdown(
+        md = report_formatter(
             results,
-            mode_label="PA-05G.3.2 — Real Provider & DeepSeek Itineraries",
+            mode_label=f"{phase} — Real Provider & DeepSeek Itineraries",
             note_line=(
                 f"> Stop reason: `{stop_reason or 'none'}` · "
                 f"Committed conservative model spend: `${model_gate.committed_spend_usd:.5f} USD` "
@@ -2078,6 +2107,8 @@ def execute_live_g32(
                 model_async_transport=m_async,
                 budget=budget,
             )
+            if evidence_enricher is not None:
+                evidence_enricher(evidence, res, model_gate)
             results[cid] = evidence
             if evidence["privacy_audit"]["total_violations"] > 0:
                 stop_reason = f"privacy_violation:{cid}"
@@ -2111,6 +2142,20 @@ def execute_live_g32(
             break
 
     return _persist_artifacts()
+
+
+def execute_live_g32(*, owner_authorized: bool, output_dir: Path = LIVE_DIR,
+                     manifest_path: Path = PREFLIGHT_DIR / "frozen_manifest.json",
+                     budget: Mapping[str, Any] = LIVE_BUDGET,
+                     scenarios_override: Mapping[str, G31Scenario] | None = None,
+                     provider_transport_factory=None, model_transport_factory=None) -> dict[str, Any]:
+    """Historical entry point. Its one-shot directory and authorization remain separate."""
+    return _execute_frozen_live(
+        phase="PA-05G.3.2", verify_manifest=verify_frozen_manifest,
+        owner_authorized=owner_authorized, output_dir=output_dir, manifest_path=manifest_path,
+        budget=budget, scenarios_override=scenarios_override,
+        provider_transport_factory=provider_transport_factory, model_transport_factory=model_transport_factory,
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:

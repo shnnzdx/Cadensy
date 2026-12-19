@@ -2,6 +2,12 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
+## Current handoff · PA-05G.3.4 live revalidation
+
+The authorized one-shot run at `490b2a2b7a59c35591557ecbadc343c03aa84d7f` is consumed. All three cities returned valid compact skeletons, and none installed a draft. The recorded intents omitted all duration estimates. See the [live review](../../backend/evals/reports/pa05g3_4_compact_live_v1/review.md) and [task decision](tasks/pa05g3-real-provider-integration.md#pa-05g34-live-revalidation).
+
+Defer PA-05H. Recommend one scoped backend correction to duration readiness and actionable progression feedback, verified offline. Keep production defaults unchanged. No repeat live run is authorized.
+
 ## Current handoff · PA-05G.3.3 offline contract
 
 Discovery-enabled semantic planning now uses run-local place references and compact days. The existing scheduling and validation contracts remain canonical. Offline HTTP tests installed editable drafts in all three cities and verified bounded invalid-argument recovery. See the [task record](tasks/pa05g3-real-provider-integration.md#pa-05g33-offline-contract) and [decision](decisions/05d-compact-semantic-contract.md).

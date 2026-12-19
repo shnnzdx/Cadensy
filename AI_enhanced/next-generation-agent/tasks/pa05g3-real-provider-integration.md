@@ -4,6 +4,18 @@
 
 **G.3.1 merged in [#174](https://github.com/shnnzdx/Cadensy/pull/174).** The offline preflight used real adapters with mocked HTTP responses. It made zero live requests and incurred no provider charges.
 
+## PA-05G.3.4 live revalidation
+
+The Owner authorized one sequential three-city run. Execution used commit `490b2a2b7a59c35591557ecbadc343c03aa84d7f` after the [offline preflight](../../../backend/evals/reports/pa05g3_4_compact_preflight_v1/summary.json) and [manifest verification](../../../backend/evals/reports/pa05g3_4_compact_preflight_v1/frozen_manifest.json). The configuration digest is `54ed6da94619968b4ad8b41c4d408a40a6842f721468676d66daf68b04d29f65`. The [configuration comparison](../../../backend/evals/reports/pa05g3_4_compact_preflight_v1/configuration_diff.json) records no unexpected drift from G.3.2. Runtime and evaluation fingerprints, phase and target directory changed as expected.
+
+The [one-shot marker](../../../backend/evals/reports/pa05g3_4_compact_live_v1/live_started.json) remains in place. The [live review](../../../backend/evals/reports/pa05g3_4_compact_live_v1/review.md) contains per-turn diagnostics, proposed activities and product judgments. The [summary](../../../backend/evals/reports/pa05g3_4_compact_live_v1/summary.json) contains sanitized evidence.
+
+All three skeletons parsed and passed schema and initial-reference checks. No draft was installed. All 20 proposed activities lacked duration estimates. Geoapify place conversion supplies no duration, and scheduling readiness requires supported durations. This is the strongest explanation for the missing drafts. Progression events were not retained, so the exact deferral path remains unconfirmed. Both Chicago anchors resolved and appeared in the proposals.
+
+The run made 28 HTTP attempts, including 9 model calls and 19 provider calls. Conservative model cost was USD 0.0159108. No privacy violations or budget blocks were recorded. The model used 41,384 input and 2,913 output tokens, with no output ceiling hits. No invalid-JSON recovery was exercised.
+
+The compact contract improved structural adherence in this run. The earlier failure mechanism remains unproven. Recommend one scoped backend correction for duration readiness and progression guidance, followed by offline verification. Defer PA-05H. No further live execution, deployment or production activation is authorized.
+
 ## PA-05G.3.3 offline contract
 
 The [G.3.2 summary](../../../backend/evals/reports/pa05g3_2_real_provider_live_v1/summary.json) records 12 candidates per city, six HTTP 200 responses, six attempts at `update_planning_skeleton`, and 2,048 output tokens per response. No valid skeleton installed a draft. The [G.2.3 evidence](../../../backend/evals/reports/pa05g2_3_semantic_selection_live_v2/) used shorter synthetic IDs. Repeated long IDs and redundant fields increase estimated output size. Truncated JSON remains a hypothesis because the historical parse diagnostics are unavailable.
