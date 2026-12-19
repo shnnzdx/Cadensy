@@ -25,9 +25,18 @@ _CATEGORIES = (
     ("market", 60, ("public_market",)),
 )
 _FIXED = ("tourism.tour", "tour", "cruise", "performance", "theatre", "theater",
-          "concert", "reservation", "booking", "appointment", "transport",
+          "concert", "event", "events", "reservation", "booking", "appointment", "transport",
           "scheduled", "booked", "timed", "ticketed", "departure", "flight",
           "ferry", "train", "ticketed_performance", "fixed_duration", "tourism.cruise")
+
+# A castle is a plausible self-paced visit, but its visit length varies too
+# widely for a dependable category duration. Broad building categories do not qualify.
+_VARIABLE_VISITS = ("tourism.sights.castle",)
+
+
+def _values(place):
+    return {str(v).strip().casefold().replace(" ", "_")
+            for v in (getattr(place, "category", None), *getattr(place, "tags", ())) if v}
 
 
 def _matches(value, prefix):
@@ -35,8 +44,7 @@ def _matches(value, prefix):
 
 
 def fixed_duration(place):
-    values = {str(v).strip().casefold().replace(" ", "_")
-              for v in (getattr(place, "category", None), *getattr(place, "tags", ())) if v}
+    values = _values(place)
     return getattr(place, "duration_type", "unknown") == "fixed" or any(
         _matches(v, marker) or ("." not in marker and marker in v.replace(".", "_").split("_"))
         for v in values for marker in _FIXED
@@ -46,8 +54,9 @@ def fixed_duration(place):
 def category_duration(place):
     if not place.provenance.verified or fixed_duration(place):
         return None
-    values = {str(v).strip().casefold().replace(" ", "_")
-              for v in (place.category, *place.tags) if v}
+    values = _values(place)
+    if any(_matches(v, a) for v in values for a in _VARIABLE_VISITS):
+        return None
     matches = {name for name, _, aliases in _CATEGORIES
                if any(_matches(v, a) for v in values for a in aliases)}
     if "large_museum" in matches:
@@ -57,6 +66,36 @@ def category_duration(place):
     if (getattr(place, "is_meal_venue", False) or "catering" in values) and not matches <= {"restaurant", "cafe", "market"}:
         return None
     return next(minutes for name, minutes, _ in _CATEGORIES if name in matches)
+
+
+def editable_visit(place):
+    """Require positive evidence before asking for a variable visit length."""
+    if not place or not place.provenance.verified or fixed_duration(place):
+        return False
+    values = _values(place)
+    variable = any(_matches(v, a) for v in values for a in _VARIABLE_VISITS)
+    if variable and (getattr(place, "is_meal_venue", False) or "catering" in values
+                     or any(_matches(v, a) for v in values for _, _, aliases in _CATEGORIES for a in aliases)):
+        return False
+    return (getattr(place, "duration_type", "unknown") == "self_paced"
+            or variable or category_duration(place) is not None)
+
+
+def duration_guidance(place):
+    if place is None:
+        return "unknown"
+    if place.duration_min is not None:
+        return "use_known_duration"
+    if fixed_duration(place):
+        return "fixed_duration_unknown"
+    return "recommend_editable_duration" if editable_visit(place) else "unknown"
+
+
+def safe_duration_subtypes(place):
+    """Allowlisted structured categories only, for evaluation evidence."""
+    allowed = (*_VARIABLE_VISITS, *(a for _, _, aliases in _CATEGORIES for a in aliases),
+               "entertainment.culture.theatre", "tourism.tour", "tourism.cruise")
+    return sorted({a for a in allowed if any(_matches(v, a) for v in _values(place))})
 
 
 def resolve_duration(place, intent=None, *, allow_category=True):

@@ -30,7 +30,7 @@ from .contracts import (
     TripPlanningBrief,
 )
 from .entity_resolution import _IDENTITY_HINT_TOLERANCE_KM, _identity_text
-from .duration_resolution import category_duration, fixed_duration
+from .duration_resolution import duration_guidance
 from .experience_semantics import (
     GENERAL_FAMILIES,
     evaluate_selection_match,
@@ -889,15 +889,6 @@ def format_compact_discovery_context(
 
     def _redact_text(text: str) -> str:
         return protected_registry.redact(text) if protected_registry is not None else text
-
-    def duration_guidance(place):
-        if place is None or place.duration_min is not None:
-            return "use_known_duration"
-        if fixed_duration(place):
-            return "fixed_duration_unknown"
-        if category_duration(place) is not None or place.duration_type == "self_paced":
-            return "recommend_editable_duration"
-        return "unknown"
 
     anchors_out = [
         {

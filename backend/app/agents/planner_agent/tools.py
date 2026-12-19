@@ -550,7 +550,8 @@ class CompactActivity(BaseModel):
     purpose: str = Field(min_length=1, max_length=160)
     priority: int = Field(default=2, ge=0, le=3, strict=True)
     duration: int | None = Field(default=None, ge=15, le=480, strict=True,
-        description="Recommended minutes for a self-paced visit, using interests and pace. Omit for unknown fixed durations.")
+        description="Editable minutes for a self-paced visit without a trusted length. Use interests, pace, purpose and time. "
+                    "Include uncertainty. Omit for unknown fixed lengths or insufficient evidence.")
     uncertainty: Literal["low", "medium", "high"] = "high"
     window: tuple[float, float] | None = Field(default=None, description="Optional local hour bounds.")
 
@@ -793,7 +794,9 @@ def build_planner_tools(
         "update_planning_skeleton",
         description=(
             "Record semantic days using one-based day numbers and run-local P references. "
-            "Each activity has id and purpose, with optional priority, duration, uncertainty and window. "
+            "Each activity has id and purpose. For self-paced visits without a trusted length, provide editable "
+            "duration minutes and uncertainty using interests, pace, purpose and available time. "
+            "No published length is needed. Preserve known lengths; omit unknown fixed or unsupported durations. "
             "Use decisions only for explicit backups or rejections. Use free for intentional open time "
             "and unfilled for genuine gaps. Set reconcile_model_notes alone to review stale notes."
             if candidate_discovery_enabled and getattr(router, "draft_progression", None) is not None
@@ -2641,11 +2644,19 @@ def build_planner_tools(
                 progression.event("semantic_intent_updated", intents=len(intents),
                     estimates=sum(i.estimated_duration_min is not None for i in intents),
                     uncertain=sum(i.uncertainty in {"low", "medium", "high"} for i in intents))
+                if getattr(progression, "_readiness_response_pending", False):
+                    progression.event("readiness_repair_response",
+                        estimates=sum(i.estimated_duration_min is not None for i in intents))
+                    progression._readiness_response_pending = False
                 if getattr(progression, "_semantic_feedback_delivered", False):
                     progression.event("semantic_repair_response")
                     progression._semantic_feedback_delivered = False
-            def after():
-                if t.name != "submit_planner_outcome":
+            def after(result):
+                if (t.name == "update_planning_skeleton" and isinstance(result, dict)
+                        and result.get("status") == "skeleton_updated"
+                        and hasattr(progression, "process_accepted_skeleton")):
+                    progression.process_accepted_skeleton()
+                elif t.name != "submit_planner_outcome":
                     progression.check()
             def sync(**kwargs):
                 blocked = before(kwargs)
@@ -2654,7 +2665,7 @@ def build_planner_tools(
                 prev_event_count = len(getattr(progression, "events", ()))
                 result = t.invoke(kwargs)
                 observe_intents(result)
-                after()
+                after(result)
                 return feedback(result, prev_event_count)
             async def async_call(**kwargs):
                 blocked = await asyncio.to_thread(before, kwargs)
@@ -2663,7 +2674,7 @@ def build_planner_tools(
                 prev_event_count = len(getattr(progression, "events", ()))
                 result = await t.ainvoke(kwargs)
                 observe_intents(result)
-                await asyncio.to_thread(after)
+                await asyncio.to_thread(after, result)
                 return feedback(result, prev_event_count)
             return StructuredTool.from_function(func=sync, coroutine=async_call, name=t.name,
                 description=t.description, args_schema=t.args_schema)

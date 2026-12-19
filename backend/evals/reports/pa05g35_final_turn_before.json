@@ -1,0 +1,22 @@
+{
+  "calls": 3,
+  "trace": [
+    {"kind": "readiness", "attempts": 0, "active": true, "revision": null, "missing_duration": 0},
+    {"kind": "deferred", "attempts": 0, "active": true, "revision": null, "reason": "placement_or_entity_missing"},
+    {"kind": "check_finished", "attempts": 0, "active": true, "termination": "no_actionable_gap", "tools": []},
+    {"kind": "readiness", "attempts": 1, "active": true, "revision": null, "missing_duration": 0},
+    {"kind": "check_finished", "attempts": 1, "active": true, "termination": "no_actionable_gap", "tools": ["get_trip_planning_brief"]},
+    {"kind": "semantic_intent_updated", "attempts": 2, "active": true, "revision": 1},
+    {"kind": "readiness", "attempts": 2, "active": true, "revision": 1, "missing_duration": 2},
+    {"kind": "deferred", "attempts": 2, "active": true, "revision": 1, "reason": "duration_missing"},
+    {"kind": "check_finished", "attempts": 2, "active": true, "termination": "no_actionable_gap", "tools": ["get_trip_planning_brief", "update_planning_skeleton"]},
+    {"kind": "readiness_repair_requested", "attempts": 2, "active": true, "revision": 1, "reason": "missing_visit_durations"},
+    {"kind": "semantic_intent_updated", "attempts": 3, "active": true, "revision": 2},
+    {"kind": "check_finished", "attempts": 3, "active": true, "termination": "lifecycle_or_budget", "tools": ["get_trip_planning_brief", "update_planning_skeleton", "update_planning_skeleton"]}
+  ],
+  "feedback": [
+    {"installed": false, "reason": "missing_visit_durations", "affected_refs": ["P01", "P02"], "next_action": "provide_duration_estimates"}
+  ],
+  "installed": false,
+  "termination": "ExecutionTerminationReason.BUDGET_EXHAUSTED"
+}

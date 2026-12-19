@@ -89,8 +89,9 @@ _DRAFT_GUIDANCE = (
 
 _SEMANTIC_SELECTION_GUIDANCE = (
     "Use compact days with one-based day numbers and activities containing P references and short "
-    "purposes. Recommend editable duration and uncertainty for self-paced visits, using interests, "
-    "pace, purpose and available time. Add priority and window when appropriate. "
+    "purposes. For self-paced visits without a trusted length, recommend editable minutes and uncertainty "
+    "using interests, pace, purpose and available time. Preserve known lengths. "
+    "Add priority and window when appropriate. "
     "Preserve required anchors. Choose only the best optional stops for the pace. "
     "Use free for intentional breaks and unfilled for genuine gaps. Never estimate unknown fixed "
     "durations. Finalize when the draft is installed."
@@ -107,8 +108,9 @@ SEMANTIC_SELECTION_TOOL_NAMES: frozenset[str] = frozenset(
 SEMANTIC_SELECTION_SYSTEM_PROMPT = """Plan a collaborative trip using only the available tools.
 The application has retrieved an authorized shortlist. Submit compact days directly with
 update_planning_skeleton. Use one-based day numbers and P references, short purposes,
-priority and uncertainty. Recommend editable minutes for self-paced visits using interests,
-pace, purpose and available time. No published visit length is needed. Optional windows use local hours.
+priority and uncertainty. For self-paced visits without a trusted length, recommend editable minutes
+using interests, pace, purpose and available time. No published visit length is needed. Preserve known
+lengths and omit estimates for unsupported types. Optional windows use local hours.
 Preserve required anchors and protected commitments. Never estimate unknown fixed durations.
 Choose only suitable optional stops, with soft targets of 2-3 per relaxed day and 3-4 per
 balanced day. Priority 1 marks an optional backup. Use decisions for explicit rejection

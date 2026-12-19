@@ -8,7 +8,7 @@ import threading
 from . import candidate_quality, necessary_research
 from .contracts import EntityResolutionStatus, EvidenceStatus, FactSourceKind, TransportMode, VerificationLevel
 from .effective_facts import current_fact_support
-from .duration_resolution import resolve_duration, fixed_duration
+from .duration_resolution import resolve_duration, fixed_duration, editable_visit
 from .goal_visibility import public_fact_templates
 from .group_alternatives import _brief_state
 from .optimization import OptimizationProblem, optimize_itinerary
@@ -51,6 +51,8 @@ class DraftProgression:
         self.readiness_checks = self.attempts = 0
         self.duration_gaps, self.placement_gaps = set(), set()
         self._readiness_repair_sent = False
+        self._readiness_response_pending = False
+        self._processing_response = threading.local()
 
     def draft_status(self, events):
         """Project current readiness through approved run-local references only."""
@@ -74,8 +76,7 @@ class DraftProgression:
             return status
         ready = next((e for e in reversed(events) if e["kind"] == "readiness"), {})
         fixed = {p for p in self.duration_gaps if fixed_duration(w.evidence_by_place_id[p])}
-        editable = {p for p in self.duration_gaps if not fixed_duration(w.evidence_by_place_id[p])
-                    and w.evidence_by_place_id[p].duration_type == "self_paced"}
+        editable = {p for p in self.duration_gaps if editable_visit(w.evidence_by_place_id[p])}
         reason, gaps, action = "draft_deferred", set(), "report_unresolved"
         if getattr(self, "mandatory_gaps", set()):
             reason, gaps = "missing_mandatory_anchor", self.mandatory_gaps
@@ -104,12 +105,16 @@ class DraftProgression:
                       and self.open())
         if can_repair:
             self._readiness_repair_sent = True
+            self._readiness_response_pending = True
             self.event("readiness_repair_requested", reason=reason)
         elif action != "report_unresolved":
             action = "report_unresolved"
         return {"installed": False, "reason": reason,
                 "affected_refs": public_refs(gaps),
-                "next_action": action}
+                "next_action": action,
+                **({"guidance": "Provide editable minutes and uncertainty for these self-paced visits. "
+                    "Use interests, pace, purpose and available time."}
+                   if action == "provide_duration_estimates" else {})}
 
     def event(self, kind, **fields):
         # Only codes, counters and run-local fingerprints leave the controller.
@@ -122,11 +127,31 @@ class DraftProgression:
                                    deepcopy(w.planning_skeleton), dict(w.candidate_decisions), deepcopy(w.evidence_store),
                                    category_estimates_enabled=getattr(w, "discovery_shortlist_ids", None) is not None)
 
+    def can_request_model(self):
+        return self.life.model_usage.main_model_attempts < self.budget.max_model_calls
+
     def open(self):
         return (self.life.can_commit_state() and not self.ws.snapshot_stale and not self.ws.repair_active
                 and self.ws.proposed_outcome is None
-                and self.life.model_usage.main_model_attempts < self.budget.max_model_calls
-                and len(self.ws.tool_call_names) < self.budget.max_tool_calls)
+                and (self.can_request_model() or getattr(self._processing_response, "accepted", False))
+                and (len(self.ws.tool_call_names) < self.budget.max_tool_calls
+                     or (getattr(self._processing_response, "accepted", False)
+                         and len(self.ws.tool_call_names) == self.budget.max_tool_calls)))
+
+    def process_accepted_skeleton(self):
+        """Finish the accepted tool response without reserving another model call."""
+        attempts = self.life.model_usage.main_model_attempts
+        if attempts == 0:
+            self.check()
+            return
+        if attempts > self.budget.max_model_calls:
+            return
+        previous = getattr(self._processing_response, "accepted", False)
+        self._processing_response.accepted = True
+        try:
+            self.check()
+        finally:
+            self._processing_response.accepted = previous
 
     def _read_current_brief(self):
         if self.ws.brief is None:
@@ -222,7 +247,7 @@ class DraftProgression:
         return None
 
     def charge(self, name):
-        if not self.open():
+        if not self.open() or len(self.ws.tool_call_names) >= self.budget.max_tool_calls:
             return False
         self.ws.tool_call_names.append("program_" + name)
         return True
@@ -441,7 +466,7 @@ class DraftProgression:
         w, life = self.ws, self.life
         if not life.can_commit_state() or w.snapshot_stale or w.repair_active or w.proposed_outcome is not None:
             return
-        if life.model_usage.main_model_attempts >= self.budget.max_model_calls or len(w.tool_call_names) >= self.budget.max_tool_calls:
+        if not self.open():
             self.event("deferred", reason="budget")
             return
         with w._commit_lock:
