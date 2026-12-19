@@ -1,8 +1,8 @@
 # Planner evaluation evidence index
 
-## PA-05G.3.2 · Live evaluation pending evidence
+## PA-05G.3.2 · One-shot live evaluation
 
-The [three-city evaluation](tasks/pa05g3-real-provider-integration.md) has one authorized attempt. No live result is claimed here. Link the sanitized run summary and itineraries after review, including any early stop. Compare each city with its offline baseline below. Treat differences in provider data and model choices as possible causes of changes in coverage and timing.
+The [three-city review](tasks/pa05g3-real-provider-integration.md#pa-05g32-live-closeout) links the [live summary](../../backend/evals/reports/pa05g3_2_real_provider_live_v1/summary.json), [itineraries](../../backend/evals/reports/pa05g3_2_real_provider_live_v1/itineraries.md) and [one-shot marker](../../backend/evals/reports/pa05g3_2_real_provider_live_v1/live_started.json). All three cases ended incomplete with no installed draft. The run used 25 external attempts and $0.0279015 conservative model cost. The authorization is consumed. The offline preflight below used different provider and model responses and cannot establish a causal comparison.
 
 ## PA-05G.3.1 · Real Geoapify discovery & routing offline preflight
 

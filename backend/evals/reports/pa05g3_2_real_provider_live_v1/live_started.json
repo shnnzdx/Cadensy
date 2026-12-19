@@ -1,0 +1,14 @@
+{
+  "phase": "PA-05G.3.2",
+  "live_started": true,
+  "started_at_utc": "2026-12-19T18:23:53.151307+00:00",
+  "runtime_source_sha256": "df365e92aefe0355927398745278c165b170a18f455fd79063ae5e85cb3ee684",
+  "runner_source_sha256": "b4a8f92b9cb035bdb2aa8fc6396bf36d384a3ce86ad5f42ade3b2611a102149d",
+  "config_digest_sha256": "7db97083ef20b52627ca118f3d4a15647ddf578ba6de560be7ac2b8d607ce447",
+  "git_head": "8bc9549f8bcf2cc5e42ae2954b11de017708f648",
+  "execution_order": [
+    "G31-A",
+    "G31-B",
+    "G31-C"
+  ]
+}
