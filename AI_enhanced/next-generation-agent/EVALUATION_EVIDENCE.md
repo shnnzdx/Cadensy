@@ -1,5 +1,11 @@
 # Planner evaluation evidence index
 
+## PA-05G.3.4 · One-shot compact revalidation
+
+[Live review](../../backend/evals/reports/pa05g3_4_compact_live_v1/review.md) · [Summary](../../backend/evals/reports/pa05g3_4_compact_live_v1/summary.json) · [One-shot marker](../../backend/evals/reports/pa05g3_4_compact_live_v1/live_started.json) · [Frozen manifest](../../backend/evals/reports/pa05g3_4_compact_preflight_v1/frozen_manifest.json) · [Configuration comparison](../../backend/evals/reports/pa05g3_4_compact_preflight_v1/configuration_diff.json) · [Offline preflight](../../backend/evals/reports/pa05g3_4_compact_preflight_v1/summary.json)
+
+The run produced 3/3 valid skeleton submissions and 0/3 installed drafts. No routing requests occurred. The authorization is consumed. The review distinguishes observed results from the duration-readiness explanation.
+
 ## PA-05G.3.3 · Offline compact semantic contract
 
 [Task record](tasks/pa05g3-real-provider-integration.md#pa-05g33-offline-contract) · [Estimated contract comparison](../../backend/evals/reports/pa05g3_3_compact_contract/measurements.json) · [Reconstruction script](../../backend/evals/planner/pa05g33_contract_measurement.py) · [Runtime acceptance tests](../../backend/tests/test_pa05g33_compact_semantics.py)
