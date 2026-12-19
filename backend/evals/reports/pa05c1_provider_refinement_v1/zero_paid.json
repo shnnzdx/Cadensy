@@ -1,9 +1,0 @@
-{
-  "mode": "offline_mock_transport",
-  "live_geoapify_requests": 0,
-  "live_model_requests": 0,
-  "production_activation": false,
-  "experimental_limit": 20,
-  "production_limit": 10,
-  "focused_tests_passed": 10
-}

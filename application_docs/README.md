@@ -30,12 +30,5 @@ Start with [repository rules](../AGENTS.md), [documentation rules](AGENTS.md), [
 | [Option C invite](tasks/option-c-invite/README.md) | Historical design, QA and closeout |
 | [Product analytics](tasks/product-analytics/README.md) | P0 complete in historical record; production event persistence not verified |
 | [Engineering Harness V1](tasks/agent-native-engineering-harness/README.md) | Historical; current [Harness guide](../harness/README.md) |
-| [PA-05E.1 controlled draft progression](tasks/pa05e1-controlled-draft-progression/README.md) | Offline experiment; Architect review pending |
-| [PA-05E.2 evidence-driven planning](tasks/pa05e2-evidence-driven-planning/README.md) | Offline engineering evidence; Architect review pending |
-| [PA-05E.2.1 live readiness](tasks/pa05e21-live-readiness/README.md) | Offline preflight; ready with known risks, Owner authorization pending |
-| [PA-05E.2.1a final preflight](tasks/pa05e21a-final-preflight/README.md) | Two-day offline preflight; Owner and quota confirmation required |
-| [PA-05E.4 isolated semantic planning](tasks/pa05e4-isolated-semantic-planning/README.md) | Offline evaluation and live evidence preservation; separate Owner authorization required |
-| [PA-05E.4.1 semantic probe](tasks/pa05e41-isolated-semantic-probe/README.md) | Stopped after one request on reported model mismatch |
-| [PA-05E.4.2 duration ablation](tasks/pa05e42-duration-decision-ablation/README.md) | Offline comparison prepared; separate Owner authorization required |
 
 One task, one home. Keep decisions, design, investigations, QA and release evidence with the task. Split only when useful; preserve original pins and distinguish merge, release and live observation. Current contracts stay in their domain. Historical records do not override current source. [Release v0.4.1](https://github.com/shnnzdx/Cadensy/releases/tag/v0.4.1) is recorded evidence, not live inspection.

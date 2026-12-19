@@ -76,25 +76,3 @@ The [reliability hotfix record](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--ev
 [Pilot 06 continuation](../../backend/evals/reports/pa05bc_pilot06_remaining_v1/) ran P02 and R02 once under the Owner's $0.50 authorization. P02 passed and R02 exhausted its model-call budget with unfilled planning needs. The [case comparison](../../backend/evals/reports/pa05bc_pilot06_remaining_v1/failure_analysis.md) uses only the same two Pilot 05 Treatment cases. S03 remains unknown.
 
 Architect accepted the pilot engineering work at `011df515d934f6d1bab9c486fcc5512a255381f8`. The [push CI](https://github.com/shnnzdx/Cadensy/actions/runs/50169759867) passed. The [PR CI](https://github.com/shnnzdx/Cadensy/actions/runs/50169770079) was still running its backend check at closeout review. See the [phase record](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05-pilot-closeout-and-next-stage-gate) for the scope and merge gate.
-
-[PR #136](https://github.com/shnnzdx/Cadensy/pull/136) merged at `1e5cedebc6fa6ad47a371ddb651d8ac13f8b3e22` with [successful Main CI](https://github.com/shnnzdx/Cadensy/actions/runs/50173393792). [Holdout and Live readiness](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--holdout-and-live-readiness) records the zero-paid dry run, scripted reachability results and L01 review requirements. Paid evaluation remains unauthorized.
-
-## PA-05 — Final preflight evidence
-
-See the [final preflight](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--holdout-and-live-final-preflight) for the H01 observed cost chain, independent Grader distinction, H02/H03 and L01 dry runs, official sources and budget limitations. H01 is excluded as blocked. No paid evaluation was executed.
-
-## PA-05 — Pilot 07 evidence
-
-The [controlled Holdout report](../../backend/evals/reports/pa05_pilot07_holdout_v1/) binds the clean evaluation SHA and retains per-case checkpoints and redacted traces. H02/H03 passed 2/2. [Case analysis](../../backend/evals/reports/pa05_pilot07_holdout_v1/failure_analysis.md) separates the blocked H01 from executed cases and records token-based cost estimates. L01 remains unexecuted.
-
-## PA-05 — L01 live evidence
-
-The [L01 report](../../backend/evals/reports/pa05_live_l01_chicago_v1/) binds clean code `4aa89942eb3c5fff864fda54c1c412da2bed0ec7`. [Independent review](../../backend/evals/reports/pa05_live_l01_chicago_v1/failure_analysis.md) records the incomplete outcome and unknown factual and budget compliance. The checkpoint and redacted trace are preserved.
-
-## PA-05 — L01 live retest evidence
-
-The [v2 report](../../backend/evals/reports/pa05_live_l01_chicago_v2/) binds clean code `7852ca60a089da4ec82ba2bb930699c9de6c3b81`. One authorized retest returned incomplete without a draft. [Independent review](../../backend/evals/reports/pa05_live_l01_chicago_v2/failure_analysis.md) records usage and limitations. The run did not exercise routing or fallback. The v1 report remains unchanged.
-
-## PA-05 — Research pipeline evidence
-
-The [phase closeout](phases/PA-05A_REAL_WORLD_EVALUATION.md#pa-05--research-pipeline-closeout) separates confirmed code defects from historical provider observations. [Mock Transport and runtime tests](../../backend/tests/test_pa05_research_pipeline.py) verify public goal projection, named lookup, provider diagnostics and privacy boundaries. Historical L01 reports remain unchanged. No real provider probe was executed.
