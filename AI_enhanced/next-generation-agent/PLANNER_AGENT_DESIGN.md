@@ -2,15 +2,42 @@
 
 *Design the travel intelligence first. Choose tools and frameworks to serve it.*
 
-**Current direction** · [Draft first, refine later](#draft-first-refine-later) within PA-05E hybrid planning. [Phase records](README.md) · [Architect continuation](HANDOFF.md). Earlier sections retain their original rationale. Production defaults remain unchanged.
+**Current direction** · [Planner Beta](#planner-beta) · [Engineering decisions](decisions/README.md) · [Phase records](README.md) · [Handoff](HANDOFF.md)
+
+## Planner Beta
+
+Ship a useful first itinerary that travelers can review, edit and save together. Invest in complexity when it protects a user, improves recommendations or explains a measured failure. Keep costs bounded. Use early feedback to prioritize later tuning. High edit rates and preference for any particular itinerary density remain untested assumptions.
+
+### Decision ownership
+
+| Stage | Owner | Output and boundary |
+| --- | --- | --- |
+| Discovery | Application and authorized providers | Resolve required places separately. Retrieve optional candidates near anchors or across the destination. Filter and group locally. |
+| Experience design | Model | Choose eligible IDs, day themes, purpose, soft windows, reasonable visit estimates and deliberate free time. May decline every optional stop. |
+| Scheduling | Application | Check dates, transfers, fixed activities, costs and constraints. Preserve the best reviewable draft and explain missing evidence. |
+| Review | Travelers and authorized product services | Edit and save through existing approval and freshness checks. Only independent checks can establish feasibility and completion. |
+
+The [G.1 evidence](EVALUATION_EVIDENCE.md) supports automatic draft construction. [G.2 discovery](decisions/05c-discovery.md) is the next design to test. Keep Python, LangGraph, existing trip contracts, evidence store and optimizer. Use the [controlled comparison](tasks/pa05g2-discovery-and-shortlisting.md) to decide where semantic selection earns its cost.
+
+### Release sequence and gates
+
+| Milestone | Evidence needed to move forward |
+| --- | --- |
+| G.2 · Discovery and selection | Show useful additions and open-ended planning, explain preference-dependent choices and preserve justified empty space. Compare deterministic and model-assisted selection. |
+| G.3 · Live integration | Separately authorized provider runs demonstrate identity checks, bounded calls, informative failure and preservation of useful work during outages. |
+| H · Product review | A traveler can generate from city, dates and interests, keep must-sees, move, remove or replace stops, resolve gaps and save. Verify reload, conflict and privacy behavior in the actual UI. |
+| I · Limited beta readiness | Exercise cancellation, retries, time and cost ceilings, failure diagnostics and rollback. Check that incomplete drafts cannot silently become approved plans. |
+| Limited beta | Review actual traveler feedback, rejected suggestions, edits and cost together. Revisit ranking or infrastructure only against observed problems. |
+
+These are release criteria. Merged code and offline tests alone do not enable the experimental path or authorize paid runs or deployment.
 
 *Original architecture source: [lines 49–177](https://github.com/shnnzdx/Cadensy/blob/40e83f95ad8fa8a86495b6c3ac25cfb6cc3f7b85/AI_enhanced/next-generation-agent/PLANNER_AGENT_DESIGN.md#L49-L177).*
 
 ## PA-05E hybrid planning contract
 
-**Owner-approved direction · 2026-12-18** · Experimental work remains on unmerged [#139](https://github.com/shnnzdx/Cadensy/pull/139).
+**Owner-approved direction · 2026-12-18** · The initial implementation merged through [#139](https://github.com/shnnzdx/Cadensy/pull/139).
 
-The model designs the travel experience. The application moves work forward, checks evidence and schedules activities. Travelers decide consequential compromises and approve changes. This section governs PA-05E where earlier design notes differ, especially the open-ended loop in section 5. See [evidence](EVALUATION_EVIDENCE.md) and the [next proposed experiment](tasks/pa05e42-duration-decision-ablation.md).
+The model designs the travel experience. The application moves work forward, checks evidence and schedules activities. Travelers decide consequential compromises and approve changes. This section governs PA-05E where earlier design notes differ, especially the open-ended loop in section 5. See [evidence](EVALUATION_EVIDENCE.md) and the [isolated duration experiment](tasks/pa05e42-duration-decision-ablation.md).
 
 ### Draft first, refine later
 

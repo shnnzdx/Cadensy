@@ -2,7 +2,15 @@
 
 [Planner archive](../README.md) · [Design](../PLANNER_AGENT_DESIGN.md) · [Architect handoff](../HANDOFF.md)
 
-## Latest experiment
+## Next implementation
+
+[PA-05G.2.1 — Candidate discovery and shortlisting](pa05g2-discovery-and-shortlisting.md) · Approved offline scope. See the [decision record](../decisions/05c-discovery.md).
+
+## Latest completed evaluation
+
+[PA-05G.1 and G.1.1](../../../application_docs/tasks/pa05g1-real-model-draft-first/README.md) · [Evidence and limits](../EVALUATION_EVIDENCE.md) · [Decision history](../decisions/README.md)
+
+## Earlier duration experiment
 
 [PA-05E.4.2 — Visit duration decisions](pa05e42-duration-decision-ablation.md) · Isolated screening complete. [Evidence through E.4.2](../EVALUATION_EVIDENCE.md).
 
