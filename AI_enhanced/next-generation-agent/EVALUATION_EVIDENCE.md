@@ -1,8 +1,24 @@
 # Planner evaluation evidence index
 
-## Editable draft evidence · 2026-12-18
+## PA-05G.1 · Real model with frozen travel services
 
-[Product target](PLANNER_AGENT_DESIGN.md#draft-first-refine-later) · [Duration comparison](tasks/pa05e42-duration-decision-ablation.md) · [Unmerged #139 snapshot](https://github.com/shnnzdx/Cadensy/tree/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b)
+[Engineering record](../../application_docs/tasks/pa05g1-real-model-draft-first/README.md) · [Summary](../../backend/evals/reports/pa05g1_draft_first_live_v2/summary.json) · [Turns](../../backend/evals/reports/pa05g1_draft_first_live_v2/turns.json) · [Itineraries](../../backend/evals/reports/pa05g1_draft_first_live_v2/itineraries.md)
+
+V1 stopped after three calls per case at the fixture's 24-step graph limit. V2 restored the default 120 steps and retained the six-request cap per case. The [execution revision](https://github.com/shnnzdx/Cadensy/commit/f7d8ad17a890f3f4d75dc77192c7c6479a4db7cd) predates G.1.1 hardening.
+
+| Case | Program installed first draft | Scheduled result | Remaining gap |
+| --- | --- | --- | --- |
+| Chicago | Turn 4 · 5.635 s | Two required cultural visits | Prices and one opening window |
+| Lisbon | Turn 4 · 4.355 s | Two required visits | Prices and hours |
+| Boston | Turn 4 · 5.559 s | Museum after protected lunch | Guided tour left unscheduled pending duration |
+
+All three had a reviewable draft and an `incomplete` outcome. Mean time to installation was 5.18 s inside the runtime. This does not measure when a traveler saw the draft. The 18 model requests consumed 153,309 input and 2,720 output tokens. Turns 5–6 used 58,942 input tokens (38.4%) without adding stops. Reassess the value of research with real evidence before cutting it.
+
+The model selected `search_places` zero times. The Chicago [fixture](../../backend/evals/planner/pa05g1_cases.py) included Millennium Park and Chicago Riverwalk. Their presence in the fixture does not show that the model saw or rejected them. [G.2.1](tasks/pa05g2-discovery-and-shortlisting.md) will measure exposure separately from choice. No user preference, production reliability or recommendation lift can be inferred from these three runs.
+
+## Historical editable draft evidence · 2026-12-18
+
+[Product target](PLANNER_AGENT_DESIGN.md#draft-first-refine-later) · [Duration comparison](tasks/pa05e42-duration-decision-ablation.md) · [Historical #139 snapshot](https://github.com/shnnzdx/Cadensy/tree/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b)
 
 | Evidence | What happened | What it establishes |
 | --- | --- | --- |

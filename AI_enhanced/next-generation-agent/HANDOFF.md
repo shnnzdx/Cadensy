@@ -2,7 +2,13 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
-## Current handoff · 2026-12-19 (PA-05G.1 / PA-05G.1.1 closeout)
+## Current handoff · PA-05G.2
+
+Start from [#167](https://github.com/shnnzdx/Cadensy/pull/167), merged at [2e50c12](https://github.com/shnnzdx/Cadensy/commit/2e50c12a14e2873f83dfcb68f421bbb8a0983630). Read the [decision history](decisions/README.md), [Beta gates](PLANNER_AGENT_DESIGN.md#planner-beta) and [G.2.1 task](tasks/pa05g2-discovery-and-shortlisting.md).
+
+The next deliverable is a reusable candidate shortlist with offline evidence. Trace whether a relevant place was retrieved, exposed, selected and retained. Test optional status, exclusions and the ability to leave time open before expanding the model loop. Preserve the G.1 fixtures and run markers. Record the first point of failure and compare against the deterministic baseline. Real-model screening, live travel services, production activation and deployment remain separate decisions.
+
+## Prior handoff · 2026-12-19 (PA-05G.1 / PA-05G.1.1 closeout)
 
 PA-05F merged via [PR #139](https://github.com/shnnzdx/Cadensy/pull/139) (`8bf212a469e224ce789fd8c87898fe3f6265e000`). PA-05G.1 evaluated real `deepseek-flash` inside the full Planner runtime with frozen offline travel providers across `G01` (Chicago), `G02` (Lisbon), and `G03` (Boston):
 - **V1 live run** (`pa05g1_draft_first_live_v1`, 9 calls) truncated after Turn 3 due to a fixture-only `recursion_limit=24` override; preserved unchanged.
