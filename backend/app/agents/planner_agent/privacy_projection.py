@@ -6,7 +6,8 @@ from ...domain.trips.probing_defense import (
     feasible_alternative_for_category,
     public_category_for_code,
 )
-from .contracts import FactSourceKind, ValidationFinding
+from .contracts import ValidationFinding
+from .duration_resolution import resolve_duration
 
 
 def project_validation(report):
@@ -86,16 +87,14 @@ def project_outcome(result, workspace):
                 place = workspace.evidence_by_place_id.get(intent.place_id)
                 if place is None or not place.provenance.verified:
                     continue
-                est = None if getattr(place, "duration_type", "unknown") == "fixed" else intent.estimated_duration_min
+                resolution = resolve_duration(place, intent, allow_category=workspace.discovery_shortlist_ids is not None)
                 choices.append({
                     "place_id": intent.place_id, "purpose": None if private else redact(intent.purpose),
                     "priority": intent.priority, "preferred_start_hour": intent.preferred_start_hour,
                     "preferred_end_hour": intent.preferred_end_hour,
-                    "duration_min": place.duration_min if place.duration_min is not None else est,
-                    "duration_source": (("user_provided" if place.provenance.source is FactSourceKind.CADENSY_TRIP_STORE else "place_fact")
-                                        if place.duration_min is not None else
-                                        "model_estimate" if est is not None else "unknown"),
-                    "uncertainty": intent.uncertainty if place.duration_min is None else None,
+                    "duration_min": resolution.minutes if resolution else None,
+                    "duration_source": resolution.source if resolution else "unknown",
+                    "uncertainty": resolution.uncertainty if resolution else None,
                 })
             gaps = []
             if day.unfilled_slots:

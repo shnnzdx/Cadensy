@@ -4,6 +4,16 @@
 
 **G.3.1 merged in [#174](https://github.com/shnnzdx/Cadensy/pull/174).** The offline preflight used real adapters with mocked HTTP responses. It made zero live requests and incurred no provider charges.
 
+## PA-05G.3.5 offline duration resolution
+
+The [offline replay](../../../backend/evals/reports/pa05g3_5_duration_offline/summary.json) uses the public G.3.4 selections and primary categories. Discovery projections are frozen, and coordinates, routes and model responses are reconstructed. Raw historical tool arguments and progression events were unavailable.
+
+The first reproduced blocker was zero supported durations after placement. The model-estimate arm installed provisional drafts in all three cities, with 3, 3 and 4 verified mocked route legs. The category-only arm could not safely infer specific venue types from the retained broad categories. Fictional controls verified fixed-duration deferral and mixed-source partial drafting with genuine unfilled needs. See the [itineraries](../../../backend/evals/reports/pa05g3_5_duration_offline/itineraries.md) and [duration decision](../decisions/05e-duration-provenance.md).
+
+The existing discovery path now supplies source-aware readiness and bounded feedback. Missing official lengths remain unknown. Opening hours, prices and availability are not inferred. Production experimental defaults and the three-call budget remain unchanged. Live validation requires separate authorization.
+
+Previously the tool could return `skeleton_updated` without `draft_status` when no draft existed. The revised tool reports the reason and approved short references. The fixed-duration control returned `{"installed":false,"reason":"missing_fixed_duration","affected_refs":["P01","P02"],"next_action":"report_unresolved"}`. A repairable placement or explicitly self-paced duration can receive one bounded repair suggestion. An installed or preserved draft retains its status.
+
 ## PA-05G.3.4 live revalidation
 
 The Owner authorized one sequential three-city run. Execution used commit `490b2a2b7a59c35591557ecbadc343c03aa84d7f` after the [offline preflight](../../../backend/evals/reports/pa05g3_4_compact_preflight_v1/summary.json) and [manifest verification](../../../backend/evals/reports/pa05g3_4_compact_preflight_v1/frozen_manifest.json). The configuration digest is `54ed6da94619968b4ad8b41c4d408a40a6842f721468676d66daf68b04d29f65`. The [configuration comparison](../../../backend/evals/reports/pa05g3_4_compact_preflight_v1/configuration_diff.json) records no unexpected drift from G.3.2. Runtime and evaluation fingerprints, phase and target directory changed as expected.
@@ -172,3 +182,12 @@ Priorities are to reproduce invalid tool arguments offline using the existing sc
 - **Models & providers:** `deepseek-flash` (`thinking=disabled`, `temperature=0.2`, `max_output_tokens=2048`), Geoapify Places v2 / Geocoding v1 (`GEOAPIFY_API_KEY0` or `GEOAPIFY_API_KEY`), Geoapify Routing v1 (`GEOAPIFY_API_KEY1` or `GEOAPIFY_API_KEY`); web search & fetch disabled (`0` calls).
 - **Ceilings (per case / total across 3 cases):** main model `3 / 9`, geocoding `4 / 12`, places `7 / 21`, place details `2 / 6`, routing `8 / 24`, combined external `21 / 63` (takes precedence over sum of endpoint ceilings), retries `0`, timeouts `20s` provider / `45s` model / `120s` case deadline, DeepSeek conservative model spend cap `$0.20 USD` (pre-dispatch reservation via `G3CostAndWireGate`; missing telemetry never treated as `$0.00`; the shared ledger counts HTTP attempts across both Geoapify transports and DeepSeek. Geoapify credit consumption requires separate accounting).
 - **Runner:** `backend/evals/planner/pa05g3_eval.py` (offline by default; `--live --owner-authorized` validates authorization, non-existent one-shot live directory, full frozen manifest integrity across source digests + `model_config` + `runtime_options` + `live_budget` + `pricing_reference` + `case_fingerprints_sha256` + `config_digest_sha256`, local credentials, and gate construction **before** creating `live_started.json`; captures actual workspace route evidence and discovery funnel via `G3WorkspaceObserver` and persists sanitized partial results after each case).
+## PA-05G.3.5 final-turn hardening
+
+The offline graph reproduced a missing draft after the third authorized model response. The skeleton revision was accepted while the lifecycle remained active, but progression stopped at the model-call limit. The accepted skeleton tool response now scopes permission to finish deterministic processing. Model reservations, tool charges, research budgets, lifecycle checks and the eight-attempt construction bound remain enforced.
+
+The Geoapify conversion retains structured categories in tags. Supported subtypes can supply conservative category estimates. A castle can receive one editable recommendation without a deterministic duration. Broad or conflicting categories remain unresolved, and timed activities and confirmed commitments remain protected. The model prompt, compact tool schema and repair feedback use the same duration guidance.
+
+The [before trace](../../../backend/evals/reports/pa05g35_final_turn_before.json) and [offline hardening evidence](../../../backend/evals/reports/pa05g35_final_turn_after.json) capture the three-turn progression, category matrix and serialized guidance. Run `python -m evals.planner.pa05g35_final_turn` from the backend directory to regenerate the latter with mocked HTTP. The shared observer now records allowlisted subtypes, duration sources, readiness and repair events.
+
+The simulated estimates demonstrate progression only. Repeated 09:00, 14:00 and 18:30 starts and apparent idle gaps remain a future product-quality observation. No scheduling objective was changed. No live experiment was run or authorized.

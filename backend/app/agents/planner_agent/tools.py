@@ -45,6 +45,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from .capabilities import PlaceEvidenceReader, TripFactsReader
+from .duration_resolution import fixed_duration, resolve_duration
 from .contracts import (
     CostKind,
     DraftActivity,
@@ -549,7 +550,8 @@ class CompactActivity(BaseModel):
     purpose: str = Field(min_length=1, max_length=160)
     priority: int = Field(default=2, ge=0, le=3, strict=True)
     duration: int | None = Field(default=None, ge=15, le=480, strict=True,
-        description="Editable self-paced minutes. Omit for unknown fixed durations.")
+        description="Editable minutes for a self-paced visit without a trusted length. Use interests, pace, purpose and time. "
+                    "Include uncertainty. Omit for unknown fixed lengths or insufficient evidence.")
     uncertainty: Literal["low", "medium", "high"] = "high"
     window: tuple[float, float] | None = Field(default=None, description="Optional local hour bounds.")
 
@@ -792,7 +794,9 @@ def build_planner_tools(
         "update_planning_skeleton",
         description=(
             "Record semantic days using one-based day numbers and run-local P references. "
-            "Each activity has id and purpose, with optional priority, duration, uncertainty and window. "
+            "Each activity has id and purpose. For self-paced visits without a trusted length, provide editable "
+            "duration minutes and uncertainty using interests, pace, purpose and available time. "
+            "No published length is needed. Preserve known lengths; omit unknown fixed or unsupported durations. "
             "Use decisions only for explicit backups or rejections. Use free for intentional open time "
             "and unfilled for genuine gaps. Set reconcile_model_notes alone to review stale notes."
             if candidate_discovery_enabled and getattr(router, "draft_progression", None) is not None
@@ -946,8 +950,7 @@ def build_planner_tools(
             for i in intents:
                 place = workspace.evidence_by_place_id[i.place_id]
                 est = i.estimated_duration_min
-                if (est is not None and place.duration_min is None
-                        and getattr(place, "duration_type", "unknown") == "fixed"):
+                if est is not None and place.duration_min is None and fixed_duration(place):
                     est = None
                     rejected_duration_estimates.append({
                         "place_id": i.place_id,
@@ -1965,15 +1968,17 @@ def build_planner_tools(
                         if evidence.duration_min is not None:
                             if act.duration_min not in (None, evidence.duration_min):
                                 return {"status": "rejected", "code": "CONFLICTING_DURATION_ESTIMATE"}
-                        elif getattr(evidence, "duration_type", "unknown") == "fixed":
+                        elif fixed_duration(evidence):
                             return {"status": "rejected", "code": "FIXED_DURATION_ESTIMATE_NOT_ALLOWED"}
-                        elif intent and intent.estimated_duration_min is not None:
-                            if act.duration_min not in (None, intent.estimated_duration_min):
-                                return {"status": "rejected", "code": "CONFLICTING_DURATION_ESTIMATE"}
-                            act = act.model_copy(update={"duration_min": intent.estimated_duration_min})
-                            duration_source, duration_uncertainty = "model_estimate", intent.uncertainty
                         else:
-                            return {"status": "rejected", "code": "DURATION_SUPPORT_REQUIRED"}
+                            resolution = resolve_duration(evidence, intent,
+                                allow_category=workspace.discovery_shortlist_ids is not None)
+                            if resolution is None:
+                                return {"status": "rejected", "code": "DURATION_SUPPORT_REQUIRED"}
+                            if act.duration_min not in (None, resolution.minutes):
+                                return {"status": "rejected", "code": "CONFLICTING_DURATION_ESTIMATE"}
+                            act = act.model_copy(update={"duration_min": resolution.minutes})
+                            duration_source, duration_uncertainty = resolution.source, resolution.uncertainty
                     # B01: Use Effective Fact Resolver so Draft cost matches Validator!
                     eff = resolve_effective_activity_facts(
                         place=evidence,
@@ -2623,20 +2628,12 @@ def build_planner_tools(
                     result = dict(result, planning_feedback=note)
                     progression.feedback = None
                     progression._semantic_feedback_delivered = True
-                elif (isinstance(result, dict)
+                if (isinstance(result, dict)
                       and t.name == "update_planning_skeleton"
                       and result.get("status") == "skeleton_updated"
-                      and workspace.discovery_shortlist_ids is not None
-                      and workspace.draft_itinerary is not None):
+                      and workspace.discovery_shortlist_ids is not None):
                     new_events = getattr(progression, "events", ())[prev_event_count:]
-                    new_installed = any(e.get("kind") == "draft_installed" for e in new_events)
-                    result = dict(result, draft_status={
-                        "installed": new_installed,
-                        "preserved_existing": not new_installed,
-                        "scheduled_activities": sum(len(d.activities) for d in workspace.draft_itinerary.days),
-                        "validation_valid": bool(workspace.last_validation and workspace.last_validation.is_valid),
-                        "next_action": "finalize_or_summarize" if new_installed else "review_preserved_draft_or_finalize",
-                    })
+                    result = dict(result, draft_status=progression.draft_status(new_events))
                 return result
             def observe_intents(result):
                 if (t.name != "update_planning_skeleton" or not isinstance(result, dict)
@@ -2647,11 +2644,19 @@ def build_planner_tools(
                 progression.event("semantic_intent_updated", intents=len(intents),
                     estimates=sum(i.estimated_duration_min is not None for i in intents),
                     uncertain=sum(i.uncertainty in {"low", "medium", "high"} for i in intents))
+                if getattr(progression, "_readiness_response_pending", False):
+                    progression.event("readiness_repair_response",
+                        estimates=sum(i.estimated_duration_min is not None for i in intents))
+                    progression._readiness_response_pending = False
                 if getattr(progression, "_semantic_feedback_delivered", False):
                     progression.event("semantic_repair_response")
                     progression._semantic_feedback_delivered = False
-            def after():
-                if t.name != "submit_planner_outcome":
+            def after(result):
+                if (t.name == "update_planning_skeleton" and isinstance(result, dict)
+                        and result.get("status") == "skeleton_updated"
+                        and hasattr(progression, "process_accepted_skeleton")):
+                    progression.process_accepted_skeleton()
+                elif t.name != "submit_planner_outcome":
                     progression.check()
             def sync(**kwargs):
                 blocked = before(kwargs)
@@ -2660,7 +2665,7 @@ def build_planner_tools(
                 prev_event_count = len(getattr(progression, "events", ()))
                 result = t.invoke(kwargs)
                 observe_intents(result)
-                after()
+                after(result)
                 return feedback(result, prev_event_count)
             async def async_call(**kwargs):
                 blocked = await asyncio.to_thread(before, kwargs)
@@ -2669,7 +2674,7 @@ def build_planner_tools(
                 prev_event_count = len(getattr(progression, "events", ()))
                 result = await t.ainvoke(kwargs)
                 observe_intents(result)
-                await asyncio.to_thread(after)
+                await asyncio.to_thread(after, result)
                 return feedback(result, prev_event_count)
             return StructuredTool.from_function(func=sync, coroutine=async_call, name=t.name,
                 description=t.description, args_schema=t.args_schema)

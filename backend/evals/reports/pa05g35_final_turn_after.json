@@ -1,0 +1,195 @@
+{
+  "mode": "offline_mock_http",
+  "classification": [
+    {"categories": ["entertainment", "entertainment.museum"], "safe_subtypes": ["entertainment.museum", "museum"], "guidance": "recommend_editable_duration", "source": "category_estimate", "minutes": 90, "repair_eligible": false},
+    {"categories": ["entertainment", "entertainment.culture.gallery"], "safe_subtypes": ["entertainment.culture.gallery"], "guidance": "recommend_editable_duration", "source": "category_estimate", "minutes": 60, "repair_eligible": false},
+    {"categories": ["tourism.attraction", "tourism.attraction.viewpoint"], "safe_subtypes": ["tourism.attraction.viewpoint", "viewpoint"], "guidance": "recommend_editable_duration", "source": "category_estimate", "minutes": 30, "repair_eligible": false},
+    {"categories": ["leisure", "leisure.park"], "safe_subtypes": ["leisure.park", "park"], "guidance": "recommend_editable_duration", "source": "category_estimate", "minutes": 45, "repair_eligible": false},
+    {"categories": ["catering", "catering.restaurant"], "safe_subtypes": ["catering.restaurant", "restaurant"], "guidance": "recommend_editable_duration", "source": "category_estimate", "minutes": 75, "repair_eligible": false},
+    {"categories": ["catering", "catering.cafe"], "safe_subtypes": ["cafe", "catering.cafe"], "guidance": "recommend_editable_duration", "source": "category_estimate", "minutes": 40, "repair_eligible": false},
+    {"categories": ["entertainment.museum", "entertainment.culture.gallery"], "safe_subtypes": ["entertainment.culture.gallery", "entertainment.museum", "museum"], "guidance": "unknown", "source": "unresolved", "minutes": null, "repair_eligible": false},
+    {"categories": ["entertainment.museum", "catering.restaurant"], "safe_subtypes": ["catering.restaurant", "entertainment.museum", "museum", "restaurant"], "guidance": "unknown", "source": "unresolved", "minutes": null, "repair_eligible": false},
+    {"categories": ["entertainment"], "safe_subtypes": [], "guidance": "unknown", "source": "unresolved", "minutes": null, "repair_eligible": false},
+    {"categories": ["building.historic"], "safe_subtypes": [], "guidance": "unknown", "source": "unresolved", "minutes": null, "repair_eligible": false},
+    {"categories": ["tourism.sights.castle", "building.historic"], "safe_subtypes": ["tourism.sights.castle"], "guidance": "recommend_editable_duration", "source": "unresolved", "minutes": null, "repair_eligible": true},
+    {"categories": ["tourism.sights.castle", "catering.restaurant"], "safe_subtypes": ["catering.restaurant", "restaurant", "tourism.sights.castle"], "guidance": "unknown", "source": "unresolved", "minutes": null, "repair_eligible": false},
+    {"categories": ["tourism.tour"], "safe_subtypes": ["tourism.tour"], "guidance": "fixed_duration_unknown", "source": "unresolved", "minutes": null, "repair_eligible": false},
+    {"categories": ["entertainment.culture.theatre"], "safe_subtypes": ["entertainment.culture.theatre"], "guidance": "fixed_duration_unknown", "source": "unresolved", "minutes": null, "repair_eligible": false},
+    {"categories": ["entertainment.event"], "safe_subtypes": [], "guidance": "fixed_duration_unknown", "source": "unresolved", "minutes": null, "repair_eligible": false},
+    {"categories": [], "safe_subtypes": [], "guidance": "unknown", "source": "unresolved", "minutes": null, "repair_eligible": false},
+    {"control": "confirmed trip booking", "guidance": "fixed_duration_unknown", "source": "unresolved", "repair_eligible": false},
+    {"control": "trusted duration", "guidance": "use_known_duration", "source": "place_fact", "minutes": 95, "repair_eligible": false}
+  ],
+  "runs": {
+    "repair": {
+      "calls": 3,
+      "feedback": [
+        {"installed": false, "reason": "missing_visit_durations", "affected_refs": ["P01", "P02"], "next_action": "provide_duration_estimates", "guidance": "Provide editable minutes and uncertainty for these self-paced visits. Use interests, pace, purpose and available time."}
+      ],
+      "installed": true,
+      "outcome": "incomplete",
+      "validation_valid": false,
+      "validation_codes": ["EMPTY_DAY", "UNKNOWN_OPENING_HOURS"],
+      "termination": "ExecutionTerminationReason.BUDGET_EXHAUSTED",
+      "trace": [
+        {"kind": "readiness", "attempts": 0, "active": true, "revision": null, "missing_duration": 0, "duration_sources": {}},
+        {"kind": "deferred", "attempts": 0, "active": true, "revision": null, "reason": "placement_or_entity_missing"},
+        {"kind": "check_finished", "attempts": 0, "active": true, "termination": "no_actionable_gap", "tools": []},
+        {"kind": "readiness", "attempts": 1, "active": true, "revision": null, "missing_duration": 0, "duration_sources": {}},
+        {"kind": "check_finished", "attempts": 1, "active": true, "termination": "no_actionable_gap", "tools": ["get_trip_planning_brief"]},
+        {"kind": "semantic_intent_updated", "attempts": 2, "active": true, "revision": 1, "estimates": 0},
+        {"kind": "readiness", "attempts": 2, "active": true, "revision": 1, "missing_duration": 2, "duration_sources": {}},
+        {"kind": "deferred", "attempts": 2, "active": true, "revision": 1, "reason": "duration_missing"},
+        {"kind": "check_finished", "attempts": 2, "active": true, "termination": "no_actionable_gap", "tools": ["get_trip_planning_brief", "update_planning_skeleton"]},
+        {"kind": "readiness_repair_requested", "attempts": 2, "active": true, "revision": 1, "reason": "missing_visit_durations"},
+        {"kind": "semantic_intent_updated", "attempts": 3, "active": true, "revision": 2, "estimates": 2},
+        {"kind": "readiness_repair_response", "attempts": 3, "active": true, "revision": 2, "estimates": 2},
+        {"kind": "readiness", "attempts": 3, "active": true, "revision": 2, "missing_duration": 0, "duration_sources": {"model_estimate": 2}},
+        {"kind": "draft_attempt", "attempts": 3, "active": true, "revision": 2},
+        {"kind": "validation_executed", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "validation_executed", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "draft_installed", "attempts": 3, "active": true, "revision": 2, "valid": false, "reason": "initial_candidate"},
+        {"kind": "necessary_gap", "attempts": 3, "active": true, "revision": 2, "gap_kind": "route", "reason": "adjacent_route_missing"},
+        {"kind": "research_result", "attempts": 3, "active": true, "revision": 2, "gap_kind": "route", "status": "resolved"},
+        {"kind": "readiness", "attempts": 3, "active": true, "revision": 2, "missing_duration": 0, "duration_sources": {"model_estimate": 2}},
+        {"kind": "validation_executed", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "revalidation", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "draft_attempt", "attempts": 3, "active": true, "revision": 2},
+        {"kind": "validation_executed", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "validation_executed", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "validation_executed", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "draft_installed", "attempts": 3, "active": true, "revision": 2, "valid": false, "reason": "better_task_coverage"},
+        {"kind": "provisional_ready_early_exit", "attempts": 3, "active": true, "revision": 2},
+        {"kind": "check_finished", "attempts": 3, "active": true, "termination": "no_actionable_gap", "tools": ["get_trip_planning_brief", "update_planning_skeleton", "update_planning_skeleton", "program_get_route"]}
+      ]
+    },
+    "frozen_repair": {
+      "calls": 3,
+      "feedback": [
+        {"installed": false, "reason": "missing_visit_durations", "affected_refs": ["P01", "P02"], "next_action": "provide_duration_estimates", "guidance": "Provide editable minutes and uncertainty for these self-paced visits. Use interests, pace, purpose and available time."}
+      ],
+      "installed": true,
+      "outcome": "incomplete",
+      "validation_valid": false,
+      "validation_codes": ["EMPTY_DAY", "UNKNOWN_OPENING_HOURS"],
+      "termination": "ExecutionTerminationReason.BUDGET_EXHAUSTED",
+      "trace": [
+        {"kind": "readiness", "attempts": 0, "active": true, "revision": null, "missing_duration": 0, "duration_sources": {}},
+        {"kind": "deferred", "attempts": 0, "active": true, "revision": null, "reason": "placement_or_entity_missing"},
+        {"kind": "check_finished", "attempts": 0, "active": true, "termination": "no_actionable_gap", "tools": []},
+        {"kind": "readiness", "attempts": 1, "active": true, "revision": null, "missing_duration": 0, "duration_sources": {}},
+        {"kind": "check_finished", "attempts": 1, "active": true, "termination": "no_actionable_gap", "tools": ["get_trip_planning_brief"]},
+        {"kind": "semantic_intent_updated", "attempts": 2, "active": true, "revision": 1, "estimates": 0},
+        {"kind": "readiness", "attempts": 2, "active": true, "revision": 1, "missing_duration": 2, "duration_sources": {}},
+        {"kind": "deferred", "attempts": 2, "active": true, "revision": 1, "reason": "duration_missing"},
+        {"kind": "check_finished", "attempts": 2, "active": true, "termination": "no_actionable_gap", "tools": ["get_trip_planning_brief", "update_planning_skeleton"]},
+        {"kind": "readiness_repair_requested", "attempts": 2, "active": true, "revision": 1, "reason": "missing_visit_durations"},
+        {"kind": "semantic_intent_updated", "attempts": 3, "active": true, "revision": 2, "estimates": 2},
+        {"kind": "readiness_repair_response", "attempts": 3, "active": true, "revision": 2, "estimates": 2},
+        {"kind": "readiness", "attempts": 3, "active": true, "revision": 2, "missing_duration": 0, "duration_sources": {"model_estimate": 2}},
+        {"kind": "draft_attempt", "attempts": 3, "active": true, "revision": 2},
+        {"kind": "validation_executed", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "validation_executed", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "draft_installed", "attempts": 3, "active": true, "revision": 2, "valid": false, "reason": "initial_candidate"},
+        {"kind": "necessary_gap", "attempts": 3, "active": true, "revision": 2, "gap_kind": "route", "reason": "adjacent_route_missing"},
+        {"kind": "research_result", "attempts": 3, "active": true, "revision": 2, "gap_kind": "route", "status": "resolved"},
+        {"kind": "readiness", "attempts": 3, "active": true, "revision": 2, "missing_duration": 0, "duration_sources": {"model_estimate": 2}},
+        {"kind": "validation_executed", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "revalidation", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "draft_attempt", "attempts": 3, "active": true, "revision": 2},
+        {"kind": "validation_executed", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "validation_executed", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "validation_executed", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "draft_installed", "attempts": 3, "active": true, "revision": 2, "valid": false, "reason": "better_task_coverage"},
+        {"kind": "provisional_ready_early_exit", "attempts": 3, "active": true, "revision": 2},
+        {"kind": "check_finished", "attempts": 3, "active": true, "termination": "no_actionable_gap", "tools": ["get_trip_planning_brief", "update_planning_skeleton", "update_planning_skeleton", "program_get_route"]}
+      ]
+    },
+    "research_exhausted": {
+      "calls": 3,
+      "feedback": [
+        {"installed": false, "reason": "missing_visit_durations", "affected_refs": ["P01", "P02"], "next_action": "provide_duration_estimates", "guidance": "Provide editable minutes and uncertainty for these self-paced visits. Use interests, pace, purpose and available time."}
+      ],
+      "installed": true,
+      "outcome": "incomplete",
+      "validation_valid": false,
+      "validation_codes": ["EMPTY_DAY", "ROUTE_EVIDENCE_MISSING", "UNKNOWN_OPENING_HOURS"],
+      "termination": "ExecutionTerminationReason.BUDGET_EXHAUSTED",
+      "trace": [
+        {"kind": "readiness", "attempts": 0, "active": true, "revision": null, "missing_duration": 0, "duration_sources": {}},
+        {"kind": "deferred", "attempts": 0, "active": true, "revision": null, "reason": "placement_or_entity_missing"},
+        {"kind": "check_finished", "attempts": 0, "active": true, "termination": "no_actionable_gap", "tools": []},
+        {"kind": "readiness", "attempts": 1, "active": true, "revision": null, "missing_duration": 0, "duration_sources": {}},
+        {"kind": "check_finished", "attempts": 1, "active": true, "termination": "no_actionable_gap", "tools": ["get_trip_planning_brief"]},
+        {"kind": "semantic_intent_updated", "attempts": 2, "active": true, "revision": 1, "estimates": 0},
+        {"kind": "readiness", "attempts": 2, "active": true, "revision": 1, "missing_duration": 2, "duration_sources": {}},
+        {"kind": "deferred", "attempts": 2, "active": true, "revision": 1, "reason": "duration_missing"},
+        {"kind": "check_finished", "attempts": 2, "active": true, "termination": "no_actionable_gap", "tools": ["get_trip_planning_brief", "update_planning_skeleton"]},
+        {"kind": "readiness_repair_requested", "attempts": 2, "active": true, "revision": 1, "reason": "missing_visit_durations"},
+        {"kind": "semantic_intent_updated", "attempts": 3, "active": true, "revision": 2, "estimates": 2},
+        {"kind": "readiness_repair_response", "attempts": 3, "active": true, "revision": 2, "estimates": 2},
+        {"kind": "readiness", "attempts": 3, "active": true, "revision": 2, "missing_duration": 0, "duration_sources": {"model_estimate": 2}},
+        {"kind": "draft_attempt", "attempts": 3, "active": true, "revision": 2},
+        {"kind": "validation_executed", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "validation_executed", "attempts": 3, "active": true, "revision": 2, "valid": false},
+        {"kind": "draft_installed", "attempts": 3, "active": true, "revision": 2, "valid": false, "reason": "initial_candidate"},
+        {"kind": "necessary_gap", "attempts": 3, "active": true, "revision": 2, "gap_kind": "route", "reason": "adjacent_route_missing"},
+        {"kind": "research_result", "attempts": 3, "active": true, "revision": 2, "gap_kind": "route", "status": "budget_exceeded"},
+        {"kind": "provisional_ready_early_exit", "attempts": 3, "active": true, "revision": 2},
+        {"kind": "check_finished", "attempts": 3, "active": true, "termination": "unresolved_evidence", "tools": ["get_trip_planning_brief", "update_planning_skeleton", "update_planning_skeleton", "program_get_route"]}
+      ]
+    },
+    "first_valid": {
+      "calls": 3,
+      "feedback": [],
+      "installed": true,
+      "outcome": "incomplete",
+      "validation_valid": false,
+      "validation_codes": ["EMPTY_DAY", "UNKNOWN_OPENING_HOURS"],
+      "termination": "ExecutionTerminationReason.BUDGET_EXHAUSTED",
+      "events": ["draft_attempt", "draft_installed", "research_result", "draft_attempt", "draft_installed"]
+    },
+    "fixed": {
+      "calls": 3,
+      "feedback": [
+        {"installed": false, "reason": "missing_fixed_duration", "affected_refs": ["P01", "P02"], "next_action": "report_unresolved"}
+      ],
+      "installed": false,
+      "outcome": "incomplete",
+      "validation_valid": false,
+      "validation_codes": ["MISSING_DRAFT"],
+      "termination": "ExecutionTerminationReason.BUDGET_EXHAUSTED",
+      "events": []
+    },
+    "unresolved": {
+      "calls": 3,
+      "feedback": [
+        {"installed": false, "reason": "external_evidence_gap", "affected_refs": ["P01", "P02"], "next_action": "report_unresolved"}
+      ],
+      "installed": false,
+      "outcome": "incomplete",
+      "validation_valid": false,
+      "validation_codes": ["MISSING_DRAFT"],
+      "termination": "ExecutionTerminationReason.BUDGET_EXHAUSTED",
+      "events": []
+    },
+    "unproductive": {
+      "calls": 3,
+      "feedback": [
+        {"installed": false, "reason": "missing_visit_durations", "affected_refs": ["P01", "P02"], "next_action": "provide_duration_estimates", "guidance": "Provide editable minutes and uncertainty for these self-paced visits. Use interests, pace, purpose and available time."}
+      ],
+      "installed": false,
+      "outcome": "incomplete",
+      "validation_valid": false,
+      "validation_codes": ["MISSING_DRAFT"],
+      "termination": "ExecutionTerminationReason.BUDGET_EXHAUSTED",
+      "events": ["readiness_repair_requested"]
+    }
+  },
+  "serialized_guidance": {
+    "tool": "Record semantic days using one-based day numbers and run-local P references. Each activity has id and purpose. For self-paced visits without a trusted length, provide editable duration minutes and uncertainty using interests, pace, purpose and available time. No published length is needed. Preserve known lengths; omit unknown fixed or unsupported durations. Use decisions only for explicit backups or rejections. Use free for intentional open time and unfilled for genuine gaps. Set reconcile_model_notes alone to review stale notes.",
+    "duration_schema": ["Editable minutes for a self-paced visit without a trusted length. Use interests, pace, purpose and time. Include uncertainty. Omit for unknown fixed lengths or insufficient evidence."],
+    "system_duration_sentences": ["For self-paced visits without a trusted length, recommend editable minutes\nusing interests, pace, purpose and available time.", "Never estimate unknown fixed durations.\nChoose only suitable optional stops, with soft targets of 2-3 per relaxed day and 3-4 per\nbalanced day."],
+    "initial_self_paced": true
+  }
+}

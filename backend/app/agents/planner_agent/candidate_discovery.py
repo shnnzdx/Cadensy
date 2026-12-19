@@ -30,6 +30,7 @@ from .contracts import (
     TripPlanningBrief,
 )
 from .entity_resolution import _IDENTITY_HINT_TOLERANCE_KM, _identity_text
+from .duration_resolution import duration_guidance
 from .experience_semantics import (
     GENERAL_FAMILIES,
     evaluate_selection_match,
@@ -896,6 +897,7 @@ def format_compact_discovery_context(
             "category": a.category,
             "duration_min": a.duration_min,
             "duration_type": getattr(a, "duration_type", "unknown"),
+            "duration_guidance": duration_guidance(a),
             "uncertainties": list(a.unknown_fields),
         }
         for a in required_anchors
@@ -928,6 +930,7 @@ def format_compact_discovery_context(
             "anchor_distance_km": c.anchor_distance_km,
             "duration_min": c.duration_min,
             "duration_type": c.duration_type,
+            "duration_guidance": duration_guidance(discovery.eligible_places.get(c.place_id)),
             "uncertainties": list(c.uncertainties),
         }
         if not neutral_exposure:

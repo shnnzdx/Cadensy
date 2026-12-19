@@ -27,6 +27,7 @@ import hashlib
 import json
 import math
 import os
+import re
 from pathlib import Path
 import subprocess
 import threading
@@ -562,6 +563,7 @@ class G3WorkspaceObserver(TurnObserver):
         return guard.redact(value) if guard else value
 
     def capture_final_grounding(self, workspace: Any) -> None:
+        from app.agents.planner_agent.duration_resolution import duration_guidance, safe_duration_subtypes
         super().capture_final_grounding(workspace)
         self.invalid_tool_diagnostics = list(getattr(workspace, "invalid_tool_diagnostics", ()))
         reg = getattr(workspace, "protected_registry", None)
@@ -608,6 +610,8 @@ class G3WorkspaceObserver(TurnObserver):
                     "place_id": p.place_id,
                     "name": _pub(p.name),
                     "category": p.category,
+                    "duration_subtypes": safe_duration_subtypes(p),
+                    "duration_guidance": duration_guidance(p),
                     "geo_group": disc.geo_groups.get(p.place_id, "unknown"),
                 }
                 for p in sorted(disc.eligible_places.values(), key=lambda x: x.place_id)
@@ -648,6 +652,7 @@ class G3WorkspaceObserver(TurnObserver):
                         "priority": it.priority,
                         "purpose": reg.redact(it.purpose) if reg is not None else None,
                         "estimated_duration_min": it.estimated_duration_min,
+                        "duration_source": it.duration_source,
                         "uncertainty": it.uncertainty,
                         "preferred_start_hour": it.preferred_start_hour,
                         "preferred_end_hour": it.preferred_end_hour,
@@ -1428,6 +1433,40 @@ def _format_hour(h: float) -> str:
     return f"{total_min // 60:02d}:{total_min % 60:02d}"
 
 
+def _duration_progression_evidence(diags, intents):
+    """Project controller codes and counts without model text or provider payloads."""
+    kinds = {"readiness", "readiness_repair_requested", "readiness_repair_response", "semantic_intent_updated",
+             "semantic_repair_response", "draft_attempt", "draft_installed",
+             "validation_executed", "revalidation", "necessary_gap", "research_result",
+             "candidate_rejected", "preserved", "deferred"}
+    events = []
+    for d in diags:
+        if d.get("kind") not in kinds:
+            continue
+        row = {"kind": d["kind"]}
+        for key in ("turn", "eligible", "placed", "supported", "missing_duration", "missing_fixed",
+                    "missing_placement", "intents", "estimates", "uncertain", "valid"):
+            if type(d.get(key)) in (int, bool):
+                row[key] = d[key]
+        for key in ("reason", "status", "gap_kind", "origin"):
+            value = d.get(key)
+            if isinstance(value, str) and re.fullmatch(r"[a-z_]{1,64}", value):
+                row[key] = value
+        if d["kind"] == "readiness":
+            row["duration_sources"] = {k: v for k, v in d.get("duration_sources", {}).items()
+                                       if k in {"model_estimate", "category_estimate", "place_fact", "user_provided"}
+                                       and type(v) is int}
+        events.append(row)
+    ready = next((e for e in reversed(events) if e["kind"] == "readiness"), {})
+    counts = ready.get("duration_sources", {})
+    return {"model_duration_count": counts.get("model_estimate", 0),
+            "trusted_duration_count": counts.get("place_fact", 0) + counts.get("user_provided", 0),
+            "category_duration_count": counts.get("category_estimate", 0),
+            "unresolved_duration_count": ready.get("missing_duration", 0),
+            "model_intent_estimates": sum(i.get("estimated_duration_min") is not None for i in intents),
+            "events": events}
+
+
 def _build_sanitized_case_evidence(
     *,
     scenario: G31Scenario,
@@ -1535,6 +1574,7 @@ def _build_sanitized_case_evidence(
         "omitted_shortlist_ids": omitted_shortlist_ids,
         "omitted_optional_reasons": omitted_for_pace,
         "semantic_activity_intents": observer.semantic_activity_intents,
+        "duration_progression": _duration_progression_evidence(diags, observer.semantic_activity_intents),
         "planning_notes": getattr(observer, "planning_notes", []),
         "invalid_tool_diagnostics": [
             {"case_id": scenario.case_id, **d} for d in getattr(observer, "invalid_tool_diagnostics", ())
