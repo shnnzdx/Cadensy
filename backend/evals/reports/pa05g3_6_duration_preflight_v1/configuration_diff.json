@@ -1,0 +1,33 @@
+{
+  "unchanged": [
+    "execution_order",
+    "model_config",
+    "runtime_options",
+    "live_budget",
+    "pricing_reference",
+    "case_fingerprints_sha256"
+  ],
+  "unexpected_drift": [],
+  "expected_changes": {
+    "phase": {
+      "previous": "PA-05G.3.4",
+      "current": "PA-05G.3.6"
+    },
+    "target_live_dir": {
+      "previous": "pa05g3_4_compact_live_v1",
+      "current": "pa05g3_6_duration_live_v1"
+    },
+    "runtime_source_sha256": {
+      "previous": "2e3a7c0ad861235040312aa73eb7dfffa61d9bd139993e9652a59c5fa3ea4fb9",
+      "current": "a0c6f2146ccff1e0d1f491f609b581f5b080d82f692caf0bdf9c00c2ac0be52d"
+    },
+    "evaluation_source_sha256": {
+      "previous": "f860ebf4369d8e6da193de21ddfadf863180260cf172e0691d113c7c9564d182",
+      "current": "168c5b51e3fa5e6abb27df3120079f69f020bdc05f14d34fce1ce2cfff93bc83"
+    },
+    "config_digest_sha256": {
+      "previous": "54ed6da94619968b4ad8b41c4d408a40a6842f721468676d66daf68b04d29f65",
+      "current": "ffa631aec570eb9967c0ed667028b6dbd400c9a6a901318042c0e781f54594aa"
+    }
+  }
+}
