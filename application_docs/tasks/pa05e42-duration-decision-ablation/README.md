@@ -76,3 +76,25 @@ $env:DISABLE_SCHEDULER='1'
 Mock Transport exercises the same request and ledger path, including exact messages and parameters. Synthetic drafts demonstrate compatibility only. Real model quality for B and C remains untested. See the [mock results](../../../backend/evals/reports/pa05e42_duration_ablation_offline_v1/mock_results.json).
 
 The local Planner regression passed 656 tests with zero external connection attempts. The focused ablation suite passed 13 tests. Harness validation passed seven features, the declared Planner check passed, and dependency checks passed. GitHub CI is tracked on the PR.
+
+## Owner-authorized live comparison
+
+The Owner separately authorized one execution of the frozen six-request budget. The run used reviewed HEAD `240242639d26f2cbd7a2a29dfad9a9a51a7a21d8`, in order B1, C1, C2, B2, B3, C3. The [live summary](../../../backend/evals/reports/pa05e42_duration_ablation_live_v1/summary.json) and per-slot files contain the guarded review projections and provisional schedules. No historical group was rerun.
+
+| Metric | A historical | B prompt | C input |
+| --- | --- | --- | --- |
+| Valid JSON, schema and semantics | 3/3 | 3/3 | 3/3 |
+| Required place and date coverage | 3/3 | 3/3 | 3/3 |
+| Explicit duration decisions | 6/6 | 6/6 | 6/6 |
+| Estimated durations | 0/6 | 6/6 | 6/6 |
+| Insufficient basis | 6/6 | 0/6 | 0/6 |
+| Scheduling-ready proposals | 0/3 | 3/3 | 3/3 |
+| Provisional drafts and useful-draft proxy | 0/3 | 3/3 | 3/3 |
+
+All six wire requests returned the requested model identifier. There were zero automatic retries, travel-provider requests or full L01 runs. No structured unsupported verified durations, unauthorized places or known hard conflicts were detected. Exact billed cost and token usage were not captured by this runner; consult provider billing for the charge.
+
+Review of the projected purposes, reasons and schedules found the same 180-minute museum and 90-minute architecture-center estimates in both groups. They are plausible editable planning estimates with medium uncertainty. The purposes align with the supplied interests, and the proposals keep opening hours, price and route unresolved. No official durations, prices or hours were asserted in the reviewed text. B uses somewhat narrower soft windows in two proposals. These judgments remain subjective and require Owner review.
+
+All six drafts retain unverified budget and opening-hours constraints. Independent validation does not pass, and full completion remains false or unevaluated. The structured unknown-duration field in B still includes duration as an external fact, even while the proposed planning estimates are available.
+
+Both interventions meet the structural and draft proxy screening thresholds. Prefer the simpler, safer intervention after review. C changes one input list, and its removal of duration must never imply verified evidence. Historical provider changes and the lack of a concurrent A control limit causal attribution. Three proposals per group provide directional engineering evidence only. No additional requests or Group D were executed.

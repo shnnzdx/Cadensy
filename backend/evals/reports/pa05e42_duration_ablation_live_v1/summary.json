@@ -1,0 +1,55 @@
+{
+  "attempts_reserved": 6,
+  "group_counts": {
+    "B": 3,
+    "C": 3
+  },
+  "model_http_requests": 6,
+  "automatic_retries": 0,
+  "travel_provider_http": 0,
+  "full_l01_runs": 0,
+  "stopped": false,
+  "groups": {
+    "B": {
+      "attempts": 3,
+      "transport_success": 3,
+      "json_valid": 3,
+      "schema_valid": 3,
+      "semantic_valid": 3,
+      "proposals_with_required_places": 3,
+      "proposals_with_date_coverage": 3,
+      "proposals_with_duration_decisions": 3,
+      "activity_duration_decisions": 6,
+      "estimated": 6,
+      "verified": 0,
+      "insufficient_basis": 0,
+      "needs_clarification": 0,
+      "scheduling_ready": 3,
+      "provisional_drafts": 3,
+      "useful_draft_proxy": 3,
+      "factual_and_experience_review": "manual_required"
+    },
+    "C": {
+      "attempts": 3,
+      "transport_success": 3,
+      "json_valid": 3,
+      "schema_valid": 3,
+      "semantic_valid": 3,
+      "proposals_with_required_places": 3,
+      "proposals_with_date_coverage": 3,
+      "proposals_with_duration_decisions": 3,
+      "activity_duration_decisions": 6,
+      "estimated": 6,
+      "verified": 0,
+      "insufficient_basis": 0,
+      "needs_clarification": 0,
+      "scheduling_ready": 3,
+      "provisional_drafts": 3,
+      "useful_draft_proxy": 3,
+      "factual_and_experience_review": "manual_required"
+    }
+  },
+  "historical_A_included": false,
+  "results_written": 6,
+  "elapsed_seconds": 10.89
+}

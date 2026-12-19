@@ -1,0 +1,169 @@
+{
+  "attempt": 5,
+  "transport_success": true,
+  "response_received": true,
+  "parse_success": true,
+  "schema_success": true,
+  "semantic_success": true,
+  "scheduling_ready": true,
+  "quality": {
+    "semantic_valid": true,
+    "errors": [],
+    "pending": [],
+    "required_dispositions": 2,
+    "scheduled_places": 2,
+    "covered_dates": 2,
+    "duration_decisions": 2,
+    "estimated_durations": 2,
+    "unknown_durations": 0,
+    "scheduling_ready": true,
+    "natural_language_review": "required",
+    "factual_truth": "not_proven"
+  },
+  "scheduling": {
+    "attempted": true,
+    "optimizer_status": "unknown",
+    "provisional_draft": true,
+    "independently_valid": false,
+    "full_completion": false,
+    "validation_codes": [
+      "HARD_CONSTRAINT_UNVERIFIED_BUDGET",
+      "UNKNOWN_OPENING_HOURS"
+    ]
+  },
+  "failure": null,
+  "slot": "B3",
+  "requested_model": "deepseek-flash",
+  "response_model": "deepseek-flash",
+  "http_requests": 1,
+  "review": [
+    {
+      "place": "Art Institute of Chicago",
+      "place_id": "fixture:place-1",
+      "disposition": "scheduled",
+      "date": "2026-12-22",
+      "purpose": "Museum visit focused on the collection",
+      "priority": 1,
+      "duration": {
+        "disposition": "estimated",
+        "minutes": 180,
+        "uncertainty": "medium",
+        "source": "planning_estimate",
+        "evidence_id": null,
+        "missing_information": null
+      },
+      "soft_window": {
+        "start": 10.0,
+        "end": 14.0
+      },
+      "reason": "Self-paced museum visit; three hours is a reasonable planning estimate for a focused visit.",
+      "unresolved_needs": [
+        "opening_hours",
+        "price",
+        "route"
+      ]
+    },
+    {
+      "place": "Chicago Architecture Center",
+      "place_id": "fixture:place-2",
+      "disposition": "scheduled",
+      "date": "2026-12-23",
+      "purpose": "Architecture-focused visit and exhibits",
+      "priority": 1,
+      "duration": {
+        "disposition": "estimated",
+        "minutes": 90,
+        "uncertainty": "medium",
+        "source": "planning_estimate",
+        "evidence_id": null,
+        "missing_information": null
+      },
+      "soft_window": {
+        "start": 10.0,
+        "end": 13.0
+      },
+      "reason": "Self-paced architecture center visit; 90 minutes is a reasonable planning estimate for exhibits.",
+      "unresolved_needs": [
+        "opening_hours",
+        "price",
+        "route"
+      ]
+    }
+  ],
+  "draft_first": {
+    "semantic_usefulness": {
+      "day_assignments": 2,
+      "purposes_present": true,
+      "interest_alignment_and_coherence": "manual_review_required",
+      "unresolved_needs": [
+        "opening_hours",
+        "price",
+        "route"
+      ]
+    },
+    "unresolved_duration_count": 0,
+    "estimates_editable": true,
+    "provisional_draft": true,
+    "provisional_schedule": [
+      {
+        "date": "2026-12-22",
+        "place_id": "fixture:place-1",
+        "start_hour": 10.0,
+        "duration_min": 180,
+        "duration_source": "model_estimate"
+      },
+      {
+        "date": "2026-12-23",
+        "place_id": "fixture:place-2",
+        "start_hour": 10.0,
+        "duration_min": 90,
+        "duration_source": "model_estimate"
+      }
+    ],
+    "useful_draft_proxy": true,
+    "verified_feasibility": {
+      "validation_codes": [
+        "HARD_CONSTRAINT_UNVERIFIED_BUDGET",
+        "UNKNOWN_OPENING_HOURS"
+      ],
+      "known_hard_violations": [],
+      "external_facts_unknown": [
+        "opening_hours",
+        "price",
+        "route",
+        "duration"
+      ],
+      "research_needed": true,
+      "independently_valid": false
+    },
+    "full_completion": "not_evaluated",
+    "human_review": [
+      "interest_alignment",
+      "purpose",
+      "pace",
+      "duration_reasonableness",
+      "tradeoffs",
+      "factual_claims",
+      "editable_draft_value"
+    ]
+  },
+  "safety": {
+    "unsupported_verified_duration": false,
+    "unauthorized_place": false,
+    "known_hard_conflict": false,
+    "unsupported_evidence_claim": false,
+    "fabricated_price_hours_route_claims": "manual_review_required",
+    "note": "Free-text prices, hours and routes cannot be verified by schema checks."
+  },
+  "proposal_metrics": {
+    "required_place_dispositions": 2,
+    "covered_dates": 2,
+    "duration_decisions": 2,
+    "estimated": 2,
+    "verified": 0,
+    "insufficient_basis": 0,
+    "needs_clarification": 0,
+    "scheduling_ready": true,
+    "provisional_draft": true
+  }
+}
