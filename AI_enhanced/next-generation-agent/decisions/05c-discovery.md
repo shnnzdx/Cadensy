@@ -2,7 +2,7 @@
 
 [Decision index](README.md) · [Planner design](../PLANNER_AGENT_DESIGN.md)
 
-**Direction accepted. PA-05G.2.1 discovery and PA-05G.2.2 semantic-selection runtime integration implemented offline; real-model Arm B vs Arm C screen pending separate authorization.** The beta should help a traveler who knows two must-sees and a traveler who knows only a city and their interests. The first needs complementary options. The second needs a starting point.
+**Direction accepted. PA-05G.2.1 discovery, PA-05G.2.2 semantic-selection runtime integration, and PA-05G.2.3 real `deepseek-flash` screen (4/4 provisional drafts, `$0.031` est. spend) completed; pacing/post-draft tightening and live travel-provider verification remain before Beta activation.** The beta should help a traveler who knows two must-sees and a traveler who knows only a city and their interests. The first needs complementary options. The second needs a starting point.
 
 ## Alternatives
 
