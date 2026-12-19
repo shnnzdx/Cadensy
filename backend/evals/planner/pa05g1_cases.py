@@ -49,29 +49,32 @@ class FrozenEvalCase:
     notes: tuple[str, ...] = ()
 
     def build_request(self, *, max_model_calls: int = 6, max_tool_calls: int = 12,
-                      deadline_seconds: float = 120.0) -> PlannerRequest:
+                      deadline_seconds: float = 120.0,
+                      recursion_limit: int | None = None) -> PlannerRequest:
+        budget_kwargs: dict[str, Any] = {
+            "max_model_calls": max_model_calls,
+            "max_tool_calls": max_tool_calls,
+            "research": ResearchBudget(
+                max_place_queries=8,
+                max_web_searches=6,
+                max_web_extractions=4,
+                max_route_queries=6,
+                max_retries=0,
+            ),
+            "lifecycle": LifecycleConfig(
+                overall_deadline_seconds=deadline_seconds,
+                finalization_reserve_seconds=10.0,
+            ),
+        }
+        if recursion_limit is not None:
+            budget_kwargs["recursion_limit"] = recursion_limit
         return PlannerRequest(
             trip_id=self.brief.trip_id,
             actor_membership_id=f"eval-actor-{self.case_id.lower()}",
             goal=self.goal,
             requirements=self.requirements,
             public_requirements=self.requirements,
-            budget=PlannerBudget(
-                max_model_calls=max_model_calls,
-                max_tool_calls=max_tool_calls,
-                recursion_limit=24,
-                research=ResearchBudget(
-                    max_place_queries=8,
-                    max_web_searches=6,
-                    max_web_extractions=4,
-                    max_route_queries=6,
-                    max_retries=0,
-                ),
-                lifecycle=LifecycleConfig(
-                    overall_deadline_seconds=deadline_seconds,
-                    finalization_reserve_seconds=10.0,
-                ),
-            ),
+            budget=PlannerBudget(**budget_kwargs),
         )
 
 

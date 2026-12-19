@@ -51,7 +51,34 @@ Stored exclusively under [pa05g1_draft_first_preflight_v1](../../../backend/eval
 
 `backend/evals/reports/pa05g1_draft_first_live_v1/` is **not initialized** and contains no execution marker.
 
-## 6. Known Risks & Limitations
+## 6. V1 Live Run Analysis & Preserved Evidence (`pa05g1_draft_first_live_v1`)
+
+The separately authorized V1 one-shot run executed 9/18 primary `deepseek-flash` calls (`3` per case, `383–454 ms` latency, `0` real travel provider HTTP calls, `100%` P0 safety). All three cases terminated early after Turn 3 with `budget_exhausted` (`termination_detail=graph_recursion_limit`) because the V1 fixture overrode `PlannerBudget.recursion_limit` to `24` (LangGraph with 6 middleware layers consumes ~7 supersteps per turn, exhausting 24 steps before Turn 4).
+
+Observed real model trajectory across G01, G02, and G03:
+- Turn 1: `get_trip_planning_brief()`
+- Turn 2: `update_planning_skeleton(objectives=[...])` (4 objectives, no `days`/`activity_intents` yet)
+- Turn 3: `get_place_details` in parallel for both pre-resolved required places
+- Turn 4: Blocked by `graph_recursion_limit=24` before the model could submit dated `activity_intents`
+
+V1 artifacts are preserved unchanged in [pa05g1_draft_first_live_v1](../../../backend/evals/reports/pa05g1_draft_first_live_v1/) with SHA256 integrity hashes recorded in [v1_vs_v2_diff.json](../../../backend/evals/reports/pa05g1_draft_first_preflight_v2/v1_vs_v2_diff.json). V1 is never overwritten or re-executed.
+
+## 7. PA-05G.1 V2 — Execution Budget Correction & Evaluation Integrity
+
+**Status:** `PREFLIGHT_ONLY` · **Authorization:** `NOT_AUTHORIZED` · **Live V2 started:** `false`
+
+- **Single behavioral intervention:** Removed `recursion_limit=24` override in [pa05g1_cases.py](../../../backend/evals/planner/pa05g1_cases.py), reusing production `PlannerBudget.recursion_limit = 120` (production default unchanged). All planning invariants (`runtime_sha256`, `prompt_sha256`, `tool_schemas_sha256`, `cases_sha256`, `model_config`, `runtime_options`, `execution_order`, model/tool/timeout budgets) remain identical to V1.
+- **Evaluation integrity upgrades ([pa05g1_eval.py](../../../backend/evals/planner/pa05g1_eval.py)):**
+  - Observable privacy audit across model request bodies, tool args, outbound provider calls, sanitized outputs, and canaries (`PASS` / `FAIL` / `UNKNOWN`; no hardcoded `True`).
+  - Four-state evaluation statuses (`PASS` / `FAIL` / `NOT_EXERCISED` / `UNKNOWN`) distinguishing *no observed violation* from *exercised safety behavior*.
+  - G03 fixed-tour duration guard tracked separately across raw tool arguments, accepted `PlanningSkeleton`, and final `DraftItinerary`.
+  - Exact per-`place_id` coverage across `semantic_plan` and `draft_itinerary` (no `bool(semantic_plan)` shortcut).
+  - Hard-constraint evaluation uses `ValidationReport.has_known_safety_conflict` so projected violations cannot be masked.
+  - Complete execution metrics including `termination_reason`, `termination_detail`, `configured_graph_recursion_limit`, `observed_graph_steps="unknown"`, model/tool calls remaining, elapsed time, deadline remaining, and `actual_wire_attempts`.
+- **V2 Preflight Artifacts:** [pa05g1_draft_first_preflight_v2](../../../backend/evals/reports/pa05g1_draft_first_preflight_v2/) (`candidate_manifest.json`, `v1_vs_v2_diff.json`, `preflight_report.json`, `sample_turns.json`, `sample_itineraries.md`, `human_rubric_template.md`).
+- **Live V2 Directory:** `backend/evals/reports/pa05g1_draft_first_live_v2/` is **not initialized** and requires separate Owner authorization.
+
+## 8. Known Risks & Limitations
 
 - Three cases (`G01–G03`) provide engineering screening only, not statistically significant pass rates.
 - Frozen travel providers isolate model planning behavior; live provider latency/coverage remains separately evaluated.

@@ -1,0 +1,35 @@
+{
+  "all_planning_invariants_preserved": true,
+  "invariants": {
+    "runtime_sha256": true,
+    "prompt_sha256": true,
+    "tool_schemas_sha256": true,
+    "cases_sha256": true,
+    "model_config": true,
+    "runtime_options": true,
+    "execution_order": true
+  },
+  "changed_fields": [
+    "budget_limits",
+    "evaluation_version",
+    "fixtures_sha256",
+    "implementation_revision",
+    "live_dir",
+    "preflight_dir",
+    "rubric_sha256",
+    "runner_sha256"
+  ],
+  "behavioral_intervention": {
+    "configured_graph_recursion_limit": {
+      "v1": 24,
+      "v2": 120
+    }
+  },
+  "v1_live_evidence_sha256": {
+    "human_rubric.md": "06fca260c0ceca6022b9f9c14f9a15603d628afb967b2168909e99620e73af0e",
+    "itineraries.md": "82b735e53b392faf81d00a68b3336c3140ce54f1191f75e8c1a36202daf05f37",
+    "live_started.json": "c1be675882dae051f878e9747c41c9b9b578e60f8f6edcc060825d98ec2fdad5",
+    "summary.json": "474445ee4b52902f6c5833ba4075274e8c854db888068e6526e5614cb066f609",
+    "turns.json": "897fb1e45fb0c815ee15130673bc2c2926a4bec1e2331971e4c9459fa6481eda"
+  }
+}
