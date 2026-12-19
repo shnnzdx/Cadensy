@@ -6,9 +6,9 @@
 
 Start with [Draft first, refine later](PLANNER_AGENT_DESIGN.md#draft-first-refine-later) and the [evidence index](EVALUATION_EVIDENCE.md). The immediate product question is whether travelers get a workable proposal they can adjust. Track independent verification and user approval separately.
 
-[Draft #139 at the reviewed revision](https://github.com/shnnzdx/Cadensy/tree/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b) contains experimental work through PA-05E.4.1 V2. The full Chicago run stalled before construction. The isolated probe produced dates but no usable durations. Those observations concern different runs.
+[Reviewed snapshot of #139](https://github.com/shnnzdx/Cadensy/tree/48b35bde6e970ee5a45b52609a95069f84c8c455) · The full Chicago run stalled before construction. The isolated historical baseline assigned dates but no durations. In [E.4.2](tasks/pa05e42-duration-decision-ablation.md), either changing the instruction or removing duration from the list of unknown external facts yielded three provisional drafts per arm.
 
-Next, inspect the six existing abstention reasons locally if available. Prepare [PA-05E.4.2](tasks/pa05e42-duration-decision-ablation.md) offline to separate the effect of wording from the way unknown facts are represented. Preserve the previous runs. No new model calls, full L01, merge, deployment or runtime redesign are authorized by this handoff.
+For a self-paced visit, keep a suggested stay separate from verified service lengths. Carry its source and uncertainty through scheduling. Review this behavior with a different destination and a fixed appointment before considering runtime integration. No further spend, full L01 or deployment follows from these results.
 
 ## Historical PA-05E planning checkpoint · 2026-12-18
 

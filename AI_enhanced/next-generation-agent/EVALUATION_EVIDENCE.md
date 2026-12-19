@@ -2,7 +2,7 @@
 
 ## Editable draft evidence · 2026-12-18
 
-[Product target](PLANNER_AGENT_DESIGN.md#draft-first-refine-later) · [Next experiment](tasks/pa05e42-duration-decision-ablation.md) · [Unmerged #139 snapshot](https://github.com/shnnzdx/Cadensy/tree/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b)
+[Product target](PLANNER_AGENT_DESIGN.md#draft-first-refine-later) · [Duration comparison](tasks/pa05e42-duration-decision-ablation.md) · [Unmerged #139 snapshot](https://github.com/shnnzdx/Cadensy/tree/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b)
 
 | Evidence | What happened | What it establishes |
 | --- | --- | --- |
@@ -11,8 +11,9 @@
 | [E.3 full Chicago run](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/application_docs/tasks/pa05e4-isolated-semantic-planning/live-evidence.md) | Turn 2 accepted a skeleton update with zero retained activity intents or estimates. No construction attempt followed. The run used all 12 main calls and satisfied 0/6 checks. | Placement and duration were possible blockers. Missing raw arguments prevent a single-cause diagnosis. |
 | [E.4.1 V1](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/application_docs/tasks/pa05e41-isolated-semantic-probe/README.md) | Stopped after one request on a model identifier mismatch. | Excluded from V2. The exact returned identifier was not retained. |
 | [E.4.1 V2 isolated live probe](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/backend/evals/reports/pa05e41_semantic_probe_evidence_v2/summary.json) | Three requests reported `deepseek-flash`. All three passed structural and semantic validation and covered both dates. All six visit decisions were `insufficient_basis`. Zero of three proposals could be scheduled. | The optimizer never ran. No travel provider or tool selection was involved. Three responses cannot establish general reliability. |
+| [E.4.2 duration comparison](https://github.com/shnnzdx/Cadensy/blob/48b35bde6e970ee5a45b52609a95069f84c8c455/backend/evals/reports/pa05e42_duration_ablation_live_v1/summary.json) | B changed the guidance and C removed duration from unknown facts. Each produced three provisional drafts from three requests. | Independent validation still failed on opening hours and budget. No travel HTTP or full L01. |
 
-The [prompt](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/backend/evals/reports/pa05e4_isolated_semantic_planning_offline_v1/prompt.txt) permits estimates while the [input](https://github.com/shnnzdx/Cadensy/blob/1ea260d551d10f7c2d87d0b16596b62e9d3a1d9b/backend/evals/reports/pa05e4_isolated_semantic_planning_offline_v1/frozen_input.json) lists duration among unknown facts. Whether either choice led to abstention is open. V2 used synthetic place references. The public report omits the original explanations. No new A/B/C results or user editing data are available.
+[Review notes](https://github.com/shnnzdx/Cadensy/blob/48b35bde6e970ee5a45b52609a95069f84c8c455/application_docs/tasks/pa05e42-duration-decision-ablation/README.md) report missing guidance on visit length in the original responses. No explicit requirement for an official duration was established. The comparison used a historical baseline and one synthetic itinerary. See the [task and limits](tasks/pa05e42-duration-decision-ablation.md).
 
 ## Earlier PA-05E decision evidence · 2026-12-18
 

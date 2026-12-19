@@ -272,3 +272,7 @@ Start Holdout and Live readiness work from the latest Main after the Owner merge
 ## PA-05E · Editable drafts · 2026-12-18
 
 The [product decision](../PLANNER_AGENT_DESIGN.md#draft-first-refine-later) makes a useful, adjustable first itinerary the first milestone. Keep completion and authorized application separate. [Evidence through E.4.1 V2](../EVALUATION_EVIDENCE.md) includes a successful scripted two-day case and three live isolated proposals with no usable visit length. [E.4.2](../tasks/pa05e42-duration-decision-ablation.md) will examine whether the model treats a suggested stay as a missing external fact. That explanation remains unconfirmed. This entry records direction and does not authorize execution.
+
+## PA-05E.4.2 · Isolated duration comparison · 2026-12-18
+
+[Both interventions](../tasks/pa05e42-duration-decision-ablation.md) produced three provisional drafts each without travel-provider calls. Verified feasibility remains open. Preserve the distinction between proposed visit length and published session length. The evaluation snapshot is pinned in the task record. No runtime rollout is implied.
