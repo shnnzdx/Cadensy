@@ -435,6 +435,7 @@ class DraftProgression:
                 or w.discovery_shortlist_ids is None
                 or w.draft_itinerary is None
                 or w.last_validation is None
+                or w.last_validation.is_valid
                 or w.proposed_outcome is not None
                 or w.snapshot_stale
                 or w.last_validation.has_known_safety_conflict):
@@ -462,9 +463,17 @@ class DraftProgression:
             }
             planned_dates = tuple(w.brief.planned_dates) if w.brief is not None else tuple(d.day_date for d in draft.days)
             uncovered_dates = [dd for dd in planned_dates if dd not in populated_dates]
-            free_dates = {d.day_date for d in draft.days if d.intentional_free_time}
+            # Only an explicit kind="free_day" justifies an intentionally unscheduled day;
+            # short intra-day intervals (rest, meal_open, flexible_exploration, buffer) do not.
+            free_dates = {
+                d.day_date for d in draft.days
+                if any(s.kind == "free_day" for s in d.intentional_free_time)
+            }
             if w.planning_skeleton is not None:
-                free_dates |= {d.day_date for d in w.planning_skeleton.days if d.intentional_free_time}
+                free_dates |= {
+                    d.day_date for d in w.planning_skeleton.days
+                    if any(s.kind == "free_day" for s in d.intentional_free_time)
+                }
             unexplained_empty = [dd for dd in uncovered_dates if dd not in free_dates]
             if unexplained_empty:
                 scheduled_ids = {a.place_id for d in draft.days for a in d.activities}

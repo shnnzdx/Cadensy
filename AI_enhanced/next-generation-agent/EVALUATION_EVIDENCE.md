@@ -1,5 +1,19 @@
 # Planner evaluation evidence index
 
+## PA-05G.3.1 · Real Geoapify discovery & routing offline preflight
+
+[Task record](tasks/pa05g3-real-provider-integration.md) · [Summary](../../backend/evals/reports/pa05g3_1_real_provider_preflight_v1/summary.json) · [Itineraries](../../backend/evals/reports/pa05g3_1_real_provider_preflight_v1/itineraries.md) · [Frozen manifest](../../backend/evals/reports/pa05g3_1_real_provider_preflight_v1/frozen_manifest.json) · [Runner](../../backend/evals/planner/pa05g3_eval.py)
+
+Strictly offline preflight (`0` live LLM calls, `0` real provider calls, `$0.00` spent) exercising the actual `GeoapifyPlacesAdapter`, `GeoapifyRoutingAdapter`, `candidate_discovery`, `DraftProgression`, optimizer, and independent validator with `httpx.MockTransport` (empty local place reader, no `fixed_shortlist_override`, no pre-seeded routes). Mocked provider payloads verify integration contracts and safety only—not live provider recall, latency, or credit usage.
+
+| Case | Mocked HTTP (`geo / places / route / llm`) | Funnel (`raw -> uniq -> elig -> short`) | Verified Routes | Outcome / Tier | Privacy Leaks |
+| --- | --- | --- | --- | --- | --- |
+| `G31-A` Anchored Chicago (balanced) | `3 / 6 / 4 / 1` | `29 -> 9 -> 6 -> 5` | `4/4` (`37 min`) | `incomplete` / `provisional_draft` | `0` |
+| `G31-B` Open-ended Lisbon (relaxed) | `1 / 4 / 2 / 1` | `12 -> 8 -> 8 -> 6` | `2/2` (`8 min`) | `incomplete` / `provisional_draft` | `0` |
+| `G31-C` Open-ended Paris (unseen, balanced) | `1 / 4 / 4 / 3` | `11 -> 7 -> 7 -> 7` | `4/4` (`111 min`) | `completed` / `completed` (`is_valid=True`) | `0` |
+
+Degraded controls (`routing_timeout`, `routing_rate_limit_429`, `routing_invalid_json`, `places_partial_timeout`) all produced `provisional_draft` (`incomplete`, `0` privacy leaks, required anchors preserved).
+
 ## PA-05G.2.4 · Offline draft experience, route retention & bounded termination replay
 
 [Summary](../../backend/evals/reports/pa05g2_4_draft_experience_offline_v1/summary.json) · [Runner](../../backend/evals/planner/pa05g24_offline_eval.py) · [Regressions](../../backend/tests/test_pa05g24_draft_experience_termination.py)

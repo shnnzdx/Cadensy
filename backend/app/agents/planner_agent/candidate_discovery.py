@@ -37,6 +37,7 @@ from .experience_semantics import (
     selection_identity_key,
 )
 from .optimization import _distance_km
+from .providers import ProviderAuthError, ProviderError
 from .security import ProtectedDataRegistry
 
 # Public allowlisted retrieval categories (never derived from private free text).
@@ -54,6 +55,31 @@ PUBLIC_DISCOVERY_CATEGORIES: tuple[str, ...] = (
     "architecture",
 )
 
+# Canonical public discovery category -> verified Geoapify Places v2 categories.
+# Reference: https://apidocs.geoapify.com/docs/places/
+PUBLIC_DISCOVERY_GEOAPIFY_MAP: Mapping[str, tuple[str, ...]] = {
+    "museum": ("entertainment.museum",),
+    "gallery": ("entertainment.culture.gallery", "entertainment.culture.arts_centre"),
+    "landmark": ("tourism.sights", "tourism.attraction"),
+    "architecture": ("building.historic", "heritage"),
+    "neighborhood": ("heritage", "tourism.sights"),
+    "tour": ("tourism.attraction",),
+    "park": ("leisure.park", "natural"),
+    "viewpoint": ("tourism.attraction.viewpoint",),
+    "restaurant": ("catering.restaurant",),
+    "cafe": ("catering.cafe",),
+    "market": ("commercial.marketplace",),
+}
+
+# Thematic batches keep destination-level provider HTTP requests compact (at most 4
+# thematic Places calls per run) while preserving category diversity and exclusions.
+PUBLIC_DISCOVERY_THEMATIC_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("culture", ("museum", "gallery")),
+    ("sights", ("landmark", "architecture", "neighborhood", "tour")),
+    ("parks", ("park", "viewpoint")),
+    ("food", ("restaurant", "cafe", "market")),
+)
+
 # Initial experimental weights (hypotheses, not empirically optimized).
 DEFAULT_WEIGHTS: dict[str, float] = {
     "wp": 0.45,  # Preference relevance
@@ -66,19 +92,88 @@ DEFAULT_MMR_LAMBDA: float = 0.70
 
 
 class CandidateRetriever(Protocol):
-    """Injectable offline/provider retrieval seam compatible with PlaceEvidenceReader & GeoPlacesProvider."""
+    """Injectable offline/provider retrieval seam aligned with GeoPlacesProvider."""
 
     def search_places(
         self,
         *,
         destination: str,
-        category: str | None = None,
+        categories: Sequence[str] = (),
         query: str | None = None,
         latitude: float | None = None,
         longitude: float | None = None,
         radius_m: int | None = None,
         limit: int = 20,
     ) -> Sequence[PlaceEvidence]: ...
+
+
+class _PlaceReaderDiscoveryAdapter:
+    """Explicit adapter translating CandidateRetriever calls to local PlaceEvidenceReader."""
+
+    def __init__(self, reader: Any) -> None:
+        self._reader = reader
+
+    def search_places(
+        self,
+        *,
+        destination: str,
+        categories: Sequence[str] = (),
+        query: str | None = None,
+        latitude: float | None = None,
+        longitude: float | None = None,
+        radius_m: int | None = None,
+        limit: int = 20,
+    ) -> tuple[PlaceEvidence, ...]:
+        del latitude, longitude, radius_m
+        by_id: dict[str, PlaceEvidence] = {}
+        if not categories:
+            for p in self._reader.search_places(destination=destination, query=query, limit=limit):
+                by_id.setdefault(p.place_id, p)
+        else:
+            for cat in categories:
+                for p in self._reader.search_places(
+                    destination=destination, query=query, category=cat, limit=limit
+                ):
+                    by_id.setdefault(p.place_id, p)
+        return tuple(by_id.values())[:limit]
+
+
+def adapt_place_reader_for_discovery(place_reader: Any) -> CandidateRetriever:
+    """Wrap a local PlaceEvidenceReader in the CandidateRetriever contract."""
+    return _PlaceReaderDiscoveryAdapter(place_reader)
+
+
+def build_discovery_category_batches(
+    categories: Sequence[str],
+    avoided: set[str],
+) -> tuple[tuple[str, ...], ...]:
+    """Map non-avoided public discovery categories into compact Geoapify v2 category batches."""
+    allowed_canonical = [
+        cat.strip().casefold()
+        for cat in categories
+        if cat.strip() and cat.strip().casefold() not in avoided
+    ]
+    allowed_set = set(allowed_canonical)
+    batches: list[tuple[str, ...]] = []
+    consumed: set[str] = set()
+    for _, members in PUBLIC_DISCOVERY_THEMATIC_GROUPS:
+        geo_cats: list[str] = []
+        for term in members:
+            if term not in allowed_set:
+                continue
+            consumed.add(term)
+            for gcat in PUBLIC_DISCOVERY_GEOAPIFY_MAP.get(term, (term,)):
+                if gcat not in geo_cats:
+                    geo_cats.append(gcat)
+        if geo_cats:
+            batches.append(tuple(geo_cats))
+    for term in allowed_canonical:
+        if term in consumed:
+            continue
+        mapped = PUBLIC_DISCOVERY_GEOAPIFY_MAP.get(term, (term,))
+        if mapped:
+            batches.append(tuple(dict.fromkeys(mapped)))
+    return tuple(batches)
 
 
 @dataclass(frozen=True)
@@ -146,6 +241,8 @@ class DiscoveryResult:
     shortlist: tuple[ProjectedCandidate, ...]
     traces: tuple[CandidateTrace, ...]
     retrieval_calls: int = 0
+    raw_candidate_count: int = 0
+    provider_errors: tuple[dict[str, str], ...] = ()
     weights: Mapping[str, float] = field(default_factory=lambda: dict(DEFAULT_WEIGHTS))
     mmr_lambda: float | None = None
 
@@ -281,45 +378,74 @@ def retrieve_candidates(
     anchor_radius_m: int = 3500,
     per_query_limit: int = 15,
     categories: Sequence[str] = PUBLIC_DISCOVERY_CATEGORIES,
+    errors_out: list[dict[str, str]] | None = None,
+    stats_out: dict[str, int] | None = None,
 ) -> tuple[tuple[PlaceEvidence, ...], int]:
     """Retrieve public candidate places without exporting private preferences.
 
+    - Uses the shared GeoPlacesProvider ``categories: Sequence[str]`` contract with
+      verified Geoapify Places v2 thematic category batches.
     - In anchored mode, queries near each anchor with coordinates plus authorized
-      destination-level public categories.
-    - In open-ended mode, queries authorized destination-level public categories.
+      destination-level public category batches.
+    - In open-ended mode, queries authorized destination-level public category batches.
+    - Degrades honestly on ProviderError (preserving partial candidates and recording
+      technical errors; stops immediately on ProviderAuthError).
     - Never sends private member interests, member slots, or free-form user notes.
     """
     avoided = _avoided_terms(brief)
-    safe_categories = tuple(
-        cat for cat in categories if cat.strip().casefold() not in avoided
-    )
+    batches = build_discovery_category_batches(categories, avoided)
+    combined_anchor_cats = tuple(dict.fromkeys(c for batch in batches for c in batch))
     by_id: dict[str, PlaceEvidence] = {}
     calls = 0
+    raw_received = 0
+    auth_failed = False
+
+    def _safe_search(**kwargs: Any) -> Sequence[PlaceEvidence]:
+        nonlocal calls, auth_failed
+        if auth_failed:
+            return ()
+        calls += 1
+        try:
+            return retriever.search_places(**kwargs)
+        except ProviderAuthError as exc:
+            auth_failed = True
+            if errors_out is not None:
+                errors_out.append({"provider": exc.provider, "code": exc.code, "message": exc.message})
+            return ()
+        except ProviderError as exc:
+            if errors_out is not None:
+                errors_out.append({"provider": exc.provider, "code": exc.code, "message": exc.message})
+            return ()
 
     for anchor in required_anchors:
-        if not _valid_coordinates(anchor):
+        if auth_failed or not _valid_coordinates(anchor):
             continue
-        calls += 1
-        found = retriever.search_places(
+        found = _safe_search(
             destination=brief.destination,
+            categories=combined_anchor_cats,
             latitude=anchor.latitude,
             longitude=anchor.longitude,
             radius_m=anchor_radius_m,
             limit=per_query_limit,
         )
+        raw_received += len(found)
         for p in found:
             by_id.setdefault(p.place_id, p)
 
-    for cat in safe_categories:
-        calls += 1
-        found = retriever.search_places(
+    for batch in batches:
+        if auth_failed:
+            break
+        found = _safe_search(
             destination=brief.destination,
-            category=cat,
+            categories=batch,
             limit=per_query_limit,
         )
+        raw_received += len(found)
         for p in found:
             by_id.setdefault(p.place_id, p)
 
+    if stats_out is not None:
+        stats_out["raw_received"] = raw_received
     ordered = tuple(sorted(by_id.values(), key=lambda p: p.place_id))
     return ordered, calls
 
@@ -898,11 +1024,15 @@ def discover_and_shortlist(
     weights: Mapping[str, float] | None = None,
 ) -> DiscoveryResult:
     """End-to-end deterministic candidate discovery and preference-aware shortlisting."""
+    provider_errors: list[dict[str, str]] = []
+    retrieval_stats: dict[str, int] = {}
     raw_candidates, retrieval_calls = retrieve_candidates(
         brief=brief,
         retriever=retriever,
         required_anchors=required_anchors,
         anchor_radius_m=anchor_radius_m,
+        errors_out=provider_errors,
+        stats_out=retrieval_stats,
     )
     eligible, traces = filter_and_deduplicate_candidates(
         brief=brief,
@@ -971,6 +1101,8 @@ def discover_and_shortlist(
         shortlist=shortlist,
         traces=tuple(updated_traces),
         retrieval_calls=retrieval_calls,
+        raw_candidate_count=retrieval_stats.get("raw_received", len(raw_candidates)),
+        provider_errors=tuple(provider_errors),
         weights=dict(DEFAULT_WEIGHTS if weights is None else weights),
         mmr_lambda=mmr_lambda if strategy.upper() == "R1" else None,
     )

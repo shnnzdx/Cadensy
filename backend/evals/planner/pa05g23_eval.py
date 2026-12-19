@@ -1030,6 +1030,7 @@ def _extract_case_summary(
             prev_pid: str | None = None
             for act in day.activities:
                 leg = leg_map.get((prev_pid, act.place_id)) if prev_pid else None
+                route_ev = case.routes.get((prev_pid, act.place_id)) if (leg is not None and prev_pid) else None
                 rows.append({
                     "day_date": day.day_date.isoformat(),
                     "theme": day.theme,
@@ -1041,9 +1042,13 @@ def _extract_case_summary(
                     "duration_source": act.duration_source,
                     "duration_uncertainty": act.duration_uncertainty,
                     "incoming_route": (
-                        f"{leg.mode.value} {round(leg.travel_minutes, 1)}m"
-                        if leg is not None
-                        else ("first_stop" if prev_pid is None else "none")
+                        f"{leg.mode.value} {round(route_ev.estimated_duration_sec / 60.0, 1)}m"
+                        if (leg is not None and route_ev is not None)
+                        else (
+                            f"{leg.mode.value} ({leg.route_evidence_id})"
+                            if leg is not None
+                            else ("first_stop" if prev_pid is None else "none")
+                        )
                     ),
                     "unknown_fields": list(act.unknown_fields),
                 })

@@ -2,7 +2,7 @@
 
 [Decision index](README.md) · [Planner design](../PLANNER_AGENT_DESIGN.md)
 
-**Direction accepted. PA-05G.2.1 discovery, PA-05G.2.2 semantic-selection runtime integration, PA-05G.2.3 real `deepseek-flash` screen (4/4 provisional drafts, `$0.031` est. spend), and PA-05G.2.4 offline draft pacing, partial route retention, typed `intentional_free_time`, and bounded early termination completed; live travel-provider verification remains before Beta activation.** The beta should help a traveler who knows two must-sees and a traveler who knows only a city and their interests. The first needs complementary options. The second needs a starting point.
+**Direction accepted. PA-05G.2.1 discovery, PA-05G.2.2 semantic-selection runtime integration, PA-05G.2.3 real `deepseek-flash` screen (4/4 provisional drafts, `$0.031` est. spend), PA-05G.2.4 offline draft pacing/route retention/bounded termination, and PA-05G.3.1 real Geoapify Places & Routing adapter integration + offline preflight completed; separately authorized PA-05G.3.2 live end-to-end verification remains before Beta activation.** The beta should help a traveler who knows two must-sees and a traveler who knows only a city and their interests. The first needs complementary options. The second needs a starting point.
 
 ## Alternatives
 

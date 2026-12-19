@@ -23,6 +23,7 @@ Safety & honesty invariants:
 
 from __future__ import annotations
 
+import math
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -120,7 +121,12 @@ class GeoapifyRoutingAdapter:
                 self.provider_name, "network_error", "Geoapify Routing network failure."
             ) from exc
         _raise_for_provider_status(self.provider_name, resp)
-        payload = resp.json()
+        try:
+            payload = resp.json()
+        except ValueError as exc:
+            raise ProviderUnavailableError(
+                self.provider_name, "invalid_json", "Geoapify Routing returned invalid JSON."
+            ) from exc
         return _parse_geoapify_routing_payload(
             payload=payload,
             provider_name=self.provider_name,
@@ -219,11 +225,14 @@ def _parse_geoapify_routing_payload(
     props = features[0].get("properties") or {}
     distance_raw = props.get("distance")
     time_raw = props.get("time")
-    if not isinstance(distance_raw, (int, float)) or not isinstance(time_raw, (int, float)):
+    if (isinstance(distance_raw, bool) or isinstance(time_raw, bool)
+            or not isinstance(distance_raw, (int, float)) or not isinstance(time_raw, (int, float))
+            or not math.isfinite(float(distance_raw)) or not math.isfinite(float(time_raw))
+            or float(distance_raw) < 0.0 or float(time_raw) < 0.0):
         raise ProviderUnavailableError(
             provider_name,
             "invalid_route_metrics",
-            "Geoapify Routing response missing numeric distance or time.",
+            "Geoapify Routing response missing valid non-negative numeric distance or time.",
         )
 
     route_distance_m = float(distance_raw)

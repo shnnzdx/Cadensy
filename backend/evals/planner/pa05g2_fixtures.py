@@ -8,7 +8,7 @@ Expected relevance labels live strictly in this eval module, never in production
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Sequence
 
 from app.agents.planner_agent import (
     FactProvenance,
@@ -106,6 +106,7 @@ class FrozenDiscoveryRetriever:
         self,
         *,
         destination: str,
+        categories: Sequence[str] = (),
         category: str | None = None,
         query: str | None = None,
         latitude: float | None = None,
@@ -115,6 +116,7 @@ class FrozenDiscoveryRetriever:
     ) -> tuple[PlaceEvidence, ...]:
         self.calls.append({
             "destination": destination,
+            "categories": tuple(categories),
             "category": category,
             "query": query,
             "latitude": latitude,
@@ -123,7 +125,26 @@ class FrozenDiscoveryRetriever:
             "limit": limit,
         })
         dest_city = destination.split(",")[0].strip().casefold()
-        cat_norm = category.strip().casefold() if category else None
+        cat_filters: set[str] = set()
+        if category and category.strip():
+            cat_filters.add(category.strip().casefold())
+        for raw_cat in categories:
+            c = str(raw_cat).strip().casefold()
+            if not c:
+                continue
+            cat_filters.add(c)
+            # Support Geoapify dotted taxonomy IDs against canonical fixture tags
+            for part in c.split("."):
+                if part:
+                    cat_filters.add(part)
+            if c.startswith("tourism.sights") or c.startswith("tourism.attraction"):
+                cat_filters.update({"landmark", "architecture", "neighborhood", "tour", "viewpoint"})
+            elif c.startswith("building.historic") or c == "heritage":
+                cat_filters.update({"architecture", "landmark", "neighborhood", "history"})
+            elif c == "commercial.marketplace":
+                cat_filters.add("market")
+            elif c.startswith("entertainment.culture"):
+                cat_filters.update({"gallery", "museum", "art"})
         q_norm = query.strip().casefold() if query else None
         ref = None
         if latitude is not None and longitude is not None:
@@ -139,9 +160,9 @@ class FrozenDiscoveryRetriever:
             p_city = (p.city or p.destination.split(",")[0]).strip().casefold()
             if dest_city and p_city != dest_city:
                 continue
-            if cat_norm is not None:
+            if cat_filters:
                 p_terms = {t.casefold() for t in p.tags} | ({p.category.casefold()} if p.category else set())
-                if cat_norm not in p_terms:
+                if not (p_terms & cat_filters):
                     continue
             if q_norm is not None:
                 haystack = " ".join([p.name, p.category or "", *p.tags, *p.aliases]).casefold()

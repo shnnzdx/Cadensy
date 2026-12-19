@@ -98,7 +98,8 @@ _SEMANTIC_SELECTION_GUIDANCE = (
     "pace, optional soft windows, and varied self-paced estimated_duration_min + uncertainty based on "
     "venue type, interests, pace, and available time—avoid a blanket 90-minute default). Never estimate "
     "unknown fixed-duration tours or override trusted durations. Express deliberate open meals, rest, "
-    "or flexible exploration via intentional_free_time (kind: meal_open|rest|flexible_exploration|buffer) "
+    "or flexible exploration via intentional_free_time (kind: meal_open|rest|flexible_exploration|buffer; "
+    "use kind: free_day ONLY for an explicitly requested unscheduled day) "
     "rather than unfilled_slots; reserve unfilled_slots strictly for genuine unresolved requirements. "
     "When draft_status.installed is true and no planning_feedback is returned, finalize concisely via "
     "submit_planner_outcome."
@@ -125,7 +126,7 @@ Core rules:
    - Never invent places, prices, hours, official durations, or dietary support. Unknown price is never free.
    - Never estimate unknown fixed-duration tours and never override verified or user-specified durations.
    - For self-paced visits without a known duration, recommend editable `estimated_duration_min` with explicit `uncertainty` tailored to venue type, interests, pace, and available time.
-   - Express deliberate open meals, rest, or flexible exploration via `intentional_free_time` (`kind`: `meal_open`, `rest`, `flexible_exploration`, `buffer`) without inventing venues or reservations. Reserve `unfilled_slots` and `outstanding_blockers` strictly for genuine unresolved requirements.
+   - Express deliberate open meals, rest, or flexible exploration via `intentional_free_time` (`kind`: `meal_open`, `rest`, `flexible_exploration`, `buffer`, or `free_day` ONLY when an entire day is intentionally unscheduled) without inventing venues or reservations. Reserve `unfilled_slots` and `outstanding_blockers` strictly for genuine unresolved requirements.
 4. The application owns scheduling, route lookup, independent validation, and bounded termination. You cannot mutate the Authoritative Plan.
    - Treat `planning_feedback` (if returned) as a bounded request to revise soft preferences only.
    - When `draft_status.installed` is true and no further semantic decision is needed, finalize honestly via `submit_planner_outcome`.
@@ -866,12 +867,15 @@ def _prepare_discovery_context(
     brief: TripPlanningBrief,
     geo_provider: Any,
     place_reader: Any,
+    research_router: Any = None,
+    reliability: Any = None,
     fixed_shortlist_override: Any = None,
     neutral_shortlist_exposure: bool = False,
     public_planning_interests: Sequence[str] = (),
 ) -> str:
     """Run G.2.1 discovery (or apply fixed shortlist), register shortlisted places, and format compact context."""
     from .candidate_discovery import (
+        adapt_place_reader_for_discovery,
         discover_and_shortlist,
         format_compact_discovery_context,
         register_discovery_shortlist_in_workspace,
@@ -915,7 +919,16 @@ def _prepare_discovery_context(
                     resolved_anchors.append(p)
             required_anchors = tuple(resolved_anchors)
     else:
-        retriever = geo_provider if geo_provider is not None else place_reader
+        geo_disabled = (
+            research_router is not None
+            and geo_provider is not None
+            and getattr(geo_provider, "provider_name", None) in research_router.usage.disabled_providers
+        )
+        retriever = (
+            geo_provider
+            if (geo_provider is not None and not geo_disabled)
+            else adapt_place_reader_for_discovery(place_reader)
+        )
         discovery = discover_and_shortlist(
             brief=brief,
             retriever=retriever,
@@ -924,6 +937,31 @@ def _prepare_discovery_context(
             protected_registry=workspace.protected_registry,
             strategy="R1",
             max_visible=12,
+        )
+        if research_router is not None and discovery.provider_errors:
+            for err in discovery.provider_errors:
+                if err.get("code") in {"auth_failed", "missing_api_key"} and err.get("provider"):
+                    research_router.usage.disabled_providers.add(err["provider"])
+    workspace.last_discovery_result = discovery
+    if reliability is not None:
+        from collections import Counter
+        rej_reasons = Counter(
+            tr.rejection_reason or "rejected"
+            for tr in discovery.traces
+            if tr.stage == "rejected"
+        )
+        dups = sum(1 for tr in discovery.traces if tr.merged_into is not None)
+        reliability.emit(
+            "discovery_funnel",
+            raw_received=discovery.raw_candidate_count or len(discovery.retrieved_ids),
+            unique_retrieved=len(discovery.retrieved_ids),
+            duplicates_merged=dups,
+            rejected_count=sum(rej_reasons.values()),
+            rejected_by_reason=dict(sorted(rej_reasons.items())),
+            eligible=len(discovery.eligible_places),
+            shortlist=len(discovery.shortlist),
+            retrieval_calls=discovery.retrieval_calls,
+            provider_error_count=len(discovery.provider_errors),
         )
     registered_ids = register_discovery_shortlist_in_workspace(
         workspace=workspace,
@@ -1202,6 +1240,8 @@ async def run_planner_agent_async(
                     brief=brief,
                     geo_provider=geo_provider,
                     place_reader=place_reader,
+                    research_router=research_router,
+                    reliability=reliability,
                     fixed_shortlist_override=fixed_shortlist_override,
                     neutral_shortlist_exposure=neutral_shortlist_exposure,
                     public_planning_interests=request.public_planning_interests,
@@ -1555,6 +1595,8 @@ def run_planner_agent(
                 brief=brief,
                 geo_provider=geo_provider,
                 place_reader=place_reader,
+                research_router=research_router,
+                reliability=reliability,
                 fixed_shortlist_override=fixed_shortlist_override,
                 neutral_shortlist_exposure=neutral_shortlist_exposure,
                 public_planning_interests=request.public_planning_interests,
