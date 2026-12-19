@@ -1,5 +1,9 @@
 # Planner evaluation evidence index
 
+## PA-05G.3.2 · Live evaluation pending evidence
+
+The [three-city evaluation](tasks/pa05g3-real-provider-integration.md) has one authorized attempt. No live result is claimed here. Link the sanitized run summary and itineraries after review, including any early stop. Compare each city with its offline baseline below. Treat differences in provider data and model choices as possible causes of changes in coverage and timing.
+
 ## PA-05G.3.1 · Real Geoapify discovery & routing offline preflight
 
 [Task record](tasks/pa05g3-real-provider-integration.md) · [Summary](../../backend/evals/reports/pa05g3_1_real_provider_preflight_v1/summary.json) · [Itineraries](../../backend/evals/reports/pa05g3_1_real_provider_preflight_v1/itineraries.md) · [Frozen manifest](../../backend/evals/reports/pa05g3_1_real_provider_preflight_v1/frozen_manifest.json) · [Runner](../../backend/evals/planner/pa05g3_eval.py)

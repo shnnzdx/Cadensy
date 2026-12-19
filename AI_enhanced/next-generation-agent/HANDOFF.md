@@ -2,12 +2,18 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
-## Current handoff · PA-05G.3.1 (real Geoapify discovery & routing integration + offline preflight)
+## Current handoff · PA-05G.3.2
+
+[PR #174](https://github.com/shnnzdx/Cadensy/pull/174) merged at `e94b040f029d53379920e72f78a7654c2787ac65`. The Owner authorized one local DeepSeek and Geoapify evaluation across Chicago, Lisbon and Paris. Follow the [execution checklist and limits](tasks/pa05g3-real-provider-integration.md). Check for existing evidence before launch. The authorization covers one attempt only.
+
+**Next decision.** Review the sanitized itineraries alongside the independent validator, route coverage, elapsed time and cost. Decide whether the drafts are useful enough for frontend integration or need a targeted correction. Keep `candidate_discovery_enabled=False` in production.
+
+## Prior handoff · PA-05G.3.1 (real Geoapify discovery & routing integration + offline preflight)
 
 PA-05G.3.1 integrated the real `GeoapifyPlacesAdapter` and `GeoapifyRoutingAdapter` into the production Draft-first semantic-selection path strictly offline (`0` live LLM calls, `0` real provider HTTP calls, `$0.00` spent; [task record](tasks/pa05g3-real-provider-integration.md), [preflight summary](../../backend/evals/reports/pa05g3_1_real_provider_preflight_v1/summary.json), [preflight itineraries](../../backend/evals/reports/pa05g3_1_real_provider_preflight_v1/itineraries.md), [runner](../../backend/evals/planner/pa05g3_eval.py), [tests](../../backend/tests/test_pa05g31_real_provider_integration.py)):
 - **Confirmed defects fixed:** Aligned `CandidateRetriever` to `GeoPlacesProvider` (`categories: Sequence[str]`) with explicit `adapt_place_reader_for_discovery`; mapped `PUBLIC_DISCOVERY_CATEGORIES` to verified Geoapify v2 thematic batches (up to 4 Places calls) and added run-scoped per-destination city-boundary reuse in `GeoapifyPlacesAdapter`; enriched `_feature_to_place_evidence` with structured city/country fields and normalized semantic tags (closing the dotted-category `avoid_tag` gap without fabricating prices/durations); fixed `_heuristic` in `optimization.py` so missing routes are no longer treated as 0-minute travel relative to verified legs; hardened `GeoapifyRoutingAdapter` JSON/metric parsing and degraded discovery resilience; added explicit `kind="free_day"` so short intra-day intervals cannot leave a planning day empty; allowed genuinely valid (`is_valid=True`) drafts to finalize as `completed`.
 - **End-to-end offline preflight (no `fixed_shortlist_override`, empty local reader, mocked Geoapify + DeepSeek HTTP):** `G31-A` Anchored Chicago (`provisional_draft`, `3` geocode / `6` places / `4` routing / `1` LLM, `4/4` verified routes, both anchors preserved), `G31-B` Open-ended Lisbon (`provisional_draft`, `1/4/2/1`, `2/2` verified routes, relaxed 2/day), `G31-C` Open-ended Paris unseen city (`completed`, `is_valid=True`, `1/4/4/3`, `4/4` verified routes), plus 4 degraded-provider controls (`provisional_draft`) and `0` outbound HTTP privacy canary leaks.
-- **Next stage:** Keep `candidate_discovery_enabled=False` in production; proceed to Architect review of PA-05G.3.1 and separately authorized live PA-05G.3.2 execution (`pa05g3_eval.py --live --owner-authorized`).
+- **Closeout.** The [final CI run](https://github.com/shnnzdx/Cadensy/actions/runs/50519579407) passed all ten checks. The three-case runner regression used mocked HTTP transports.
 
 ## Prior handoff · PA-05G.2.4 (draft pacing, partial route retention, intentional free time & bounded termination)
 
