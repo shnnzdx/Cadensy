@@ -998,15 +998,28 @@ def schedule_discovered_selection(
     from .optimization import OptimizationProblem, optimize_itinerary
     from .validator import validate_draft_itinerary
 
-    approved_optional, unapproved = validate_selected_candidate_ids(
+    raw_approved_optional, unapproved = validate_selected_candidate_ids(
         selected_optional_ids, discovery.shortlist
     )
+    # Exclude previously discarded optional candidates BEFORE registration or decision mutation.
+    discarded_optional = tuple(
+        pid for pid in raw_approved_optional
+        if workspace.candidate_decisions.get(pid) == "discarded"
+    )
+    approved_optional = tuple(
+        pid for pid in raw_approved_optional
+        if workspace.candidate_decisions.get(pid) != "discarded"
+    )
+    unapproved = tuple(dict.fromkeys((*unapproved, *discarded_optional)))
     approved_set = set(approved_optional)
     required_ids = {a.place_id for a in required_anchors}
     existing_ids = (
         {a.place_id for d in existing_draft.days for a in d.activities}
         if existing_draft is not None else set()
     )
+    prior_skeleton = workspace.planning_skeleton
+    prior_decisions = dict(workspace.candidate_decisions)
+    prior_places_snapshot = dict(workspace.evidence_by_place_id)
 
     # Register required anchors and approved optional places in workspace evidence
     for place in required_anchors:
@@ -1040,36 +1053,58 @@ def schedule_discovered_selection(
         if r.origin_place_id in allowed_ids and r.destination_place_id in allowed_ids
     }
 
-    # Fast-path preservation when no optional additions are requested and existing_draft
-    # remains valid (no safety/invalidation/stale-brief errors) under current authorized state.
-    if not approved_optional and existing_draft is not None:
-        existing_problem = OptimizationProblem(
+    def _validate_restored_existing(d_obj: Any):
+        restored_ids = {
+            pid for pid in (required_ids | existing_ids)
+            if pid in prior_places_snapshot
+            and prior_decisions.get(pid) != "discarded"
+            and workspace.evidence_store.is_place_eligible(pid)
+        }
+        restored_places = {pid: prior_places_snapshot[pid] for pid in restored_ids}
+        restored_decisions = {
+            pid: prior_decisions[pid]
+            for pid in restored_ids if pid in prior_decisions
+        }
+        restored_routes = {
+            rid: r for rid, r in workspace.route_evidence_by_id.items()
+            if r.origin_place_id in restored_ids and r.destination_place_id in restored_ids
+        }
+        restored_problem = OptimizationProblem(
             brief=brief,
-            places=allowed_places,
-            routes=allowed_routes,
-            skeleton=workspace.planning_skeleton,
-            decisions=allowed_decisions,
+            places=restored_places,
+            routes=restored_routes,
+            skeleton=prior_skeleton,
+            decisions=restored_decisions,
             evidence_store=workspace.evidence_store,
         )
-        existing_val = validate_draft_itinerary(
+        return validate_draft_itinerary(
             brief=brief,
-            draft=existing_draft,
-            verified_places=allowed_places,
+            draft=d_obj,
+            verified_places=restored_places,
             evidence_store=workspace.evidence_store,
-            route_evidence_by_id=allowed_routes,
-            planning_skeleton=workspace.planning_skeleton,
-            candidate_decisions=allowed_decisions,
-            current_optimization_fingerprint=existing_draft.optimization_source_fingerprint or existing_problem.fingerprint,
+            route_evidence_by_id=restored_routes,
+            planning_skeleton=prior_skeleton,
+            candidate_decisions=restored_decisions,
+            current_optimization_fingerprint=restored_problem.fingerprint,
             current_brief=brief,
             require_current_brief=True,
         )
-        severe_existing = [f.code for f in existing_val.errors if f.code not in candidate_quality._MISSING]
+
+    # Fast-path preservation when no optional additions are requested and existing_draft
+    # remains valid (including genuine optimization fingerprint freshness) under current state.
+    existing_prior_val = _validate_restored_existing(existing_draft) if existing_draft is not None else None
+    existing_was_stale = bool(
+        existing_prior_val is not None
+        and any(f.code == "STALE_OPTIMIZATION_RESULT" for f in existing_prior_val.errors)
+    )
+    if not approved_optional and existing_draft is not None and existing_prior_val is not None:
+        severe_existing = [f.code for f in existing_prior_val.errors if f.code not in candidate_quality._MISSING]
         if not severe_existing:
             workspace.draft_itinerary = existing_draft
-            workspace.last_validation = existing_val
+            workspace.last_validation = existing_prior_val
             return ScheduledDiscoveryResult(
                 draft=existing_draft,
-                validation=existing_val,
+                validation=existing_prior_val,
                 optimization_status="preserved_existing_no_optional_selection",
                 candidate_quality_decision=(False, "no_optional_selection_preserved_existing"),
                 selected_optional_ids=(),
@@ -1077,8 +1112,8 @@ def schedule_discovered_selection(
                 retained_optional_ids=(),
                 dropped_optional_reasons={},
                 rejected_unapproved_ids=unapproved,
-                before_validation_errors=tuple(f.code for f in existing_val.errors),
-                after_validation_errors=tuple(f.code for f in existing_val.errors),
+                before_validation_errors=tuple(f.code for f in existing_prior_val.errors),
+                after_validation_errors=tuple(f.code for f in existing_prior_val.errors),
             )
 
     # Build dated PlanningSkeleton with ActivityIntents (filtering out any unapproved IDs)
@@ -1122,7 +1157,6 @@ def schedule_discovered_selection(
             )
         )
 
-    prior_skeleton = workspace.planning_skeleton
     skeleton = PlanningSkeleton(
         objectives=("Build an editable preference-aware draft itinerary.",),
         days=tuple(skeleton_days),
@@ -1168,14 +1202,18 @@ def schedule_discovered_selection(
         final_draft = existing_draft
         if existing_draft is not None:
             workspace.planning_skeleton = prior_skeleton
-        final_val = _validate(final_draft)
+            workspace.candidate_decisions = prior_decisions
+            final_val = _validate_restored_existing(existing_draft)
+        else:
+            final_val = _validate(None)
         cq_decision = (False, "optimizer_no_candidate_preserved_existing") if existing_draft is not None else (False, "optimizer_no_candidate")
     else:
         # Compare before vs after under the same comparable fingerprint context used by
-        # DraftProgression._validate(..., rebind_fingerprint=True), while keeping
-        # require_current_brief=True and all safety/invalidation checks intact.
+        # DraftProgression._validate(..., rebind_fingerprint=True), ONLY when existing_draft
+        # was genuinely fresh against its prior context (never masking a stale draft).
+        allow_rebind = existing_draft is not None and not existing_was_stale
         if existing_draft is not None:
-            before_rep = _validate(existing_draft, rebind_for_comparison=True)
+            before_rep = _validate(existing_draft, rebind_for_comparison=allow_rebind)
             before_errors = tuple(f.code for f in before_rep.errors)
         after_rep = _validate(candidate_draft)
         after_errors = tuple(f.code for f in after_rep.errors)
@@ -1185,7 +1223,7 @@ def schedule_discovered_selection(
             problem,
             existing_draft,
             candidate_draft,
-            lambda d_obj: _validate(d_obj, rebind_for_comparison=(d_obj is existing_draft)),
+            lambda d_obj: _validate(d_obj, rebind_for_comparison=(allow_rebind and d_obj is existing_draft)),
         )
         if cq_decision[0]:
             final_draft = candidate_draft
@@ -1193,7 +1231,8 @@ def schedule_discovered_selection(
         elif existing_draft is not None:
             final_draft = existing_draft
             workspace.planning_skeleton = prior_skeleton
-            final_val = _validate(existing_draft, rebind_for_comparison=True)
+            workspace.candidate_decisions = prior_decisions
+            final_val = _validate_restored_existing(existing_draft)
         else:
             # P0: Never install or return a rejected unsafe candidate when no prior draft exists.
             final_draft = None

@@ -428,6 +428,105 @@ def test_p1_scheduling_allowlist_excludes_unrelated_workspace_place():
     assert unrelated.place_id not in scheduled_ids
 
 
+def test_discarded_optional_candidate_is_not_reactivated():
+    anchors, pool, routes = build_chicago_pool()
+    brief = TripPlanningBrief(
+        trip_id="t-discarded",
+        trip_name="Discarded Test",
+        destination="Chicago, IL",
+        start_date=date(2027, 5, 15),
+        end_date=date(2027, 5, 15),
+        currency="USD",
+        participant_count=2,
+        soft_preferences=SoftPreferenceSummary(interests=("photography", "architecture")),
+        member_preferences=(AnonymousMemberPreference("slot-0", interests=("photography", "architecture")),),
+    )
+    disc = discover_and_shortlist(
+        brief=brief,
+        retriever=FrozenDiscoveryRetriever((anchors[0], pool[3])),
+        required_anchors=(anchors[0],),
+        strategy="R0",
+    )
+    ws = g2_eval._make_workspace(brief, routes, (GoalRequirement("activity", "Art Institute of Chicago"),))
+    ws.candidate_decisions["chi:millennium_park"] = "discarded"
+
+    intents = {
+        date(2027, 5, 15): [
+            (anchors[0].place_id, ActivityIntent(anchors[0].place_id, "Req", 3, estimated_duration_min=120, uncertainty="medium")),
+            ("chi:millennium_park", ActivityIntent("chi:millennium_park", "Opt", 1, estimated_duration_min=60, uncertainty="medium")),
+        ],
+    }
+    res = schedule_discovered_selection(
+        workspace=ws,
+        brief=brief,
+        discovery=disc,
+        required_anchors=(anchors[0],),
+        day_intents=intents,
+        selected_optional_ids=("chi:millennium_park",),
+    )
+    assert ws.candidate_decisions["chi:millennium_park"] == "discarded"
+    assert "chi:millennium_park" not in ws.evidence_by_place_id
+    assert "chi:millennium_park" in res.rejected_unapproved_ids
+    assert res.selected_optional_ids == ()
+    assert res.draft is not None
+    assert all(a.place_id != "chi:millennium_park" for d in res.draft.days for a in d.activities)
+
+
+def test_existing_draft_preservation_distinguishes_unchanged_vs_stale_fingerprint():
+    from dataclasses import replace as dc_replace
+
+    anchors, pool, routes = build_chicago_pool()
+    brief = TripPlanningBrief(
+        trip_id="t-stale",
+        trip_name="Stale Check",
+        destination="Chicago, IL",
+        start_date=date(2027, 5, 15),
+        end_date=date(2027, 5, 16),
+        currency="USD",
+        participant_count=2,
+        soft_preferences=SoftPreferenceSummary(interests=("surfing",)),
+        member_preferences=(AnonymousMemberPreference("slot-0", interests=("surfing",)),),
+    )
+    disc = discover_and_shortlist(
+        brief=brief, retriever=FrozenDiscoveryRetriever(pool), required_anchors=anchors, strategy="R0"
+    )
+    ws = g2_eval._make_workspace(brief, routes, (
+        GoalRequirement("activity", "Art Institute of Chicago"),
+        GoalRequirement("activity", "Chicago Architecture Center"),
+    ))
+    anchor_intents = {
+        date(2027, 5, 15): [(anchors[0].place_id, ActivityIntent(anchors[0].place_id, "Req", 3, estimated_duration_min=150, uncertainty="medium"))],
+        date(2027, 5, 16): [(anchors[1].place_id, ActivityIntent(anchors[1].place_id, "Req", 3, estimated_duration_min=120, uncertainty="medium"))],
+    }
+    base = schedule_discovered_selection(
+        workspace=ws, brief=brief, discovery=disc,
+        required_anchors=anchors, day_intents=anchor_intents, selected_optional_ids=(),
+    )
+    assert base.draft is not None
+
+    # 1. Unchanged valid existing draft -> preserved cleanly on fast path without rebuild
+    kept = schedule_discovered_selection(
+        workspace=ws, brief=brief, discovery=disc,
+        required_anchors=anchors, day_intents=anchor_intents,
+        selected_optional_ids=(), existing_draft=base.draft,
+    )
+    assert kept.optimization_status == "preserved_existing_no_optional_selection"
+    assert kept.draft is base.draft
+    assert not any(f.code == "STALE_OPTIMIZATION_RESULT" for f in kept.validation.errors)
+
+    # 2. Genuinely stale existing draft (mismatched optimization_source_fingerprint) -> NOT blindly preserved
+    stale_draft = dc_replace(base.draft, optimization_source_fingerprint="stale-old-fingerprint")
+    rebuilt = schedule_discovered_selection(
+        workspace=ws, brief=brief, discovery=disc,
+        required_anchors=anchors, day_intents=anchor_intents,
+        selected_optional_ids=(), existing_draft=stale_draft,
+    )
+    assert rebuilt.optimization_status != "preserved_existing_no_optional_selection"
+    assert rebuilt.draft is not stale_draft
+    assert rebuilt.draft is not None
+    assert not any(f.code == "STALE_OPTIMIZATION_RESULT" for f in rebuilt.validation.errors)
+
+
 def test_g21_a_through_f_end_to_end_under_network_fence():
     with network_fence() as blocked:
         out = g2_eval.run_all_cases(write_report=False)
