@@ -202,7 +202,9 @@ test("phase 4 AssistantDrawer consumes a coherent assistant-flow view and action
 test("phase 4 plan page currently owns loading, error, decision, and empty-created-plan notices", async () => {
   const source = await loadPlanFeatureSource();
 
-  assert.match(source, /if \(!app\.loading\.initial && \(view\.days\.length === 0 \|\| isEmptyInitialWorkspace\(app\.workspaceSnapshot\)\)\) return <NewTripPlan currentTrip=\{currentTrip\}\/>/);
+  // The extracted decision is behavior-tested in planner-product-presentation.test.mjs.
+  assert.match(source, /import \{ initialPlanningSurface \} from '\.\/generationPresentation\.js'/);
+  assert.match(source, /if \(initialPlanningSurface\(\{ snapshot: app\.workspaceSnapshot, days: view\.days, run: app\.generationRun, initialLoading: app\.loading\.initial \}\)\) return <NewTripPlan key=\{currentTrip\.id\} currentTrip=\{currentTrip\}\/>/);
   assert.match(source, /app\.loading\.initial && <div className="planNotice">[\s\S]*?<strong>Loading trip data<\/strong><p>Fetching the current plan from the backend\.<\/p>[\s\S]*?<\/div>/);
   assert.match(source, /app\.error && <div className="planNotice">[\s\S]*?<strong>Backend request failed<\/strong><p>\{app\.error\}<\/p>[\s\S]*?onClick=\{app\.refreshAll\}>Retry<\/button><\/div>/);
   assert.match(source, /FinalPlanApprovalPanel/);

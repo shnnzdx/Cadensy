@@ -1,9 +1,9 @@
-import { isEmptyInitialWorkspace } from './initialPlanningView.js'
+import { initialPlanningSurface } from './generationPresentation.js'
+import GenerationExperience from './GenerationExperience.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTripApp } from '../TripAppState.jsx'
-import { generationDisclosureText, generationOutcomeText, generationRequestErrorText } from '../tripContextClientError.js'
-import { generationIsActive, generationPhaseText } from '../useGenerationRun.js'
+import { generationDisclosureText, generationRequestErrorText } from '../tripContextClientError.js'
 import TripMap from '../TripMap.jsx'
 import { resolveTripCover, tripCoverImageUrlForVariant } from '../trip-cover.js'
 import { serializeWorkspaceRoute } from '../../../../shared/trip-navigation-route/index.js'
@@ -385,6 +385,8 @@ function NewTripPlan({ currentTrip }) {
   const app = useTripApp()
   const [progress, setProgress] = useState(null)
   const [generateError, setGenerateError] = useState('')
+  const [generationActionPending, setGenerationActionPending] = useState(false)
+  const [startingGeneration, setStartingGeneration] = useState(false)
   const [blockedReason, setBlockedReason] = useState('')
   const [blockedCode, setBlockedCode] = useState('')
   const isOrganizer = app.currentUser.role === 'organizer'
@@ -414,14 +416,17 @@ function NewTripPlan({ currentTrip }) {
   const missing = Math.max(0, total - submitted)
   const meSubmitted = Boolean(progress?.meSubmitted) || (isOrganizer && organizerPreferenceStatus === 'complete')
   const generation = app.generationRun
-  const running = generationIsActive(generation)
   const canGenerate = isOrganizer && meSubmitted && !app.loading.action && !generation
   const generationAction = async action => {
+    if (generationActionPending) return
+    setGenerationActionPending(true)
     try {
       setGenerateError('')
       await action()
     } catch (err) {
       setGenerateError(generationRequestErrorText(err))
+    } finally {
+      setGenerationActionPending(false)
     }
   }
   const progressText = `${submitted} of ${total} people have shared what they need.`
@@ -475,6 +480,7 @@ function NewTripPlan({ currentTrip }) {
     : { kind: 'preferences', label: meSubmitted ? 'Review preferences' : 'Fill my preferences' }
 
   const generate = async () => {
+    setStartingGeneration(true)
     setGenerateError('')
     setBlockedReason('')
     setBlockedCode('')
@@ -489,8 +495,21 @@ function NewTripPlan({ currentTrip }) {
       app.notify('Itinerary generated')
     } catch (err) {
       setGenerateError(generationRequestErrorText(err))
+    } finally {
+      setStartingGeneration(false)
     }
   }
+
+  if (generation || startingGeneration) return <GenerationExperience
+    trip={currentTrip} run={generation} starting={startingGeneration} actionPending={generationActionPending}
+    error={generateError}
+    onCancel={isOrganizer ? () => generationAction(app.cancelGeneration) : undefined}
+    onRetry={isOrganizer ? () => generationAction(app.retryGeneration) : undefined}
+    onRefresh={() => generationAction(async () => {
+      const result = await app.refreshPlanRecovery()
+      if (!result.ok) setGenerateError('The saved itinerary is not available yet. Check again in a moment.')
+    })}
+  />
 
   return <>
     <div className="pageHeading setupPageHeading compactSetupHeading">
@@ -521,15 +540,6 @@ function NewTripPlan({ currentTrip }) {
         {isOrganizer && meSubmitted && <Link className="btn btnSecondary" to={tripHref(currentTrip.id, 'members')}>Check members</Link>}
       </div>
 
-      {generation && <div className="planNotice" role="status">
-        <strong>{running ? generationPhaseText[generation.phase] || 'Preparing the planning run'
-          : 'Generation ' + generation.state.replaceAll('_', ' ')}</strong>
-        {generation.cancellation_requested && running && <p>Cancellation requested</p>}
-        {!running && generation.state !== 'succeeded' && <p>{generationOutcomeText(generation)}</p>}
-        {!running && generation.state !== 'succeeded' && !generation.retry_available && generation.attempt_limit_reached && <p>This planning run has reached its limit of three attempts.</p>}
-        {generation.cancellation_available && <Button secondary onClick={() => generationAction(app.cancelGeneration)}>Cancel generation</Button>}
-        {generation.retry_available && <Button secondary onClick={() => generationAction(app.retryGeneration)}>Retry generation</Button>}
-      </div>}
       {isOrganizer && !meSubmitted && <p className="compactHint">Only the organizer can generate the first itinerary, but your preferences must be in first.</p>}
       {(visibleBlockedReason || generateError) && <div className="setupError compactError">
         {visibleBlockedReason && <><strong>{visibleBlockedReason}</strong><p>{blockedHelp}</p></>}
@@ -900,7 +910,7 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
 
   // Date placeholders can exist before the first publication. Use the
   // confirmed workspace to distinguish those days from an initialized plan.
-  if (!app.loading.initial && (view.days.length === 0 || isEmptyInitialWorkspace(app.workspaceSnapshot))) return <NewTripPlan currentTrip={currentTrip}/>
+  if (initialPlanningSurface({ snapshot: app.workspaceSnapshot, days: view.days, run: app.generationRun, initialLoading: app.loading.initial })) return <NewTripPlan key={currentTrip.id} currentTrip={currentTrip}/>
 
   const totalStops = view.days.reduce((total, day) => total + day.items.length, 0)
   const memberCount = currentTrip.people || 1

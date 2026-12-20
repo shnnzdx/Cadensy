@@ -1,0 +1,32 @@
+* { box-sizing:border-box; }
+body { margin:0; background:var(--cadensy-canvas); color:var(--cadensy-ink); font-family:var(--cadensy-font-sans); }
+.fixtureNav { display:flex; align-items:center; gap:22px; padding:14px 32px; background:var(--cadensy-navigation); color:white; flex-wrap:wrap; }
+.fixtureNav strong { letter-spacing:.05em; }
+.fixtureNav span { font-size:13px; }
+.fixtureNav select { margin-left:auto; padding:8px; border-radius:6px; }
+.fixtureWorkspace { max-width:1240px; padding:22px; margin:auto; }
+.fixtureIdentity { padding:20px; background:white; border:1px solid var(--cadensy-border); border-radius:14px; margin-bottom:14px; }
+.fixtureIdentity h1 { font:400 38px var(--cadensy-font-display); margin:0; }
+.fixtureIdentity p,.fixtureActivity p,.fixtureApproval p { color:var(--cadensy-muted); font-size:13px; margin:6px 0; }
+.fixtureSplit { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr); gap:18px; }
+.fixtureDay,.fixtureApproval,.fixtureMap { background:white; padding:16px; border:1px solid var(--cadensy-border); border-radius:10px; margin-top:12px; }
+.fixtureDay h2,.fixtureApproval h2 { font-size:16px; margin:0 0 12px; }
+.fixtureRow { display:grid; grid-template-columns:80px minmax(0,1fr); align-items:start; gap:10px; margin:12px 0; }
+.fixtureRow time { padding:10px; border:1px solid var(--cadensy-border); border-left:3px solid var(--cadensy-nav); border-radius:6px; font-weight:600; text-align:center; }
+.fixtureActivity { padding:14px; border:1px solid var(--cadensy-border); border-radius:10px; }
+.fixtureActivityName { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+.fixtureActivityName span { font-size:12px; color:var(--cadensy-muted); }
+.fixtureMap { min-height:210px; display:grid; align-content:center; text-align:center; background:var(--cadensy-accent-soft); margin-top:0; }
+.fixtureMap p { margin:4px; font-size:14px; }
+.fixtureMap small { color:var(--cadensy-muted); }
+.focused { outline:2px solid var(--cadensy-nav); outline-offset:2px; }
+@media(max-width:700px) {
+  .fixtureNav { padding:12px; gap:8px; }
+  .fixtureNav span { order:3; width:100%; }
+  .fixtureWorkspace { padding:10px; }
+  .fixtureSplit { grid-template-columns:1fr; }
+  .fixtureRow { grid-template-columns:64px minmax(0,1fr); gap:7px; }
+  .fixtureDay { padding:10px; }
+  .fixtureActivity { padding:10px; }
+  .fixtureMap { display:none; }
+}
