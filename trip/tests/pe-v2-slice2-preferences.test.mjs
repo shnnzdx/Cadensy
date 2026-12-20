@@ -248,7 +248,7 @@ test('FE-02: PreferencesPage has zero hooks after conditional return and fences 
   assert.ok(fnStart > 0 && fnEnd > fnStart)
   const body = source.slice(fnStart, fnEnd)
 
-  const earlyReturnIdx = body.indexOf('if (!currentTrip) return <TripShell />')
+  const earlyReturnIdx = body.indexOf('if (!currentTrip || scopeKeyRef.current !== scopeKey) return <TripShell />')
   assert.ok(earlyReturnIdx > 0)
   const afterReturn = body.slice(earlyReturnIdx)
   assert.doesNotMatch(afterReturn, /\buse(?:State|Effect|Memo|Callback|Ref)\s*\(/)
@@ -256,8 +256,8 @@ test('FE-02: PreferencesPage has zero hooks after conditional return and fences 
   // Scope reset resets form + availabilityMode + initialHydrated; async save/commitDraft/drop fence on scopeKeyRef.
   assert.match(body, /setInitialHydrated\(false\)/)
   assert.match(body, /setForm\(blankPreferenceDraft\(tripCurrency\)\)/)
-  assert.match(body, /if \(saveScope !== scopeKeyRef\.current\) return/)
-  assert.match(body, /if \(actionScope !== scopeKeyRef\.current\) return/)
+  assert.match(body, /if \(!mountedRef\.current \|\| saveScope !== renderedScopeRef\.current \|\| saveScope !== scopeKeyRef\.current\) return/)
+  assert.match(body, /if \(!mountedRef\.current \|\| actionScope !== renderedScopeRef\.current \|\| actionScope !== scopeKeyRef\.current\) return/)
   // All interactive controls stay inside disabled fieldset until initial hydration completes; Retry stays outside.
   const retryIdx = body.indexOf('pe2RetryBanner')
   const fieldsetIdx = body.indexOf('pe2FormFieldset')

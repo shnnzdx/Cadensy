@@ -1759,7 +1759,9 @@ export function TripAppProvider({ children }) {
       method: 'POST',
       body: JSON.stringify(payload),
     })
-    await refreshPlan()
+    // The mutation is acknowledged. A failing Workspace read must not turn it
+    // into a failed create/edit/delete and invite replay of the same write.
+    await refreshPlan().catch(() => null)
     return result
   }, [refreshPlan, requestJson, resolveActiveTripId])
 
@@ -1768,13 +1770,17 @@ export function TripAppProvider({ children }) {
       method: 'PATCH',
       body: JSON.stringify(payload),
     })
-    await refreshPlan()
+    // The mutation is acknowledged. A failing Workspace read must not turn it
+    // into a failed create/edit/delete and invite replay of the same write.
+    await refreshPlan().catch(() => null)
     return result
   }, [refreshPlan, requestJson])
 
   const deleteConstraint = useCallback(async constraintId => {
     const result = await requestJson(`/api/constraints/${constraintId}`, { method: 'DELETE' })
-    await refreshPlan()
+    // The mutation is acknowledged. A failing Workspace read must not turn it
+    // into a failed create/edit/delete and invite replay of the same write.
+    await refreshPlan().catch(() => null)
     return result
   }, [refreshPlan, requestJson])
 

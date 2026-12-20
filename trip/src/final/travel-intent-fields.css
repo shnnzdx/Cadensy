@@ -1,0 +1,66 @@
+.travelIntentSection, .travelIntentEditor, .travelIntentDetails, .travelWalkingField { min-width: 0; }
+.travelIntentEditor, .travelWalkingField { display: grid; gap: 8px; }
+.travelIntentEditor label, .travelWalkingField > label:first-child { color: var(--cadensy-ink); font-size: .88rem; font-weight: 600; }
+.travelIntentEditor input, .travelIntentEditor select, .travelWalkingInput input {
+  box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%;
+  border: 1px solid var(--cadensy-border); border-radius: 8px;
+  background: var(--cadensy-surface); color: var(--cadensy-ink); padding: 10px 12px;
+  font: inherit; min-height: 42px;
+}
+.travelIntentActions, .travelIntentRowActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.travelIntentActions select { width: auto; flex: 1 1 180px; }
+.travelIntentEditor button, .travelIntentRowActions button { min-height: 42px; white-space: nowrap; }
+.travelIntentList { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--cadensy-border); }
+.travelIntentRow { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--cadensy-border); }
+.travelIntentDetails { display: grid; flex: 1 1 auto; gap: 4px; overflow-wrap: anywhere; }
+.travelIntentMeta, .travelIntentGuidance { font-size: .84rem; line-height: 1.45; color: var(--cadensy-muted); }
+.travelIntentMust { color: var(--cadensy-ink); font-weight: 700; }
+.travelIntentRowActions { flex: 0 0 auto; }
+.travelIntentSection :focus-visible, .travelWalkingField :focus-visible { outline: 2px solid var(--cadensy-primary, #254963); outline-offset: 2px; }
+.travelWalkingInput { display: flex; align-items: center; gap: 8px; }
+.travelWalkingInput input { width: 120px; }
+.travelWalkingConfirm { display: flex; align-items: flex-start; gap: 8px; font-size: .9rem; line-height: 1.45; }
+.travelWalkingConfirm input { flex: 0 0 auto; margin-top: 4px; }
+@media (max-width: 600px) {
+  .travelIntentRow { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .travelIntentActions select { flex-basis: 100%; }
+}
+
+.travelIntentDisclosure { font-size: .88rem; line-height: 1.45; }
+.travelIntentDisclosure summary { cursor: pointer; font-weight: 600; color: var(--cadensy-ink); }
+.travelIntentDisclosure label { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; font-weight: 400; }
+.travelIntentDisclosure input[type="checkbox"] { width: 18px; min-height: 18px; flex: 0 0 auto; margin: 2px 0 0; padding: 0; }
+
+/* Confine legacy form-label/input overrides to this Preferences surface. */
+.preferenceCard .travelIntentDisclosure label,
+.preferenceCard .travelWalkingField .travelWalkingConfirm {
+  display: flex !important; align-items: flex-start; gap: 8px;
+  text-transform: none !important; letter-spacing: normal !important;
+  font-size: .88rem !important; font-weight: 500 !important;
+}
+.preferenceCard .travelIntentDisclosure input[type="checkbox"],
+.preferenceCard .travelWalkingField input[type="checkbox"] {
+  width: 18px !important; height: 18px !important; min-height: 18px !important;
+  flex: 0 0 18px; padding: 0 !important; margin: 2px 0 0 !important;
+  accent-color: var(--cadensy-action);
+}
+.preferenceCard .pe2CustomLabel .pe2MutedNote {
+  text-transform: none; letter-spacing: normal; font-weight: 400;
+}
+.preferenceCard .pe2PaceGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.preferenceCard .pe2PaceGrid .pe2PaceCard {
+  display: flex !important; grid-column: auto !important; gap: 10px; align-items: flex-start;
+  text-transform: none !important; letter-spacing: normal !important;
+}
+.preferenceCard .pe2PaceGrid .pe2PaceCard input[type="radio"] {
+  width: 16px !important; height: 16px !important; min-height: 16px !important;
+  flex: 0 0 16px; padding: 0 !important; margin: 3px 0 0 !important;
+}
+.preferenceCard .savedNeed.travelWalkingRow { display: flex !important; flex-wrap: wrap; align-items: center !important; gap: 8px; }
+.preferenceCard .savedNeed.travelWalkingRow > div:first-child { min-width: 150px; }
+.preferenceCard .savedNeed.travelWalkingRow > .badge { align-self: center; flex: 0 0 auto; }
+.preferenceCard .savedNeed.travelWalkingRow .btn { padding: 8px 12px; font-size: .8rem; min-height: 42px; }
+@media (max-width: 650px) {
+  .preferenceCard .pe2PaceGrid { grid-template-columns: 1fr; }
+  .preferenceCard .savedNeed.travelWalkingRow > div:first-child { flex-basis: 100%; }
+}
