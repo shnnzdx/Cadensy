@@ -386,6 +386,7 @@ function NewTripPlan({ currentTrip }) {
   const [progress, setProgress] = useState(null)
   const [generateError, setGenerateError] = useState('')
   const [generationActionPending, setGenerationActionPending] = useState(false)
+  const [startingGeneration, setStartingGeneration] = useState(false)
   const [blockedReason, setBlockedReason] = useState('')
   const [blockedCode, setBlockedCode] = useState('')
   const isOrganizer = app.currentUser.role === 'organizer'
@@ -479,6 +480,7 @@ function NewTripPlan({ currentTrip }) {
     : { kind: 'preferences', label: meSubmitted ? 'Review preferences' : 'Fill my preferences' }
 
   const generate = async () => {
+    setStartingGeneration(true)
     setGenerateError('')
     setBlockedReason('')
     setBlockedCode('')
@@ -493,11 +495,13 @@ function NewTripPlan({ currentTrip }) {
       app.notify('Itinerary generated')
     } catch (err) {
       setGenerateError(generationRequestErrorText(err))
+    } finally {
+      setStartingGeneration(false)
     }
   }
 
-  if (generation || app.loading.action) return <GenerationExperience
-    trip={currentTrip} run={generation} starting={app.loading.action} actionPending={generationActionPending}
+  if (generation || startingGeneration) return <GenerationExperience
+    trip={currentTrip} run={generation} starting={startingGeneration} actionPending={generationActionPending}
     error={generateError}
     onCancel={isOrganizer ? () => generationAction(app.cancelGeneration) : undefined}
     onRetry={isOrganizer ? () => generationAction(app.retryGeneration) : undefined}

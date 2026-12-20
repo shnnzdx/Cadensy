@@ -21,7 +21,8 @@ const snapshot = {
   projection:fixtureItems.map((i,n)=>({activity_card_id:i.id,time_card_id:'time-'+i.id,position:n+1,day_date:i.day_date,legacy_item:i})),
   issues:[],
 }
-async function session(viewport, initialRun) {
+async function session(viewport, initialRun, options = {}) {
+  const tripView = {...trip, cover_image_url: options.coverImageUrl || null}
   let current = initialRun
   let published = false
   const context = await browser.newContext({ viewport })
@@ -35,6 +36,7 @@ async function session(viewport, initialRun) {
   page.on('pageerror', err => errors.push(err.message))
   await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname
+    if (url.origin === new URL(base).origin && path === '/broken-cover.png') return route.fulfill({status:404,body:''})
     if (url.origin === new URL(base).origin && path.startsWith('/images/')) return route.fulfill({path:resolve('trip/public',path.slice(1))})
     if (url.origin === new URL(base).origin && !path.startsWith('/api/')) return route.continue()
     if (url.hostname !== '127.0.0.1') return route.abort()
@@ -43,9 +45,9 @@ async function session(viewport, initialRun) {
     let body = {}, status = 200
     if (req.method() !== 'GET') writes.push({path, method:req.method(), idempotencyKey:req.headers()['idempotency-key']})
     if (path === '/api/account') body = {id:'fixture-user',name:'Alex Morgan',email:'alex@example.test'}
-    else if (path === '/api/trips') body = [{...trip,membership_id:'fixture-member',my_role:'organizer'}]
+    else if (path === '/api/trips') body = [{...tripView,membership_id:'fixture-member',my_role:'organizer'}]
     else if (path === '/api/me') body = {id:'fixture-user',membership_id:'fixture-member',name:'Alex Morgan',initials:'AM',role:'organizer',trip_id:trip.id}
-    else if (path === '/api/trips/fixture-trip') body = trip
+    else if (path === '/api/trips/fixture-trip') body = tripView
     else if (path.endsWith('/members')) body = {total:3,submitted:3,members:[{is_me:true,preferences_submitted:true}]}
     else if (path.endsWith('/updates')) body = []
     else if (path.endsWith('/plans/current')) {
@@ -108,11 +110,16 @@ try {
     await shot(p,'05-workspace-1440')
     assert.deepEqual(s.errors,[])
     await s.context.close()
-    const mobile=await session({width:390,height:844},run('running','planning',1))
+    const mobile=await session({width:390,height:844},run('running','planning',1),{coverImageUrl:'/broken-cover.png'})
     await mobile.page.getByRole('heading',{name:'Planning the itinerary'}).waitFor({timeout:20000})
+    await mobile.page.waitForFunction(()=>!document.querySelector('.generationDestinationImage'))
     assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     await shot(mobile.page,'09-generation-390')
     await mobile.context.close()
+    const failed=await session({width:1280,height:900},run('failed','checking',5,{retry_available:false,attempt_limit_reached:true,cancellation_available:false}))
+    await failed.page.getByText('All three planning attempts have been used.',{exact:true}).waitFor({timeout:20000})
+    assert.equal(await failed.page.getByRole('button',{name:'Retry generation'}).count(),0)
+    await failed.context.close()
     const fixture=await browser.newPage({viewport:{width:1280,height:900}})
     await fixture.route('**/*',r=>new URL(r.request().url()).origin===new URL(base).origin?r.continue():r.abort())
     await fixture.goto(base+'tests/fixtures/planner-evidence.html?city=Chicago')

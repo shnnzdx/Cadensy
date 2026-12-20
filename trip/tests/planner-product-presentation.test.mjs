@@ -11,6 +11,7 @@ test('actual phases, repeated and unknown phases never advance speculatively', (
   }
   assert.equal(generationPresentation({state:'queued'}).title,'Waiting to start')
   assert.equal(generationPresentation({state:'running',phase:'raw-private'}).title,'Working on your itinerary')
+  assert.equal(generationPresentation({state:'running',phase:'__proto__'}).title,'Working on your itinerary')
   assert.equal(generationPresentation({state:'publishing'}).title,'Preparing your workspace')
   assert.equal(generationPresentation({state:'running',cancellation_requested:true}).title,'Cancelling planning')
   assert.equal(generationPresentation({state:'cancelled'}).busy,false)
@@ -53,6 +54,8 @@ test('route, gaps and budget communicate only explicit evidence', () => {
 })
 test('approval status is not derived and stale/pending responses are unavailable', () => {
   assert.equal(preapprovalPresentation({status:'pending_approval',issues:[],revision:1},1).status,'unavailable')
+  assert.equal(preapprovalPresentation({status:'passed',revision:1},1).status,'unavailable')
+  assert.equal(preapprovalPresentation({status:'passed',revision:1,issues:[{category:'overlap'}]},1).status,'unavailable')
   assert.equal(preapprovalPresentation({status:'passed',issues:[],revision:1},2).status,'unavailable')
   assert.equal(preapprovalPresentation({status:'passed',issues:[],revision:1},1).status,'passed')
   assert.equal(preapprovalPresentation({status:'blocked',issues:[],revision:1},1).status,'blocked')

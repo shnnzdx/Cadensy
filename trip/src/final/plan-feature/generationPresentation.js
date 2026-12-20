@@ -21,7 +21,7 @@ export function generationPresentation(run, starting = false) {
     return {
       title: run.state === 'queued' ? 'Waiting to start'
         : run.state === 'publishing' ? 'Preparing your workspace'
-          : generationPhaseText[run.phase] || 'Working on your itinerary',
+          : (Object.hasOwn(generationPhaseText, run.phase) ? generationPhaseText[run.phase] : 'Working on your itinerary'),
       description: run.state === 'queued' ? 'Your request is in the planning queue.'
         : run.state === 'publishing' ? 'Making the itinerary available to your group.'
           : 'Planning can take a minute or longer. You can return to this trip and check its status.',
@@ -34,7 +34,7 @@ export function generationPresentation(run, starting = false) {
     busy: true, handoff: true,
   }
   return {
-    title: titles[run.state] || 'Planning stopped',
+    title: Object.hasOwn(titles, run.state) ? titles[run.state] : 'Planning stopped',
     description: generationOutcomeText(run) || 'The itinerary is not available. Check its status before continuing.',
     busy: false,
   }

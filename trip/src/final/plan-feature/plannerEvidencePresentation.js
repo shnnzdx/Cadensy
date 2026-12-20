@@ -83,7 +83,8 @@ export function visibleEvidenceIssues(issues) {
 }
 export function preapprovalPresentation(validation, workspaceRevision) {
   if (workspaceRevision == null || validation?.revision !== workspaceRevision ||
-      !['passed', 'blocked'].includes(validation?.status)) return {
+      !['passed', 'blocked'].includes(validation?.status) || !Array.isArray(validation.issues) ||
+      (validation.status === 'passed' && validation.issues.length > 0)) return {
     status: 'unavailable', title: 'Final checks not available yet', issues: [],
     description: 'Approval checks have not been confirmed for this version of the itinerary.',
   }
