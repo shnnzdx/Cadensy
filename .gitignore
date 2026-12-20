@@ -31,3 +31,6 @@ __pycache__/
 # Local backend traces and logs
 backend/logs/
 backend/test-results-*
+
+# Permanent local one-time authorization marker
+backend/evals/reports/pa05h2_stage_b/.live-started
