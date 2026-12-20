@@ -286,7 +286,8 @@ def test_unknown_budget_disclosure_uses_authorized_internal_diagnostics(product,
     monkeypatch.setattr(integration, 'compose_next', unknown)
     response = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
                            headers={**headers, 'Idempotency-Key': 'disclosure-test-001'})
-    assert response.json()['status'] == 'blocked'
+    assert response.json()['status'] == 'active'
+    assert response.json()['blocked_reason'] is None
     codes = response.json()['disclosure_codes']
     assert ('REQUIRED_BUDGET_UNVERIFIED' in codes) == (visibility == 'everyone')
     assert '100' not in response.text

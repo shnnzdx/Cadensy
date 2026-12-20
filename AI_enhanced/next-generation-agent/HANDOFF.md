@@ -2,6 +2,13 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
+## Current handoff · PA-05H.1-BE
+
+Initial Workspace admission is implemented for Architect review. The
+[backend record](tasks/pa05h1-backend-workspace-admission.md) describes
+the independent admission policy, evidence limits and final approval gate.
+No production defaults or live provider settings changed.
+
 ## Current handoff · PA-05G.3.6 evidence
 
 The authorized three-city run at 564fd590e6a1f57fbeafbd9c58af32da0822b4da is consumed. All three installed provisional drafts with 11 verified incoming legs. The [review](../../backend/evals/reports/pa05g3_6_duration_live_v1/review.md) and [analysis](../../backend/evals/reports/pa05g3_6_duration_live_v1/evidence_analysis.md) record latency, unsupported claims, Chicago constraint review and idle-gap bounds.

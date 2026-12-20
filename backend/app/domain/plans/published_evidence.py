@@ -35,10 +35,19 @@ def cost_identity(item, hour):
           (hour, item.lat, item.lng, item.price_per_person))))
 
 
+def hours_identity(item):
+    return _digest((item.id, item.day_date.isoformat(), item.title, item.place,
+                    float(item.lat) if item.lat is not None else None,
+                    float(item.lng) if item.lng is not None else None,
+                    (item.planning_evidence or {}).get('place_id')))
+
+
 def activity_evidence(item, activity, place, effective, *, hours_required=False):
     cost = effective.cost
     data = {'place_id': place.place_id, 'place_namespace': place.provenance.source_ref.split(':', 1)[0] if ':' in place.provenance.source_ref else place.provenance.source.value,
-            'local_name': place.local_name,
+            'local_name': place.local_name, 'duration_source': (
+                getattr(activity, 'duration_source', None) if getattr(activity, 'duration_source', None) in
+                ('model_estimate', 'category_estimate', 'place_fact', 'user_provided') else None),
             'source_ref': _reference(place.provenance.source_ref), 'fact_refs': list(effective.active_evidence_ids),
             'opening_hours': {'required': bool(hours_required or effective.opening_hours_verified),
                 'date': item.day_date.isoformat(), 'schedule': effective.opening_hours_schedule,
@@ -50,6 +59,11 @@ def activity_evidence(item, activity, place, effective, *, hours_required=False)
                      'source_unit': cost.unit.value, 'evidence_ref': cost.evidence_id}}
     item.planning_evidence = data
     data['cost_binding'] = cost_identity(item, item.start_hour)
+    data['hours_binding'] = hours_identity(item)
+    data['duration_binding'] = _digest((hours_identity(item), item.duration_min))
+    data['price_state'] = ('verified' if cost.kind.value in ('exact', 'range') and cost.reliable_upper_bound
+                           else 'estimated' if cost.kind.value == 'estimated' else 'unverified')
+    data['hours_state'] = 'verified' if effective.opening_hours_verified else 'unverified'
     item.planning_evidence = dict(data)
 
 
@@ -121,6 +135,8 @@ def current_opening_status(item, hour):
     hours = data.get('opening_hours') or {}
     if data.get('place_id') and 'opening_hours' not in data:
         return OpeningHoursStatus.UNKNOWN
+    if data.get('hours_binding') and data['hours_binding'] != hours_identity(item):
+        return OpeningHoursStatus.UNKNOWN if hours.get('required') else None
     if not hours.get('required'):
         return None
     if (not hours.get('verified') or hours.get('date') != item.day_date.isoformat()

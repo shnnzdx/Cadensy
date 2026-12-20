@@ -11,6 +11,7 @@ from sqlalchemy import select
 from ...agents.planner_agent.capabilities import SqlAlchemyTripFactsReader
 from ...agents.planner_agent.completion import authorization_binding, brief_fingerprint
 from ...agents.planner_agent.handoff import validate_candidate
+from ...agents.planner_agent.workspace_eligibility import workspace_eligibility
 from ...agents.planner_agent.effective_facts import resolve_effective_activity_facts
 from ...db.models import (Trip, TripMembership, Preference, MemberConstraint, MemberConstraintPrivate,
     Plan, PlanItem, TimeCard, PlanChange, FinalPlanApproval, MutationIdempotency, new_id)
@@ -167,7 +168,8 @@ def publish(db, snapshot, candidate, key, cancel_event=None, disclosures=(), run
             or r.source_itinerary_revision != current.authoritative_plan.itinerary_revision):
         raise PublicationError('STALE_CANDIDATE')
     acceptance_start = time.perf_counter()
-    if not validate_candidate(candidate, current):
+    eligibility = workspace_eligibility(candidate, current, strict_validator=validate_candidate)
+    if not eligibility.eligible:
         raise PublicationError('CANDIDATE_REJECTED', 422)
     log.info('initial_planning acceptance_ms=%.1f', (time.perf_counter() - acceptance_start) * 1000)
     if cancel_event is not None and cancel_event.is_set():
@@ -178,8 +180,14 @@ def publish(db, snapshot, candidate, key, cancel_event=None, disclosures=(), run
         db.flush()
     plan.currency = current.currency
     plan.status, plan.blocked_reason, plan.needs_refresh = 'active', None, False
-    plan.planning_publication = {'version': 1, 'candidate_fingerprint': r.validated_candidate_fingerprint,
-                                 'participant_count': current.participant_count}
+    plan.planning_publication = {'version': 2, 'candidate_fingerprint': r.validated_candidate_fingerprint,
+        'participant_count': current.participant_count, 'planner_outcome': r.status.value,
+        'admission': 'completed' if r.status.value == 'completed' else 'provisional',
+        'review_categories': list(eligibility.review_codes),
+        'required_budget': any(c.kind == 'budget_ceiling' for c in current.hard_constraints),
+        'opening_hours_required': bool(r.draft_itinerary.optimization_required_validation or
+                                       r.draft_itinerary.optimization_source_fingerprint),
+        'required_hours_item_ids': []}
     items = []
     for day in r.draft_itinerary.days:
         day_items = []
@@ -199,7 +207,9 @@ def publish(db, snapshot, candidate, key, cancel_event=None, disclosures=(), run
                 lng=place.longitude, source='verified' if place.provenance.verified else 'not_verified',
                 settledness='loose')
             activity_evidence(row, activity, place, facts,
-                hours_required=r.draft_itinerary.optimization_required_validation)
+                hours_required=plan.planning_publication['opening_hours_required'])
+            if row.planning_evidence.get('opening_hours', {}).get('required'):
+                plan.planning_publication['required_hours_item_ids'].append(row.id)
             db.add(row)
             day_items.append(row)
             items.append(row)
@@ -214,6 +224,7 @@ def publish(db, snapshot, candidate, key, cancel_event=None, disclosures=(), run
             if not b.incoming_route or (a.start_hour + (a.duration_min or 0) / 60 +
                     (b.incoming_route['duration_sec'] / 60 + b.incoming_route['buffer_min']) / 60 > b.start_hour + 1e-6):
                 raise PublicationError('ROUTE_EVIDENCE_REQUIRED', 422)
+    plan.planning_publication = dict(plan.planning_publication)
     db.flush()
     for row in items:
         db.add(PlanChange(plan_id=plan.id, plan_item_id=row.id, origin='ai_generate',

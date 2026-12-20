@@ -402,8 +402,9 @@ def test_version_bound_approval_and_export_use_only_current_plan(
     assert joined_after_close.json()["detail"] == "invite_closed"
 
 
+@pytest.mark.parametrize("extra_obligation", [None, "budget", "hours"])
 def test_final_validation_accepts_adjacent_and_blocks_known_overlap(
-    client: TestClient, api_session: Session
+    client: TestClient, api_session: Session, extra_obligation
 ):
     from tests.test_invites import _member_headers, _trip
 
@@ -448,6 +449,10 @@ def test_final_validation_accepts_adjacent_and_blocks_known_overlap(
     assert adjacent.json()["validation_status"] == "passed"
 
     time_cards[1].time_value = 10.5
+    if extra_obligation:
+        plan.planning_publication = {"version": 2, "participant_count": 2,
+            "required_budget": extra_obligation == "budget",
+            "opening_hours_required": extra_obligation == "hours"}
     api_session.flush()
     revision = _revision(api_session, plan.id)
     for member_headers_value in (headers, participant_headers):
@@ -456,11 +461,19 @@ def test_final_validation_accepts_adjacent_and_blocks_known_overlap(
             headers=member_headers_value,
             json={"plan_id": plan.id, "itinerary_revision": revision},
         )
-        assert approved.status_code == 200, approved.text
+        assert approved.status_code == 409, approved.text
     overlapping = client.get(f"/api/trips/{trip.id}/final-plan/validate", headers=headers)
     assert overlapping.status_code == 200
-    assert overlapping.json()["validation_status"] == "blocked"
-    assert any(issue["code"] == "schedule_overlap" for issue in overlapping.json()["blocking_issues"])
+    assert overlapping.json()["validation_status"] == "pending_approval"
+    from app.domain.trips.final_validation import validate_current_plan
+    validation = validate_current_plan(api_session, trip, plan)
+    assert validation["validation_status"] == "blocked"
+    codes = {issue["code"] for issue in validation["blocking_issues"]}
+    assert "schedule_overlap" in codes
+    if extra_obligation == "budget":
+        assert "trip_total_unknown" in codes
+    if extra_obligation == "hours":
+        assert "opening_hours_unverified" in codes
 
 
 def test_final_validation_enforces_inclusive_trip_dates_and_activity_day_end(

@@ -1135,6 +1135,7 @@ async def run_planner_agent_async(
     enable_pruning: bool = True,
     enable_summarization: bool = True,
     internal_candidate_sink: Any = None,
+    internal_provisional_sink: Any = None,
     internal_diagnostics_sink: Any = None,
 ) -> PlannerRunResult:
     """Execute one isolated, native-async, deadline-propagated Planner Agent run."""
@@ -1507,6 +1508,7 @@ async def run_planner_agent_async(
 
     return _finalize_outcome(
         internal_candidate_sink=internal_candidate_sink,
+        internal_provisional_sink=internal_provisional_sink,
         internal_diagnostics_sink=internal_diagnostics_sink,
         workspace=workspace,
         final_validation=final_validation,
@@ -1548,6 +1550,7 @@ def run_planner_agent(
     enable_pruning: bool = True,
     enable_summarization: bool = True,
     internal_candidate_sink: Any = None,
+    internal_provisional_sink: Any = None,
     internal_diagnostics_sink: Any = None,
 ) -> PlannerRunResult:
     """Execute one isolated, bounded Planner Agent run synchronously (backward-compatible)."""
@@ -1809,6 +1812,7 @@ def run_planner_agent(
 
     return _finalize_outcome(
         internal_candidate_sink=internal_candidate_sink,
+        internal_provisional_sink=internal_provisional_sink,
         internal_diagnostics_sink=internal_diagnostics_sink,
         workspace=workspace,
         final_validation=final_validation,
@@ -1850,6 +1854,7 @@ def _finalize_outcome(**kwargs) -> PlannerRunResult:
     from .contracts import ConstraintEvaluationStatus
     from dataclasses import replace
     sink = kwargs.pop("internal_candidate_sink", None)
+    provisional_sink = kwargs.pop("internal_provisional_sink", None)
     diagnostics_sink = kwargs.pop("internal_diagnostics_sink", None)
     workspace = kwargs["workspace"]
     workspace.last_validation = kwargs["final_validation"]
@@ -1892,6 +1897,18 @@ def _finalize_outcome(**kwargs) -> PlannerRunResult:
     if sink is not None and result.status is PlannerOutcomeStatus.COMPLETED:
         from .handoff import capture_candidate
         sink(capture_candidate(result, workspace, requirements, kwargs["final_validation"]))
+    # Provisional handoffs remain separate from strict completion.
+    elif (provisional_sink is not None and result.status is PlannerOutcomeStatus.INCOMPLETE
+          and workspace.draft_itinerary is not None and workspace.first_draft_turn is not None
+          and not workspace.snapshot_stale and not workspace.invalid_tool_call_unrecovered
+          and not workspace.repair_active and metrics.cleanup_completed
+          and not metrics.unfinished_sync_operations and metrics.cancellation_state.value == "none"
+          and (metrics.deadline_seconds is None or metrics.elapsed_ms < metrics.deadline_seconds * 1000)
+          and (metrics.termination_reason is ExecutionTerminationReason.NORMAL_COMPLETION
+               or (metrics.termination_reason is ExecutionTerminationReason.BUDGET_EXHAUSTED
+                   and metrics.termination_detail == "main_model_call_limit"))):
+        from .handoff import capture_candidate
+        provisional_sink(capture_candidate(result, workspace, requirements, kwargs["final_validation"]))
     result = project_outcome(result, workspace)
     from .completion import candidate_fingerprint, evidence_fingerprint, requirements_fingerprint
     result = replace(result, requirements_fingerprint=requirements_fingerprint(requirements),
