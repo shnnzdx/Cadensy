@@ -9,6 +9,7 @@ Planner, worker, eligibility, publication and current validation remain in use.
 from collections import Counter
 from dataclasses import replace
 import asyncio
+import json
 from threading import Event
 
 import httpx
@@ -62,7 +63,20 @@ def _script(mode, observations):
         ctx = _extract_authorized_context_from_llm_body(request.content)
         if turn == 1:
             observations["visible_candidates"] = tuple(c["place_id"] for c in ctx.get("optional_shortlist", ()))
+
         refs = observations["visible_candidates"]
+        # Capture actual wire ToolMessages to prove the recovery contract, not
+        # merely the Python return value before serialization.
+        if mode in {"submit_before_draft", "submit_recovered"}:
+            for msg in json.loads(request.content).get("messages", []):
+                if msg.get("role") != "tool":
+                    continue
+                try:
+                    value = json.loads(msg["content"])
+                except (TypeError, json.JSONDecodeError):
+                    continue
+                if isinstance(value, dict) and value.get("reason_code") == "DRAFT_NOT_READY":
+                    observations["readiness_feedback"] = value["draft_status"]
         if mode == "no_proposal":
             return _mock_chat_completion(content="Stopped without planning.")
         if mode in {"invalid_tools", "invalid_after_draft"} and (mode == "invalid_tools" or turn > 1):
@@ -71,7 +85,10 @@ def _script(mode, observations):
             return httpx.Response(200, json=response)
         if mode == "call_limit" or (mode == "call_limit_with_draft" and turn > 1):
             return _mock_chat_completion(tool_calls=[{"id": f"brief-{turn}", "name": "get_trip_planning_brief", "args": {}}])
-        if turn == 1 and mode != "submit_before_draft":
+        if (turn == 1 and mode not in {"submit_before_draft", "submit_recovered"}) or (
+                turn == 2 and mode == "submit_recovered"):
+            if mode == "submit_recovered":
+                assert observations["readiness_feedback"]["next_action"] == "submit_skeleton"
             count = 2 if mode in {"multi_activity", "missing_route"} else 1
             days = []
             for day in (1, 2):
@@ -122,7 +139,7 @@ def _new_trip(product, mode):
 
 
 @pytest.mark.parametrize("mode", [
-    "no_proposal", "submit_before_draft", "duration_missing", "category_fallback", "one_per_day",
+    "no_proposal", "submit_before_draft", "submit_recovered", "duration_missing", "category_fallback", "one_per_day",
     "multi_activity", "empty_candidates", "insufficient_candidates", "filtered_candidates", "missing_route",
     "closed", "invalid_tools", "invalid_after_draft", "clarification_after_draft", "call_limit",
     "call_limit_with_draft", "g31_custom_counterfactual", "ordinary_general",
@@ -221,8 +238,6 @@ def test_lisbon_product_failure_matrix(product, monkeypatch, mode):
         "submit_before_draft": "no_semantic_proposal",
         "duration_missing": "duration_unresolved",
         "empty_candidates": "shortlist_empty",
-        "filtered_candidates": "shortlist_empty",
-        "g31_custom_counterfactual": "shortlist_empty",
         "insufficient_candidates": "workspace_rejected",
         "missing_route": "workspace_rejected",
         "closed": "optimization_rejected",
@@ -246,7 +261,7 @@ def test_lisbon_product_failure_matrix(product, monkeypatch, mode):
         assert current.json()["validation_status"] == "passed", current.json()
         assert client.get(f"/api/plans/{trip['plan_id']}/workspace", headers=headers).status_code == 200
 
-    if mode in {"no_proposal", "submit_before_draft", "duration_missing", "empty_candidates", "filtered_candidates", "invalid_tools", "call_limit", "g31_custom_counterfactual"}:
+    if mode in {"no_proposal", "submit_before_draft", "duration_missing", "empty_candidates", "invalid_tools", "call_limit"}:
         assert state != "succeeded" and result.draft_itinerary is None, evidence
         assert not observations["handoffs"] and route_count == 0, evidence
     if mode == "submit_before_draft":
@@ -254,21 +269,33 @@ def test_lisbon_product_failure_matrix(product, monkeypatch, mode):
         assert state == "blocked" and public["safe_reason_code"] == "PLANNING_BLOCKED", evidence
         assert attribution["outcome_submission_attempted"]
         assert "submit_planner_outcome" in observations["progress_tools"]
-        assert _phase("submit_planner_outcome") == "finalizing"
+        assert _phase("submit_planner_outcome") is None
+        assert observations["readiness_feedback"]["reason"] == "missing_skeleton"
+        assert observations["readiness_feedback"]["next_action"] == "submit_skeleton"
+        assert sum(e.get("kind") == "readiness_repair_requested" for e in events) == 1
+    if mode == "submit_recovered":
+        assert observations["readiness_feedback"]["reason"] == "missing_skeleton"
+        assert sum(e.get("kind") == "readiness_repair_requested" for e in events) == 1
+        assert any(e.get("kind") == "readiness_repair_response" for e in events)
+        assert state == "succeeded", evidence
     if mode == "duration_missing":
         assert any(e.get("missing_duration", 0) > 0 for e in events), evidence
         assert attribution["readiness_missing_duration"] == 2, evidence
     if mode in {"empty_candidates", "filtered_candidates", "g31_custom_counterfactual"}:
-        assert not observations["visible_candidates"], evidence
+        # Historical #187 evidence is unchanged. Current implementation
+        # counterfactual uses the identical eligible/retrieved fixture.
         funnel = next(e for e in events if e.get("kind") == "discovery_funnel")
-        assert funnel["shortlist"] == 0
-        if mode == "filtered_candidates":
-            assert funnel["eligible"] == attribution["eligible_candidates"] == 4
-            assert funnel["rejected_by_reason"]["below_relevance_threshold"] == 4
-        elif mode == "g31_custom_counterfactual":
-            assert funnel["eligible"] > 0 and funnel["rejected_by_reason"]["below_relevance_threshold"] == funnel["eligible"]
-        else:
+        assert funnel["strict_shortlist"] == 0 and funnel["verified_matches"] == 0
+        if mode == "empty_candidates":
+            assert not observations["visible_candidates"] and funnel["shortlist"] == 0
             assert funnel["eligible"] == 0
+        else:
+            assert 0 < funnel["shortlist"] <= 4 and state == "succeeded", evidence
+            assert funnel["shortlist"] == funnel["potential_matches"] + funnel["neutral_fallbacks"]
+            assert len(observations["visible_candidates"]) == funnel["shortlist"]
+            if mode == "filtered_candidates":
+                assert funnel["eligible"] == attribution["eligible_candidates"] == 4
+            print("Synthetic Lisbon strict/current funnel:", mode, funnel)
     if mode in {"invalid_tools", "invalid_after_draft"}:
         assert result.metrics.termination_reason.value == "invalid_tool_call_unrecovered", evidence
         assert observations["model_calls"] == (3 if mode == "invalid_after_draft" else 2), evidence
@@ -280,7 +307,8 @@ def test_lisbon_product_failure_matrix(product, monkeypatch, mode):
         assert observations["model_calls"] == 12
         if mode == "call_limit_with_draft":
             assert state == "succeeded" and "model_call_limit" in publication["review_categories"], evidence
-    if mode in {"one_per_day", "category_fallback", "multi_activity", "ordinary_general"}:
+    if mode in {"one_per_day", "category_fallback", "multi_activity", "ordinary_general",
+                "submit_recovered", "filtered_candidates", "g31_custom_counterfactual"}:
         assert state == "succeeded", evidence
         draft = result.draft_itinerary
         assert draft and len(draft.days) == 2

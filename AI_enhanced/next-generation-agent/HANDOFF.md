@@ -2,7 +2,15 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
-## Current handoff · PA-05H.3.1 (offline, Draft PR)
+## Current handoff · PA-05H.3.2 (offline, dependent Draft PR)
+
+The Owner approved [D-H31–D-H36](decisions/05f-preference-intelligence-and-reliability.md).
+The [frontend contract](tasks/pa05h3-2-preference-contract.md) is published for concurrent FE work.
+See the [implementation and evaluation](tasks/pa05h3-2-planner-input-and-reliability.md).
+PR #188 depends on the reviewed #187 HEAD; no merge, deployment, or live execution.
+Stop for Architect review. Retarget only after the dependency is integrated.
+
+## Prior handoff · PA-05H.3.1 (offline, Draft PR)
 
 [Failure attribution and offline reproduction](tasks/pa05h3-1-failure-attribution-and-offline-reproduction.md)
 records the implementation and deterministic three-city controls. Terminal

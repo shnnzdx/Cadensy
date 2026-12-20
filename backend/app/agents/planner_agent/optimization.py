@@ -18,6 +18,7 @@ from enum import Enum
 from typing import Callable, Mapping
 
 from .execution_measurements import measured_execution
+from app.domain.constraints.walking import DayWalking, WalkingStatus, walking_transfer_for_route, evaluate_walking_limit
 from .contracts import (
     DraftActivity, DraftDay, DraftItinerary, EvidenceStatus, PlaceEvidence,
     PlannedLeg, PlanningSkeleton, ProtectedCommitment, RouteEvidence,
@@ -1128,6 +1129,31 @@ def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None 
     active_gaps = [gap for gap in gaps if gap == "solver_option_limit" or any(
         f":{pid}" in gap for pid in selected_ids)]
     provisional = tuple(active_gaps) + tuple(f"route:{a}->{b}" for a, b in needs)
+    walking_limits = [hc.params for hc in problem.brief.hard_constraints if hc.kind == "walk_limit"]
+    if walking_limits:
+        all_places = {**problem.places, **{c.item_id: c for c in problem.brief.protected_commitments}}
+        walk_statuses = set()
+        for day in draft_days:
+            ordered_ids = sorted(
+                [(a.place_id, a.start_hour) for a in day.activities]
+                + [(c.item_id, c.start_hour) for c in problem.brief.protected_commitments if c.day_date == day.day_date],
+                key=lambda row: (row[1], row[0]))
+            legs = {(l.origin_place_id, l.destination_place_id): l for l in day.planned_legs}
+            transfers = []
+            for (origin, _), (destination, _) in zip(ordered_ids, ordered_ids[1:]):
+                leg = legs.get((origin, destination))
+                route = problem.routes.get(leg.route_evidence_id or "") if leg else None
+                transfers.append(walking_transfer_for_route(route, all_places.get(origin), all_places.get(destination)))
+            facts = DayWalking.from_transfers(transfers)
+            walk_statuses.update(evaluate_walking_limit(params, facts) for params in walking_limits)
+        if WalkingStatus.VIOLATED in walk_statuses:
+            provisional += ("hard_walk_limit_exceeded",)
+        elif WalkingStatus.INSUFFICIENT_DATA in walk_statuses:
+            provisional += ("hard_walk_limit_unverified",)
+        if walk_statuses - {WalkingStatus.SATISFIED} and status in {OptimizationStatus.FEASIBLE, OptimizationStatus.OPTIMAL}:
+            # The bounded optimizer is not a certification mechanism. Keep
+            # the candidate available for repair and route research.
+            status = OptimizationStatus.UNKNOWN
     if any(hc.kind == "budget_ceiling" for hc in problem.brief.hard_constraints):
         unknown_budget = any(o.cost_upper_cents is None for o in chosen) or any(
             c.price_per_person is None or not math.isfinite(c.price_per_person)

@@ -403,6 +403,82 @@ def test_version_bound_approval_and_export_use_only_current_plan(
     assert joined_after_close.json()["detail"] == "invite_closed"
 
 
+def test_h32_required_place_final_validation_needs_current_verified_binding(client, api_session):
+    from tests.test_invites import _member_headers, _trip
+    from app.agents.planner_agent.preference_projection import (
+        required_place_binding_key, required_place_item_identity,
+    )
+
+    trip, organizer, participant = _trip(api_session)
+    organizer_headers = _member_headers(client, organizer, trip)
+    participant_headers = _member_headers(client, participant, trip)
+    alias = "PrivateRequestedAliasCanary"
+    response = client.put(f"/api/trips/{trip.id}/preferences/me", headers=participant_headers,
+        json={"hard_constraints_confirmation": "none", "place_requests": [
+            {"name": alias, "intent": "must_visit"},
+            {"name": "OptionalPlaceCanary", "intent": "prefer_to_visit"},
+        ]})
+    assert response.status_code == 200, response.text
+    plan = Plan(trip_id=trip.id, currency="USD", status="active",
+        planning_publication={"version": 2, "participant_count": 2, "required_budget": False,
+            "opening_hours_required": False, "required_hours_item_ids": []})
+    api_session.add(plan)
+    api_session.flush()
+    item = PlanItem(plan_id=plan.id, day_index=1, day_date=trip.preferred_start_date,
+        start_hour=10, duration_min=60, title="Verified Museum", place="10 Example Street, Chicago",
+        lat=41.81, lng=-87.62, source="verified", settledness="loose",
+        planning_evidence={"place_id": "test-place-id", "opening_hours": {"required": False}})
+    api_session.add(item)
+    api_session.flush()
+    initialize_workspace_cards(api_session, plan=plan)
+    api_session.flush()
+    validate_url = f"/api/trips/{trip.id}/final-plan/validate"
+    approve_url = f"/api/trips/{trip.id}/final-plan/approve"
+    export_url = f"/api/trips/{trip.id}/final-plan/export"
+
+    def assert_required_place_blocked():
+        response = client.get(validate_url, headers=organizer_headers)
+        assert response.status_code == 200, response.text
+        assert response.json()["validation_status"] == "blocked"
+        problems = [i for i in response.json()["blocking_issues"] if i["code"] == "required_place_unverified"]
+        assert len(problems) == 1 and problems[0]["affected_card_ids"] == []
+        assert alias not in response.text and participant.id not in response.text and item.id not in str(problems)
+        revision = _revision(api_session, plan.id)
+        assert client.post(approve_url, headers=organizer_headers,
+            json={"plan_id": plan.id, "itinerary_revision": revision}).status_code == 409
+        assert client.get(export_url, headers=organizer_headers).status_code == 409
+
+    # A named request cannot pass with even a verified place if evidence has no
+    # request-to-place match. Simulate the authoritative publication binding.
+    assert_required_place_blocked()
+    bindings = {required_place_binding_key(alias): {
+        "item_id": item.id, "place_id": "test-place-id", "identity": required_place_item_identity(item),
+    }}
+    plan.planning_publication = {**plan.planning_publication, "required_place_bindings": bindings}
+    api_session.flush()
+    booking_url = f"/api/plans/items/{item.id}/booking"
+    assert client.patch(booking_url, headers=participant_headers, json={"booked": True}).status_code == 403
+    assert client.patch(booking_url, headers=organizer_headers, json={"booked": True}).status_code == 200
+    assert api_session.get(PlanItem, item.id).settledness == "booked"
+    response = client.get(validate_url, headers=organizer_headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["validation_status"] == "passed", response.text
+    revision = _revision(api_session, plan.id)
+    for headers in (organizer_headers, participant_headers):
+        response = client.post(approve_url, headers=headers,
+            json={"plan_id": plan.id, "itinerary_revision": revision})
+        assert response.status_code == 200, response.text
+    assert client.get(export_url, headers=organizer_headers).status_code == 200
+
+    # The verified binding does not survive a replacement; even copying the
+    # requested name onto a manual item cannot make it a verified place.
+    assert client.patch(booking_url, headers=organizer_headers, json={"booked": False}).status_code == 200
+    item = api_session.get(PlanItem, item.id)
+    item.title = alias
+    api_session.flush()
+    assert_required_place_blocked()
+
+
 @pytest.mark.parametrize("extra_obligation", [None, "budget", "hours"])
 def test_final_validation_accepts_adjacent_and_blocks_known_overlap(
     client: TestClient, api_session: Session, extra_obligation

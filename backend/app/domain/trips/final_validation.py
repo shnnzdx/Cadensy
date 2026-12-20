@@ -13,10 +13,14 @@ from ...db.models import (MemberConstraint, MemberConstraintPrivate, MutationIde
                           PlanItem, PlanningGenerationRun, TimeCard, Trip, Preference, TripMembership)
 from ..destination_knowledge.fx import resolve_effective_budget_for_trip
 from ..membership_policy import current_participant_membership_clause
+from ..preferences.service import required_place_names_for_trip
+from ...agents.planner_agent.preference_projection import (required_place_binding_key,
+                                                            required_place_item_identity)
 from ..plans.published_evidence import (published_cost_bounds, current_route, current_opening_status,
-                                        hours_identity, publication_contract, _data)
+                                        hours_identity, publication_contract, _data, walking_facts_by_day)
 from ...agents.planner_agent.contracts import OpeningHoursStatus
 from ..constraints.engine import SAFE_TEXT, violates
+from ..constraints.walking import evaluate_walking_limit, WalkingStatus
 from .probing_defense import (
     CATEGORY_AVAILABILITY,
     CATEGORY_BUDGET,
@@ -56,6 +60,7 @@ ISSUE_TEXT = {
     "walking_distance_unknown": "Required walking-distance evidence is not available for this trip.",
     "required_budget_exceeded": "The current itinerary falls outside the group budget range.",
     "required_budget_currency_unverified": "A required budget in another currency cannot be verified with current exchange rates.",
+    "required_place_unverified": "A required requested place is missing or cannot be verified. Review the requested places.",
     "route_evidence_unavailable": "Current travel time between activities cannot be verified.",
     "place_closed": "An activity falls outside its verified opening hours.",
     "opening_hours_unverified": "Required opening hours cannot be verified for this activity.",
@@ -73,7 +78,8 @@ def public_validation(validation):
     """Share schedule evidence while withholding private constraint details."""
     private = {"budget_ceiling", "time_window", "date_range", "walk_limit", "dietary", "avoid_tag",
                "required_budget_exceeded", "required_budget_currency_unverified", "trip_total_unknown",
-               "walking_distance_unknown", "avoid_tag_evidence_missing", "dietary_evidence_missing"}
+               "walking_distance_unknown", "avoid_tag_evidence_missing", "dietary_evidence_missing",
+               "required_place_unverified"}
     issues = []
     for issue in validation["issues"]:
         if issue["code"] in private or issue.get("category"):
@@ -82,6 +88,8 @@ def public_validation(validation):
             safe = {k: issue[k] for k in ("code", "severity", "category", "suggested_alternative")
                     if k in issue}
             safe.update(affected_card_ids=[], message="A required group planning check needs attention.")
+            if issue["code"] == "required_place_unverified":
+                safe["message"] = ISSUE_TEXT["required_place_unverified"]
             if validation.get("probing_mitigated"):
                 safe["code"] = "group_requirement"
                 safe["message"] = PROBING_MITIGATED_MESSAGE
@@ -90,7 +98,8 @@ def public_validation(validation):
                     if k in issue}
         if safe not in issues:
             issues.append(safe)
-    missing_codes = {"workspace_not_published", "planning_facts_outdated", "missing_duration_evidence"}
+    missing_codes = {"workspace_not_published", "planning_facts_outdated", "missing_duration_evidence",
+                     "required_place_unverified"}
     return {**{k: validation[k] for k in ("plan_id", "itinerary_revision", "validation_status", "validated_at", "probing_mitigated")
                if k in validation},
             "issues": issues, "blocking_issues": [i for i in issues if i["severity"] == "blocking"],
@@ -182,6 +191,29 @@ def validate_current_plan(
                                 for row in publications):
             add_issue("planning_facts_outdated", "blocking")
 
+    # A name, generic category or similar title is not verified entity evidence.
+    # Require the server-owned original match to still bind an active scheduled
+    # card to the current requested place. Missing/new requests fail closed.
+    required_names = required_place_names_for_trip(db, trip.id)
+    if required_names:
+        bindings = publication.get("required_place_bindings") or {}
+        if not isinstance(bindings, dict):
+            bindings = {}
+        active_items = {item.id: item for item in activities}
+        scheduled_ids = {row.activity_card_id for row in projection.activities
+                         if row.time_card_id is not None and row.time_value is not None}
+        for name in required_names:
+            binding = bindings.get(required_place_binding_key(name))
+            item = (active_items.get(binding.get("item_id"))
+                    if isinstance(binding, dict) and isinstance(binding.get("item_id"), str) else None)
+            if (item is None or item.id not in scheduled_ids or item.source != "verified"
+                    or not isinstance(binding.get("place_id"), str) or not binding["place_id"]
+                    or _data(item).get("place_id") != binding["place_id"]
+                    or binding.get("identity") != required_place_item_identity(item)):
+                # No names, identities, counts, affected cards or member slots.
+                add_issue("required_place_unverified", "blocking")
+                break
+
     start_date = trip.preferred_start_date
     end_date = trip.preferred_end_date
     if start_date is not None and end_date is not None and end_date < start_date:
@@ -253,7 +285,7 @@ def validate_current_plan(
         row.kind is ConstraintKind.BUDGET_CEILING for row in constraints
     )
     total = plan.estimated_total_per_person
-    walk_by_day = {}
+    walk_by_day = walking_facts_by_day(activities, projection)
     if publication:
         members = list(db.scalars(select(TripMembership.id).where(
             TripMembership.trip_id == trip.id, current_participant_membership_clause())))
@@ -291,7 +323,6 @@ def validate_current_plan(
         times = {r.activity_card_id: r.time_value for r in projection.activities}
         for day in {i.day_date for i in activities}:
             ordered = [i for i in activities if i.day_date == day]
-            walking = 0.0
             for a, b in zip(ordered, ordered[1:]):
                 route = current_route(a, b, times.get(a.id), times.get(b.id))
                 if (not route or a.duration_min is None or times.get(a.id) is None
@@ -300,14 +331,6 @@ def validate_current_plan(
                         + route["duration_sec"] / 3600 > times[b.id] + 1e-6):
                     add_issue("route_evidence_unavailable", "blocking", day_date=day_text(day),
                               card_ids=[a.id, b.id])
-                    walking = None
-                    break
-                distance = route.get("walking_m")
-                if distance is None:
-                    walking = None
-                elif walking is not None:
-                    walking += distance / 1000
-            walk_by_day[day] = walking
     if not publication:
         submitted_max_prefs = list(db.scalars(select(Preference).join(TripMembership,
             TripMembership.id == Preference.trip_membership_id).where(
@@ -334,6 +357,18 @@ def validate_current_plan(
         required_ids = set(publication.get("required_hours_item_ids", ()))
         if required_ids - set(activities_by_id):
             add_issue("opening_hours_unverified", "blocking")
+
+    for day, facts in walk_by_day.items():
+        for constraint in constraints:
+            if constraint.kind is not ConstraintKind.WALK_LIMIT:
+                continue
+            status = evaluate_walking_limit(constraint.params, facts)
+            if status is WalkingStatus.SATISFIED:
+                continue
+            code = "walk_limit" if status is WalkingStatus.VIOLATED else "walking_distance_unknown"
+            add_issue(code, "blocking", day_date=day_text(day),
+                card_ids=[row.activity_card_id for row in projection.activities if row.day_date == day],
+                message=SAFE_TEXT[constraint.kind] if status is WalkingStatus.VIOLATED else None)
 
     for entry in projection.activities:
         item = activities_by_id.get(entry.activity_card_id)
@@ -377,23 +412,13 @@ def validate_current_plan(
         change = ProposedChange(
             before=item_view,
             after=item_view,
-            day_walk_km_after=walk_by_day.get(item.day_date),
+            day_walk_km_after=None,
             trip_total_after=None if publication else total,
             requested_by_membership_id="",
         )
         for constraint in constraints:
-            if constraint.kind is ConstraintKind.WALK_LIMIT and walk_by_day.get(item.day_date) is None:
-                add_issue(
-                    "walking_distance_unknown",
-                    "blocking",
-                    day_date=day_text(item.day_date),
-                    card_ids=[
-                        row.activity_card_id
-                        for row in projection.activities
-                        if row.day_date == item.day_date
-                    ],
-                )
-                continue
+            if constraint.kind is ConstraintKind.WALK_LIMIT:
+                continue  # Already evaluated once against current daily transfer facts.
             if constraint.kind is ConstraintKind.TIME_WINDOW:
                 latest = constraint.params.get("latest_hour")
                 if latest is not None and start_hour is not None and item.duration_min is None:
@@ -493,6 +518,7 @@ def validate_current_plan(
             "planning_facts_outdated",
             "missing_duration_evidence",
             "walking_distance_unknown",
+            "required_place_unverified",
             "trip_total_unknown",
             "avoid_tag_evidence_missing",
             "dietary_evidence_missing",
@@ -665,6 +691,24 @@ def validate_my_constraints(
             params=_constraint_params(row),
         )
         category = public_category_for_code(row.kind)
+        if domain_constraint.kind is ConstraintKind.WALK_LIMIT:
+            # Reuse current bound route evidence just as group final validation does.
+            for day, facts in walking_facts_by_day(activities, projection).items():
+                status = evaluate_walking_limit(domain_constraint.params, facts)
+                if status is WalkingStatus.SATISFIED:
+                    continue
+                triggered.append({
+                    "source": "member_constraint", "constraint_id": row.id,
+                    "category": category,
+                    "code": row.kind if status is WalkingStatus.VIOLATED else "walking_distance_unknown",
+                    "day_date": day.isoformat(),
+                    "params": dict(row.params or {}),
+                    "original_text": private.original_text if private else "",
+                    "message": ("The planned transfers exceed your walking limit."
+                                if status is WalkingStatus.VIOLATED else
+                                "Your walking limit cannot be verified from the current transfer evidence."),
+                })
+            continue
         if domain_constraint.kind is ConstraintKind.BUDGET_CEILING:
             sample = activities[0] if activities else None
             if sample is not None:

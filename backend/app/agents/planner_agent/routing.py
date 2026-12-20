@@ -24,6 +24,7 @@ Safety & honesty invariants:
 from __future__ import annotations
 
 import math
+from decimal import Decimal
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -242,25 +243,40 @@ def _parse_geoapify_routing_payload(
     ]
 
     walking_distance_m: float | None = None
+    walking_distance_complete: bool | None = None
     if mode is TransportMode.WALK:
         walking_distance_m = route_distance_m
+        walking_distance_complete = True
     elif mode is TransportMode.APPROXIMATED_TRANSIT:
         limitations.append(
             "Approximated OSM transit route; NOT verified against real-time or date-specific transit schedules, departures, or transfers."
         )
-        legs = props.get("legs") or []
-        walk_legs = [
-            float(leg["distance"])
-            for leg in legs
-            if isinstance(leg, dict)
-            and str(leg.get("mode") or "").casefold() == "walk"
-            and isinstance(leg.get("distance"), (int, float))
-        ]
-        if walk_legs:
-            walking_distance_m = sum(walk_legs)
-    else:
-        walking_distance_m = None
-
+        legs = props.get("legs")
+        # Keep identifiable pedestrian distances even if another leg is
+        # incomplete. A breakdown can certify completeness only when all
+        # leg modes and distances are present and cover the reported route.
+        known_modes = {"walk", "bus", "tram", "subway", "train", "rail", "ferry", "transit", "drive", "bicycle"}
+        walk_legs = []
+        covered_m = 0.0
+        complete = isinstance(legs, list) and bool(legs)
+        for leg in legs if isinstance(legs, list) else ():
+            leg_mode = str(leg.get("mode") or "").casefold() if isinstance(leg, dict) else ""
+            distance = leg.get("distance") if isinstance(leg, dict) else None
+            if (leg_mode not in known_modes or type(distance) not in (int, float)
+                    or not math.isfinite(distance) or distance < 0):
+                complete = False
+                continue
+            covered_m += distance
+            if leg_mode == "walk":
+                walk_legs.append(distance)
+        # A small provider rounding allowance is for coverage reconciliation
+        # only, not for walking-limit numerical comparison.
+        walking_distance_complete = complete and math.isclose(covered_m, route_distance_m, rel_tol=0, abs_tol=1)
+        if covered_m > route_distance_m + 1 or not math.isfinite(covered_m):
+            # Contradictory distance totals cannot establish a lower bound.
+            walking_distance_complete = False
+        elif walk_legs or walking_distance_complete:
+            walking_distance_m = float(sum((Decimal(str(d)) for d in walk_legs), Decimal(0)))
     now_iso = datetime.now(timezone.utc).isoformat()
     ev_id = f"ev-route-{uuid.uuid4().hex[:10]}"
     direction_key = f"{origin_place_id}->{destination_place_id}"
@@ -276,6 +292,7 @@ def _parse_geoapify_routing_payload(
         mode=mode,
         route_distance_m=route_distance_m,
         walking_distance_m=walking_distance_m,
+        walking_distance_complete=walking_distance_complete,
         estimated_duration_sec=est_duration_sec,
         provider=provider_name,
         retrieval_timestamp=now_iso,

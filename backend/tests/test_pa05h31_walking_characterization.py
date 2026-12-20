@@ -39,7 +39,7 @@ CUSTOM_INTEREST = "Synthetic Chicago Architecture Studio"
 
 
 def _new_trip(product, *, city="Chicago", two_days=False, group_size=2, maximum=150,
-              ideal=None, walking=False):
+              ideal=None, walking=False, walking_scope=None):
     factory, client, headers, _, composition = product
     currency = "USD" if city == "Chicago" else "EUR"
     token_headers = {"Authorization": headers["Authorization"]}
@@ -64,14 +64,17 @@ def _new_trip(product, *, city="Chicago", two_days=False, group_size=2, maximum=
         assert joined.status_code == 200, joined.text
         participant_headers = {**member_token, "X-Trip-Id": trip["id"]}
     if walking:
+        walk_params = {"max_km_per_day": LIMIT_KM}
+        if walking_scope is not None:
+            walk_params["scope"] = walking_scope
         response = client.post(f"/api/trips/{trip['id']}/constraints", headers=participant_headers,
-            json={"kind": "walk_limit", "params": {"max_km_per_day": LIMIT_KM},
+            json={"kind": "walk_limit", "params": walk_params,
                   "importance": "required", "visibility": "planning_only"})
         assert response.status_code == 200, response.text
         with factory() as db:
             persisted = db.get(MemberConstraint, response.json()["id"])
             assert persisted.importance == "required" and persisted.kind == "walk_limit"
-            assert persisted.params == {"max_km_per_day": LIMIT_KM}
+            assert persisted.params == walk_params
     for h in (owner_headers, participant_headers) if group_size == 2 else (owner_headers,):
         response = client.put(f"/api/trips/{trip['id']}/preferences/me", headers=h,
             json={"interest_selections": [{"kind": "general", "label": "Culture"},
@@ -268,7 +271,7 @@ def test_custom_interest_does_not_become_a_required_anchor(product):
     assert not policy.eligible and "REQUIRED_CHECK_UNRESOLVED" in policy.blocking_codes
 
 
-def test_final_validation_uses_current_inter_activity_walking_not_whole_day(product, monkeypatch):
+def test_final_validation_legacy_scope_does_not_silently_become_transfer_scope(product, monkeypatch):
     scenario, member = _new_trip(product)
     factory, client, headers, trip, _ = scenario
     status, _ = _run_worker(scenario, monkeypatch)
@@ -279,7 +282,7 @@ def test_final_validation_uses_current_inter_activity_walking_not_whole_day(prod
         json={"kind": "walk_limit", "params": {"max_km_per_day": LIMIT_KM},
               "importance": "required", "visibility": "planning_only"})
     assert response.status_code == 200, response.text
-    for distance, expected_code in [(500, None), (2370, None), (3000, "walk_limit"),
+    for distance, expected_code in [(500, "walking_distance_unknown"), (2370, "walking_distance_unknown"), (3000, "walk_limit"),
                                     (None, "walking_distance_unknown")]:
         with factory.begin() as db:
             plan = db.get(Plan, trip["plan_id"])

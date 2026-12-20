@@ -300,6 +300,15 @@ class SoftPreferenceSummary:
 
 
 @dataclass(frozen=True)
+class SpecificPlaceRequest:
+    """Detached user intent. Provider identity is resolved independently."""
+    name: str
+    intent: Literal["must_visit", "prefer_to_visit"]
+    model_disclosure: bool = False
+    provider_lookup: bool = False
+
+
+@dataclass(frozen=True)
 class AnonymousMemberPreference:
     """Anonymized per-member soft preference profile for future Group Intelligence.
 
@@ -318,6 +327,7 @@ class AnonymousMemberPreference:
     flexible_constraints: tuple[FlexibleConstraintSpec, ...] = ()
     required_constraints: tuple[HardConstraintSpec, ...] = ()
     interest_selections: tuple[dict[str, Any], ...] = ()
+    place_requests: tuple[SpecificPlaceRequest, ...] = ()
 
 
 def pace_planning_considerations(
@@ -695,6 +705,7 @@ class RouteEvidence:
     departure_time_iso: str | None = None
     status: EvidenceStatus = EvidenceStatus.SUPPORTED
     limitations: tuple[str, ...] = ()
+    walking_distance_complete: bool | None = None
 
 
 def route_evidence_applies(route: RouteEvidence, *, day_date: date, departure_hour: float) -> bool:
@@ -938,6 +949,9 @@ class GoalRequirement:
     fact_type: str | None = None
     min_independent_sources: int = 1
     audience: str | None = None
+    # Product place requests require a verified unique geographic identity,
+    # not merely a string in the model-produced draft.
+    verified_identity_required: bool = False
 
     def __post_init__(self):
         kinds = {"activity", "fact", "discovery", "research", "unsupported"}
@@ -947,12 +961,14 @@ class GoalRequirement:
                  and type(self.min_independent_sources) is int and 1 <= self.min_independent_sources <= 5
                  and self.fact_type in (None, "price", "opening_hours")
                  and self.audience in (None, "adult", "child", "student", "senior", "general")
+                 and type(self.verified_identity_required) is bool
+                 and (not self.verified_identity_required or self.kind == "activity")
                  and (self.kind == "fact" and self.fact_type is not None
                       or self.kind != "fact" and self.fact_type is None and self.audience is None)
                  and (self.kind == "unsupported" or bool(self.subject.strip())))
         if not valid or self.kind == "unsupported":
             for name, value in (("kind", "unsupported"), ("subject", ""), ("fact_type", None),
-                                ("audience", None), ("min_independent_sources", 1)):
+                                ("audience", None), ("min_independent_sources", 1), ("verified_identity_required", False)):
                 object.__setattr__(self, name, value)
 
 
@@ -972,6 +988,9 @@ class PlannerRequest:
     # display in controlled semantic selection. Never auto-populated from
     # private member profiles; sanitized against non-interest protected values.
     public_planning_interests: tuple[str, ...] = ()
+    # Optional named entities, authorized separately for exact external resolution.
+    public_preferred_places: tuple[str, ...] = ()
+    product_preferences: bool = False
 
 
 @dataclass(frozen=True)

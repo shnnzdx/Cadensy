@@ -43,7 +43,7 @@ from ...domain.membership_policy import (
     is_current_participant,
 )
 from ...domain.destination_knowledge.fx import resolve_effective_budget_for_trip
-from ...domain.preferences.service import normalize_visibility
+from ...domain.preferences.service import normalize_visibility, stored_place_requests
 from ...domain.places import service as place_service
 from .contracts import (
     AnonymousMemberPreference,
@@ -55,6 +55,7 @@ from .contracts import (
     PlaceEvidence,
     ProtectedCommitment,
     SoftPreferenceSummary,
+    SpecificPlaceRequest,
     TripPlanningBrief,
 )
 from .place_query import filter_places_normalized
@@ -608,6 +609,7 @@ def _normalize_interest_selections(raw_selections: Any) -> tuple[dict[str, Any],
                 "label": label,
                 "parent_categories": parents,
                 "destination_key": destination_key,
+                "model_disclosure": item.get("model_disclosure") is True,
             }
         )
     return tuple(normalized)
@@ -701,6 +703,7 @@ def _anonymize_member_preferences(
                 travel_style=style,
                 ideal_budget_per_person=ideal,
                 interest_selections=structured_selections,
+                place_requests=tuple(SpecificPlaceRequest(**r) for r in stored_place_requests(pref.interest_selections)),
             )
         )
     return tuple(profiles)
@@ -762,6 +765,7 @@ def _member_profiles(
             member_slot="member_" + hashlib.sha256(member.id.encode()).hexdigest()[:20],
             interests=legacy_interests,
             interest_selections=structured_selections,
+            place_requests=tuple(SpecificPlaceRequest(**r) for r in stored_place_requests(raw_selections)) if submitted else (),
             travel_style=(pref.travel_style.strip() or None) if (submitted and pref.travel_style) else None,
             ideal_budget_per_person=ideal_amount,
             submitted=submitted,

@@ -296,6 +296,117 @@ def test_structured_interest_selections_server_validation_and_legacy_compat(
     assert [s["kind"] for s in lp["interest_selections"]] == ["general", "custom"]
 
 
+def test_h32_preference_place_requests_roundtrip_privacy_and_legacy_edits(client, db):
+    trip, org, other = _make_trip(db, destination="Chicago", suffix="h32-places")
+    org_headers = _headers_for(client, db, org)
+    other_headers = _headers_for(client, db, other)
+    endpoint = f"/api/trips/{trip.id}/preferences/me"
+    private_place = "PrivateVenueCanary"
+    request = {
+        "hard_constraints_confirmation": "none",
+        "interest_selections": [
+            {"kind": "general", "label": "Culture", "model_disclosure": True},
+            {"kind": "custom", "label": "Art Institute of Chicago"},
+            {"kind": "custom", "label": "Avoid crowded museums", "model_disclosure": True},
+        ],
+        "place_requests": [
+            {"name": "  Millennium  Park  ", "intent": "must_visit", "model_disclosure": True, "provider_lookup": True},
+            {"name": "Art Institute of Chicago", "intent": "prefer_to_visit", "provider_lookup": True},
+            {"name": private_place, "intent": "must_visit"},
+        ],
+    }
+    response = client.put(endpoint, headers=org_headers, json=request)
+    assert response.status_code == 200, response.text
+    saved = response.json()["preference"]
+    assert saved["top_interests"] == ["Culture", "Art Institute of Chicago", "Avoid crowded museums"]
+    assert [x["model_disclosure"] for x in saved["interest_selections"]] == [True, False, True]
+    assert saved["place_requests"] == [
+        {"name": "Millennium Park", "intent": "must_visit", "model_disclosure": True, "provider_lookup": True},
+        {"name": "Art Institute of Chicago", "intent": "prefer_to_visit", "model_disclosure": False, "provider_lookup": True},
+        {"name": private_place, "intent": "must_visit", "model_disclosure": False, "provider_lookup": False},
+    ]
+    persisted = db.scalar(select(Preference).where(Preference.trip_membership_id == org.id))
+    assert len(persisted.interest_selections) == 6
+    assert [p for p in persisted.interest_selections if p["kind"] == "place_request"] == [
+        dict(p, kind="place_request") for p in saved["place_requests"]
+    ]
+    assert client.get(endpoint, headers=org_headers).json()["preference"]["place_requests"] == saved["place_requests"]
+    assert client.get(endpoint, headers=other_headers).json()["preference"] is None
+    assert private_place not in client.get(f"/api/trips/{trip.id}/members", headers=other_headers).text
+
+    # Older client edits ordinary interests without knowledge of requested places.
+    old_client = {"hard_constraints_confirmation": "none", "top_interests": ["Food"]}
+    legacy = client.put(endpoint, headers=org_headers, json=old_client).json()["preference"]
+    assert legacy["place_requests"] == saved["place_requests"]
+    assert legacy["interest_selections"][0]["model_disclosure"] is False
+    null_edit = client.put(endpoint, headers=org_headers, json=dict(old_client, place_requests=None)).json()["preference"]
+    assert null_edit["place_requests"] == saved["place_requests"]
+
+    # A new client explicitly clears place requests, without changing ordinary interests.
+    cleared = client.put(endpoint, headers=org_headers, json=dict(old_client, place_requests=[])).json()["preference"]
+    assert cleared["place_requests"] == []
+    assert cleared["top_interests"] == ["Food"]
+
+
+def test_h32_preference_duplicate_intent_does_not_expand_authorization(client, db):
+    trip, org, _ = _make_trip(db, destination="Paris", suffix="h32-duplicate")
+    endpoint = f"/api/trips/{trip.id}/preferences/me"
+    headers = _headers_for(client, db, org)
+    res = client.put(endpoint, headers=headers, json={
+        "hard_constraints_confirmation": "none",
+        "interest_selections": [
+            {"kind": "general", "label": "Culture", "model_disclosure": True},
+            {"kind": "custom", "label": "culture", "model_disclosure": False},
+        ],
+        "place_requests": [
+            {"name": "Louvre Museum", "intent": "prefer_to_visit", "model_disclosure": True, "provider_lookup": False},
+            {"name": "louvre  museum", "intent": "must_visit", "model_disclosure": False, "provider_lookup": True},
+        ],
+    })
+    assert res.status_code == 200, res.text
+    saved = res.json()["preference"]
+    assert saved["top_interests"] == ["Culture"]
+    assert saved["interest_selections"][0]["model_disclosure"] is False
+    assert saved["place_requests"] == [
+        {"name": "Louvre Museum", "intent": "must_visit", "model_disclosure": False, "provider_lookup": False},
+    ]
+
+
+@pytest.mark.parametrize(("place_requests", "code"), [
+    ([{"name": "   ", "intent": "must_visit"}], "invalid_place_request_name"),
+    ([{"name": "!!!", "intent": "must_visit"}], "invalid_place_request_name"),
+    ([{"name": "__", "intent": "must_visit"}], "invalid_place_request_name"),
+    ([{"name": "a" * 161, "intent": "must_visit"}], "invalid_place_request_name"),
+    ([{"name": "Louvre", "intent": "already_booked"}], "invalid_place_request_intent"),
+    ([{"name": str(i), "intent": "must_visit"} for i in range(7)], "too_many_place_requests"),
+    ([{"name": "Louvre", "intent": "must_visit", "model_disclosure": "true"}], None),
+    ([{"name": "Louvre", "intent": "must_visit", "provider_lookup": 1}], None),
+])
+def test_h32_invalid_place_request_does_not_persist(client, db, place_requests, code):
+    trip, org, _ = _make_trip(db, destination="Paris", suffix="h32-invalid")
+    res = client.put(f"/api/trips/{trip.id}/preferences/me", headers=_headers_for(client, db, org), json={
+        "hard_constraints_confirmation": "none", "place_requests": place_requests,
+    })
+    assert res.status_code == 422, res.text
+    if code is not None:
+        assert res.json()["detail"]["code"] == code
+    assert db.scalar(select(Preference).where(Preference.trip_membership_id == org.id)) is None
+
+
+def test_h32_historical_structured_interests_are_private_without_opt_in(client, db):
+    trip, org, _ = _make_trip(db, suffix="h32-historical")
+    db.add(Preference(trip_membership_id=org.id, top_interests=["Culture"], interest_selections=[
+        {"kind": "general", "label": "Culture"},
+        {"kind": "custom", "label": "private text", "model_disclosure": "yes"},
+    ]))
+    db.flush()
+    response = client.get(f"/api/trips/{trip.id}/preferences/me", headers=_headers_for(client, db, org))
+    assert response.status_code == 200, response.text
+    saved = response.json()["preference"]
+    assert [i["model_disclosure"] for i in saved["interest_selections"]] == [False, False]
+    assert saved["place_requests"] == []
+
+
 # -------------------- 3. FX conversion, conservative floor, precision, missing/stale FX --------------------
 
 

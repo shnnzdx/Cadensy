@@ -16,6 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 import re
+import unicodedata
+from math import isfinite
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -123,6 +125,14 @@ class InvalidInterestSelection(Exception):
         super().__init__(message or code)
 
 
+class InvalidPlaceRequest(Exception):
+    """An explicit requested place failed server-side intent or authorization validation."""
+
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        super().__init__(message)
+
+
 class InvalidVisibility(Exception):
     """Visibility must be one of the two equal-privacy levels."""
 
@@ -172,6 +182,11 @@ GENERAL_INTEREST_CATALOG: dict[str, dict] = {
     },
 }
 
+INTEREST_KINDS = frozenset({"destination_experience", "general", "custom"})
+PLACE_REQUEST_INTENTS = frozenset({"must_visit", "prefer_to_visit"})
+MAX_PLACE_REQUESTS = 6
+MAX_PLACE_NAME_LENGTH = 160
+
 _ISO_CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 
 
@@ -220,7 +235,7 @@ def _project_legacy_interest_selections(top_interests: list | None) -> list[dict
         seen.add(key)
         general = GENERAL_INTEREST_CATALOG.get(key)
         if general is not None:
-            projected.append(dict(general))
+            projected.append(dict(general, model_disclosure=False))
         else:
             projected.append(
                 {
@@ -230,11 +245,66 @@ def _project_legacy_interest_selections(top_interests: list | None) -> list[dict
                     "label": label[:60],
                     "parent_categories": [],
                     "destination_key": None,
+                    "model_disclosure": False,
                 }
             )
         if len(projected) >= 3:
             break
     return projected
+
+
+def stored_place_requests(raw_selections: object) -> list[dict]:
+    """Project the place-request records stored in the existing preferences JSON.
+
+    Separate from interests; flags are granted only by an explicit stored true.
+    This is a local domain projection, not permission to send either list to a
+    model or provider. It deliberately exposes no arbitrary persisted fields.
+    """
+    if not isinstance(raw_selections, list):
+        return []
+    result: list[dict] = []
+    for entry in raw_selections:
+        if not isinstance(entry, dict) or entry.get("kind") != "place_request":
+            continue
+        name = entry.get("name")
+        intent = entry.get("intent")
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or not isinstance(intent, str)
+            or intent not in PLACE_REQUEST_INTENTS
+        ):
+            continue
+        result.append(
+            {
+                "name": name,
+                "intent": intent,
+                "model_disclosure": entry.get("model_disclosure") is True,
+                "provider_lookup": entry.get("provider_lookup") is True,
+            }
+        )
+    return result
+
+
+def required_place_names_for_trip(db: Session, trip_id: str) -> tuple[str, ...]:
+    """Current submitted participants' explicit mandatory place intent, local only."""
+    rows = db.scalars(
+        select(Preference.interest_selections)
+        .join(TripMembership, TripMembership.id == Preference.trip_membership_id)
+        .where(
+            TripMembership.trip_id == trip_id,
+            current_participant_membership_clause(),
+            TripMembership.status == "preferences_submitted",
+        )
+    ).all()
+    return tuple(
+        dict.fromkeys(
+            request["name"]
+            for row in rows
+            for request in stored_place_requests(row)
+            if request["intent"] == "must_visit"
+        )
+    )
 
 
 def read_mine(db: Session, membership: TripMembership) -> dict:
@@ -271,7 +341,13 @@ def read_mine(db: Session, membership: TripMembership) -> dict:
     if pref is not None:
         effective = resolve_effective_budget_for_trip(db, pref, trip_currency)
         structured = (
-            list(pref.interest_selections)
+            [
+                dict(entry, model_disclosure=entry.get("model_disclosure") is True)
+                for entry in pref.interest_selections
+                if isinstance(entry, dict)
+                and isinstance(entry.get("kind"), str)
+                and entry["kind"] in INTEREST_KINDS
+            ]
             if isinstance(pref.interest_selections, list)
             else _project_legacy_interest_selections(pref.top_interests)
         )
@@ -287,6 +363,7 @@ def read_mine(db: Session, membership: TripMembership) -> dict:
             "travel_style": pref.travel_style,
             "top_interests": pref.top_interests or [],
             "interest_selections": structured,
+            "place_requests": stored_place_requests(pref.interest_selections),
             "budget_conversion": {
                 "raw_currency": effective.raw_currency,
                 "trip_currency": effective.trip_currency,
@@ -325,6 +402,7 @@ class PreferenceData:
     top_interests: tuple[str, ...] = ()
     interest_selections: tuple[dict, ...] | None = None
     hard_constraints_confirmation: str | None = None
+    place_requests: tuple[dict, ...] | None = None
 
 
 def _validate_preference_budget(data: PreferenceData) -> None:
@@ -376,7 +454,7 @@ def _validate_interest_selections(
                 existing_by_exp_id[str(entry["experience_id"])] = entry
 
     normalized: list[dict] = []
-    seen_keys: set[str] = set()
+    by_key: dict[str, dict] = {}
     trip_dest = trip.destination if trip is not None else None
 
     for raw in raw_selections:
@@ -386,10 +464,16 @@ def _validate_interest_selections(
                 "Each interest selection must be a structured object.",
             )
         kind = str(raw.get("kind") or "").strip().lower()
-        if kind not in {"destination_experience", "general", "custom"}:
+        if kind not in INTEREST_KINDS:
             raise InvalidInterestSelection(
                 "invalid_interest_kind",
                 f"Unsupported interest selection kind '{kind}'.",
+            )
+        disclosure = raw.get("model_disclosure", False)
+        if not isinstance(disclosure, bool):
+            raise InvalidInterestSelection(
+                "invalid_interest_authorization",
+                "Interest disclosure authorization must be a boolean.",
             )
 
         if kind == "destination_experience":
@@ -419,13 +503,10 @@ def _validate_interest_selections(
                     "invalid_destination_experience",
                     f"Experience '{exp_id}' does not belong to this trip's destination catalog.",
                 )
-            dedup_key = f"exp:{entry['experience_id'].casefold()}"
-            label_key = f"lbl:{entry['label'].casefold()}"
-            if dedup_key in seen_keys or label_key in seen_keys:
-                continue
-            seen_keys.add(dedup_key)
-            seen_keys.add(label_key)
-            normalized.append(entry)
+            dedup_keys = (
+                f"exp:{entry['experience_id'].casefold()}",
+                f"lbl:{entry['label'].casefold()}",
+            )
         elif kind == "general":
             raw_label = " ".join(str(raw.get("label") or "").split()).strip()
             general = GENERAL_INTEREST_CATALOG.get(raw_label.casefold())
@@ -434,11 +515,8 @@ def _validate_interest_selections(
                     "invalid_general_interest",
                     f"Unknown general interest '{raw_label}'.",
                 )
-            label_key = f"lbl:{general['label'].casefold()}"
-            if label_key in seen_keys:
-                continue
-            seen_keys.add(label_key)
-            normalized.append(dict(general))
+            entry = dict(general)
+            dedup_keys = (f"lbl:{general['label'].casefold()}",)
         else:
             raw_label = " ".join(str(raw.get("label") or "").split()).strip()
             if not raw_label:
@@ -451,20 +529,27 @@ def _validate_interest_selections(
                     "custom_interest_too_long",
                     "Custom interest label must be 60 characters or fewer.",
                 )
-            label_key = f"lbl:{raw_label.casefold()}"
-            if label_key in seen_keys:
-                continue
-            seen_keys.add(label_key)
-            normalized.append(
-                {
-                    "kind": "custom",
-                    "experience_id": None,
-                    "semantic_key": None,
-                    "label": raw_label,
-                    "parent_categories": [],
-                    "destination_key": None,
-                }
-            )
+            dedup_keys = (f"lbl:{raw_label.casefold()}",)
+            entry = {
+                "kind": "custom",
+                "experience_id": None,
+                "semantic_key": None,
+                "label": raw_label,
+                "parent_categories": [],
+                "destination_key": None,
+            }
+        # Repeated positive selections are one interest, but an explicit opt-in
+        # on a duplicate must never silently broaden a private occurrence.
+        existing = next((by_key[key] for key in dedup_keys if key in by_key), None)
+        if existing is not None:
+            existing["model_disclosure"] = existing["model_disclosure"] and disclosure
+            for key in dedup_keys:
+                by_key[key] = existing
+            continue
+        entry["model_disclosure"] = disclosure
+        normalized.append(entry)
+        for key in dedup_keys:
+            by_key[key] = entry
 
         if len(normalized) > 3:
             raise InvalidInterestSelection(
@@ -473,6 +558,63 @@ def _validate_interest_selections(
             )
 
     return normalized, [item["label"] for item in normalized]
+
+
+def _validate_place_requests(
+    raw_requests: tuple[dict, ...] | list[dict] | None,
+    existing_pref: Preference | None,
+) -> list[dict]:
+    # Omitted/null retains the prior place requests for older Preferences V2
+    # clients. [] is an explicit clear. Neither path changes consent flags.
+    if raw_requests is None:
+        return stored_place_requests(
+            existing_pref.interest_selections if existing_pref else None
+        )
+    by_name: dict[str, dict] = {}
+    for raw in raw_requests:
+        if not isinstance(raw, dict):
+            raise InvalidPlaceRequest(
+                "invalid_place_request", "Each requested place must be a structured object."
+            )
+        name = raw.get("name")
+        name = " ".join(name.split()) if isinstance(name, str) else ""
+        # Match the entity resolver's Unicode word semantics; punctuation-only
+        # or underscore-only text has no resolvable identity.
+        if (not name or len(name) > MAX_PLACE_NAME_LENGTH
+                or not re.search(r"[^\W_]", unicodedata.normalize("NFKC", name))):
+            raise InvalidPlaceRequest(
+                "invalid_place_request_name", "Requested place name must contain 1–160 characters."
+            )
+        intent = raw.get("intent")
+        if not isinstance(intent, str) or intent not in PLACE_REQUEST_INTENTS:
+            raise InvalidPlaceRequest(
+                "invalid_place_request_intent", "Requested place intent must be must_visit or prefer_to_visit."
+            )
+        model_disclosure = raw.get("model_disclosure", False)
+        provider_lookup = raw.get("provider_lookup", False)
+        if not isinstance(model_disclosure, bool) or not isinstance(provider_lookup, bool):
+            raise InvalidPlaceRequest(
+                "invalid_place_request_authorization", "Place request authorizations must be booleans."
+            )
+        key = name.casefold()
+        if key in by_name:
+            existing = by_name[key]
+            if intent == "must_visit":
+                existing["intent"] = intent
+            existing["model_disclosure"] &= model_disclosure
+            existing["provider_lookup"] &= provider_lookup
+            continue
+        by_name[key] = {
+            "name": name,
+            "intent": intent,
+            "model_disclosure": model_disclosure,
+            "provider_lookup": provider_lookup,
+        }
+        if len(by_name) > MAX_PLACE_REQUESTS:
+            raise InvalidPlaceRequest(
+                "too_many_place_requests", "You can request at most 6 distinct places."
+            )
+    return list(by_name.values())
 
 
 def _validate_hard_constraints_confirmation(
@@ -545,6 +687,7 @@ def save_mine(
         legacy_top_interests=data.top_interests,
         existing_pref=pref,
     )
+    validated_place_requests = _validate_place_requests(data.place_requests, pref)
     conversion_snapshot = convert_member_budget(
         db,
         raw_currency=currency,
@@ -574,7 +717,9 @@ def save_mine(
     cleaned_style = data.travel_style.strip() if data.travel_style else ""
     pref.travel_style = cleaned_style or None
     # Structured selections are authoritative; top_interests is derived for compatibility.
-    pref.interest_selections = validated_selections
+    pref.interest_selections = validated_selections + [
+        dict(request, kind="place_request") for request in validated_place_requests
+    ]
     pref.top_interests = derived_top_interests
     pref.budget_conversion_snapshot = conversion_snapshot
     saved_at = _now()
@@ -744,9 +889,14 @@ def _validated_constraint_params(kind: ConstraintKind, params: dict) -> dict:
         limit = _parse_constraint_number(
             raw.get("max_km_per_day"), "max_km_per_day", minimum=0.0
         )
-        if limit is None:
-            raise InvalidConstraintParams("walk_limit requires max_km_per_day")
-        return {"max_km_per_day": limit}
+        if limit is None or isinstance(raw.get("max_km_per_day"), bool) or not isfinite(limit):
+            raise InvalidConstraintParams("walk_limit requires a finite numeric max_km_per_day")
+        scope = raw.get("scope")
+        if "scope" in raw and scope not in ("planned_transfers", "whole_day"):
+            raise InvalidConstraintParams("walk_limit scope must be planned_transfers or whole_day")
+        # Old clients and existing data lack an explicit scope. Retain that
+        # ambiguity rather than silently weakening a whole-day requirement.
+        return {"max_km_per_day": limit, **({"scope": scope} if scope is not None else {})}
 
     if kind is ConstraintKind.DIETARY:
         return {
@@ -814,6 +964,8 @@ def update_constraint(
     )
     row = _owned(db, membership, constraint_id)
     if params is not None:
+        if row.kind == ConstraintKind.WALK_LIMIT.value and "scope" not in params and "scope" in (row.params or {}):
+            params = {**params, "scope": row.params["scope"]}
         row.params = _validated_constraint_params(ConstraintKind(row.kind), params)
     if importance is not None:
         row.importance = importance
@@ -946,8 +1098,26 @@ def scan_conflicts(
         .order_by(PlanItem.day_index, PlanItem.start_hour)
     ).all()
 
+    walking_facts = {}
+    if any(c.kind is ConstraintKind.WALK_LIMIT for c in checked):
+        from ...db.models import TimeCard
+        from ..plans.workspace_cards import project_workspace
+        from ..plans.published_evidence import walking_facts_by_day
+        from ..constraints.walking import evaluate_walking_limit, WalkingStatus
+        times = list(db.scalars(select(TimeCard).where(TimeCard.plan_id == plan.id)))
+        walking_facts = walking_facts_by_day(items, project_workspace(times, items, plan_id=plan.id))
+
     conflicts: list[dict] = []
     for constraint in checked:
+        if constraint.kind is ConstraintKind.WALK_LIMIT:
+            for day, facts in walking_facts.items():
+                if evaluate_walking_limit(constraint.params, facts) is WalkingStatus.VIOLATED:
+                    conflicts.append({
+                        "constraint_id": constraint.id, "code": constraint.kind.value.upper(),
+                        "text": SAFE_TEXT[constraint.kind], "scope": "trip", "item_id": None,
+                        "item_title": None, "day_date": day, "settledness": None,
+                    })
+            continue
         if constraint.kind in TRIP_LEVEL:
             # 整趟旅行级别的:和总价比一次就够,不逐条比
             change = ProposedChange(

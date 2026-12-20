@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from .walking import DayWalking, TransferWalking, WalkingStatus, evaluate_walking_limit
 from .types import (
     AnonymizedFinding,
     Check,
@@ -137,12 +138,16 @@ def violates(constraint: Constraint, change: ProposedChange) -> bool:
         return end is not None and after.day_date > end
 
     if constraint.kind is ConstraintKind.WALK_LIMIT:
-        limit = params.get("max_km_per_day")
-        return (
-            limit is not None
-            and change.day_walk_km_after is not None
-            and change.day_walk_km_after > limit
-        )
+        facts = change.day_walking_after
+        if facts is None:
+            # Legacy callers have only the old visit walking estimate.
+            # Keep their conservative previous conflict check for legacy
+            # scope, but never use it as planned transfer evidence.
+            value = (change.day_walk_km_after if params.get("scope") != "planned_transfers" else None)
+            facts = DayWalking.from_transfers([TransferWalking.from_route(
+                "walk", value * 1000 if value is not None else None, False)])
+        return evaluate_walking_limit(params, facts) is WalkingStatus.VIOLATED
+
 
     if constraint.kind is ConstraintKind.DIETARY:
         if not after.is_meal:

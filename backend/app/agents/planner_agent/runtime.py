@@ -118,8 +118,9 @@ balanced day. Priority 1 marks an optional backup. Use decisions for explicit re
 or backup status. Omission does not reject a candidate. Use free for intentional meals,
 rest or exploration and free_day only for an explicitly open day. Use unfilled for genuine
 unresolved needs. Do not invent facts. The application schedules and validates the draft.
-Finalize honestly with submit_planner_outcome when the draft is installed. Use
-Use get_trip_planning_brief only if the supplied authorized context is insufficient.
+Finalize honestly with submit_planner_outcome when the draft is installed. If submission returns DRAFT_NOT_READY,
+address its next_action once within the remaining budget. Potential matches and neutral fallbacks are not
+verified interest coverage. Use get_trip_planning_brief only if the supplied authorized context is insufficient.
 Keep private member information private.
 """
 
@@ -1000,10 +1001,12 @@ def _prepare_discovery_context(
             brief=brief,
             retriever=retriever,
             required_anchors=required_anchors,
+            preferred_places=reliability.preferred_places() if reliability else (),
             evidence_store=workspace.evidence_store,
             protected_registry=workspace.protected_registry,
             strategy="R1",
             max_visible=12,
+            discarded_ids=tuple(pid for pid, decision in workspace.candidate_decisions.items() if decision == "discarded"),
         )
         if research_router is not None and discovery.provider_errors:
             for err in discovery.provider_errors:
@@ -1027,6 +1030,10 @@ def _prepare_discovery_context(
             rejected_by_reason=dict(sorted(rej_reasons.items())),
             eligible=len(discovery.eligible_places),
             shortlist=len(discovery.shortlist),
+            strict_shortlist=discovery.strict_shortlist_count,
+            verified_matches=sum(c.matched_interest_count > 0 for c in discovery.shortlist),
+            potential_matches=sum(c.interest_match == "potential_match" for c in discovery.shortlist),
+            neutral_fallbacks=sum(c.interest_match == "neutral_fallback" for c in discovery.shortlist),
             retrieval_calls=discovery.retrieval_calls,
             provider_error_count=len(discovery.provider_errors),
         )
@@ -1228,7 +1235,7 @@ async def run_planner_agent_async(
     workspace.protected_registry.register(
         [request.trip_id, request.actor_membership_id, *protected_secrets]
     )
-    workspace.protected_registry.register_group(brief)
+    workspace.protected_registry.register_group(brief, product_preferences=request.product_preferences)
     from .goal_visibility import model_visible_goal
     safe_goal = model_visible_goal(request, brief, workspace.protected_registry, protected_secrets)
     if observer is not None:
@@ -1299,7 +1306,7 @@ async def run_planner_agent_async(
     abnormal_note: str | None = None
     raw_state: dict[str, Any] = {}
     user_message = (
-        f"Plan a candidate multi-day itinerary for trip '{brief.trip_name}' "
+        f"Plan a candidate multi-day itinerary for trip '{workspace.protected_registry.redact_public_entity_name(brief.trip_name)}' "
         f"in {brief.destination}.\nGoal: {safe_goal}"
     )
 
@@ -1604,7 +1611,7 @@ def run_planner_agent(
     workspace.protected_registry.register(
         [request.trip_id, request.actor_membership_id, *protected_secrets]
     )
-    workspace.protected_registry.register_group(brief)
+    workspace.protected_registry.register_group(brief, product_preferences=request.product_preferences)
     from .goal_visibility import model_visible_goal
     safe_goal = model_visible_goal(request, brief, workspace.protected_registry, protected_secrets)
     if observer is not None:
@@ -1670,7 +1677,7 @@ def run_planner_agent(
     abnormal_note: str | None = None
     raw_state: dict[str, Any] = {}
     user_message = (
-        f"Plan a candidate multi-day itinerary for trip '{brief.trip_name}' "
+        f"Plan a candidate multi-day itinerary for trip '{workspace.protected_registry.redact_public_entity_name(brief.trip_name)}' "
         f"in {brief.destination}.\nGoal: {safe_goal}"
     )
 
@@ -1899,6 +1906,12 @@ def _finalize_outcome(**kwargs) -> PlannerRunResult:
         or any(not p.submitted for p in workspace.brief.member_preferences)))
     disclosure_codes = ["PREFERENCES_INCOMPLETE"] if incomplete_preferences else []
     if workspace.brief:
+        from .preference_projection import specific_place_requests
+        from .completion import requirement_place_ids
+        if any(len(requirement_place_ids(workspace, r.name, verified_identity_required=True)) != 1
+               for r in specific_place_requests(workspace.brief) if r.intent == "prefer_to_visit"):
+            disclosure_codes.append("OPTIONAL_PLACE_UNRESOLVED")
+
         budgets = [c for c in workspace.brief.hard_constraints if c.kind == "budget_ceiling"]
         if budgets and all(c.visibility == "everyone" for c in budgets) and any(
             e.kind == "budget_ceiling" and e.status is ConstraintEvaluationStatus.INSUFFICIENT_DATA

@@ -61,6 +61,10 @@ def revalidate_candidate(candidate, current_brief):
             or r.effective_evidence_fingerprint != evidence_fingerprint(candidate.evidence,
                 candidate.routes, candidate.matches, candidate.queries)):
         return None
+    from .preference_projection import place_requirements
+    # The authoritative preferences independently determine required places.
+    if not set(place_requirements(current_brief)).issubset(candidate.requirements):
+        return None
     problem = OptimizationProblem(candidate.brief, candidate.places, candidate.routes, candidate.skeleton,
                                   candidate.decisions, candidate.evidence)
     report = validate_draft_itinerary(brief=candidate.brief, draft=r.draft_itinerary,

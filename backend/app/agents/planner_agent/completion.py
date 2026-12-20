@@ -16,13 +16,14 @@ def _norm(value):
     return " ".join(str(value or "").casefold().split())
 
 
-def requirement_place_ids(workspace, subject):
+def requirement_place_ids(workspace, subject, *, verified_identity_required=False):
     """Resolve only exact names or an existing verified identity binding."""
     from .contracts import EntityResolutionStatus
     store = workspace.evidence_store
     places = workspace.evidence_by_place_id
-    ids = {p.place_id for p in places.values() if store.is_place_eligible(p.place_id) and p.provenance.verified
-           and _norm(subject) in {_norm(p.place_id), _norm(p.name), _norm(p.local_name)} - {""}}
+    ids = (set() if verified_identity_required else {
+        p.place_id for p in places.values() if store.is_place_eligible(p.place_id) and p.provenance.verified
+        and _norm(subject) in {_norm(p.place_id), _norm(p.name), _norm(p.local_name)} - {""}})
     for key, match in workspace.entity_matches.items():
         p = places.get(match.matched_place_id)
         if (_norm(key) == _norm(subject) and match.status is EntityResolutionStatus.RESOLVED
@@ -142,10 +143,17 @@ def evaluate_requirements(requirements, workspace):
         code = "UNSUPPORTED_REQUIRED_TASK"
         if req.kind == "activity" and req.subject:
             code = "REQUIRED_ACTIVITY"
-            ids = requirement_place_ids(workspace, req.subject)
+            ids = requirement_place_ids(workspace, req.subject,
+                                        verified_identity_required=req.verified_identity_required)
+            if req.verified_identity_required:
+                code = "REQUIRED_PLACE_UNRESOLVED" if len(ids) != 1 else "REQUIRED_PLACE_NOT_SCHEDULED"
+                if len(ids) != 1:
+                    ids = set()
             scheduled = {a.place_id for d in draft.days for a in d.activities} if draft else set()
             if ids & scheduled:
                 status = Status.SATISFIED
+                if req.verified_identity_required:
+                    code = "REQUIRED_PLACE_SCHEDULED"
         elif req.kind == "discovery" and req.subject:
             from .contracts import EntityResolutionStatus
             code = "REQUIRED_DISCOVERY"

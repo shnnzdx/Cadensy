@@ -10,6 +10,7 @@ from ...agents.planner_agent.capabilities import SqlAlchemyTripFactsReader, Cade
 from ...agents.planner_agent.contracts import (PlannerRequest, PlannerBudget, LifecycleConfig,
     PlannerOutcomeStatus, ConstraintEvaluationStatus)
 from ...agents.planner_agent.workspace_eligibility import workspace_eligibility
+from ...agents.planner_agent.preference_projection import project_product_preferences
 from ...agents.planner_agent.runtime import build_deepseek_chat_model, run_planner_agent_async
 from ...agents.planner_agent.providers import DeepSeekSearchAdapter, DeepSeekFetchAdapter, GeoapifyPlacesAdapter
 from ...agents.planner_agent.routing import GeoapifyRoutingAdapter
@@ -36,7 +37,11 @@ def product_diagnostics(report, checks, brief):
             codes.append('REQUIRED_BUDGET_EXCEEDED')
         elif ConstraintEvaluationStatus.INSUFFICIENT_DATA in states:
             codes.append('REQUIRED_BUDGET_UNVERIFIED')
-    if any(c.status is not ConstraintEvaluationStatus.SATISFIED for c in checks):
+    unresolved = {c.code for c in checks if c.status is not ConstraintEvaluationStatus.SATISFIED}
+    for code in ("REQUIRED_PLACE_UNRESOLVED", "REQUIRED_PLACE_NOT_SCHEDULED"):
+        if code in unresolved:
+            codes.append(code)
+    if unresolved:
         codes.append('REQUIRED_GOAL_INCOMPLETE')
     return tuple(codes)
 
@@ -161,11 +166,14 @@ def _generate_next(session_factory, trip_id, actor_id, key, cancel_event, run_co
     request = PlannerRequest(trip_id=trip_id, actor_membership_id=actor_id,
         goal='Plan the confirmed trip dates using the authorized trip preferences.',
         budget=replace(PlannerBudget(), lifecycle=LifecycleConfig(overall_deadline_seconds=120)))
+    request = project_product_preferences(request, snapshot.brief)
     timings.mark('runtime_execution', runtime_started=True)
     try:
         result = asyncio.run(_execute(request, composition, candidates, timings, cancel_event, diagnostics))
     except Exception:
         raise PublicationError('PLANNER_EXECUTION_FAILED', 503) from None
+    if 'OPTIONAL_PLACE_UNRESOLVED' in result.input_disclosure_codes:
+        diagnostics.append('OPTIONAL_PLACE_UNRESOLVED')
     executed = time.monotonic()
     timings.record_result(result, len(candidates))
     if cancel_event is not None and cancel_event.is_set():
@@ -185,6 +193,10 @@ def _generate_next(session_factory, trip_id, actor_id, key, cancel_event, run_co
         reason = ('A required budget could not be verified from available cost evidence.'
                   if 'REQUIRED_BUDGET_UNVERIFIED' in diagnostics else
                   'A required budget could not be met.' if 'REQUIRED_BUDGET_EXCEEDED' in diagnostics else
+                  'A must-visit place could not be identified. Ask participants to confirm the name and lookup permissions.'
+                    if 'REQUIRED_PLACE_UNRESOLVED' in diagnostics else
+                  'A must-visit place could not be included. Review the requested places and trip constraints.'
+                    if 'REQUIRED_PLACE_NOT_SCHEDULED' in diagnostics else
                   'A required planning task could not be verified.' if 'REQUIRED_GOAL_INCOMPLETE' in diagnostics else
                   'Planning could not finish. Review the trip requirements and try again.')
         return {'plan_id': None, 'status': 'blocked', 'days': [], 'blocked_code': code,
