@@ -53,6 +53,7 @@ class DraftProgression:
         self._readiness_repair_sent = False
         self._readiness_response_pending = False
         self._processing_response = threading.local()
+        self.observer = None
 
     def draft_status(self, events):
         """Project current readiness through approved run-local references only."""
@@ -120,6 +121,11 @@ class DraftProgression:
         # Only codes, counters and run-local fingerprints leave the controller.
         self.events.append({"kind": kind, "turn": self.life.model_usage.main_model_attempts,
                             "elapsed_ms": self.life.clock.elapsed_ms(), **fields})
+        phase_tool = {"draft_attempt": "optimize_itinerary",
+                      "independent_validation": "validate_draft_itinerary",
+                      "readiness_repair_requested": "repair_itinerary"}.get(kind)
+        if phase_tool and self.observer:
+            self.observer.record("planner_progress", {"tool_name": phase_tool})
 
     def problem(self):
         w = self.ws

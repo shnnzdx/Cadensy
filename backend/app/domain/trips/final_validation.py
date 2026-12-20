@@ -13,7 +13,8 @@ from ...db.models import (MemberConstraint, MemberConstraintPrivate, MutationIde
                           PlanItem, PlanningGenerationRun, TimeCard, Trip, Preference, TripMembership)
 from ..destination_knowledge.fx import resolve_effective_budget_for_trip
 from ..membership_policy import current_participant_membership_clause
-from ..plans.published_evidence import published_cost_bounds, current_route, current_opening_status, hours_identity
+from ..plans.published_evidence import (published_cost_bounds, current_route, current_opening_status,
+                                        hours_identity, publication_contract, _data)
 from ...agents.planner_agent.contracts import OpeningHoursStatus
 from ..constraints.engine import SAFE_TEXT, violates
 from .probing_defense import (
@@ -68,6 +69,35 @@ ISSUE_TEXT = {
 }
 
 
+def public_validation(validation):
+    """Share schedule evidence while withholding private constraint details."""
+    private = {"budget_ceiling", "time_window", "date_range", "walk_limit", "dietary", "avoid_tag",
+               "required_budget_exceeded", "required_budget_currency_unverified", "trip_total_unknown",
+               "walking_distance_unknown", "avoid_tag_evidence_missing", "dietary_evidence_missing"}
+    issues = []
+    for issue in validation["issues"]:
+        if issue["code"] in private or issue.get("category"):
+            # Existing group categories support safe alternatives and probing
+            # mitigation. Never attach card IDs or member-specific details.
+            safe = {k: issue[k] for k in ("code", "severity", "category", "suggested_alternative")
+                    if k in issue}
+            safe.update(affected_card_ids=[], message="A required group planning check needs attention.")
+            if validation.get("probing_mitigated"):
+                safe["code"] = "group_requirement"
+                safe["message"] = PROBING_MITIGATED_MESSAGE
+        else:
+            safe = {k: issue[k] for k in ("code", "severity", "affected_card_ids", "message", "day_date")
+                    if k in issue}
+        if safe not in issues:
+            issues.append(safe)
+    missing_codes = {"workspace_not_published", "planning_facts_outdated", "missing_duration_evidence"}
+    return {**{k: validation[k] for k in ("plan_id", "itinerary_revision", "validation_status", "validated_at", "probing_mitigated")
+               if k in validation},
+            "issues": issues, "blocking_issues": [i for i in issues if i["severity"] == "blocking"],
+            "warnings": [i for i in issues if i["severity"] == "warning"],
+            "missing_required_evidence": [i for i in issues if i["code"] in missing_codes]}
+
+
 def validate_current_plan(
     db: Session,
     trip: Trip,
@@ -76,6 +106,10 @@ def validate_current_plan(
     actor_membership_id: str | None = None,
 ) -> dict[str, object]:
     """Validate current persisted cards and known facts; never inspect UI overlays."""
+    publication, publication_valid = publication_contract(plan.planning_publication)
+    # Invalid metadata remains on the strict publication path.
+    if not publication_valid:
+        publication = {"required_budget": True, "opening_hours_required": True}
 
     activities = list(
         db.scalars(
@@ -133,7 +167,9 @@ def validate_current_plan(
         add_issue("workspace_not_published", "blocking")
     if plan.needs_refresh:
         add_issue("planning_facts_outdated", "blocking")
-    if not plan.planning_publication:
+    if not publication_valid:
+        add_issue("planning_facts_outdated", "blocking")
+    if not publication:
         # A lost publication document must not turn a Next Planner workspace
         # into a legacy plan with weaker checks. Both records are written in
         # the original publication transaction.
@@ -218,10 +254,10 @@ def validate_current_plan(
     )
     total = plan.estimated_total_per_person
     walk_by_day = {}
-    if plan.planning_publication:
+    if publication:
         members = list(db.scalars(select(TripMembership.id).where(
             TripMembership.trip_id == trip.id, current_participant_membership_clause())))
-        if len(members) != plan.planning_publication.get("participant_count"):
+        if len(members) != publication.get("participant_count"):
             add_issue("planning_facts_outdated", "blocking")
         lower, upper, _ = published_cost_bounds(activities, projection, plan.currency)
         total = upper
@@ -240,7 +276,7 @@ def validate_current_plan(
         for c in constraints:
             if c.kind is ConstraintKind.BUDGET_CEILING:
                 ceilings.append((c.params.get("max_total_per_person"), plan.currency, True))
-        unknown_budget = bool(plan.planning_publication.get("required_budget") and not ceilings)
+        unknown_budget = bool(publication.get("required_budget") and not ceilings)
         for ceiling, currency, _verified in ceilings:
             if currency != plan.currency or ceiling is None:
                 unknown_budget = True
@@ -272,7 +308,7 @@ def validate_current_plan(
                 elif walking is not None:
                     walking += distance / 1000
             walk_by_day[day] = walking
-    if not plan.planning_publication:
+    if not publication:
         submitted_max_prefs = list(db.scalars(select(Preference).join(TripMembership,
             TripMembership.id == Preference.trip_membership_id).where(
             TripMembership.trip_id == trip.id, current_participant_membership_clause(),
@@ -285,7 +321,7 @@ def validate_current_plan(
                     add_issue("required_budget_currency_unverified", "blocking")
                 elif total is not None and total > float(eff.maximum_budget):
                     add_issue("required_budget_exceeded", "blocking")
-    if required_budget and total is None and not plan.planning_publication:
+    if required_budget and total is None and not publication:
         add_issue(
             "trip_total_unknown",
             "blocking",
@@ -294,8 +330,8 @@ def validate_current_plan(
     elif not required_budget and total is None:
         add_issue("estimated_total_unknown", "warning")
 
-    if plan.planning_publication:
-        required_ids = set(plan.planning_publication.get("required_hours_item_ids", ()))
+    if publication:
+        required_ids = set(publication.get("required_hours_item_ids", ()))
         if required_ids - set(activities_by_id):
             add_issue("opening_hours_unverified", "blocking")
 
@@ -305,13 +341,12 @@ def validate_current_plan(
             continue
         time_card = time_by_id.get(entry.time_card_id or "")
         start_hour = float(time_card.time_value) if time_card is not None else None
-        if plan.planning_publication:
+        if publication:
             opening = current_opening_status(item, start_hour)
-            publication = plan.planning_publication
             obligated = (publication.get("opening_hours_required") or
                          item.id in publication.get("required_hours_item_ids", ()))
             if obligated and (opening is None or (publication.get("version", 1) >= 2 and
-                    (item.planning_evidence or {}).get("hours_binding") != hours_identity(item))):
+                    _data(item).get("hours_binding") != hours_identity(item))):
                 opening = OpeningHoursStatus.UNKNOWN
             if opening is OpeningHoursStatus.CLOSED:
                 add_issue("place_closed", "blocking", day_date=day_text(item.day_date), card_ids=[item.id])
@@ -343,7 +378,7 @@ def validate_current_plan(
             before=item_view,
             after=item_view,
             day_walk_km_after=walk_by_day.get(item.day_date),
-            trip_total_after=None if plan.planning_publication else total,
+            trip_total_after=None if publication else total,
             requested_by_membership_id="",
         )
         for constraint in constraints:

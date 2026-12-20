@@ -1207,7 +1207,10 @@ def _clear_changed_planning_evidence(mapper, connection, item):
     state = _sa_inspect(item)
     if any(state.attrs[name].history.has_changes() for name in
            ("title", "place", "lat", "lng", "price_per_person")):
-        hours_required = ((item.planning_evidence or {}).get("opening_hours") or {}).get("required")
+        evidence = item.planning_evidence if isinstance(item.planning_evidence, dict) else {}
+        hours = evidence.get("opening_hours")
+        hours_required = (hours.get("required") if isinstance(hours, dict)
+                          else bool(item.planning_evidence))
         item.planning_evidence = ({"opening_hours": {"required": True}} if hours_required else None)
         item.incoming_route = None
 

@@ -1,19 +1,19 @@
 """Public cost disclosures for the current persisted export projection."""
 from math import isfinite
 
-from ..plans.published_evidence import cost_identity, verified_cost
+from ..plans.published_evidence import cost_identity, verified_cost, cost_bound
 
 
 def activity_cost_label(item, currency, hour):
-    evidence = item.planning_evidence or {}
+    evidence = item.planning_evidence if isinstance(item.planning_evidence, dict) else {}
     if not evidence:
         return None
     if hour is None or evidence.get("cost_binding") != cost_identity(item, hour):
         return "Cost unverified"
-    cost = evidence.get("cost") or {}
-    if cost.get("kind") == "estimated" and cost.get("currency") == currency:
-        lower, upper = cost.get("lower"), cost.get("upper")
-        if all(isinstance(v, (int, float)) and isfinite(v) and v >= 0 for v in (lower, upper)) and lower <= upper:
+    cost = evidence.get("cost") if isinstance(evidence.get("cost"), dict) else {}
+    if cost.get("kind") == "estimated":
+        lower, upper = (cost_bound(cost, currency, side, estimated=True) for side in ("lower", "upper"))
+        if lower is not None and upper is not None:
             amount = f"{upper:.2f}" if lower == upper else f"{lower:.2f}–{upper:.2f}"
             return f"Estimated {currency} {amount} per person"
     upper = verified_cost(item, currency, hour)

@@ -32,7 +32,7 @@ from ...db.models import (
 )
 from ..plans.current_plan import current_plan_for_trip
 from ..membership_policy import is_current_participant
-from .final_validation import validate_current_plan
+from .final_validation import validate_current_plan, public_validation
 
 
 REASON_TEXT = {
@@ -82,12 +82,13 @@ def read_final_plan(db: Session, trip_id: str, membership: TripMembership) -> di
     revision = plan.itinerary_revision if plan is not None else 0
     status = _status_body(db, trip, plan, membership, revision, ready, reasons, message, None)
     if status["approval_complete"] and plan is not None:
-        status["validation"] = validate_current_plan(db, trip, plan)
+        status["validation"] = public_validation(validate_current_plan(
+            db, trip, plan, actor_membership_id=membership.id))
     return status
 
 
 def lock_finalization_context(
-    db: Session, trip_id: str, membership: TripMembership
+    db: Session, trip_id: str, membership: TripMembership, *, actor_validation=False
 ) -> tuple[Trip, TripMembership, Plan | None, dict]:
     """Lock the trip and electorate before an authoritative validation/export read."""
 
@@ -100,8 +101,9 @@ def lock_finalization_context(
     ready, reasons, message = readiness(db, plan)
     revision = plan.itinerary_revision if plan is not None else 0
     status = _status_body(db, trip, plan, current, revision, ready, reasons, message, None)
-    if status["approval_complete"] and plan is not None:
-        status["validation"] = validate_current_plan(db, trip, plan)
+    if plan is not None:
+        status["validation"] = validate_current_plan(db, trip, plan,
+            actor_membership_id=current.id if actor_validation else None)
     return trip, current, plan, status
 
 

@@ -353,7 +353,8 @@ def test_version_bound_approval_and_export_use_only_current_plan(
     assert approved_a.json()["approval_complete"] is False
     invite = client.post(f"/api/trips/{trip.id}/invite", headers=organizer_headers)
     assert invite.status_code == 200, invite.text
-    assert client.get(f"/api/trips/{trip.id}/final-plan/validate", headers=organizer_headers).json()["validation_status"] == "pending_approval"
+    validation = client.get(f"/api/trips/{trip.id}/final-plan/validate", headers=organizer_headers).json()
+    assert validation["validation_status"] == "passed" and not validation["approval_complete"]
     assert client.get(f"/api/trips/{trip.id}/final-plan/export", headers=organizer_headers).status_code == 409
     approved_b = client.post(
         f"/api/trips/{trip.id}/final-plan/approve",
@@ -452,6 +453,7 @@ def test_final_validation_accepts_adjacent_and_blocks_known_overlap(
     if extra_obligation:
         plan.planning_publication = {"version": 2, "participant_count": 2,
             "required_budget": extra_obligation == "budget",
+            "required_hours_item_ids": [],
             "opening_hours_required": extra_obligation == "hours"}
     api_session.flush()
     revision = _revision(api_session, plan.id)
@@ -464,7 +466,8 @@ def test_final_validation_accepts_adjacent_and_blocks_known_overlap(
         assert approved.status_code == 409, approved.text
     overlapping = client.get(f"/api/trips/{trip.id}/final-plan/validate", headers=headers)
     assert overlapping.status_code == 200
-    assert overlapping.json()["validation_status"] == "pending_approval"
+    assert overlapping.json()["validation_status"] == "blocked"
+    assert any(i["code"] == "schedule_overlap" for i in overlapping.json()["blocking_issues"])
     from app.domain.trips.final_validation import validate_current_plan
     validation = validate_current_plan(api_session, trip, plan)
     assert validation["validation_status"] == "blocked"

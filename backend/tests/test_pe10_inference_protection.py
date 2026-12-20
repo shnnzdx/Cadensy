@@ -435,6 +435,18 @@ def test_adv_t2_binary_search_repeated_probing_defense(
     assert val.status_code == 200
     assert val.json()["validation_status"] == "blocked"
     assert val.json().get("probing_mitigated") is True
+    shared = val.json()
+    assert shared["self_view"] == []
+    assert all(i["code"] == "group_requirement" and not i["affected_card_ids"]
+               for i in shared["blocking_issues"] if i.get("category") == CATEGORY_BUDGET)
+    serialized = json.dumps(shared)
+    for secret in ("required_budget_exceeded", "budget_ceiling", dave.id, item.id):
+        assert secret not in serialized
+    assert not re.search(r"(?<![\w.-])110(?:\.0+)?(?![\w.-])", serialized)
+    status = client.get(f"/api/trips/{trip.id}/final-plan", headers=alice_h)
+    assert status.status_code == 200
+    assert status.json()["validation"]["probing_mitigated"] is True
+    assert "required_budget_exceeded" not in status.text
     exp = client.get(f"/api/trips/{trip.id}/final-plan/export", headers=alice_h)
     assert exp.status_code == 409
 

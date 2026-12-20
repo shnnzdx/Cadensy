@@ -1263,6 +1263,8 @@ async def run_planner_agent_async(
         ),
     )
     research_router.draft_progression = progression
+    if progression:
+        progression.observer = observer
 
     try:
         agent, exposed_tool_names = create_planner_agent(
@@ -1304,6 +1306,8 @@ async def run_planner_agent_async(
                 await reliability.aresolve()
                 message += reliability.model_context()
             if candidate_discovery_enabled:
+                if observer:
+                    observer.record("planner_progress", {"tool_name": "search_places"})
                 message += await asyncio.to_thread(
                     _prepare_discovery_context,
                     workspace=workspace,
@@ -1630,6 +1634,8 @@ def run_planner_agent(
         ),
     )
     research_router.draft_progression = progression
+    if progression:
+        progression.observer = observer
 
     agent, exposed_tool_names = create_planner_agent(
         model=model,
@@ -1662,6 +1668,8 @@ def run_planner_agent(
             reliability.resolve()
             user_message += reliability.model_context()
         if candidate_discovery_enabled:
+            if observer:
+                observer.record("planner_progress", {"tool_name": "search_places"})
             user_message += _prepare_discovery_context(
                 workspace=workspace,
                 brief=brief,
