@@ -1796,3 +1796,105 @@ html, body {
 .pe2FormFieldset:disabled {
   opacity: 0.72;
 }
+
+.tripSetupPage {
+  max-width: 960px;
+}
+
+.tripSetupForm,
+.tripSetupSummary {
+  border: 1px solid var(--cadensy-border);
+  border-radius: 14px;
+  background: var(--cadensy-surface);
+  padding: clamp(18px, 3vw, 28px);
+}
+
+.tripSetupForm fieldset {
+  border: 0;
+  padding: 0;
+  margin: 18px 0 0;
+  min-width: 0;
+}
+
+.tripSetupFields,
+.tripSetupFacts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 24px;
+}
+
+.tripSetupFields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tripSetupFields input,
+.tripSetupFields select {
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+}
+
+.tripSetupFields :is(input, select):focus-visible,
+.tripSetupForm button:focus-visible {
+  outline: 2px solid var(--cadensy-accent, #315f78);
+  outline-offset: 3px;
+}
+
+.tripSetupFields [aria-invalid="true"] {
+  border-color: #a13737;
+}
+
+.tripSetupSectionHead h2,
+.tripSetupSummary h2 {
+  margin: 4px 0 0;
+}
+
+.tripSetupSummary {
+  margin-bottom: 24px;
+}
+
+.tripSetupSummaryHeading,
+.tripSetupFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tripSetupFooter {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--cadensy-border);
+  color: var(--cadensy-muted);
+}
+
+.tripSetupFacts {
+  margin: 18px 0 0;
+  gap: 12px 24px;
+}
+
+.tripSetupFacts dt {
+  color: var(--cadensy-muted);
+  font-size: 0.85rem;
+}
+
+.tripSetupFacts dd {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .tripSetupFields,
+  .tripSetupFacts {
+    grid-template-columns: 1fr;
+  }
+
+  .tripSetupFooter .btn {
+    width: 100%;
+  }
+}
