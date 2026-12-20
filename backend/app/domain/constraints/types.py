@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 from enum import Enum
+from .walking import DayWalking
 
 
 class Settledness(str, Enum):
@@ -36,7 +37,7 @@ class ConstraintKind(str, Enum):
     TIME_WINDOW = "time_window"        # {"earliest_hour": 9.0, "latest_hour": 22.0}
     BUDGET_CEILING = "budget_ceiling"  # {"max_total_per_person": 650.0}
     DATE_RANGE = "date_range"          # {"start": date, "end": date}
-    WALK_LIMIT = "walk_limit"          # {"max_km_per_day": 3.0}
+    WALK_LIMIT = "walk_limit"          # {"max_km_per_day": 3.0, "scope": "planned_transfers"}
     DIETARY = "dietary"                # {"required_tags": ["vegetarian"]}
     AVOID_TAG = "avoid_tag"            # {"tags": ["nightlife"]}
 
@@ -96,6 +97,7 @@ class ProposedChange:
     day_walk_km_after: float | None
     trip_total_after: float | None
     requested_by_membership_id: str
+    day_walking_after: DayWalking | None = None
 
 
 @dataclass(frozen=True)

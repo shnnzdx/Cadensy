@@ -104,7 +104,9 @@ def test_p0_geoapify_places_adapter_contract_destination_cache_and_exclusions():
     assert gate.counts["places"] == 8
     assert all(p.city == "Paris" for p in res_par.eligible_places.values())
 
-    # 3. Hard avoid_tag=["museum"] excludes dotted Geoapify entertainment.museum records AND skips museum query!
+    # 3. Hard avoid_tag=["museum"] excludes dotted Geoapify records LOCALLY.
+    # PA-05H.3.2 keeps wire categories stable; sharing a private exclusion
+    # indirectly through omitted provider categories is not authorized.
     no_museum_brief = dc_replace(
         par.brief,
         hard_constraints=(
@@ -115,9 +117,8 @@ def test_p0_geoapify_places_adapter_contract_destination_cache_and_exclusions():
     gate_nm = g3.ProviderWireGate(g3.make_geoapify_mock_transport(par))
     adapter_nm = GeoapifyPlacesAdapter(api_key="offline-geoapify-key", transport=gate_nm, async_transport=gate_nm)
     res_nm = discover_and_shortlist(brief=no_museum_brief, retriever=adapter_nm, strategy="R1", max_visible=12)
-    for req in gate_nm.requests:
-        if req["endpoint"] == "places":
-            assert "entertainment.museum" not in str(req["params"].get("categories", ""))
+    assert any("entertainment.museum" in str(req["params"].get("categories", ""))
+               for req in gate_nm.requests if req["endpoint"] == "places")
     for place in res_nm.eligible_places.values():
         assert "museum" not in {t.casefold() for t in place.tags}
         assert not (place.category or "").startswith("entertainment.museum")

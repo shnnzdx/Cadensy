@@ -8,6 +8,7 @@ from ...agents.planner_agent.effective_facts import resolve_effective_activity_f
 from ...agents.planner_agent.contracts import OpeningHoursStatus
 from ...agents.planner_agent.opening_hours import evaluate_opening_hours
 from ...agents.planner_agent.validator import effective_route_buffer
+from ..constraints.walking import DayWalking, TransferWalking
 
 
 def _digest(value):
@@ -158,13 +159,15 @@ def route_record(origin, destination, origin_hour, destination_hour, leg, route,
                      'currency': cost.currency, 'lower_reliable': cost.reliable_lower_bound,
                      'upper_reliable': cost.reliable_upper_bound, 'unit': 'per_person',
                      'scope': cost.scope.value, 'source_unit': cost.unit.value}
+    binding = _digest((item_identity(origin, origin_hour), item_identity(destination, destination_hour)))
     return {'origin_id': origin.id, 'destination_id': destination.id, 'mode': leg.mode.value,
             'duration_sec': route.estimated_duration_sec, 'buffer_min': effective_route_buffer(leg, buffers),
             'distance_m': route.route_distance_m,
-            'walking_m': route.walking_distance_m, 'departure': route.departure_time_iso,
+            'walking_m': route.walking_distance_m, 'walking_complete': route.walking_distance_complete,
+            'departure': route.departure_time_iso,
             'source_ref': route.route_evidence_id, 'provider': route.provider, 'revision': revision,
-            'cost': cost_data, 'binding': _digest((item_identity(origin, origin_hour),
-                                                  item_identity(destination, destination_hour)))}
+            'cost': cost_data, 'binding': binding,
+            'mode_binding': _digest((binding, leg.mode.value, route.route_evidence_id))}
 
 
 def current_route(origin, destination, origin_hour, destination_hour):
@@ -181,6 +184,9 @@ def current_route(origin, destination, origin_hour, destination_hour):
             or route.get('binding') != _digest((item_identity(origin, origin_hour),
                                                item_identity(destination, destination_hour)))):
         return None
+    if ('mode_binding' in route or 'walking_complete' in route) and route.get('mode_binding') != _digest((
+            route.get('binding'), route.get('mode'), route.get('source_ref'))):
+        return None
     departure = route.get('departure')
     if departure is not None and not isinstance(departure, str):
         return None
@@ -194,6 +200,30 @@ def current_route(origin, destination, origin_hour, destination_hour):
         except (ValueError, TypeError):
             return None
     return route
+
+
+def walking_facts_by_day(items, projection):
+    """Use the current authoritative independent-card pairing and route bindings."""
+    by_id = {i.id: i for i in items}
+    rows_by_day = {}
+    for row in projection.activities:
+        if row.activity_card_id in by_id:
+            rows_by_day.setdefault(row.day_date, []).append(row)
+    result = {}
+    for day, rows in rows_by_day.items():
+        # The projection's activity lane is authoritative; malformed time
+        # order is independently blocked by schedule validation.
+        transfers = []
+        for a, b in zip(rows, rows[1:]):
+            origin, destination = by_id[a.activity_card_id], by_id[b.activity_card_id]
+            route = current_route(origin, destination, a.time_value, b.time_value)
+            if route is None or origin.duration_min is None:
+                transfers.append(TransferWalking.unknown())
+            else:
+                transfers.append(TransferWalking.from_route(
+                    route["mode"], route.get("walking_m"), route.get("walking_complete")))
+        result[day] = DayWalking.from_transfers(transfers)
+    return result
 
 
 def verified_cost(item, currency, hour):

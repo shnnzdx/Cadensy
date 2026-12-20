@@ -194,6 +194,7 @@ class EvaluationObserver:
                     "mode": r.mode.value,
                     "route_distance_m": r.route_distance_m,
                     "walking_distance_m": r.walking_distance_m,
+                    "walking_distance_complete": r.walking_distance_complete,
                     "estimated_duration_sec": r.estimated_duration_sec,
                     "provider": r.provider,
                     "status": r.status.value,

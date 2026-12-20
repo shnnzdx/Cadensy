@@ -1664,6 +1664,7 @@ def build_planner_tools(
             "mode": r.mode.value,
             "route_distance_m": r.route_distance_m,
             "walking_distance_m": r.walking_distance_m,
+            "walking_distance_complete": r.walking_distance_complete,
             "estimated_duration_sec": r.estimated_duration_sec,
             "estimated_duration_min": round(r.estimated_duration_sec / 60.0, 1),
             "provider": r.provider,
@@ -1849,6 +1850,7 @@ def build_planner_tools(
                 "mode": r.mode.value,
                 "route_distance_m": r.route_distance_m,
                 "walking_distance_m": r.walking_distance_m,
+                "walking_distance_complete": r.walking_distance_complete,
                 "estimated_duration_sec": r.estimated_duration_sec,
                 "provider": r.provider,
                 "limitations": list(r.limitations),
@@ -2527,6 +2529,16 @@ def build_planner_tools(
         """Record the agent's proposed final outcome. Final 'completed' and 'infeasible' are gated by independent harness verification."""
         workspace.tool_call_names.append("submit_planner_outcome")
         outcome_status = PlannerOutcomeStatus(status)
+        # A terminal attempt is not publication. Offer the existing bounded
+        # semantic recovery only when there is an actionable readiness gap.
+        progression = getattr(router, "draft_progression", None)
+        readiness_hook = getattr(progression, "premature_outcome_status", None)
+        readiness = (readiness_hook()
+                     if callable(readiness_hook)
+                     and outcome_status in {PlannerOutcomeStatus.COMPLETED, PlannerOutcomeStatus.INCOMPLETE}
+                     else None)
+        if readiness is not None and readiness["next_action"] != "report_unresolved":
+            return {"recorded": False, "reason_code": "DRAFT_NOT_READY", "draft_status": readiness}
         proposed = ProposedOutcome(
             status=outcome_status,
             summary=safe_text(summary.strip()),
@@ -2547,6 +2559,7 @@ def build_planner_tools(
         return {
             "recorded": True,
             "proposed_status": outcome_status.value,
+            **({"draft_status": readiness} if readiness is not None else {}),
             "note": (
                 "Final independent validation will run after your final response."
                 if outcome_status is PlannerOutcomeStatus.COMPLETED
@@ -2764,6 +2777,7 @@ def _serialize_brief(
     protected_registry: ProtectedDataRegistry | None = None,
 ) -> dict[str, Any]:
     from .group_intelligence import shared_preferences
+    from .preference_projection import authorized_interest_topics, safe_model_interests
     submitted = [p for p in brief.member_preferences if p.submitted]
     shared_budgets = [p.ideal_budget_per_person for p in submitted]
     share_budget = (bool(submitted) and all(p.budget_visibility == "everyone"
@@ -2807,7 +2821,7 @@ def _serialize_brief(
             for c in brief.protected_commitments
         ],
         "soft_preferences": {
-            "interests": [],
+            "interests": list(safe_model_interests(authorized_interest_topics(brief), protected_registry)),
             "travel_styles": [],
             "ideal_budget_per_person": round(sum(shared_budgets) / len(shared_budgets), 2) if share_budget else None,
             "notes": [],

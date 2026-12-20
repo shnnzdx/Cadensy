@@ -227,6 +227,27 @@ def publish(db, snapshot, candidate, key, cancel_event=None, disclosures=(), run
             if not b.incoming_route or (a.start_hour + (a.duration_min or 0) / 60 +
                     (b.incoming_route['duration_sec'] / 60 + b.incoming_route['buffer_min']) / 60 > b.start_hour + 1e-6):
                 raise PublicationError('ROUTE_EVIDENCE_REQUIRED', 422)
+    # Keep a server-only link from the submitted required intent to its
+    # independently resolved provider identity and the actual published card.
+    from ...agents.planner_agent.preference_projection import (
+        place_requirements, required_place_binding_key, required_place_item_identity)
+    from ...agents.planner_agent.completion import requirement_place_ids
+    from types import SimpleNamespace
+    identity_binding = {}
+    identity_state = SimpleNamespace(evidence_store=candidate.evidence,
+        evidence_by_place_id=candidate.places, entity_matches=candidate.matches)
+    for requirement in place_requirements(current):
+        resolved_ids = requirement_place_ids(identity_state, requirement.subject,
+                                              verified_identity_required=True)
+        matches = [row for row in items if row.planning_evidence.get("place_id") in resolved_ids]
+        if len(resolved_ids) != 1 or len(matches) != 1:
+            raise PublicationError('CANDIDATE_REJECTED', 422)
+        row = matches[0]
+        identity_binding[required_place_binding_key(requirement.subject)] = {
+            'place_id': row.planning_evidence['place_id'], 'item_id': row.id,
+            'identity': required_place_item_identity(row)}
+    if identity_binding:
+        plan.planning_publication['required_place_bindings'] = identity_binding
     plan.planning_publication = dict(plan.planning_publication)
     db.flush()
     for row in items:

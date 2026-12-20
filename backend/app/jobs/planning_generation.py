@@ -23,8 +23,7 @@ def _phase(tool):
         return 'refining'
     if tool in ('validate_draft_itinerary', 'validate_draft_itinerary_tool'):
         return 'checking'
-    if tool == 'submit_planner_outcome':
-        return 'finalizing'
+    # Only runs.begin_publication owns the authoritative 'finalizing' phase.
     if tool in ('update_draft_itinerary', 'update_planning_skeleton'):
         return 'planning'
     return None
