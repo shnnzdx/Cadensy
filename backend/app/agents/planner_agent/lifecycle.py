@@ -156,6 +156,23 @@ class ModelUsageAccounting:
             self.input_tokens_estimated += max(0, est_input_tokens)
             self.total_model_latency_ms += max(0, latency_ms)
 
+    def measurement_snapshot(self) -> dict[str, int | bool | None]:
+        """Retain actual partial accounting even when no PlannerRunResult returns."""
+        with self._lock:
+            return dict(main_attempts=self.main_model_attempts, summary_attempts=self.summary_model_attempts,
+                failed_model_attempts=self.failed_model_attempts, model_ms=self.total_model_latency_ms,
+                model_attempts_inflight=max(0, self.main_model_attempts + self.summary_model_attempts
+                                            - self.successful_model_calls - self.failed_model_attempts),
+                input_tokens_reported=self.input_tokens_reported, output_tokens_reported=self.output_tokens_reported,
+                token_usage_complete=self._token_usage_complete_unlocked())
+
+    def _token_usage_complete_unlocked(self) -> bool:
+        return (self.successful_model_calls > 0 and self.failed_model_attempts == 0
+                and self._calls_missing_reported_usage == 0
+                and self.input_tokens_reported is not None
+                and self.output_tokens_reported is not None
+                and self.successful_model_calls == self.main_model_attempts + self.summary_model_attempts)
+
     @property
     def token_usage_complete(self) -> bool:
         """True ONLY when every attempted call succeeded AND reported provider usage.
@@ -165,13 +182,7 @@ class ModelUsageAccounting:
         ``output_tokens_reported`` from successful calls.
         """
         with self._lock:
-            return (
-                self.successful_model_calls > 0
-                and self.failed_model_attempts == 0
-                and self._calls_missing_reported_usage == 0
-                and self.input_tokens_reported is not None
-                and self.output_tokens_reported is not None
-            )
+            return self._token_usage_complete_unlocked()
 
     @property
     def total_calls(self) -> int:

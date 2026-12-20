@@ -374,6 +374,11 @@ class AdaptiveResearchRouter:
             return bool(self._lifecycle.can_commit_state())
         return True
 
+    def measurement_cache_hits(self) -> int:
+        """Read the canonical cache counter atomically for a partial-run snapshot."""
+        with self._lock:
+            return self.usage.cache_hits
+
     def remaining_budget_summary(self) -> dict[str, int]:
         with self._lock:
             return {
@@ -1118,7 +1123,8 @@ class AdaptiveResearchRouter:
                 time_range,
             )
             if not force_refresh and cache_key in self._search_cache:
-                self.usage.cache_hits += 1
+                with self._lock:
+                    self.usage.cache_hits += 1
                 cached_hits = self._search_cache[cache_key]
                 return SearchOutcome(
                     status="ok" if cached_hits else "empty",
@@ -1206,7 +1212,8 @@ class AdaptiveResearchRouter:
                 time_range,
             )
             if not force_refresh and cache_key in self._search_cache:
-                self.usage.cache_hits += 1
+                with self._lock:
+                    self.usage.cache_hits += 1
                 providers_used.append(provider.provider_name)
                 for hit in self._search_cache[cache_key]:
                     self._merge_cross_check_hit(
@@ -1467,7 +1474,8 @@ class AdaptiveResearchRouter:
         for idx, provider in enumerate(active):
             cache_key = (provider.provider_name, canon)
             if not force_refresh and cache_key in self._extract_cache:
-                self.usage.cache_hits += 1
+                with self._lock:
+                    self.usage.cache_hits += 1
                 return ExtractOutcome(
                     status="ok",
                     page=self._extract_cache[cache_key],
