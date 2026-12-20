@@ -1,0 +1,28 @@
+.plannerAttention,.plannerPreapproval {
+  background: var(--cadensy-surface);
+  border: 1px solid var(--cadensy-border);
+  border-radius: var(--cadensy-radius-md);
+  padding: 16px 18px;
+  color: var(--cadensy-ink);
+}
+.plannerAttention { border-inline-start: 3px solid var(--cadensy-nav); }
+.plannerAttention h3,.plannerPreapproval h3 { margin: 0 0 5px; font-size: 15px; }
+.plannerAttention p,.plannerPreapproval p { color: var(--cadensy-muted); font-size: 13px; line-height: 1.5; margin: 0 0 8px; }
+.plannerEvidenceDetails { font-size: 13px; color: var(--cadensy-ink); }
+.plannerEvidenceDetails summary { cursor: pointer; color: var(--cadensy-action); font-weight: 600; padding-block: 6px; }
+.plannerEvidenceDetails dl { display: grid; grid-template-columns: minmax(80px, auto) 1fr; gap: 8px 18px; margin: 8px 0 0; }
+.plannerEvidenceDetails dt { color: var(--cadensy-muted); }
+.plannerEvidenceDetails dd { margin: 0; overflow-wrap: anywhere; }
+.evidenceReading.verified { color: var(--cadensy-action); }
+.evidenceReading.attention { color: var(--cadensy-day-3); }
+.evidenceReading.neutral { color: var(--cadensy-muted); }
+.plannerRouteNote { font-size: 12px; margin: 10px 0; color: var(--cadensy-muted); }
+.plannerEvidenceIssues { list-style: none; margin: 8px 0 0; padding: 0; }
+.plannerEvidenceIssues li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--cadensy-border-soft); font-size: 13px; }
+.evidenceFocus { border: 0; padding: 8px 0; background: none; text-decoration: underline; color: var(--cadensy-action); cursor: pointer; flex-shrink: 0; font: inherit; }
+.evidenceFocus:focus-visible,.plannerEvidenceDetails summary:focus-visible { outline: 2px solid var(--cadensy-nav); outline-offset: 3px; }
+@media (max-width: 600px) {
+  .plannerAttention,.plannerPreapproval { padding: 12px 14px; }
+  .plannerEvidenceDetails summary,.evidenceFocus { min-height: 44px; }
+  .plannerEvidenceIssues li { align-items: flex-start; }
+}

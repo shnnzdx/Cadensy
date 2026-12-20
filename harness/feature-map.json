@@ -469,8 +469,8 @@
         },
         {
           "path": "trip/src/final/plan-feature/PlanFeature.jsx",
-          "needle": "isEmptyInitialWorkspace",
-          "role": "initial planning and formal workspace boundary"
+          "needle": "initialPlanningSurface",
+          "role": "initial planning and authoritative workspace handoff boundary"
         }
       ],
       "tests": [
