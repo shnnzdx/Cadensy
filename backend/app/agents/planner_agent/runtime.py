@@ -29,6 +29,7 @@ import uuid
 from typing import Any
 from .planning_reliability import PlanningReliability, ReliabilityObserver, observe_reliability_http
 from .semantic_refs import SemanticPlaceRefs
+from .execution_measurements import current_measurements
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
@@ -1158,6 +1159,9 @@ async def run_planner_agent_async(
         cancel_event=cancel_event,
         clock_fn=clock_fn,
     )
+    measurements = current_measurements()
+    if measurements is not None:
+        measurements.bind_usage(model_snapshot=lifecycle.model_usage.measurement_snapshot)
     context_accounting = ContextAccounting()
 
     # Fail-closed authorization and detached brief load BEFORE model inference.
@@ -1244,6 +1248,8 @@ async def run_planner_agent_async(
         dns_resolver=dns_resolver,
         lifecycle=lifecycle,
     )
+    if measurements is not None:
+        measurements.bind_usage(router_cache_hits=research_router.measurement_cache_hits)
     reliability = (PlanningReliability(request, workspace, research_router, lifecycle, observer)
                    if planning_reliability_enabled else None)
     research_router.reliability = reliability
@@ -1574,6 +1580,9 @@ def run_planner_agent(
         concurrency=request.budget.concurrency,
         clock_fn=clock_fn,
     )
+    measurements = current_measurements()
+    if measurements is not None:
+        measurements.bind_usage(model_snapshot=lifecycle.model_usage.measurement_snapshot)
     context_accounting = ContextAccounting()
 
     # Fail-closed authorization and detached brief load BEFORE model inference.
@@ -1615,6 +1624,8 @@ def run_planner_agent(
         dns_resolver=dns_resolver,
         lifecycle=lifecycle,
     )
+    if measurements is not None:
+        measurements.bind_usage(router_cache_hits=research_router.measurement_cache_hits)
     reliability = (PlanningReliability(request, workspace, research_router, lifecycle, observer)
                    if planning_reliability_enabled else None)
     research_router.reliability = reliability

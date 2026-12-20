@@ -1,6 +1,7 @@
 """Unified opt-in run-local draft progression, bounded evidence research, and validation."""
 from copy import deepcopy
 from collections import Counter
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import date
 import threading
@@ -8,6 +9,7 @@ import threading
 from . import candidate_quality, necessary_research
 from .contracts import EntityResolutionStatus, EvidenceStatus, FactSourceKind, TransportMode, VerificationLevel
 from .effective_facts import current_fact_support
+from .execution_measurements import measure_execution
 from .duration_resolution import resolve_duration, fixed_duration, editable_visit
 from .goal_visibility import public_fact_templates
 from .group_alternatives import _brief_state
@@ -500,7 +502,8 @@ class DraftProgression:
                 return
             self._attempted.add(token)
         self.event("draft_attempt", origin="program")
-        candidate = self._build_candidate(problem, required, supported, stop_check=lambda: not life.can_commit_state())
+        with measure_execution("repair") if original is not None else nullcontext():
+            candidate = self._build_candidate(problem, required, supported, stop_check=lambda: not life.can_commit_state())
         if candidate is None:
             self.event("deferred", reason="no_supported_schedule")
             return
@@ -635,7 +638,8 @@ class DraftProgression:
                     self._attempted.add(token)
                     self.attempts += 1
                     self.event("draft_attempt", origin="program")
-                    candidate = self._build_candidate(problem, required, supported, stop_check=lambda: not self.open())
+                    with measure_execution("repair") if original is not None else nullcontext():
+                        candidate = self._build_candidate(problem, required, supported, stop_check=lambda: not self.open())
                     if candidate is not None:
                         decision, reason = candidate_quality.assess(w, problem, original, candidate, validate)
                         if decision and self.authorized(problem.brief):

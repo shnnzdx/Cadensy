@@ -17,6 +17,7 @@ from datetime import date
 from enum import Enum
 from typing import Callable, Mapping
 
+from .execution_measurements import measured_execution
 from .contracts import (
     DraftActivity, DraftDay, DraftItinerary, EvidenceStatus, PlaceEvidence,
     PlannedLeg, PlanningSkeleton, ProtectedCommitment, RouteEvidence,
@@ -944,6 +945,7 @@ def _solve(problem: OptimizationProblem, options: list[_Option],
     return mapped, [opt for i, opt in enumerate(options) if solver.value(vars_[i])] if status in (cp_model.OPTIMAL, cp_model.FEASIBLE) else []
 
 
+@measured_execution("optimization")
 def optimize_itinerary(problem: OptimizationProblem, *, use_solver: bool | None = None,
                        deadline_seconds: float = 2.0, cancel_event: object | None = None) -> OptimizationResult:
     if problem.evidence_store is not None and problem.evidence_store.invalidated_place_ids:

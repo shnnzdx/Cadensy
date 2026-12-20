@@ -2,7 +2,17 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
-## Current handoff · PA-05H.1-BE
+## Current handoff · PA-05H.3.1 (offline, Draft PR)
+
+[Failure attribution and offline reproduction](tasks/pa05h3-1-failure-attribution-and-offline-reproduction.md)
+records the implementation and deterministic three-city controls. Terminal
+metrics, actual execution measurement and privacy-safe internal attribution
+are corrected. Historical Chicago and Lisbon causes remain unknown; required
+walking semantics need an Owner decision. No constraint was weakened,
+no defaults changed and no new live authorization was consumed. Stop for
+Architect review, not an automatic H.3.2 or H.3.3 continuation.
+
+## Prior handoff · PA-05H.1-BE
 
 Initial Workspace admission is implemented for Architect review. The
 [backend record](tasks/pa05h1-backend-workspace-admission.md) describes
