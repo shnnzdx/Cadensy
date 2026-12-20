@@ -332,6 +332,7 @@ export function TripAppProvider({ children }) {
   const [lastA1WriteResult, setLastA1WriteResult] = useState(null)
   const [pendingCardOperations, setPendingCardOperations] = useState([])
   const [collaborationSeq, setCollaborationSeq] = useState(0)
+  const [approvalStatusSeq, setApprovalStatusSeq] = useState(0)
   const [changeRequestEpoch, setChangeRequestEpoch] = useState(0)
   const [notices, setNotices] = useState([])
   const [baseUpdates, setBaseUpdates] = useState(fallbackBaseUpdates)
@@ -1049,6 +1050,7 @@ export function TripAppProvider({ children }) {
           : Promise.resolve([]),
       ])
       setCollaborationSeq(current => current + 1)
+      setApprovalStatusSeq(current => current + 1)
       setError('')
       return true
     } catch (err) {
@@ -1089,6 +1091,9 @@ export function TripAppProvider({ children }) {
       if (scopes.some(scope => ['members', 'approvals', 'comments', 'changes', 'change_requests'].includes(scope))) {
         setCollaborationSeq(current => current + 1)
       }
+      if (scopes.some(scope => ['members', 'approvals'].includes(scope))) {
+        setApprovalStatusSeq(current => current + 1)
+      }
       if (scopes.includes('change_requests')) setChangeRequestEpoch(current => current + 1)
       return
     }
@@ -1119,6 +1124,7 @@ export function TripAppProvider({ children }) {
     ) return
     setChangeRequestEpoch(current => current + 1)
     setCollaborationSeq(current => current + 1)
+    setApprovalStatusSeq(current => current + 1)
   }, [hasAccountSession, queryClient, refreshCurrentUser, refreshPlan, refreshTrip, refreshTripSummaries, refreshUpdates, workspaceSessionIdentity])
   realtimeRefreshRef.current = refreshRealtimeAuthoritativeState
 
@@ -1565,7 +1571,25 @@ export function TripAppProvider({ children }) {
     const scope = JSON.stringify([requestEpoch, requestMembershipId, tripId])
     const seq = (finalPlanFetchSeqRef.current.get(scope) || 0) + 1
     finalPlanFetchSeqRef.current.set(scope, seq)
-    const next = await requestJson(`/api/trips/${encodeURIComponent(tripId)}/final-plan`)
+    const base = `/api/trips/${encodeURIComponent(tripId)}/final-plan`
+    const [status, validation] = await Promise.all([
+      requestJson(base),
+      requestJson(`${base}/validate`),
+    ])
+    // The approval panel uses shared checks only. Keep personal explanations out
+    // of its state even when the validation response includes self_view.
+    const sharedValidation = validation && {
+      plan_id: validation.plan_id,
+      itinerary_revision: validation.itinerary_revision,
+      validation_status: validation.validation_status,
+      probing_mitigated: validation.probing_mitigated === true,
+      blocking_issues: Array.isArray(validation.blocking_issues) ? validation.blocking_issues.map(issue => issue.code) : null,
+      issues: Array.isArray(validation.issues) ? validation.issues.map(issue => ({
+        code: issue.code, severity: issue.severity, day_date: issue.day_date,
+        affected_card_ids: issue.affected_card_ids,
+      })) : null,
+    }
+    const next = { ...status, validation: sharedValidation }
     if (!isCurrentFinalPlanRequest({
       requestTripId: tripId,
       activeTripId: activeTripIdRef.current,
@@ -1586,7 +1610,7 @@ export function TripAppProvider({ children }) {
     })
   }, [requestJson])
 
-  const exportFinalPlan = useCallback(async tripId => {
+  const exportFinalPlan = useCallback(async (tripId, reviewedRevision) => {
     const requestTripId = tripId
     const requestMembershipId = membershipIdRef.current
     const requestPlanId = planIdRef.current
@@ -1597,7 +1621,8 @@ export function TripAppProvider({ children }) {
       || membershipIdRef.current !== requestMembershipId
       || planIdRef.current !== requestPlanId
       || sessionRuntime.getRequestEpoch() !== requestEpoch
-    ) throw new Error('The workspace changed before the itinerary download was prepared.')
+      || !reviewedRevision || result.filename !== `itinerary-${reviewedRevision.planId}-r${reviewedRevision.itineraryRevision}.html`
+    ) throw new Error('The workspace changed before the itinerary download was prepared. Please review it again.')
     const blob = new Blob([result.html], { type: result.content_type || 'text/html' })
     const url = URL.createObjectURL(blob)
     try {
@@ -2632,7 +2657,7 @@ export function TripAppProvider({ children }) {
   const value = useMemo(() => ({
     trip, currentUser, days, workspaceSnapshot, renderedWorkspaceSnapshot, workspacePresence: presenceQuery.data?.entries || [], startWorkspacePresence, endWorkspacePresence, planId, planRevision, planBlockedReason, planNeedsRefresh, planSnapshotPending, pendingA1Write, lastA1WriteResult,
     pendingCardOperations,
-    collaborationSeq, changeRequestEpoch,
+    collaborationSeq, approvalStatusSeq, changeRequestEpoch,
     hasAccountSession,
     membershipId,
     activeTripId,
@@ -2705,7 +2730,7 @@ export function TripAppProvider({ children }) {
     preferencesSubmittedFor,
     submitPreferencesFor: tripId => setPreferencesSubmittedFor(current => current.includes(tripId) ? current : [...current, tripId]),
     notify,
-  }), [createTrip, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, changeRequestEpoch, collaborationSeq, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, workspaceSnapshot, renderedWorkspaceSnapshot, presenceQuery.data, startWorkspacePresence, endWorkspacePresence, pendingCardOperations, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, lastA1WriteResult, loading, logout, membershipId, notices, pendingA1Write, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, refreshPlan, refreshPlanRecovery, retryPendingA1Write, retryCardOperation, dismissCardOperation, submitCardOperations, setItemBooked, setItemApproval, createChangeRequest, listChangeRequests, markChangeRequestHandled, getOfflineChangeSummary, acknowledgeOfflineChangeSummary, generatePlan, generationRun.run, generationRun.cancel, generationRun.retry, remindMember, loadMyPreferences, loadDestinationKnowledge, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, revokeInvite, loadFinalPlan, approveFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus])
+  }), [createTrip, activeTripId, addPlanItem, adoptTechnicalTripContext, baseUpdates, changeRequestEpoch, collaborationSeq, approvalStatusSeq, createInvite, replaceInvite, loadActiveInvite, reportInviteShare, invalidateInviteCreation, currentUser, days, workspaceSnapshot, renderedWorkspaceSnapshot, presenceQuery.data, startWorkspacePresence, endWorkspacePresence, pendingCardOperations, durableConversationClient, error, getAccountProfile, getInvite, hasAccountSession, inviteCopied, joinAccountInvite, joinInvite, lastA1WriteResult, loading, logout, membershipId, notices, pendingA1Write, planBlockedReason, planNeedsRefresh, planSnapshotPending, planId, planRevision, loadMembers, loadComments, loadChangeLog, addComment, readInviteAdoption, refreshPlan, refreshPlanRecovery, retryPendingA1Write, retryCardOperation, dismissCardOperation, submitCardOperations, setItemBooked, setItemApproval, createChangeRequest, listChangeRequests, markChangeRequestHandled, getOfflineChangeSummary, acknowledgeOfflineChangeSummary, generatePlan, generationRun.run, generationRun.cancel, generationRun.retry, remindMember, loadMyPreferences, loadDestinationKnowledge, preferences, preferencesSubmittedFor, refreshAll, restoredTripId, saveMyPreferences, addConstraint, updateConstraint, deleteConstraint, revokeInvite, loadFinalPlan, approveFinalPlan, exportFinalPlan, searchReplacementPlaces, submitChange, submitDirectEdit, trip, trips, tripSummaries, tripSummariesStatus])
 
   if (!currentUser) {
     const isJoinRoute = window.location.hash.startsWith('#/join/')

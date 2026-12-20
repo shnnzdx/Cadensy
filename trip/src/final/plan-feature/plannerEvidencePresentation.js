@@ -1,6 +1,4 @@
-// Presentation-only vocabulary. No API adaptation or eligibility computation.
-// The H.2 backend contract is not yet available; callers must supply authorized,
-// typed fields for the current workspace revision, never raw model text.
+// Presentation vocabulary for authorized, typed evidence.
 const positive = n => typeof n === 'number' && Number.isFinite(n) && n > 0
 const nonnegative = n => typeof n === 'number' && Number.isFinite(n) && n >= 0
 const reading = (text, tone = 'neutral') => ({ text, tone })
@@ -40,9 +38,12 @@ export function hoursEvidence(state) {
   }, state, reading('Opening hours unverified'))
 }
 
-export function routeEvidence({ state, walkingMinutes } = {}) {
-  if (state === 'verified_walking' && positive(walkingMinutes)) return reading(`${walkingMinutes} min walk · verified`, 'verified')
+export function routeEvidence({ state, walkingMinutes, mode, minutes } = {}) {
+  if (state === 'verified_walking' && positive(walkingMinutes)) return reading(`${Math.ceil(walkingMinutes)} min walk · verified`, 'verified')
   if (state === 'stale') return reading('Route outdated after editing', 'attention')
+  const modes = { bicycle: 'bicycle', drive: 'drive', approximated_transit: 'approximate transit' }
+  if (state === 'verified' && Object.hasOwn(modes, mode) && positive(minutes)) return reading(`${Math.ceil(minutes)} min ${modes[mode]} · verified route`, 'verified')
+  if (state === 'none') return reading('No incoming route')
   return reading('Route unverified')
 }
 
@@ -66,6 +67,7 @@ const ISSUE_LABELS = {
   price_unknown: 'Activity prices need checking',
   hours_unknown: 'Opening hours need checking',
   budget_unverified: 'The required budget could not be verified',
+  initial_budget_unverified: 'The initial plan could not verify the required budget',
   overlap: 'Activities overlap',
   route_stale: 'A route is outdated after editing',
   gap_unexplained: 'Time is not yet scheduled',

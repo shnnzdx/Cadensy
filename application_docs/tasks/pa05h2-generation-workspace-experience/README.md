@@ -65,3 +65,8 @@ The test intercepts synthetic API calls, asserts generation/cancel/retry and ide
 ## Deferred
 
 H.2-FE-B: integrate the actual authorized H.2 projection after contract review, use existing runtime selection/focus for issue links, and bind to existing final approval UI without a parallel approval authority. Future: specific destination discovery only when actual events support it; semantic changes, trusted evidence refresh, and schedule quality improvement remain outside this task. Do not infer that provisional plans can currently be published by latest main.
+## FE-B integration
+
+The [integration and product acceptance report](integration-report.md) records
+the authorized API mapping, controlled browser journey, evidence and remaining
+contract gaps.

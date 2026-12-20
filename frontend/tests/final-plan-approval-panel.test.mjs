@@ -21,7 +21,7 @@ test("final plan panel states the approval and closed-invite copy", async () => 
   assert.match(source, /All current participants approved this itinerary version/);
   assert.match(source, /The invite remains closed/);
   assert.match(source, /Download itinerary/);
-  assert.match(source, /status\.plan_id, status\.itinerary_revision/);
+  assert.match(source, /reviewedRevision\.planId, reviewedRevision\.itineraryRevision/);
   assert.match(source, /saved shared workspace/);
   assert.match(source, /issue\.day_date/);
   assert.match(source, /issue\.affected_card_ids/);

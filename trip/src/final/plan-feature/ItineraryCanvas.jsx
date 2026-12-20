@@ -4,7 +4,6 @@ import { draggable, dropTargetForElements, monitorForElements } from '@atlaskit/
 import { autoScrollForElements } from '@atlaskit/pragmatic-drag-and-drop-auto-scroll/element'
 import {
   timeInputFromHour,
-  itemMapCoords,
 } from './directEditContract.js'
 import {
   itemCanEdit,
@@ -17,6 +16,8 @@ import ActivityApprovalControl from './ActivityApprovalControl.jsx'
 import RequestChangeComposer from './RequestChangeComposer.jsx'
 import { formatDayCardCounts, independentWorkspaceLanes } from '../workspaceSnapshot.js'
 import { logicalDropTarget } from './cardDragContract.js'
+import { ActivityEvidenceDetails, PlannerRouteNote } from './PlannerEvidence.jsx'
+import { workspaceActivityEvidence } from './plannerWorkspaceEvidence.js'
 
 const cx = (...classes) => classes.filter(Boolean).join(' ')
 
@@ -58,16 +59,6 @@ const usefulLocalName = item => {
   return local
 }
 
-const straightLineLabel = (from, to) => {
-  const start = itemMapCoords(from), end = itemMapCoords(to)
-  if (!start || !end) return null
-  const radians = value => value * Math.PI / 180
-  const dLat = radians(end[0] - start[0]), dLng = radians(end[1] - start[1])
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(radians(start[0])) * Math.cos(radians(end[0])) * Math.sin(dLng / 2) ** 2
-  const miles = 3958.8 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-  return Number.isFinite(miles) ? `About ${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi apart, straight line` : null
-}
-
 const originLabel = origin => ({
   notice: 'Direct change',
   direct_edit: 'Direct edit',
@@ -80,9 +71,11 @@ const originLabel = origin => ({
 
 const formatChangeSummary = change => {
   const labels = { title: 'Title', place: 'Place', start_hour: 'Time', day_date: 'Date', duration_min: 'Duration', settledness: 'Status' }
-  const entries = Object.entries(change.patch || {}).filter(([key]) => !['lat', 'lng', 'photo_url', 'tags', 'local_title', 'price_per_person'].includes(key))
+  const entries = Object.entries(change.patch || {}).filter(([key, value]) =>
+    Object.hasOwn(labels, key) && (value == null || typeof value === 'string' || typeof value === 'number'))
+  if (!entries.length && change.patch?.projected_schedule_changed) return 'Schedule updated.'
   if (!entries.length) return 'Recorded a change.'
-  return entries.map(([key, value]) => `${labels[key] || key}: ${value ?? '—'}`).join(' · ')
+  return entries.map(([key, value]) => `${labels[key]}: ${value ?? '—'}`).join(' · ')
 }
 
 function PresenceHints({ entries, membershipId, cardType, cardId }) {
@@ -193,7 +186,10 @@ function CanvasRow({ item, day, dayOptions, index, nextItem, view, actions, canv
     ? canvas.drag.type
     : null
   const category = categoryPresentation(item)
-  const distance = nextItem && straightLineLabel(item, nextItem)
+  const hideEvidence = (app.pendingCardOperations || []).some(operation =>
+    ['queued', 'sending', 'acknowledged', 'unknown'].includes(operation.status))
+    || Boolean(canvas.previewSnapshot || canvas.cardDrag)
+  const evidence = workspaceActivityEvidence(app.workspaceSnapshot, item.activityCardId || item.id)
   const comments = view.comments[item.id] || []
   const history = view.changeHistory[item.id] || []
 
@@ -226,7 +222,7 @@ function CanvasRow({ item, day, dayOptions, index, nextItem, view, actions, canv
           </div>
           {concisePlace(item.place, item.title) && <p className="canvasPlace" title={item.place}>{concisePlace(item.place, item.title)}</p>}
           {usefulLocalName(item) && <p className="canvasLocal">{usefulLocalName(item)}</p>}
-          {distance && <p className="canvasDistance">{distance}</p>}
+          {evidence && evidence.route.state !== 'none' && <div style={{ visibility: hideEvidence ? 'hidden' : undefined }} aria-hidden={hideEvidence || undefined}><PlannerRouteNote route={evidence.route}/></div>}
           {protectedItem && <p className="canvasLock"><Icon name="lock" />{protectionLabel || 'Protected'}</p>}
           {canEdit && protectedItem && item.protection?.reason === 'majority_consensus' && <p className="canvasHint">Editing this activity will reset its current approvals.</p>}
           {canEdit && item.protection?.reason === 'actual_booking' && <p className="canvasHint">This changes the itinerary, not the external reservation.</p>}
@@ -246,6 +242,8 @@ function CanvasRow({ item, day, dayOptions, index, nextItem, view, actions, canv
           </details>
           <details className="canvasDetails">
             <summary>Activity details</summary>
+            {evidence && <div style={{ visibility: hideEvidence ? 'hidden' : undefined }} aria-hidden={hideEvidence || undefined}><ActivityEvidenceDetails embedded duration={evidence.duration} price={evidence.price}
+              openingHours={evidence.openingHours}/></div>}
             {history.length > 0 && <div className="itemHistoryPanel"><strong>Change history</strong><ol>{history.map(change => <li key={change.id}><span>{originLabel(change.origin)}</span><p>{formatChangeSummary(change)}</p></li>)}</ol></div>}
             <div className="canvasActions">
               {index === 0 && <button type="button" className="canvasAction" onClick={() => actions.openAddStop(day, { position: 'before', beforeItem: item })}>Add stop before</button>}
@@ -358,11 +356,21 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
     }
     const resolve = (source, x, y) => {
       const rect = root.getBoundingClientRect()
+      const sourceNode = root.querySelector(`[data-cw-card-id="${CSS.escape(source.cardId)}"]`)
+      const sourceBox = sourceNode?.getBoundingClientRect()
+      // The preview can move the source under the pointer. Keep its placement
+      // until the pointer leaves it, so the source cannot undo its own preview.
+      if (logicalTargetRef.current && sourceBox && x >= sourceBox.left && x < sourceBox.right && y >= sourceBox.top && y < sourceBox.bottom) {
+        return logicalTargetRef.current.target
+      }
       const frozen = geometryRef.current || []
       const days = [...root.querySelectorAll('[data-cw-day-section]')].flatMap(day => {
         const original = frozen.find(entry => entry.dayDate === day.dataset.cwDaySection)
         const live = original && measureDay(day, source.cardType, rect)
-        return live ? [{ ...original, regions: live.regions, layoutGridTop: live.gridTop, layoutCards: live.cards, placeholder: live.placeholder }] : []
+        // Keep the captured hit areas available while the preview changes grid
+        // rows. A short time card can otherwise move away from the pointer as
+        // its taller activity row changes height.
+        return live ? [{ ...original, regions: [...original.regions, ...live.regions], layoutGridTop: live.gridTop, layoutCards: live.cards, placeholder: live.placeholder }] : []
       })
       const next = logicalDropTarget({ days, source, x: x - rect.left, y: y - rect.top, previous: logicalTargetRef.current })
       const old = logicalTargetRef.current

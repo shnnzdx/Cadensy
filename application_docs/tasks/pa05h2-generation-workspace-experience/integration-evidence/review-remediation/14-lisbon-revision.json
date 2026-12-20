@@ -1,0 +1,15 @@
+{
+  "workspace": {
+    "plan_id": "f47e02c98d9f49d99f66aa033128b69c",
+    "itinerary_revision": 12
+  },
+  "status": {
+    "plan_id": "f47e02c98d9f49d99f66aa033128b69c",
+    "itinerary_revision": 12
+  },
+  "validation": {
+    "plan_id": "f47e02c98d9f49d99f66aa033128b69c",
+    "itinerary_revision": 12,
+    "validation_status": "passed"
+  }
+}

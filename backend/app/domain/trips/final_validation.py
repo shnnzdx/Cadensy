@@ -466,27 +466,25 @@ def validate_current_plan(
             tuple(issue["affected_card_ids"]),
         )
     )
+    # Validation reads observe existing protection. Only attempted changes
+    # record probes, including both allowed and blocked constraint edits.
+    mitigated_categories = (DEFAULT_PROBING_TRACKER.active_categories(
+        trip_id=trip.id, actor_membership_id=actor_membership_id
+    ) if actor_membership_id is not None else frozenset())
+    probing_mitigated = bool(mitigated_categories)
+    if probing_mitigated:
+        for row in issues:
+            if row["severity"] == "blocking" and row.get("category") in mitigated_categories:
+                row["message"] = PROBING_MITIGATED_MESSAGE
+                row["probing_mitigated"] = True
+        if not any(row["severity"] == "blocking" and row.get("category") in mitigated_categories for row in issues):
+            # A passing read would disclose the result of an actively probed
+            # category. Hold the public read until the existing window expires.
+            issues.append({"code": "group_requirement", "severity": "blocking",
+                "affected_card_ids": [], "message": PROBING_MITIGATED_MESSAGE,
+                "probing_mitigated": True})
     blocking = [row for row in issues if row["severity"] == "blocking"]
     warnings = [row for row in issues if row["severity"] == "warning"]
-    probing_mitigated = False
-    if actor_membership_id is not None and blocking:
-        mitigated_categories: set[str] = set()
-        for cat in sorted({str(row["category"]) for row in blocking if row.get("category")}):
-            probe_result = DEFAULT_PROBING_TRACKER.record_check(
-                trip_id=trip.id,
-                actor_membership_id=actor_membership_id,
-                category=cat,
-                blocked=True,
-                has_category_constraint=True,
-            )
-            if probe_result.probing_mitigated:
-                mitigated_categories.add(cat)
-        if mitigated_categories:
-            probing_mitigated = True
-            for row in blocking:
-                if row.get("category") in mitigated_categories:
-                    row["message"] = PROBING_MITIGATED_MESSAGE
-                    row["probing_mitigated"] = True
     missing = [
         row
         for row in blocking

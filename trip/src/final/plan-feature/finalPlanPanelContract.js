@@ -1,5 +1,13 @@
 const UNSETTLED_MUTATION_STATES = new Set(['queued', 'sending', 'acknowledged', 'unknown'])
 
+export const matchingApprovalRevision = (snapshot, status, validation = null) => {
+  if (!snapshot?.plan_id || !Number.isInteger(snapshot.itinerary_revision) ||
+      status?.plan_id !== snapshot.plan_id || status.itinerary_revision !== snapshot.itinerary_revision) return null
+  if (validation && (validation.plan_id !== snapshot.plan_id ||
+      validation.itinerary_revision !== snapshot.itinerary_revision)) return null
+  return { planId: snapshot.plan_id, itineraryRevision: snapshot.itinerary_revision }
+}
+
 export const hasUnsettledWorkspaceMutations = operations =>
   (operations || []).some(operation => UNSETTLED_MUTATION_STATES.has(operation?.status))
 

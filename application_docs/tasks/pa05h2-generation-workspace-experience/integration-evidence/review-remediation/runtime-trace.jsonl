@@ -1,0 +1,3 @@
+{"status": "incomplete", "candidates": 0, "diagnostics": [], "termination": "caller_cancelled", "blocking_codes": [], "review_codes": []}
+{"status": "incomplete", "candidates": 1, "diagnostics": [], "termination": "normal_completion", "blocking_codes": [], "review_codes": ["required_budget_unverified", "price_unverified"]}
+{"status": "incomplete", "candidates": 1, "diagnostics": [], "termination": "normal_completion", "blocking_codes": [], "review_codes": []}
