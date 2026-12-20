@@ -73,25 +73,33 @@ export const generateItineraryErrorText = err => {
 }
 
 // Only fixed product messages are displayed. Unknown codes are ignored.
-export const generationDisclosureText = codes => {
-  const messages = {
+const generationDisclosureMessages = Object.freeze({
     PREFERENCES_INCOMPLETE: 'Some members have not submitted preferences. Their requirements may not be included.',
     REQUIRED_BUDGET_UNVERIFIED: 'A required budget could not be verified from available costs.',
     REQUIRED_BUDGET_EXCEEDED: 'A required budget could not be met.',
     REQUIRED_GOAL_INCOMPLETE: 'A required planning task could not be verified.',
-  }
-  return [...new Set(Array.isArray(codes) ? codes : [])]
-    .filter(code => typeof code === 'string' && Object.hasOwn(messages, code))
-    .map(code => messages[code]).join(' ')
-}
+    REQUIRED_PLACE_UNRESOLVED: 'A must-visit place could not be identified. Ask participants to review their own requested place names and lookup permissions before retrying.',
+    REQUIRED_PLACE_NOT_SCHEDULED: 'A must-visit place could not be included. Review requested places and trip constraints before retrying.',
+    OPTIONAL_PLACE_UNRESOLVED: 'An optional requested place could not be verified and may have been omitted.',
+})
+const knownGenerationDisclosures = codes => [...new Set(Array.isArray(codes) ? codes : [])]
+  .filter(code => typeof code === 'string' && Object.hasOwn(generationDisclosureMessages, code))
+export const generationDisclosureText = codes => knownGenerationDisclosures(codes)
+  .map(code => generationDisclosureMessages[code]).join(' ')
 
 // Run reasons are fixed server codes. Unknown values receive a safe explanation.
 export const generationOutcomeText = run => {
   if (!run) return ''
-  const disclosure = generationDisclosureText(run.disclosures)
-  if (disclosure) return disclosure
+  const codes = knownGenerationDisclosures([
+    ...(Array.isArray(run.disclosures) ? run.disclosures : []), run.safe_reason_code,
+  ])
+  const statusDisclosure = generationDisclosureText(codes)
+  // An optional omission is not itself a reason for a blocked itinerary.
+  const optionalOnlyBlocked = run.state === 'blocked' && codes.length === 1 && codes[0] === 'OPTIONAL_PLACE_UNRESOLVED'
+  if (statusDisclosure && !optionalOnlyBlocked) return statusDisclosure
   const messages = {
     PLANNING_BLOCKED: 'Planning could not produce a verified itinerary. Review the trip requirements before retrying.',
+    REQUIRED_PLACE_UNVERIFIED: 'A must-visit place cannot be verified in this planning mode. Review the requested places.',
     STALE_INPUT: 'Trip requirements changed during planning. Retry with the latest information.',
     STALE_CANDIDATE: 'Trip requirements changed during planning. Retry with the latest information.',
     EXECUTION_TIMEOUT: 'Planning reached its time limit. You can retry if attempts remain.',
@@ -104,6 +112,10 @@ export const generationOutcomeText = run => {
     ORGANIZER_REQUIRED: 'Planning authorization changed. Ask the current organizer to review the trip.',
     WORKSPACE_EXISTS: 'This trip already has workspace history.',
     EXECUTION_INTERRUPTED: 'Planning stopped before a verified itinerary was published.',
+  }
+  if (optionalOnlyBlocked) {
+    const reason = Object.hasOwn(messages, run.safe_reason_code) ? messages[run.safe_reason_code] : messages.PLANNING_BLOCKED
+    return reason + ' ' + statusDisclosure
   }
   if (Object.hasOwn(messages, run.safe_reason_code)) return messages[run.safe_reason_code]
   return ({ blocked: messages.PLANNING_BLOCKED, cancelled: messages.CANCELLED,
