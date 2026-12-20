@@ -46,6 +46,7 @@ from pydantic.json_schema import SkipJsonSchema
 
 from .capabilities import PlaceEvidenceReader, TripFactsReader
 from .duration_resolution import fixed_duration, resolve_duration
+from .execution_measurements import measured_execution
 from .contracts import (
     CostKind,
     DraftActivity,
@@ -2229,6 +2230,7 @@ def build_planner_tools(
     )
 
     @tool("repair_itinerary")
+    @measured_execution("repair")
     def repair_itinerary(scope: int | None = None, use_solver: bool | None = None,
                          allow_partial: bool = True, improve: bool = False) -> dict[str, Any]:
         """Propose and independently review a bounded repair. Scope 1 is activity, 2 day,

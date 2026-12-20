@@ -140,7 +140,8 @@ def read_snapshot(db, trip_id, actor_id, key):
                             plan.id if plan else None, brief_fingerprint(brief))
 
 
-def publish(db, snapshot, candidate, key, cancel_event=None, disclosures=(), run_guard=None):
+def publish(db, snapshot, candidate, key, cancel_event=None, disclosures=(), run_guard=None,
+            eligibility_observer=None):
     if cancel_event is not None and cancel_event.is_set():
         raise PublicationError('CANCELLED')
     # Replay before eligibility checks. All publication writers serialize on Trip.
@@ -169,6 +170,8 @@ def publish(db, snapshot, candidate, key, cancel_event=None, disclosures=(), run
         raise PublicationError('STALE_CANDIDATE')
     acceptance_start = time.perf_counter()
     eligibility = workspace_eligibility(candidate, current, strict_validator=validate_candidate)
+    if eligibility_observer is not None:
+        eligibility_observer(eligibility)
     if not eligibility.eligible:
         raise PublicationError('CANDIDATE_REJECTED', 422)
     log.info('initial_planning acceptance_ms=%.1f', (time.perf_counter() - acceptance_start) * 1000)
