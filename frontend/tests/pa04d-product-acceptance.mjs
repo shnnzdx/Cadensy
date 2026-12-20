@@ -48,7 +48,7 @@ async function login(browser, account, create = true) {
   // Open the same product workspace directly, using the authenticated session.
   if (create) {
     await page.goto(web + '/trip-app/index.html#/create');
-    await page.locator('.createHero h1').waitFor();
+    await page.getByRole('heading', { name: 'Create a trip' }).waitFor();
   } else {
     await page.goto(web + '/trip-app/index.html#/');
   }
@@ -58,17 +58,18 @@ async function login(browser, account, create = true) {
 async function createTrip(session, city, size) {
   const { page } = session;
   record('create-form');
-  await page.getByPlaceholder('e.g. Summer city weekend').fill('PA04D ' + city);
-  await page.getByPlaceholder('e.g. Chicago, Illinois').fill(city);
-  await page.getByPlaceholder('6', { exact: true }).fill(String(size));
-  const days = page.locator('.rangeCalendar .calendarGrid button:not(:disabled)');
-  await days.nth(3).click();
-  await days.nth(3).click();
+  await page.getByLabel('Trip name').fill('PA04D ' + city);
+  await page.getByLabel('Destination').fill(city);
+  await page.getByLabel('Expected group size').fill(String(size));
+  await page.getByLabel('Start date').fill('2027-07-10');
+  await page.getByLabel('End date').fill('2027-07-13');
   const created = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/trips');
-  await page.getByRole('button', { name: 'Create trip', exact: true }).click();
+  await page.getByRole('button', { name: 'Create trip and continue' }).click();
   const response = await created;
   assert.equal(response.status(), 200);
   const trip = await response.json();
+  await page.getByRole('heading', { name: 'My preferences' }).waitFor();
+  await page.getByRole('link', { name: 'Invite people' }).click();
   await page.locator('.inviteManager').waitFor();
   record('create', { city, status: response.status() });
   return trip;

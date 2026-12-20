@@ -2363,20 +2363,21 @@ async function exercisePublicSignupToCreateTrip(browser) {
   await page.getByRole('button', { name: /create account/i }).click();
   assert.equal((await registered).status(), 201, 'public signup must create an account');
   await page.waitForURL(url => url.pathname === '/trip-app/index.html' && url.hash === '#/create', { timeout: 20_000 });
-  await page.locator('.createHero h1').waitFor({ state: 'visible', timeout: 20_000 });
+  await page.getByRole('heading', { name: 'Create a trip' }).waitFor({ state: 'visible', timeout: 20_000 });
   assert.ok(await page.evaluate(() => localStorage.getItem('tripsync:authToken')), 'signup must persist the account session for the workspace');
   await capture(page, 'public-signup-create-trip.png');
 
-  const createTrip = page.getByRole('button', { name: 'Create trip', exact: true });
-  await page.getByPlaceholder('e.g. Summer city weekend').fill('Public Signup Create Trip');
-  await page.getByPlaceholder('e.g. Chicago, Illinois').fill('Seattle, Washington');
-  const calendarDays = page.locator('.rangeCalendar .calendarGrid button:not(:disabled)');
-  await calendarDays.nth(2).click();
-  await calendarDays.nth(5).click();
-  assert.equal(await createTrip.isDisabled(), false, 'publicly signed-up organizer must be able to create a trip');
+  const createTrip = page.getByRole('button', { name: 'Create trip and continue' });
+  await page.getByLabel('Trip name').fill('Public Signup Create Trip');
+  await page.getByLabel('Destination').fill('Seattle, Washington');
+  await page.getByLabel('Start date').fill('2027-07-10');
+  await page.getByLabel('End date').fill('2027-07-13');
+  await page.getByLabel('Expected group size').fill('4');
   const created = page.waitForResponse(response => response.request().method() === 'POST' && /^\/api\/trips\/?$/.test(new URL(response.url()).pathname));
   await createTrip.click();
   assert.ok([200, 201].includes((await created).status()), 'public signup Create trip must persist through the live API');
+  await page.getByRole('heading', { name: 'My preferences' }).waitFor({ state: 'visible', timeout: 20_000 });
+  await page.getByRole('link', { name: 'Invite people' }).click();
   await page.locator('.inviteManager').waitFor({ state: 'visible', timeout: 20_000 });
   await capture(page, 'public-signup-trip-created.png');
   assert.deepEqual(pageErrors, [], 'public signup-to-create-trip flow must emit zero page errors');
@@ -2426,16 +2427,16 @@ async function exerciseProductWideAcceptance(browser) {
 
   // 2. New Trip (Real validation + date selection + creation API + My Trips persistence)
   await desktop.frame.getByRole('link', { name: /new trip/i }).first().click();
-  await desktop.frame.locator('.createHero h1').waitFor({ state: 'visible', timeout: 15_000 });
+  await desktop.frame.getByRole('heading', { name: 'Create a trip' }).waitFor({ state: 'visible', timeout: 15_000 });
   await verifyShell(desktop, 'New Trip 1440', '.editorialNav');
-  const createBtn = desktop.frame.getByRole('button', { name: 'Create trip', exact: true });
-  assert.equal(await createBtn.isDisabled(), true, 'Create trip button must be disabled until required fields and dates are set');
-  await desktop.frame.getByPlaceholder('e.g. Summer city weekend').fill('Lisbon Coastal Design Week');
-  await desktop.frame.getByPlaceholder('e.g. Chicago, Illinois').fill('Lisbon, Portugal');
-  const calendarDays = desktop.frame.locator('.rangeCalendar .calendarGrid button:not(:disabled)');
-  await calendarDays.nth(2).click();
-  await calendarDays.nth(5).click();
-  assert.equal(await createBtn.isDisabled(), false, 'Create trip button must enable once required fields and dates are valid');
+  const createBtn = desktop.frame.getByRole('button', { name: 'Create trip and continue' });
+  await createBtn.click();
+  await desktop.frame.getByText('Enter a trip name.').waitFor();
+  await desktop.frame.getByLabel('Trip name').fill('Lisbon Coastal Design Week');
+  await desktop.frame.getByLabel('Destination').fill('Lisbon, Portugal');
+  await desktop.frame.getByLabel('Start date').fill('2027-07-10');
+  await desktop.frame.getByLabel('End date').fill('2027-07-13');
+  await desktop.frame.getByLabel('Expected group size').fill('4');
   await capture(desktop.page, 'new-trip-1440.png');
   await desktop.page.setViewportSize({ width: 1280, height: 800 });
   await sleep(120);
@@ -2446,6 +2447,8 @@ async function exerciseProductWideAcceptance(browser) {
   await createBtn.click();
   const createdStatus = (await createTripResponse).status();
   assert.ok([200, 201].includes(createdStatus), `POST /api/trips must succeed (got ${createdStatus})`);
+  await desktop.frame.getByRole('heading', { name: 'My preferences' }).waitFor({ state: 'visible', timeout: 20_000 });
+  await desktop.frame.getByRole('link', { name: 'Invite people' }).click();
   await desktop.frame.locator('.inviteManager').waitFor({ state: 'visible', timeout: 20_000 });
   await capture(desktop.page, 'new-trip-created-1440.png');
 
@@ -2693,7 +2696,7 @@ async function exerciseProductWideAcceptance(browser) {
   await capture(mobile.page, 'my-trips-390.png');
 
   await mobile.frame.getByRole('link', { name: /new trip/i }).first().click();
-  await mobile.frame.locator('.createHero h1').waitFor({ state: 'visible', timeout: 15_000 });
+  await mobile.frame.getByRole('heading', { name: 'Create a trip' }).waitFor({ state: 'visible', timeout: 15_000 });
   await verifyShell(mobile, 'New Trip 390', '.editorialNav');
   await capture(mobile.page, 'new-trip-390.png');
 
