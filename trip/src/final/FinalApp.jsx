@@ -22,6 +22,8 @@ import { clearInviteJoinResume, inviteJoinResumeMatches, markInviteJoinResume } 
 import { budgetErrorMessage, parseBudgetInput, preferenceBudgetError } from './preferenceBudget.js'
 import { ExperienceIcon } from './ExperienceIcon.jsx'
 import TripSetupSummary from './TripSetupSummary.jsx'
+import { EMPTY_PLACE_DRAFT, parseWalkingDistance } from './travelIntentPresentation.js'
+import { RequestedPlacesSection, PlannedWalkingField } from './TravelIntentFields.jsx'
 import { emptyTripSetup, validateTripSetup, tripSetupPayload, tripCreationMayHaveSucceeded } from './tripSetupContract.js'
 import {
   SUPPORTED_BUDGET_CURRENCIES,
@@ -496,7 +498,7 @@ function Home() {
   </main>
 }
 
-function TripShell({ children }) {
+function TripShell({ children, onBeforeNavigate }) {
   const location = useLocation()
   const app = useTripApp()
   const currentUser = app.currentUser
@@ -504,7 +506,7 @@ function TripShell({ children }) {
   if (!currentTrip) {
     return <MissingTripShell/>
   }
-  return <LoadedTripShell app={app} currentUser={currentUser} currentTrip={currentTrip} location={location}>{children}</LoadedTripShell>
+  return <LoadedTripShell app={app} currentUser={currentUser} currentTrip={currentTrip} location={location} onBeforeNavigate={onBeforeNavigate}>{children}</LoadedTripShell>
 }
 
 function MissingTripShell() {
@@ -520,7 +522,7 @@ function MissingTripShell() {
   </div>
 }
 
-function LoadedTripShell({ children, app, currentUser, currentTrip, location }) {
+function LoadedTripShell({ children, app, currentUser, currentTrip, location, onBeforeNavigate }) {
   const tabsRef = useRef(null)
   const [tabsAtEnd, setTabsAtEnd] = useState(true)
   const navigation = useMemo(() => buildWorkspaceNavigationModel({
@@ -565,11 +567,11 @@ function LoadedTripShell({ children, app, currentUser, currentTrip, location }) 
       <div className="tripUnifiedBrand">
         {!navigation.contextHref
           ? <span className="brandBack" aria-label="Cadensy"><BrandAssets /></span>
-          : <Link className="brandBack brandBack--return" to={navigation.contextHref}><BrandAssets /><span className="backArrow">←</span><span>My Trips</span></Link>}
+          : <Link className="brandBack brandBack--return" to={navigation.contextHref} onClick={onBeforeNavigate}><BrandAssets /><span className="backArrow">←</span><span>My Trips</span></Link>}
       </div>
       <div className="tripUnifiedCenter">
         <div className="tripUnifiedTitleRow"><h1>{currentTrip.name || 'Untitled trip'}</h1><div className="tripUnifiedTabsWrap" data-scroll-end={tabsAtEnd ? 'true' : 'false'}><nav ref={tabsRef} className="tripUnifiedTabs" aria-label={`${currentTrip.name || 'Trip'} sections`} onScroll={syncTabScrollCue}>
-          {navigation.entries.map(entry => <Link key={entry.id} className={entry.active ? 'active' : ''} to={entry.href}>
+          {navigation.entries.map(entry => <Link key={entry.id} className={entry.active ? 'active' : ''} to={entry.href} onClick={entry.active ? undefined : onBeforeNavigate}>
             {tripNavigationLabels[entry.id] || entry.id}
           </Link>)}
         </nav></div></div>
@@ -774,7 +776,7 @@ const AVOID_TAGS = ['museum', 'nightlife', 'outdoor', 'shopping', 'family', 'mus
 const defaultParams = kind => ({
   time_window: { earliest_hour: 9 },
   budget_ceiling: { max_total_per_person: 650 },
-  walk_limit: { max_km_per_day: 3 },
+  walk_limit: { max_km_per_day: 3, scope: 'planned_transfers' },
   dietary: { required_tags: [] },
   date_range: { start: null, end: null },
   avoid_tag: { tags: [] },
@@ -798,7 +800,11 @@ const constraintSummary = entry => {
     return parts.join('. ') || 'Time limit set'
   }
   if (entry.kind === 'budget_ceiling') return `Trip total must stay at or below $${params.max_total_per_person ?? 0}`
-  if (entry.kind === 'walk_limit') return `No more than ${params.max_km_per_day ?? 0} km of walking per day`
+  if (entry.kind === 'walk_limit') {
+    const distance = parseWalkingDistance(params.max_km_per_day)
+    if (params.scope !== 'planned_transfers') return `${distance == null ? 'Previous walking limit' : distance + ' km/day'} · Scope needs confirmation`
+    return distance == null ? 'Planned walking limit not available' : `Up to ${distance} km/day of planned walking`
+  }
   if (entry.kind === 'dietary') return (params.required_tags || []).length ? `Meals must support ${(params.required_tags || []).map(tag => tag.replace('_', ' ')).join(', ')}` : 'Dietary requirement set'
   if (entry.kind === 'date_range') return [params.start, params.end].filter(Boolean).length ? `Available from ${params.start || 'any start'} to ${params.end || 'any end'}` : 'Date limit set'
   if (entry.kind === 'avoid_tag') return (params.tags || []).length ? `Avoid ${(params.tags || []).join(', ')}` : 'Avoidance rule set'
@@ -817,14 +823,14 @@ const constraintDraftProblem = draft => {
     return ''
   }
   if (draft?.kind === 'budget_ceiling') return params.max_total_per_person === null || params.max_total_per_person === undefined ? 'Choose a maximum total budget.' : ''
-  if (draft?.kind === 'walk_limit') return params.max_km_per_day === null || params.max_km_per_day === undefined ? 'Choose a daily walking limit.' : ''
+  if (draft?.kind === 'walk_limit') return params.scope !== 'planned_transfers' ? 'Confirm the planned walking scope before saving.' : parseWalkingDistance(params.max_km_per_day) === null ? 'Choose a valid non-negative daily walking limit.' : ''
   if (draft?.kind === 'dietary') return (params.required_tags || []).length ? '' : 'Choose at least one dietary tag.'
   if (draft?.kind === 'date_range') return params.start || params.end ? '' : 'Choose an available date range.'
   if (draft?.kind === 'avoid_tag') return (params.tags || []).length ? '' : 'Choose at least one thing to avoid.'
   return ''
 }
 
-function ConstraintParams({ kind, params, onChange, allowedRange = null }) {
+function ConstraintParams({ kind, params, onChange, allowedRange = null, legacyWalking = false }) {
   const set = (key, value) => onChange({ ...params, [key]: value })
   const minDate = toISODate(allowedRange?.start)
   const maxDate = toISODate(allowedRange?.end)
@@ -839,9 +845,9 @@ function ConstraintParams({ kind, params, onChange, allowedRange = null }) {
   if (kind === 'budget_ceiling') return <div className="constraintParams">
     <label>No more than<input type="number" min="0" value={params.max_total_per_person ?? ''} onChange={e => set('max_total_per_person', Number(e.target.value))}/></label>
   </div>
-  if (kind === 'walk_limit') return <div className="constraintParams">
-    <label>Km per day<input type="number" min="0" step="0.5" value={params.max_km_per_day ?? ''} onChange={e => set('max_km_per_day', Number(e.target.value))}/></label>
-  </div>
+  if (kind === 'walk_limit') return <PlannedWalkingField value={params.max_km_per_day} onChange={value => set('max_km_per_day', value)}
+    requiresReconfirmation={legacyWalking} confirmed={params.scope === 'planned_transfers'}
+    onConfirm={checked => set('scope', checked ? 'planned_transfers' : undefined)}/>
   if (kind === 'dietary') return <div className="constraintParams tagRow">
     {DIET_TAGS.map(tag => <button type="button" key={tag} className={cx('tagChip', (params.required_tags || []).includes(tag) && 'on')} onClick={() => toggle('required_tags', tag)}>{tag.replace('_', ' ')}</button>)}
   </div>
@@ -865,6 +871,7 @@ function blankPreferenceDraft(tripCurrency = 'USD') {
     pace: '',
     interests: [],
     interestSelections: [],
+    places: [],
     budgetConversion: null,
     hardConstraintsConfirmation: '',
   }
@@ -893,6 +900,9 @@ function PreferencesPage() {
   const [picking, setPicking] = useState(false)
   const [draft, setDraft] = useState(null)
   const [customInterestInput, setCustomInterestInput] = useState('')
+  const [placeDraft, setPlaceDraft] = useState({ ...EMPTY_PLACE_DRAFT })
+  const [writePending, setWritePending] = useState(false)
+  const writeRef = useRef(null)
   const [interestCapNotice, setInterestCapNotice] = useState('')
   const [budgetError, setBudgetError] = useState('')
   const [confirmationError, setConfirmationError] = useState('')
@@ -920,6 +930,13 @@ function PreferencesPage() {
   const dirtyPrefFormRef = useRef(false)
   const initialHydratedRef = useRef(false)
   const scopeKeyRef = useRef(scopeKey)
+  const renderedScopeRef = useRef(scopeKey)
+  renderedScopeRef.current = scopeKey
+  const mountedRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false; writeRef.current = null }
+  }, [])
   const prefReqSeqRef = useRef(0)
   const dkReqSeqRef = useRef(0)
 
@@ -948,6 +965,9 @@ function PreferencesPage() {
       setSaveBlockError('')
       setInterestCapNotice('')
       setCustomInterestInput('')
+      setPlaceDraft({ ...EMPTY_PLACE_DRAFT })
+      writeRef.current = null
+      setWritePending(false)
       setConstraints([])
       setConflicts([])
       setDraft(null)
@@ -968,6 +988,7 @@ function PreferencesPage() {
       setPrefLoadState({ status: 'loading', error: '' })
       return undefined
     }
+    if (writeRef.current) return undefined
     const reqSeq = ++prefReqSeqRef.current
     const reqScope = scopeKey
     let cancelled = false
@@ -976,7 +997,7 @@ function PreferencesPage() {
     }
     app.loadMyPreferences()
       .then(data => {
-        if (cancelled || reqScope !== scopeKeyRef.current || reqSeq !== prefReqSeqRef.current) return
+        if (cancelled || writeRef.current || reqScope !== renderedScopeRef.current || reqScope !== scopeKeyRef.current || reqSeq !== prefReqSeqRef.current) return
         setConstraints(data.constraints || [])
         setPrefLoadState({ status: 'ready', error: '' })
         if (dirtyPrefFormRef.current) return
@@ -1006,7 +1027,7 @@ function PreferencesPage() {
         }
       })
       .catch(err => {
-        if (cancelled || reqScope !== scopeKeyRef.current || reqSeq !== prefReqSeqRef.current) return
+        if (cancelled || writeRef.current || reqScope !== renderedScopeRef.current || reqScope !== scopeKeyRef.current || reqSeq !== prefReqSeqRef.current) return
         setPrefLoadState({
           status: 'error',
           error: err?.message || 'Could not load your saved preferences.',
@@ -1080,13 +1101,14 @@ function PreferencesPage() {
     setLockedSliderSpec(null)
   }
 
-  const formLocked = !initialHydrated
+  const formLocked = !initialHydrated || writePending
 
   const handleInviteNavigation = event => {
     // Modified clicks open a separate tab and leave this editor mounted.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    const hasUnsavedChanges = dirtyPrefFormRef.current || Boolean(draft) || Boolean(customInterestInput.trim()) || Boolean(pendingCurrencySwitch)
-    if (hasUnsavedChanges && !window.confirm('You have unsaved preferences or a requirement in progress. Discard these changes and open Invite?')) {
+    const hasUnsavedChanges = dirtyPrefFormRef.current || Boolean(draft) || Boolean(customInterestInput.trim()) || Boolean(pendingCurrencySwitch) || Boolean(placeDraft.id != null || placeDraft.name.trim())
+    if (writeRef.current) { event.preventDefault(); return }
+    if (hasUnsavedChanges && !window.confirm('You have unsaved preferences or a requirement in progress. Discard these changes and leave Preferences?')) {
       event.preventDefault()
     }
   }
@@ -1170,6 +1192,21 @@ function PreferencesPage() {
     setPendingCurrencySwitch(null)
   }
 
+  const beginWrite = () => {
+    if (writeRef.current) return null
+    const token = {}
+    writeRef.current = token
+    // A GET started before a mutation cannot overwrite the resulting snapshot.
+    prefReqSeqRef.current += 1
+    setWritePending(true)
+    return token
+  }
+  const endWrite = token => {
+    if (writeRef.current !== token || !mountedRef.current || scopeKey !== renderedScopeRef.current) return
+    writeRef.current = null
+    setWritePending(false)
+    setPrefReloadNonce(n => n + 1)
+  }
   const startDraft = kind => {
     if (!initialHydratedRef.current) return
     setPicking(false)
@@ -1177,43 +1214,72 @@ function PreferencesPage() {
     setDraft({ kind, params: defaultParams(kind), importance: 'required', original_text: '', visibility: 'planning_only' })
   }
 
+  const editWalking = entry => {
+    setPicking(false)
+    setDraft({ ...entry, params: { ...entry.params }, editingId: entry.id, legacyWalking: entry.params?.scope !== 'planned_transfers' })
+  }
   const commitDraft = async () => {
-    if (!initialHydratedRef.current || !draft) return
+    if (!initialHydratedRef.current || !draft || draft.uncertain) return
     const problem = constraintDraftProblem(draft)
     if (problem) {
       app.notify(problem)
       return
     }
+    const token = beginWrite()
+    if (!token) return
     const actionScope = scopeKey
+    const { kind, importance, original_text, visibility, editingId } = draft
+    const params = kind === 'walk_limit' ? { ...draft.params, max_km_per_day: parseWalkingDistance(draft.params.max_km_per_day) } : draft.params
+    const payload = { kind, params, importance, original_text, visibility }
     try {
-      const result = await app.addConstraint(draft)
-      if (actionScope !== scopeKeyRef.current) return
-      setConstraints(current => [...current, { id: result.id, ...draft }])
+      const result = editingId
+        ? await app.updateConstraint(editingId, { params, importance, visibility })
+        : await app.addConstraint(payload)
+      if (!mountedRef.current || actionScope !== renderedScopeRef.current || actionScope !== scopeKeyRef.current) return
+      setConstraints(current => editingId
+        ? current.map(entry => entry.id === editingId ? { ...entry, params, importance, visibility } : entry)
+        : [...current, { id: result.id, ...payload }])
       setConflicts(result.conflicts || [])
       setDraft(null)
       setConfirmationError('')
       setSaveBlockError('')
       app.notify(result.conflicts?.length ? 'Saved — it clashes with parts of the plan' : 'Saved')
-    } catch { /* the provider already surfaced it */ }
+    } catch (error) {
+      if (!mountedRef.current || actionScope !== renderedScopeRef.current) return
+      if (!error?.status || error.status >= 500) {
+        setDraft(current => current ? { ...current, uncertain: true } : current)
+        setSaveBlockError('Could not confirm the requirement write. Check your saved requirements after they reload. Cancel this editor before retrying.')
+      } else setSaveBlockError('Could not save the requirement. Review your entries and try again.')
+    } finally { endWrite(token) }
   }
 
   const drop = async id => {
     if (!initialHydratedRef.current) return
+    const token = beginWrite()
+    if (!token) return
     const actionScope = scopeKey
     try {
       await app.deleteConstraint(id)
-      if (actionScope !== scopeKeyRef.current) return
+      if (!mountedRef.current || actionScope !== renderedScopeRef.current || actionScope !== scopeKeyRef.current) return
       setConstraints(current => current.filter(entry => entry.id !== id))
       setConflicts(current => current.filter(entry => entry.constraint_id !== id))
-    } catch { /* handled upstream */ }
+    } catch { /* handled upstream */ } finally { endWrite(token) }
   }
 
   const save = async () => {
-    if (!currentTrip || !initialHydratedRef.current) return
+    if (!currentTrip || !initialHydratedRef.current || writeRef.current) return
     setBudgetError('')
     setConfirmationError('')
     setSaveBlockError('')
 
+    if (placeDraft.id != null || placeDraft.name.trim()) {
+      setSaveBlockError('Add or finish editing your place, or clear the entry before saving.')
+      return
+    }
+    if ((form.places || []).some(place => !['required', 'preferred'].includes(place.intent))) {
+      setSaveBlockError('A saved place has an unknown priority. Edit or remove it before saving.')
+      return
+    }
     const blocker = preferenceSaveBlocker({
       prefLoadStatus: prefLoadState.status,
       pendingCurrencySwitch,
@@ -1241,6 +1307,8 @@ function PreferencesPage() {
       return
     }
 
+    const token = beginWrite()
+    if (!token) return
     const saveScope = scopeKey
     const saveTripId = currentTrip.id
     const savedVisibility = form.budgetVisibility
@@ -1253,15 +1321,26 @@ function PreferencesPage() {
         toISODate,
       }))
       // FE-02: Fence async post-save state & navigation to the originating Trip + Membership scope.
-      if (saveScope !== scopeKeyRef.current) return
+      if (!mountedRef.current || saveScope !== renderedScopeRef.current || saveScope !== scopeKeyRef.current) return
       dirtyPrefFormRef.current = false
       app.submitPreferencesFor(saveTripId)
       app.notify(preferenceSavedNotice(savedVisibility))
       navigate(tripHref(saveTripId, 'plan'), { replace: true })
-    } catch { /* handled upstream */ }
+    } catch (error) {
+      if (!mountedRef.current || saveScope !== renderedScopeRef.current || saveScope !== scopeKeyRef.current) return
+      const code = error?.body?.detail?.code
+      const placeErrors = {
+        invalid_place_request: 'Check your requested places.',
+        invalid_place_request_name: 'Check the name of each requested place.',
+        invalid_place_request_intent: 'Check the priority of each requested place.',
+        invalid_place_request_authorization: 'Review external planning permissions for your places.',
+        too_many_place_requests: 'Choose up to 6 places.',
+      }
+      setSaveBlockError(Object.hasOwn(placeErrors, code) ? placeErrors[code] + ' Your edits are still here.' : 'Could not confirm your preferences were saved. Your edits are still here. Review and retry.')
+    } finally { endWrite(token) }
   }
 
-  if (!currentTrip) return <TripShell />
+  if (!currentTrip || scopeKeyRef.current !== scopeKey) return <TripShell />
 
   const catalog = dk?.experience_catalog
   const catalogItems = Array.isArray(catalog?.items) ? catalog.items : []
@@ -1289,7 +1368,7 @@ function PreferencesPage() {
     Boolean(draft) ||
     picking
 
-  return <TripShell>
+  return <TripShell onBeforeNavigate={handleInviteNavigation}>
     <div className={cx('preferenceWrap', 'editorialForm', 'pe2Wrap')}>
       <div className="pageHeading">
         <div>
@@ -1415,12 +1494,13 @@ function PreferencesPage() {
           <div className="pe2CustomRow">
             <label className="pe2CustomLabel">
               <span>Add a custom interest (optional)</span>
+              <small className="pe2MutedNote">Add one experience at a time. Interests guide the itinerary; they do not guarantee a specific stop.</small>
               <div className="pe2CustomInputGroup">
                 <input
                   type="text"
                   maxLength={60}
                   value={customInterestInput}
-                  placeholder="e.g. Specialty coffee, indie bookstores"
+                  placeholder="e.g. Specialty coffee"
                   onChange={e => {
                     setInterestCapNotice('')
                     setCustomInterestInput(e.target.value)
@@ -1442,7 +1522,19 @@ function PreferencesPage() {
             </label>
           </div>
           {interestCapNotice && <p className="needsHint" role="status">{interestCapNotice}</p>}
+          {selections.length > 0 && <details className="travelIntentDisclosure">
+            <summary>Allow external AI to use selected interests (optional)</summary>
+            <p className="pe2MutedNote">Selected interests are used in Cadensy planning. You can also allow a de-identified summary of each interest to be processed by the external AI model. This does not grant group visibility or external place research permission.</p>
+            {selections.map((item, index) => <label key={index}>
+              <input type="checkbox" checked={item.model_disclosure === true} onChange={event => applySelections(selections.map((selection, i) => i === index ? { ...selection, model_disclosure: event.target.checked } : selection))}/>
+              {item.label}
+            </label>)}
+          </details>}
         </div>
+
+        <RequestedPlacesSection places={form.places || []} draft={placeDraft}
+          onChange={places => set('places', places)} onDraftChange={value => { if (value.id != null || value.name.trim()) dirtyPrefFormRef.current = true; setPlaceDraft(value); setSaveBlockError('') }}
+          disabled={formLocked}/>
 
         {/* 3. Your travel pace */}
         <div className="wide pe2Section" data-section="pace">
@@ -1820,7 +1912,7 @@ function PreferencesPage() {
                 checked={form.hardConstraintsConfirmation === 'none'}
                 onChange={() => { setConfirmationError(''); set('hardConstraintsConfirmation', 'none') }}
               />
-              <span><strong>No additional requirements</strong><small>I have no extra hard constraints beyond my dates and budget above.</small></span>
+              <span><strong>No additional requirements</strong><small>I have no extra hard constraints beyond my requested places, dates and budget above.</small></span>
             </label>
             <label>
               <input
@@ -1839,22 +1931,23 @@ function PreferencesPage() {
 
           {showNeedsPanel && <div className="needsPanel">
             <label>Additional non-negotiable requirements</label>
-            <p className="needsHint">Only these structured selections are checked against the plan. Dates and budget are already captured above.</p>
-            {constraints.map(entry => <div className="needRow savedNeed" key={entry.id}>
+            <p className="needsHint">Add other personal requirements here. Requested places, dates and budget are already captured above.</p>
+            {constraints.map(entry => <div className={cx('needRow', 'savedNeed', entry.kind === 'walk_limit' && 'travelWalkingRow')} key={entry.id}>
               <div><strong>{labelFor(entry.kind)}</strong><small>{constraintSummary(entry)}</small><small className="needVisibility">Visible to: {visibilityLabel(entry.visibility)}</small></div>
               <Badge tone={entry.importance === 'required' ? 'orange' : 'blue'}>{entry.importance}</Badge>
-              <button type="button" className="needRemove" aria-label="Remove" onClick={() => drop(entry.id)}>×</button>
+              {entry.kind === 'walk_limit' && <button type="button" className="btn btnSecondary" disabled={Boolean(draft)} onClick={() => editWalking(entry)}>{entry.params?.scope === 'planned_transfers' ? 'Edit walking limit' : 'Review walking scope'}</button>}
+              <button type="button" className="needRemove" aria-label="Remove" disabled={Boolean(draft)} onClick={() => drop(entry.id)}>×</button>
             </div>)}
 
             {draft && <div className="needDraft">
               <strong>{labelFor(draft.kind)}</strong>
-              <ConstraintParams kind={draft.kind} params={draft.params} allowedRange={tripRange} onChange={params => setDraft(current => ({ ...current, params }))}/>
-              <label>In your own words
+              <ConstraintParams kind={draft.kind} params={draft.params} allowedRange={tripRange} legacyWalking={draft.legacyWalking} onChange={params => setDraft(current => ({ ...current, params }))}/>
+              {!draft.editingId && <label>In your own words
                 <input value={draft.original_text} placeholder="Optional" onChange={e => setDraft(current => ({ ...current, original_text: e.target.value }))}/>
-              </label>
+              </label>}
               <CustomSelect label="How strict is this?" value={draft.importance} onChange={value => setDraft(current => ({ ...current, importance: value }))} options={[{ value: 'required', label: 'Not negotiable' }, { value: 'flexible', label: 'Prefer, but flexible' }]}/>
               <CustomSelect label="Who can see this?" value={draft.visibility} onChange={value => setDraft(current => ({ ...current, visibility: value }))} options={PREFERENCE_VISIBILITY_OPTIONS}/>
-              <div className="needDraftActions"><Button disabled={Boolean(constraintDraftProblem(draft))} onClick={commitDraft}>Add</Button><Button ghost onClick={() => setDraft(null)}>Cancel</Button></div>
+              <div className="needDraftActions"><Button disabled={Boolean(draft.uncertain || constraintDraftProblem(draft))} onClick={commitDraft}>{draft.editingId ? 'Update' : 'Add'}</Button><Button ghost onClick={() => setDraft(null)}>Cancel</Button></div>
             </div>}
 
             {picking && !draft && <div className="needPicker">

@@ -4,13 +4,15 @@ import { createIdempotencyKey } from './plan-feature/directEditContract.js'
 const ACTIVE = new Set(['queued', 'running', 'publishing'])
 export const generationIsActive = run => Boolean(run && ACTIVE.has(run.state))
 export const generationPhaseText = Object.freeze({
-  preparing: 'Preparing the planning run',
-  researching: 'Researching places and travel facts',
-  planning: 'Planning the itinerary',
-  optimizing: 'Optimizing the schedule',
-  checking: 'Checking the itinerary',
-  refining: 'Refining the itinerary',
-  finalizing: 'Finalizing the itinerary',
+  preparing: 'Getting ready to plan',
+  researching: 'Finding places and travel information',
+  planning: 'Planning your days',
+  optimizing: 'Working on your schedule',
+  checking: 'Reviewing your itinerary',
+  refining: 'Refining your itinerary',
+  // Legacy running/finalizing can mean an attempted outcome without a draft.
+  // Only the authoritative publishing state promises Workspace preparation.
+  finalizing: 'Working on your itinerary',
 })
 
 export function acceptGenerationResponse(previous, incoming) {

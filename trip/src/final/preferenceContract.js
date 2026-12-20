@@ -1,5 +1,6 @@
 /** Pure frontend contract helpers for Preference Experience V2 (Slices 1 & 2). */
 
+import { hydratePlaceRequests, serializePlaceRequests } from './travelIntentPresentation.js'
 import { budgetErrorMessage, parseBudgetInput, parseOptionalBudget, preferenceBudgetError } from './preferenceBudget.js'
 
 export const SUPPORTED_BUDGET_CURRENCIES = ['USD', 'CAD', 'CNY', 'EUR', 'GBP', 'JPY']
@@ -482,6 +483,7 @@ export function hydratePreferenceForm({
       pace: '',
       interests: [],
       interestSelections: [],
+      places: [],
       budgetConversion: null,
       hardConstraintsConfirmation: '',
     }
@@ -500,7 +502,8 @@ export function hydratePreferenceForm({
     budgetVisibility: normalizeVisibility(preference.budget_visibility),
     pace: preference.travel_style || '',
     interests: selections.map(item => item.label),
-    interestSelections: selections,
+    interestSelections: selections.map(item => ({ ...item, model_disclosure: item.model_disclosure === true })),
+    places: hydratePlaceRequests(preference),
     budgetConversion: preference.budget_conversion || null,
     hardConstraintsConfirmation:
       preference.hard_constraints_confirmation === 'none' ||
@@ -546,7 +549,8 @@ export function buildPreferenceSavePayload({
     budget_visibility: normalizeVisibility(form.budgetVisibility),
     travel_style: form.pace ? String(form.pace).trim() || null : null,
     top_interests: selections.map(item => item.label),
-    interest_selections: selections,
+    interest_selections: selections.map(item => ({ ...item, model_disclosure: item.model_disclosure === true })),
+    ...(Array.isArray(form.places) ? { place_requests: serializePlaceRequests(form.places) } : {}),
     hard_constraints_confirmation: form.hardConstraintsConfirmation || null,
   }
 }
