@@ -12,6 +12,13 @@ walking semantics need an Owner decision. No constraint was weakened,
 no defaults changed and no new live authorization was consumed. Stop for
 Architect review, not an automatic H.3.2 or H.3.3 continuation.
 
+## Historical handoff · PA-05H.2-Live Stage B
+
+The [Product Validation Report](tasks/pa05h2-live-stage-b-product-validation.md)
+records the consumed one-shot authorization. Chicago and Lisbon were blocked;
+Paris published provisionally. The [readiness record](tasks/pa05h2-live-stage-b-readiness.md)
+preserves the reviewed manifest and execution boundary. No live rerun is authorized.
+
 ## Prior handoff · PA-05H.1-BE
 
 Initial Workspace admission is implemented for Architect review. The

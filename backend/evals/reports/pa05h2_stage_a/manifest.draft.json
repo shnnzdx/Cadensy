@@ -1,0 +1,186 @@
+{
+  "phase": "PA-05H.2-Live Stage A",
+  "authorization": "NOT_AUTHORIZABLE",
+  "execution_sha": "f48f5e48c636470e30a846d5aa257d44bfd5874a",
+  "runtime": {
+    "proposed_selector": "next",
+    "observed_local_selector": "legacy",
+    "model": "deepseek-flash",
+    "thinking": "disabled",
+    "temperature": 0.2,
+    "max_output_tokens": 2048,
+    "model_timeout_seconds": 45,
+    "planner_deadline_seconds": 120,
+    "sdk_retries": 0,
+    "providers": [
+      "DeepSeek model",
+      "DeepSeek Search",
+      "DeepSeek Fetch",
+      "Geoapify Geocoding",
+      "Geoapify Places",
+      "Geoapify Details",
+      "Geoapify Routing"
+    ],
+    "verified_local_composition": {
+      "scoped_selector": "next",
+      "deepseek_model_matches": true,
+      "thinking_disabled": true,
+      "temperature": 0.2,
+      "max_output_tokens": 2048,
+      "timeout_seconds": 45,
+      "sdk_retries": 0,
+      "geoapify_places_enabled": false,
+      "geoapify_routing_enabled": false,
+      "deepseek_search_enabled": true,
+      "deepseek_fetch_enabled": true
+    }
+  },
+  "scenarios": [
+    {
+      "city": "Chicago",
+      "dates": [
+        "2027-05-15",
+        "2027-05-16"
+      ],
+      "participants": 2,
+      "currency": "USD",
+      "organizer_interests": [
+        "Architecture",
+        "History",
+        "Museums — The Art Institute of Chicago"
+      ],
+      "member_interests": [
+        "Architecture",
+        "Culture",
+        "Chicago Architecture Center"
+      ],
+      "pace": "Balanced",
+      "maximum_budget_per_person": 240,
+      "member_private_walk_constraint": "synthetic, planning only; value omitted"
+    },
+    {
+      "city": "Lisbon",
+      "dates": [
+        "2027-06-12",
+        "2027-06-13"
+      ],
+      "participants": 1,
+      "currency": "EUR",
+      "organizer_interests": [
+        "Local culture",
+        "Food and cafes",
+        "Scenic viewpoints and neighborhoods"
+      ],
+      "pace": "Relaxed",
+      "maximum_budget_per_person": null
+    },
+    {
+      "city": "Paris",
+      "dates": [
+        "2027-07-10",
+        "2027-07-11"
+      ],
+      "participants": 2,
+      "currency": "EUR",
+      "organizer_interests": [
+        "Art",
+        "Museums",
+        "Architecture"
+      ],
+      "member_interests": [
+        "Neighborhoods",
+        "Photography",
+        "Cafes and food"
+      ],
+      "pace": "Balanced",
+      "ideal_budget_per_person": 300
+    }
+  ],
+  "limits": {
+    "per_city": {
+      "model": 12,
+      "geocoding": 4,
+      "places": 10,
+      "details": 4,
+      "routing": 12,
+      "search": 5,
+      "fetch": 5
+    },
+    "aggregate": {
+      "model": 36,
+      "geocoding": 12,
+      "places": 30,
+      "details": 12,
+      "routing": 36,
+      "search": 15,
+      "fetch": 15
+    },
+    "generations": 3,
+    "generations_per_city": 1,
+    "model_usd": 0.2,
+    "non_model_attempts": 120,
+    "automatic_scenario_retries": 0,
+    "paid_refreshes": 0,
+    "paid_presentation_requests": 0
+  },
+  "pricing": {
+    "checked": "2026-12-20",
+    "deepseek_peak_usd_per_million": {
+      "cache_hit": 0.006,
+      "cache_miss": 0.3,
+      "output": 1.2
+    },
+    "deepseek_search_fetch_usd_per_attempt_reservation": 0.00075,
+    "search_fetch_max_usd": 0.0225,
+    "deepseek_source": "https://api-docs.deepseek.com/quick_start/pricing/?hl=en-GB",
+    "geoapify_source": "https://www.geoapify.com/pricing-details/",
+    "geoapify_routing_source": "https://apidocs.geoapify.com/docs/routing/routing/",
+    "geoapify_account_plan_and_credits": "Owner confirmed sufficient quota; exact accounting not required",
+    "geoapify_max_usd": "Not required by Owner for launch"
+  },
+  "credential_presence": {
+    "deepseek": true,
+    "geoapify": false
+  },
+  "safeguards": {
+    "implementation": "backend/evals/planner/pa05h2_stage_a.py",
+    "transport": "in-memory only",
+    "privacy": "synthetic canary scan before dispatch",
+    "egress": "endpoint allowlist; browser Python loopback only",
+    "cost": "peak cache-miss reservation from serialized bytes plus overhead and full output; retained on all outcomes",
+    "marker": "exclusive create in temporary tests only; no live marker created",
+    "live_product_enforcement": "NOT_VERIFIED"
+  },
+  "evidence_directory": "backend/evals/reports/pa05h2_stage_a/",
+  "stage_b": "Requires separate Owner authorization of an enforceable frozen manifest hash. This draft hash grants no authorization.",
+  "blockers": [
+    "Geoapify credential absent in current local configuration; Next composition has no Geoapify places or routing provider."
+  ],
+  "test_overlay_sha256": {
+    "backend/evals/planner/pa05h2_stage_a.py": "c091c8c8773dbea896f59424fcc69981f2c7a3a7fb276f2d059e4358c781e56e",
+    "backend/tests/test_pa05h2_stage_a.py": "9f83a819a0bf15a32ffcf2d2bf6334211c276e5194d2a3389a60ef91c102819b",
+    "frontend/tests/pa05h2-stage-a-local.ps1": "e09b05f4ddbc0365be90f9f6e34202e274f9e7296c9a9be50c7e37eb0f19a907",
+    "frontend/tests/pa05h2-stage-a-runtime.py": "d901257c8766ab25bedf13124ef36a71191da3b826aa3ea26c4d4d1ef241cb70",
+    "frontend/tests/pa05h2-stage-a-scenarios.mjs": "b3052c856116c3e94a2c741f080d6d2918e0d20e028a1b697e8203ac88b8fc02",
+    "frontend/tests/pa05h2-controlled-runtime.py": "1d030eeadddd7605540bb363a593004ba267a77d73f9e6a8f03af9f6b36eb029",
+    "frontend/tests/pa05h2-product-acceptance.mjs": "d934a6373ea86d823f1fcaec57869af6587e1f9b5faa75291dd1e0919dcd882c"
+  },
+  "owner_decision": {
+    "provider_quota": "Owner confirmed sufficient quota",
+    "exact_provider_cost_estimation_required": false,
+    "exact_geoapify_credit_accounting_required": false,
+    "automatic_reruns_authorized": false,
+    "stage_b_authorized": false
+  },
+  "paris_diagnosis": {
+    "classification": "fixture limitation",
+    "baseline": "four retrieved, all rejected below_relevance_threshold; scripted model referenced unavailable places",
+    "control": "synthetic fixture tags aligned to the scenario produced four shortlisted places and a published workspace",
+    "product_defect_observed": false,
+    "evidence": [
+      "paris-runtime-trace.jsonl",
+      "paris-fixture-control-trace.jsonl"
+    ]
+  },
+  "earlier_unsplash_disclosure": "Earlier unguarded browser runs did not measure possible Unsplash cover requests or charges. Guarded runs disabled cover keys and blocked non-loopback Python egress."
+}

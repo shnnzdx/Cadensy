@@ -1,0 +1,131 @@
+{
+  "plan_id": "28a9ceda2bc6439290ceae72ce33627a",
+  "itinerary_revision": 27,
+  "workspace_revision": 7,
+  "time_cards": [
+    {
+      "id": "234e266036da48f28b06903a0839cadc",
+      "day_date": "2027-07-10",
+      "position_key": "Zz",
+      "time_value": 12
+    },
+    {
+      "id": "64f3d6bbee28467396c354a0b9671dd5",
+      "day_date": "2027-07-10",
+      "position_key": "a0",
+      "time_value": 10
+    },
+    {
+      "id": "8b97b6e9ac2848ad9cc8cd3934098000",
+      "day_date": "2027-07-10",
+      "position_key": "a2",
+      "time_value": 15
+    },
+    {
+      "id": "9b8b8ea8240347c7a8409b29414be90f",
+      "day_date": "2027-07-11",
+      "position_key": "a0",
+      "time_value": 9
+    }
+  ],
+  "activity_cards": [
+    {
+      "id": "80b901455668430b89ac598eaf9cf3c8",
+      "day_date": "2027-07-10",
+      "position_key": "Zz"
+    },
+    {
+      "id": "ad803f685132489ba15f2911526faa96",
+      "day_date": "2027-07-10",
+      "position_key": "a0"
+    },
+    {
+      "id": "4945049d638243d0a3121a02df64dcb8",
+      "day_date": "2027-07-11",
+      "position_key": "a0"
+    },
+    {
+      "id": "16ef412bffc445d2a1855f1e95911d6a",
+      "day_date": "2027-07-11",
+      "position_key": "a1"
+    }
+  ],
+  "projection": [
+    {
+      "activity_card_id": "80b901455668430b89ac598eaf9cf3c8",
+      "evidence": {
+        "duration": {
+          "minutes": 60,
+          "source": "model_estimate"
+        },
+        "price": {
+          "state": "unverified",
+          "currency": "USD"
+        },
+        "opening_hours": {
+          "state": "verified_open"
+        },
+        "incoming_route": {
+          "state": "none"
+        }
+      }
+    },
+    {
+      "activity_card_id": "ad803f685132489ba15f2911526faa96",
+      "evidence": {
+        "duration": {
+          "minutes": 60,
+          "source": "unknown"
+        },
+        "price": {
+          "state": "unverified",
+          "currency": "USD"
+        },
+        "opening_hours": {
+          "state": "verified_open"
+        },
+        "incoming_route": {
+          "state": "unverified"
+        }
+      }
+    },
+    {
+      "activity_card_id": "4945049d638243d0a3121a02df64dcb8",
+      "evidence": {
+        "duration": {
+          "minutes": 60,
+          "source": "model_estimate"
+        },
+        "price": {
+          "state": "unverified",
+          "currency": "USD"
+        },
+        "opening_hours": {
+          "state": "verified_open"
+        },
+        "incoming_route": {
+          "state": "none"
+        }
+      }
+    },
+    {
+      "activity_card_id": "16ef412bffc445d2a1855f1e95911d6a",
+      "evidence": {
+        "duration": {
+          "minutes": 60,
+          "source": "unknown"
+        },
+        "price": {
+          "state": "unverified",
+          "currency": "USD"
+        },
+        "opening_hours": {
+          "state": "unverified"
+        },
+        "incoming_route": {
+          "state": "invalidated"
+        }
+      }
+    }
+  ]
+}

@@ -29,7 +29,11 @@ class LocalPlaces:
             address="3 Fixture Square", latitude=places[0].latitude + 0.001))
         places.append(replace(places[0], place_id="d", name="Fixture 3",
             address="4 Fixture Square", latitude=places[0].latitude + 0.002))
-        return tuple(replace(p, destination=destination, tags=("culture",), category="museum",
+        tags = ("culture",)
+        if destination == "Paris" and os.environ.get("CADENSY_STAGE_A_PARIS_FIXTURE_CONTROL") == "1":
+            # Synthetic diagnostic control only. No real destination facts are asserted.
+            tags = ("culture", "art", "museums", "architecture", "neighborhoods", "photography", "cafes", "food")
+        return tuple(replace(p, destination=destination, tags=tags, category="museum",
             duration_min=None, duration_type="self_paced", opens_hour=0, closes_hour=24,
             opening_hours_text=None, price_per_person=None if destination == "Chicago" else p.price_per_person)
             for p in places)
