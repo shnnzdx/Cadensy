@@ -21,7 +21,10 @@ import { wechatShareTemplate, writeClipboard } from './inviteShare.js'
 import { clearInviteJoinResume, inviteJoinResumeMatches, markInviteJoinResume } from './inviteJoinResume.js'
 import { budgetErrorMessage, parseBudgetInput, preferenceBudgetError } from './preferenceBudget.js'
 import { ExperienceIcon } from './ExperienceIcon.jsx'
+import TripSetupSummary from './TripSetupSummary.jsx'
+import { emptyTripSetup, validateTripSetup, tripSetupPayload, tripCreationMayHaveSucceeded } from './tripSetupContract.js'
 import {
+  SUPPORTED_BUDGET_CURRENCIES,
   ADDITIONAL_CONSTRAINT_KINDS,
   ALL_CONSTRAINT_KINDS,
   GENERAL_INTEREST_OPTIONS,
@@ -53,8 +56,6 @@ import { membershipAdoptionForRouteTrip, selectDisplayedTrip } from './route-tri
 const dayKey = date => date ? `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}` : ''
 const sameDay = (a, b) => a && b && dayKey(a) === dayKey(b)
 const isBefore = (a, b) => a.getTime() < b.getTime()
-const isWithin = (day, range) => range.start && range.end && !isBefore(day, range.start) && !isBefore(range.end, day)
-const nightsBetween = range => range.start && range.end ? Math.max(0, Math.round((range.end - range.start) / 86400000)) : 0
 const formatShortDate = date => date ? date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Select'
 const formatDateRange = range => {
   if (!range.start || !range.end) return 'Select dates'
@@ -136,46 +137,11 @@ function useCurrentTrip() {
   })
 }
 
-const todayAtMidnight = () => {
-  const now = new Date()
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate())
-}
-const calendarMonth = (anchor, offset) => {
-  const date = new Date(anchor.getFullYear(), anchor.getMonth() + offset, 1)
-  return { key: `${date.getFullYear()}-${date.getMonth()}`, label: date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }), year: date.getFullYear(), month: date.getMonth() }
-}
 const eachDay = range => {
   if (!range.start || !range.end) return []
   const days = []
   for (let day = new Date(range.start); !isBefore(range.end, day); day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)) days.push(day)
   return days
-}
-
-function DateRangePicker({ value, onChange, allowedRange = null, minDate = todayAtMidnight(), maxDate = null, required = false, label = 'Trip dates' }) {
-  const [monthOffset, setMonthOffset] = useState(0)
-  const resolvedMinDate = allowedRange?.start || minDate
-  const resolvedMaxDate = allowedRange?.end || maxDate
-  const calendarMonths = [calendarMonth(resolvedMinDate, monthOffset), calendarMonth(resolvedMinDate, monthOffset + 1)]
-  const unavailable = day => isBefore(day, resolvedMinDate) || (resolvedMaxDate && isBefore(resolvedMaxDate, day))
-  const chooseDay = day => {
-    if (unavailable(day)) return
-    if (!value.start || value.end) return onChange({ start: day, end: null })
-    if (isBefore(day, value.start)) return onChange({ start: day, end: null })
-    onChange({ start: value.start, end: day })
-  }
-  return <div className="rangeCalendar">
-    <div className="rangeCalendarSummary"><div><span>{label}</span><strong>{formatDateRange(value)}</strong></div><small>{value.start && value.end ? `${nightsBetween(value)} nights` : 'Choose a start and end date'}</small></div>
-    {required && <div className="requiredDateLabels"><span>Start date · Required</span><span>End date · Required</span></div>}
-    <div className="calendarNav"><button type="button" disabled={monthOffset === 0} onClick={() => setMonthOffset(current => Math.max(0, current - 1))}>← Previous</button><button type="button" onClick={() => setMonthOffset(current => current + 1)}>Next →</button></div>
-    <div className="calendarMonths">{calendarMonths.map(month => {
-      const first = new Date(month.year, month.month, 1).getDay()
-      const count = new Date(month.year, month.month + 1, 0).getDate()
-      return <section className="calendarMonth" key={month.key}><h3>{month.label}</h3><div className="weekdayRow">{['S','M','T','W','T','F','S'].map((d,i) => <span key={`${d}-${i}`}>{d}</span>)}</div><div className="calendarGrid">
-        {Array.from({ length: first }, (_, i) => <span className="calendarBlank" key={`b-${i}`}/>) }
-        {Array.from({ length: count }, (_, i) => { const day = new Date(month.year, month.month, i + 1); const disabled = unavailable(day); return <button type="button" key={dayKey(day)} disabled={disabled} className={cx(disabled && 'disabledDay', sameDay(day,value.start) && 'rangeStart', sameDay(day,value.end) && 'rangeEnd', isWithin(day,value) && 'inRange')} onClick={() => chooseDay(day)}>{i + 1}</button> })}
-      </div></section>
-    })}</div>
-  </div>
 }
 
 function AvailabilityPicker({ tripRange, value, onChange, readOnly = false }) {
@@ -915,11 +881,11 @@ function PreferencesPage() {
   })
 
   const scopeKey = `${currentTrip?.id || ''}:${app.membershipId || ''}:${app.currentUser?.id || ''}`
-  const tripCurrency = String(currentTrip?.currency || 'USD').trim().toUpperCase() || 'USD'
+  const initialTripCurrency = String(currentTrip?.currency || 'USD').trim().toUpperCase() || 'USD'
 
   // Separated state buckets (Task 2L / FE-02):
   // 1. Local Preference Draft (isolated per Trip + Membership; never leaks previous trip)
-  const [form, setForm] = useState(() => blankPreferenceDraft(tripCurrency))
+  const [form, setForm] = useState(() => blankPreferenceDraft(initialTripCurrency))
   const [availabilityMode, setAvailabilityMode] = useState('full')
   const [constraints, setConstraints] = useState([])
   const [conflicts, setConflicts] = useState([])
@@ -945,6 +911,10 @@ function PreferencesPage() {
     data: null,
     requestedCurrency: null,
   })
+  const knownTripCurrency = knowledgeState.data?.trip_id === currentTrip?.id
+    ? knowledgeState.data?.trip_currency
+    : currentTrip?.setupCurrency
+  const tripCurrency = String(knownTripCurrency || initialTripCurrency).trim().toUpperCase() || 'USD'
 
   const dirtyPrefFormRef = useRef(false)
   const initialHydratedRef = useRef(false)
@@ -1314,11 +1284,18 @@ function PreferencesPage() {
       <div className="pageHeading">
         <div>
           <span className="eyebrow">{currentTrip.name || 'My preferences'}</span>
-          <h1>Share only what matters.</h1>
+          <h1>My preferences</h1>
+          <p>Share your own choices for this trip.</p>
           {joinNotice && <p>{joinNotice}</p>}
         </div>
       </div>
 
+      <TripSetupSummary
+        trip={currentTrip}
+        currency={knownTripCurrency}
+        organizer={app.currentUser?.role === 'organizer'}
+        inviteHref={tripHref(currentTrip.id, 'invite')}
+      />
       {prefLoadState.status === 'error' && (
         <div className="pe2RetryBanner" role="alert">
           <div>
@@ -1988,49 +1965,78 @@ function AccountPage({ section = 'profile' }) {
 function CreateTrip() {
   const navigate = useNavigate()
   const app = useTripApp()
-  const [dateRange, setDateRange] = useState({ start: null, end: null })
-  const [form, setForm] = useState({ name: '', destination: '', theme: '', groupSize: '', currency: 'USD', budget: '', assumptions: '', deadline: '' })
-  const set = (key, value) => setForm(current => ({ ...current, [key]: value }))
-  const canCreate = form.name.trim() && form.destination.trim() && dateRange.start && dateRange.end
+  const [form, setForm] = useState(emptyTripSetup)
+  const [errors, setErrors] = useState({})
+  const [requestError, setRequestError] = useState('')
+  const [uncertain, setUncertain] = useState(false)
   const [creating, setCreating] = useState(false)
-  const createTrip = async () => {
-    if (creating) return
+  const inFlight = useRef(false)
+  const formRef = useRef(null)
+
+  const set = (key, value) => {
+    setForm(current => ({ ...current, [key]: value }))
+    setErrors(current => ({ ...current, [key]: undefined }))
+    setRequestError('')
+  }
+  const submit = async event => {
+    event.preventDefault()
+    if (inFlight.current || uncertain) return
+    const nextErrors = validateTripSetup(form)
+    setErrors(nextErrors)
+    const first = Object.keys(nextErrors)[0]
+    if (first) {
+      formRef.current?.elements.namedItem(first)?.focus()
+      return
+    }
+    inFlight.current = true
     setCreating(true)
+    setRequestError('')
     try {
-      // Backend currently expects only these fields. It does not store theme or assumptions yet, so do not send them.
-      // Avoid implying that unused fields will affect anything.
-      const created = await app.createTrip({
-        name: form.name.trim(),
-        destination: form.destination.trim(),
-        preferred_start_date: toISODate(dateRange.start),
-        preferred_end_date: toISODate(dateRange.end),
-        expected_group_size: Number(form.groupSize) || 1,
-        currency: form.currency,
-      })
+      const created = await app.createTrip(tripSetupPayload(form))
       app.setInviteCopied(false)
-      app.notify('Trip created')
-      navigate(tripHref(created.id, 'invite'))
-    } catch {
-      /* provider already surfaced it */
+      app.notify('Trip created. Add your preferences next.')
+      navigate(tripHref(created.id, 'preferences'), { replace: true })
+    } catch (error) {
+      const unknown = tripCreationMayHaveSucceeded(error)
+      setUncertain(unknown)
+      setRequestError(unknown
+        ? 'We could not confirm whether your trip was created. Check My Trips before creating it again.'
+        : error?.message || 'Could not create the trip. Please try again.')
     } finally {
+      inFlight.current = false
       setCreating(false)
     }
   }
-  return <div className="simplePage createPage"><header className="editorialNav glassTop"><Logo/><nav><Link to={workspaceHomeHref()}>MY TRIPS</Link><Link className="active" to={workspaceCreateHref()}>NEW TRIP</Link></nav><div className="editorialActions"><ProfileMenu/></div></header><main className="createEditorial">
-    <section className="createHero"><div><span className="roleChip">Organizer</span><h1>Create the trip frame.</h1><p>Set the destination, date window, group size, and shared assumptions. Guests add their preferences after joining.</p></div><div className="createHeroPhoto"><Badge tone="blue">New trip</Badge></div></section>
-    <section className="preferenceCard createGrid createFlow">
-      <div className="formChapter wide"><span>01</span><h2>Where and why</h2></div>
-      <label>Trip name <span className="requiredMark">· Required</span><input required value={form.name} placeholder="e.g. Summer city weekend" onChange={e => set('name', e.target.value)}/></label><label>Destination <span className="requiredMark">· Required</span><input required value={form.destination} placeholder="e.g. Chicago, Illinois" onChange={e => set('destination', e.target.value)}/></label>
-      <label>Trip theme<input value={form.theme} placeholder="e.g. Birthday weekend" onChange={e => set('theme', e.target.value)}/></label><label>Expected group size<input inputMode="numeric" pattern="[0-9]*" value={form.groupSize} placeholder="6" onChange={e => set('groupSize', e.target.value.replace(/[^0-9]/g, ''))}/></label>
-      <div className="formChapter wide"><span>02</span><h2>Date window</h2></div>
-      <div className="wide dateField"><DateRangePicker required value={dateRange} onChange={setDateRange}/></div>
-      <div className="formChapter wide"><span>03</span><h2>Budget and assumptions</h2></div>
-      <label>Currency<select value={form.currency} onChange={e => set('currency', e.target.value)}><option>USD</option><option>CAD</option><option>CNY</option><option>EUR</option></select></label><label>Approximate budget<input value={form.budget} placeholder="e.g. $600 per person" onChange={e => set('budget', e.target.value)}/></label>
-      <label className="wide">Shared trip assumptions<textarea rows="4" value={form.assumptions} placeholder="e.g. Relaxed pace, central stay, shared dinners." onChange={e => set('assumptions', e.target.value)}/></label>
-      <label className="wide">Preferences deadline<input value={form.deadline} placeholder="e.g. Friday, August 7 at 6:00 PM" onChange={e => set('deadline', e.target.value)}/></label>
-      <div className="formFooter wide"><span>Guests will choose dates and styles from this frame.</span><Button disabled={!canCreate || creating} onClick={createTrip}>{creating ? "Creating..." : "Create trip"}</Button></div>
-    </section>
-  </main></div>
+  const fieldProps = key => ({
+    name: key,
+    value: form[key],
+    onChange: event => set(key, event.target.value),
+    'aria-invalid': Boolean(errors[key]),
+    'aria-describedby': errors[key] ? 'setup-error-' + key : undefined,
+  })
+  const errorFor = key => errors[key] && <span id={'setup-error-' + key} className="formError">{errors[key]}</span>
+
+  return <div className="simplePage createPage">
+    <header className="editorialNav glassTop"><Logo/><nav><Link to={workspaceHomeHref()}>MY TRIPS</Link><Link className="active" to={workspaceCreateHref()}>NEW TRIP</Link></nav><div className="editorialActions"><ProfileMenu/></div></header>
+    <main className="createEditorial tripSetupPage">
+      <div className="pageHeading"><div><span className="eyebrow">New trip</span><h1>Create a trip</h1><p>Set the shared details first. You can add your personal preferences next.</p></div></div>
+      <form ref={formRef} className="tripSetupForm" onSubmit={submit} noValidate>
+        <div className="tripSetupSectionHead"><span className="pe2StepLabel">Shared trip</span><h2>Trip setup</h2></div>
+        <fieldset disabled={creating || uncertain}>
+          <div className="tripSetupFields">
+            <label>Trip name<input {...fieldProps('name')} placeholder="e.g. Paris weekend" required/>{errorFor('name')}</label>
+            <label>Destination<input {...fieldProps('destination')} placeholder="City or destination" required/>{errorFor('destination')}</label>
+            <label>Start date<input type="date" {...fieldProps('start')} required/>{errorFor('start')}</label>
+            <label>End date<input type="date" {...fieldProps('end')} min={form.start || undefined} required/>{errorFor('end')}</label>
+            <label>Expected group size<input type="number" min="1" step="1" {...fieldProps('groupSize')} placeholder="e.g. 4" required/>{errorFor('groupSize')}</label>
+            <label>Trip currency<select {...fieldProps('currency')}>{SUPPORTED_BUDGET_CURRENCIES.map(code => <option key={code} value={code}>{code}</option>)}</select>{errorFor('currency')}</label>
+          </div>
+        </fieldset>
+        {requestError && <div className="pe2RetryBanner" role="alert"><p>{requestError}</p>{uncertain && <Link className="btn btnSecondary" to={workspaceHomeHref()}>Check My Trips</Link>}</div>}
+        <div className="tripSetupFooter"><span>Personal preferences stay separate from shared details.</span><Button type="submit" disabled={creating || uncertain}>{creating ? 'Creating…' : 'Create trip and continue'}</Button></div>
+      </form>
+    </main>
+  </div>
 }
 
 function InviteRouteChrome({ model, children }) {

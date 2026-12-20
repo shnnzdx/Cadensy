@@ -150,6 +150,8 @@ const normalizeTrip = raw => ({
   preferredStartDate: raw.preferred_start_date || raw.preferredStartDate || null,
   preferredEndDate: raw.preferred_end_date || raw.preferredEndDate || null,
   currency: String(raw.currency || 'USD').trim().toUpperCase() || 'USD',
+  setupCurrency: raw.currency ? String(raw.currency).trim().toUpperCase() : null,
+  expectedGroupSize: raw.expected_group_size ?? null,
   status: raw.status?.replace(/^\w/, c => c.toUpperCase()) || 'Planning',
   people: raw.member_count || 1,
   coverImageUrl: raw.cover_image_url || raw.coverImageUrl || null,
@@ -160,6 +162,15 @@ const normalizeTrip = raw => ({
   onboarding: raw.onboarding || {},
   organizerPreference: raw.organizerPreference || raw.organizer_preference || null,
 })
+
+// Trip reads currently omit setup currency and expected size. Retain facts
+// returned by creation for this trip while the workspace remains mounted.
+const retainTripSetupFacts = (next, previous) => previous?.id === next.id ? {
+  ...next,
+  setupCurrency: next.setupCurrency ?? previous.setupCurrency ?? null,
+  expectedGroupSize: next.expectedGroupSize ?? previous.expectedGroupSize ?? null,
+  currency: next.setupCurrency || previous.setupCurrency || next.currency,
+} : next
 
 const normalizeItem = item => {
   const collaboration = normalizeItemCollaboration(item)
@@ -787,8 +798,8 @@ export function TripAppProvider({ children }) {
     const raw = await requestJson(`/api/trips/${requestTripId}`)
     if (activeTripIdRef.current !== requestTripId || seq !== tripFetchSeqRef.current) return null
     const normalizedTrip = normalizeTrip(raw)
-    setTrip(normalizedTrip)
-    setTrips(current => current.map(item => item.id === normalizedTrip.id ? normalizedTrip : item))
+    setTrip(current => retainTripSetupFacts(normalizedTrip, current))
+    setTrips(current => current.map(item => item.id === normalizedTrip.id ? retainTripSetupFacts(normalizedTrip, item) : item))
     return raw
   }, [requestJson])
 
@@ -1007,7 +1018,7 @@ export function TripAppProvider({ children }) {
     setTrip(current => {
       if (!current) return current
       const summary = raw.find(candidate => candidate.id === current.id)
-      return summary ? { ...current, ...normalizeTrip(summary) } : current
+      return summary ? retainTripSetupFacts({ ...current, ...normalizeTrip(summary) }, current) : current
     })
     setTripSummariesStatus('ready')
     return raw
@@ -1353,7 +1364,7 @@ export function TripAppProvider({ children }) {
         body: JSON.stringify(payload),
       })
       const normalizedTrip = {
-        ...normalizeTrip(created),
+        ...normalizeTrip({ ...payload, ...created }),
         isCreated: true,
         membership_id: created.membership_id,
         my_role: 'organizer',
