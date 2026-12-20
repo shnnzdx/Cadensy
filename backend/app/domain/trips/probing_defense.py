@@ -240,6 +240,19 @@ class ProbingDefenseTracker:
         with self._lock:
             self._clock = clock or time.monotonic
 
+    def active_categories(self, *, trip_id: str, actor_membership_id: str) -> frozenset[str]:
+        """Observe active mitigation without recording a probe or emitting telemetry."""
+        with self._lock:
+            cutoff = self._clock() - self._window_seconds
+            active = set()
+            for (trip, actor, category), bucket in self._events.items():
+                if trip != str(trip_id) or actor != str(actor_membership_id):
+                    continue
+                recent = [blocked for when, blocked in bucket if when >= cutoff]
+                if len(recent) >= self._probe_threshold and any(recent):
+                    active.add(category)
+            return frozenset(active)
+
     def record_check(
         self,
         *,

@@ -1565,7 +1565,7 @@ export function TripAppProvider({ children }) {
     return requestJson(`/api/invites/${inviteId}/revoke`, { method: 'POST' })
   }, [requestJson])
 
-  const loadFinalPlan = useCallback(async (tripId, checkValidation = false) => {
+  const loadFinalPlan = useCallback(async tripId => {
     const requestMembershipId = membershipIdRef.current
     const requestEpoch = sessionRuntime.getRequestEpoch()
     const scope = JSON.stringify([requestEpoch, requestMembershipId, tripId])
@@ -1574,7 +1574,7 @@ export function TripAppProvider({ children }) {
     const base = `/api/trips/${encodeURIComponent(tripId)}/final-plan`
     const [status, validation] = await Promise.all([
       requestJson(base),
-      checkValidation ? requestJson(`${base}/validate`) : Promise.resolve(null),
+      requestJson(`${base}/validate`),
     ])
     // The approval panel uses shared checks only. Keep personal explanations out
     // of its state even when the validation response includes self_view.
@@ -1582,6 +1582,7 @@ export function TripAppProvider({ children }) {
       plan_id: validation.plan_id,
       itinerary_revision: validation.itinerary_revision,
       validation_status: validation.validation_status,
+      probing_mitigated: validation.probing_mitigated === true,
       blocking_issues: Array.isArray(validation.blocking_issues) ? validation.blocking_issues.map(issue => issue.code) : null,
       issues: Array.isArray(validation.issues) ? validation.issues.map(issue => ({
         code: issue.code, severity: issue.severity, day_date: issue.day_date,

@@ -54,13 +54,13 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
   appRef.current = app
   statusScopeKeyRef.current = statusScopeKey
 
-  const reload = useCallback(async (checkValidation = false) => {
+  const reload = useCallback(async () => {
     if (!tripId || !app?.loadFinalPlan) return null
     const requestTripId = tripId
     const requestPlanId = app.planId || null
     const requestScopeKey = statusScopeKey
     const requestSequence = ++statusRequestSeqRef.current
-    const next = await app.loadFinalPlan(tripId, checkValidation)
+    const next = await app.loadFinalPlan(tripId)
     const currentApp = appRef.current
     if (next && requestScopeKey === statusScopeKeyRef.current && requestPlanId && next.plan_id !== requestPlanId) {
       const mismatch = JSON.stringify([requestScopeKey, next.plan_id, next.itinerary_revision])
@@ -95,12 +95,10 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
     || hasUnsettledWorkspaceMutations(app?.pendingCardOperations)
   const snapshot = app?.workspaceSnapshot
   const reviewKey = JSON.stringify([tripId, app?.membershipId, snapshot?.plan_id, snapshot?.itinerary_revision])
-  const reviewKeyRef = useRef(reviewKey)
-  reviewKeyRef.current = reviewKey
   const statusRevision = matchingApprovalRevision(snapshot, status)
-  const validation = review?.key === reviewKey && statusRevision
-    ? currentValidation(review.validation, snapshot) : null
-  const reviewedRevision = validation && matchingApprovalRevision(snapshot, status, validation)
+  const validation = statusRevision ? currentValidation(status?.validation, snapshot) : null
+  const reviewedRevision = review?.key === reviewKey && validation
+    ? matchingApprovalRevision(snapshot, status, validation) : null
 
   const recover = useCallback(() => {
     setReview(null)
@@ -109,32 +107,28 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
   }, [reload])
 
   useEffect(() => {
-    if (!statusCandidate || matchingApprovalRevision(snapshot, statusCandidate)) return
-    const mismatch = JSON.stringify([reviewKey, statusCandidate.plan_id, statusCandidate.itinerary_revision])
+    if (!statusCandidate || !snapshot?.plan_id) return
+    const candidateValidation = statusCandidate.validation
+    if (matchingApprovalRevision(snapshot, statusCandidate, candidateValidation)) return
+    const mismatch = JSON.stringify([reviewKey, statusCandidate.plan_id, statusCandidate.itinerary_revision,
+      candidateValidation?.plan_id, candidateValidation?.itinerary_revision])
     if (recoveryAttempts.current.has(mismatch)) return
     recoveryAttempts.current.add(mismatch)
     void recover()
   }, [statusCandidate, snapshot, reviewKey, recover])
 
-  const checkApproval = async () => {
-    if (!statusRevision || hasPendingWorkspaceChanges || busy) return
-    const key = reviewKey
+  const checkApproval = () => {
+    if (!statusRevision || !validation || hasPendingWorkspaceChanges || busy) return
+    setReview({ key: reviewKey })
+    setSyncNotice(false)
+  }
+
+  const refreshValidation = async () => {
+    if (busy) return
     setBusy(true)
-    try {
-      const next = await reload(true)
-      if (!next || reviewKeyRef.current !== key) return
-      if (!matchingApprovalRevision(snapshot, next, next.validation) || !next.validation) {
-        setReview(null)
-        await recover()
-        return
-      }
-      setReview({ key, validation: next.validation })
-      setSyncNotice(false)
-    } catch (error) {
-      setNotice(error.message || 'Could not check approval readiness.')
-    } finally {
-      setBusy(false)
-    }
+    try { await reload() } catch (error) {
+      setNotice(error.message || 'Could not refresh validation.')
+    } finally { setBusy(false) }
   }
 
   useEffect(() => {
@@ -303,12 +297,13 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
       <p>The itinerary and approval status need to sync. Review the current itinerary before checking approval.</p>
       <button type="button" className="finalPlanDetailsToggle" onClick={() => void recover()}>Refresh workspace</button>
     </div>}
-    {!validation && statusRevision && <button type="button" className="finalPlanDetailsToggle"
-      disabled={busy || actionsBlocked} onClick={checkApproval}>Check approval readiness</button>}
+    {!reviewedRevision && validation?.validation_status === 'passed' && <button type="button" className="finalPlanDetailsToggle"
+      disabled={busy || actionsBlocked} onClick={checkApproval}>Review current revision</button>}
 
     {validation ? (
       <div className="finalPlanValidation" aria-label="Final itinerary validation">
         <strong>{validation.validation_status === 'passed' ? 'Validation passed' : 'Validation blocked'}</strong>
+        {validation.probing_mitigated && <p>Validation is temporarily limited after repeated constraint changes. Try again later.</p>}
         <ul>{validation.issues.map((issue, index) => (
           <li key={`${issue.code}-${index}`} data-severity={issue.severity}>
             {validationIssueLabel(issue)}
@@ -320,8 +315,10 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
             )}
           </li>
         ))}</ul>
+        {validation.validation_status === 'blocked' && <button type="button" className="finalPlanDetailsToggle"
+          disabled={busy} onClick={refreshValidation}>Refresh validation</button>}
       </div>
-    ) : <p className="finalPlanNotice">Check approval readiness for the current itinerary before approving.</p>}
+    ) : <p className="finalPlanNotice">Validation is unavailable for the current itinerary.</p>}
 
     {expanded && (
       <ul className="finalPlanRoster" aria-label="Member approval status">

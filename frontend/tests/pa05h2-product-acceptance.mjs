@@ -283,7 +283,6 @@ try {
   const validation = await api(owner, '/api/trips/' + owner.trip.id + '/final-plan/validate');
   assert.equal(validation.body.itinerary_revision, edited.itinerary_revision);
   assert.equal(validation.body.validation_status, 'blocked');
-  await owner.page.getByRole('button', { name: 'Check approval readiness' }).click();
   await owner.page.getByText('Validation blocked', { exact: true }).waitFor();
   await owner.page.getByText('Route outdated after editing', { exact: true }).waitFor();
   await screenshot(owner.page, '09-blocked-approval-1280');
@@ -344,6 +343,8 @@ try {
   evidenceSnapshot('12-after-pointer', afterCancel);
   record('pointer-drag', { result: 'PASS', before: edited.itinerary_revision, after: afterCancel.itinerary_revision,
     writes: requests.length });
+  await sleep(1500);
+  passiveValidations.length = 0;
   const row = owner.page.locator('[data-cw-card-type="activity"]').first();
   await row.getByRole('button', { name: /Discuss / }).click();
   await row.getByRole('button', { name: 'Add group note' }).click();
@@ -399,7 +400,7 @@ try {
   // journey and all writes still use the real local API.
   const approve = owner.page.getByRole('button', { name: 'Approve', exact: true });
   const exportButton = owner.page.getByRole('button', { name: 'Download itinerary' });
-  const check = owner.page.getByRole('button', { name: 'Check approval readiness' });
+  const check = owner.page.getByRole('button', { name: 'Review current revision' });
   for (const endpoint of ['status', 'validation']) {
     const pattern = endpoint === 'status' ? /\/final-plan$/ : /\/final-plan\/validate$/;
     let intercepted = false;
@@ -415,7 +416,7 @@ try {
       observed();
     };
     await owner.page.route(pattern, handler);
-    await check.click();
+    await owner.page.reload();
     await observedResponse;
     await owner.page.getByText('The itinerary and approval status need to sync.', { exact: false }).first().waitFor();
     for (let i = 0; i < 80 && !(await check.isVisible() && await check.isEnabled()); i++) await sleep(250);
@@ -425,7 +426,7 @@ try {
     await check.waitFor();
     record('revision-mismatch', { endpoint, result: 'PASS' });
   }
-  await owner.page.getByRole('button', { name: 'Check approval readiness' }).click();
+  await check.click();
   for (let i = 0; i < 80 && !(await approve.isEnabled()); i++) await sleep(250);
   assert.ok(await approve.isEnabled());
   const approved = owner.page.waitForResponse(r => r.request().method() === 'POST'

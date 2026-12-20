@@ -1,5 +1,42 @@
 # PA-05H.2-FE-B — Frontend integration and product acceptance
 
+## FE-R02 privacy contract resolution
+
+The Owner approved the backend change following Frontend Lead acceptance.
+Passive validation now observes the caller's active probing window without
+recording events. Existing mutation paths continue to record allowed and blocked
+constraint attempts. The same public projection and private self-view remain in
+use. During an active window, a read also withholds a passing verdict until the
+window expires, preventing a pass/fail read from bypassing mitigation. Approval,
+export and authorization retain their existing locked validation paths.
+
+The panel automatically loads safe validation on relevant status and itinerary
+changes. The former check action now acknowledges the displayed revision locally
+before approval or export. It performs no validation request and never advances
+an acknowledged revision automatically. Blocked validation can be refreshed.
+
+The former characterization tests now assert that repeated reads do not add
+probes, active mitigation survives both read endpoints, private data stays
+redacted, and the window expires. Existing PE-10 mutation probing and finalization
+regressions remain in the test suite. See the PR checks for the final commit.
+
+The controlled Chicago and Lisbon browser journeys passed again, including
+revision mismatch recovery, independent pointer operations and successful
+approval/export. The frontend suite passed with 406 tests and one skipped.
+The PostgreSQL runs passed 22 tests across the new behavioral checks, PE-10 and
+finalization, plus 82 direct editing and workspace tests. The active-window test
+uses real blocked edit requests before reading both endpoints.
+
+See the [new browser evidence](integration-evidence/privacy-contract/)
+including the [recording](integration-evidence/privacy-contract/product-journey.webm),
+[blocked Chicago](integration-evidence/privacy-contract/09-blocked-approval-1280.png),
+[approved Lisbon](integration-evidence/privacy-contract/15-lisbon-approved-desktop.png)
+and [revision binding](integration-evidence/privacy-contract/14-lisbon-revision.json).
+The existing tracker remains process-local. No infrastructure or endpoint was
+added. Final Architect approval is pending and the PR remains in Draft.
+
+## Earlier frontend review and evidence
+
 ## Review remediation, 20 December 2026
 
 The original evidence below is retained as historical evidence. This section
