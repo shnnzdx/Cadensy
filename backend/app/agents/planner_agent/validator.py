@@ -18,7 +18,8 @@ from collections.abc import Mapping
 from datetime import date
 from math import asin, cos, isfinite, radians, sin, sqrt
 from typing import TYPE_CHECKING
-from .duration_resolution import resolve_duration
+from .duration_resolution import fixed_duration, resolve_duration
+from app.schedule_time import activity_ends_after_day
 
 from .contracts import (
     ConstraintEvaluation,
@@ -402,6 +403,13 @@ def validate_draft_itinerary(
                         code="CONFLICTING_DURATION_FACT", severity=ValidationSeverity.ERROR,
                         message="The proposed duration conflicts with the current place duration.",
                         day_index=day.day_index, place_id=act.place_id))
+            if fixed_duration(evidence):
+                resolution = resolve_duration(evidence)
+                if resolution is None or act.duration_min != resolution.minutes:
+                    findings.append(ValidationFinding(
+                        code="CONFLICTING_FIXED_DURATION", severity=ValidationSeverity.ERROR,
+                        message="The activity must match its verified fixed duration.",
+                        day_index=day.day_index, place_id=act.place_id))
             duration_min = (
                 act.duration_min
                 if act.duration_min is not None
@@ -436,6 +444,11 @@ def validate_draft_itinerary(
                     )
 
             end_hour = act.start_hour + max(effective_duration, 0) / 60.0
+            if duration_is_known and activity_ends_after_day(act.start_hour, effective_duration):
+                findings.append(ValidationFinding(
+                    code="ACTIVITY_END_OUTSIDE_DAY", severity=ValidationSeverity.ERROR,
+                    message="The activity ends after the local trip day.",
+                    day_index=day.day_index, place_id=act.place_id))
             if prev_end is not None and act.start_hour < prev_end - 1e-6:
                 findings.append(
                     ValidationFinding(
