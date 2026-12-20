@@ -1,0 +1,216 @@
+{
+  "runtime": {
+    "proposed_selector": "next",
+    "observed_local_selector": "legacy",
+    "model": "deepseek-flash",
+    "thinking": "disabled",
+    "temperature": 0.2,
+    "max_output_tokens": 2048,
+    "model_timeout_seconds": 45,
+    "planner_deadline_seconds": 120,
+    "sdk_retries": 0,
+    "providers": [
+      "DeepSeek model",
+      "DeepSeek Search",
+      "DeepSeek Fetch",
+      "Geoapify Geocoding",
+      "Geoapify Places",
+      "Geoapify Details",
+      "Geoapify Routing"
+    ],
+    "verified_local_composition": {
+      "scoped_selector": "next",
+      "deepseek_model_matches": true,
+      "thinking_disabled": true,
+      "temperature": 0.2,
+      "max_output_tokens": 2048,
+      "timeout_seconds": 45,
+      "sdk_retries": 0,
+      "geoapify_places_enabled": true,
+      "geoapify_routing_enabled": true,
+      "deepseek_search_enabled": true,
+      "deepseek_fetch_enabled": true
+    },
+    "credential_binding": {
+      "source": "GEOAPIFY_API_KEY0",
+      "target": "GEOAPIFY_API_KEY",
+      "scope": "execution process only"
+    },
+    "verification_note": "Each numbered key was separately bound in an isolated process. Presence and composition only; no provider requests."
+  },
+  "scenarios": [
+    {
+      "city": "Chicago",
+      "dates": [
+        "2027-05-15",
+        "2027-05-16"
+      ],
+      "participants": 2,
+      "currency": "USD",
+      "organizer_interests": [
+        "Architecture",
+        "History",
+        "Museums — The Art Institute of Chicago"
+      ],
+      "member_interests": [
+        "Architecture",
+        "Culture",
+        "Chicago Architecture Center"
+      ],
+      "pace": "Balanced",
+      "maximum_budget_per_person": 240,
+      "member_private_walk_constraint": "synthetic, planning only; value omitted"
+    },
+    {
+      "city": "Lisbon",
+      "dates": [
+        "2027-06-12",
+        "2027-06-13"
+      ],
+      "participants": 1,
+      "currency": "EUR",
+      "organizer_interests": [
+        "Local culture",
+        "Food and cafes",
+        "Scenic viewpoints and neighborhoods"
+      ],
+      "pace": "Relaxed",
+      "maximum_budget_per_person": null
+    },
+    {
+      "city": "Paris",
+      "dates": [
+        "2027-07-10",
+        "2027-07-11"
+      ],
+      "participants": 2,
+      "currency": "EUR",
+      "organizer_interests": [
+        "Art",
+        "Museums",
+        "Architecture"
+      ],
+      "member_interests": [
+        "Neighborhoods",
+        "Photography",
+        "Cafes and food"
+      ],
+      "pace": "Balanced",
+      "ideal_budget_per_person": 300
+    }
+  ],
+  "limits": {
+    "per_city": {
+      "model": 12,
+      "geocoding": 4,
+      "places": 10,
+      "details": 4,
+      "routing": 12,
+      "search": 5,
+      "fetch": 5
+    },
+    "aggregate": {
+      "model": 36,
+      "geocoding": 12,
+      "places": 30,
+      "details": 12,
+      "routing": 36,
+      "search": 15,
+      "fetch": 15
+    },
+    "generations": 3,
+    "generations_per_city": 1,
+    "model_usd": 0.2,
+    "non_model_attempts": 120,
+    "automatic_scenario_retries": 0,
+    "paid_refreshes": 0,
+    "paid_presentation_requests": 0
+  },
+  "pricing": {
+    "checked": "2026-12-20",
+    "deepseek_peak_usd_per_million": {
+      "cache_hit": 0.006,
+      "cache_miss": 0.3,
+      "output": 1.2
+    },
+    "deepseek_search_fetch_usd_per_attempt_reservation": 0.00075,
+    "search_fetch_max_usd": 0.0225,
+    "deepseek_source": "https://api-docs.deepseek.com/quick_start/pricing/?hl=en-GB",
+    "geoapify_source": "https://www.geoapify.com/pricing-details/",
+    "geoapify_routing_source": "https://apidocs.geoapify.com/docs/routing/routing/",
+    "geoapify_account_plan_and_credits": "Owner confirmed sufficient quota; exact accounting not required",
+    "geoapify_max_usd": "Not required by Owner for launch"
+  },
+  "credential_presence": {
+    "deepseek": true,
+    "geoapify_key0": true,
+    "geoapify_key1": true,
+    "geoapify_key2": true,
+    "canonical_geoapify_variable": false
+  },
+  "owner_decision": {
+    "provider_quota": "Owner confirmed sufficient quota",
+    "exact_provider_cost_estimation_required": false,
+    "exact_geoapify_credit_accounting_required": false,
+    "automatic_reruns_authorized": false,
+    "stage_b_authorized": false
+  },
+  "paris_diagnosis": {
+    "classification": "fixture limitation",
+    "baseline": "four retrieved, all rejected below_relevance_threshold; scripted model referenced unavailable places",
+    "control": "synthetic fixture tags aligned to the scenario produced four shortlisted places and a published workspace",
+    "product_defect_observed": false,
+    "evidence": [
+      "paris-runtime-trace.jsonl",
+      "paris-fixture-control-trace.jsonl"
+    ]
+  },
+  "earlier_unsplash_disclosure": "Earlier unguarded browser runs did not measure possible Unsplash cover requests or charges. Guarded runs disabled cover keys and blocked non-loopback Python egress.",
+  "phase": "PA-05H.2-Live Stage B",
+  "authorization": "FROZEN_PENDING_OWNER_AUTHORIZATION",
+  "execution_sha": "b5674b2bf5c04a9783e55a0e76f4d305126d001e",
+  "stage_a_reviewed_head": "42231f84541b147ac7e4163977d5bd0436d9ffe8",
+  "stage_a_manifest_sha256": "f38729829b1a9a969fc069646571f64939ed0fa7273d8333a53f813e80b0d64c",
+  "executable_hash_basis": "Git blob bytes; Windows working files normalized from CRLF to LF",
+  "executable_sha256": {
+    "backend/evals/pa05h2_stage_b_entry.py": "1cc82d51786b4f2ff7109a7a1024c2189419f76d06e80793745be81fac79c87a",
+    "backend/evals/planner/pa05h2_stage_b.py": "331648eab8ce1f48d181b3e3ff2209b41836422f6787da0eb7fb72ed810149b2",
+    "backend/evals/planner/pa05h2_stage_a.py": "c091c8c8773dbea896f59424fcc69981f2c7a3a7fb276f2d059e4358c781e56e",
+    "frontend/tests/pa05h2-stage-b-local.ps1": "ec835dee8ddb2dd2b8516d911d74b4c45b1e5b7c0c224a51b3ed40f711c14a69",
+    "frontend/tests/pa05h2-stage-b-runtime.py": "1c409160f310a1849facf0b398e4450a65ee399cebb16f2264059015e73b080d",
+    "frontend/tests/pa05h2-stage-b-scenarios.mjs": "80b9bf9d54ccda8e03cd89670aa56930d6a53781d07c07dc486dc67d1ae46f76",
+    "backend/scripts/run_pr06b4_local_e2e.ps1": "e27d169e745b0a919c17a015a6e44efb3da6e020b3d8a3264357b53d79cfc615",
+    "backend/scripts/pa04d_controlled_runtime.py": "d5cb21a18a604cbfcdddbd06852ec5bfe30679b4ad498ca672378018c1019de5",
+    "backend/scripts/pa04d_fixture.py": "8877972742293a67ffdbf152b5bd581afe8113df0761c6a8895df191e408fbda",
+    "backend/app/domain/plans/planner_integration.py": "b21a142c00074d3028479cdd1cdb4a8fd16ce495bc305c8a67d9efc0a61639d8",
+    "backend/app/jobs/planning_generation.py": "29e560a205db1a50cd7c0ba6ae977a3ae35451b8c20f785973c97d3c97f7cddd",
+    "backend/app/agents/planner_agent/runtime.py": "1eede3a12e44aee75f58ddff2b40fb4aadbf225c5e88ab7f7f14cbc69fdb585b",
+    "backend/app/agents/planner_agent/providers.py": "82530daf1c3fa3407c69eecf71c9d1eda8d2b7ca1d79d9b791c3aec8d14ca9cd",
+    "backend/app/agents/planner_agent/routing.py": "8677128a763a37aa26af379000f1788bc554d2cc1d6ff380de47aa2f022c2b23",
+    "backend/app/agents/base.py": "e4eb23c4a7757575da1a955fc3a4f57bad6971bcf2986eec4052844905121c0f",
+    "backend/app/domain/plans/generation_runs.py": "b88feca58bddd9d3303f70cc75c3db20c543cea58e7dff6c884ec4f257c726dc",
+    "backend/app/api/main.py": "72de3d7f398f21c6404b3c926feb633fd659fc8c2f7cad92fdf82c9a37fa0a8b"
+  },
+  "post_execution_documentation": [
+    "backend/evals/reports/pa05h2_stage_b/manifest.frozen.json",
+    "backend/evals/reports/pa05h2_stage_b/manifest.frozen.sha256",
+    "AI_enhanced/next-generation-agent/tasks/pa05h2-live-stage-b-readiness.md",
+    "AI_enhanced/next-generation-agent/HANDOFF.md"
+  ],
+  "safeguards": {
+    "ledger": "Shared across sequential worker claims; existing Stage A reservations and endpoint allowlist",
+    "transports": "Generation-owned sync and async HTTP transports with zero retries, redirects disabled and no environment proxies",
+    "marker": "Exclusive local .live-started creation immediately before API/worker startup after exact hash authorization",
+    "credential_binding": "GEOAPIFY_API_KEY0 to GEOAPIFY_API_KEY in the evaluation API/worker process only",
+    "live_execution": "Not authorized by this manifest. No automatic reruns."
+  },
+  "entry_point": "backend/evals/pa05h2_stage_b_entry.py",
+  "evidence_directory": "backend\\evals\\reports\\pa05h2_stage_b/",
+  "offline_verification": {
+    "browser": "Real local UI, API, Worker, Next and PostgreSQL with in-memory HTTP responses",
+    "results": "19be59b5be6d/scenarios.json",
+    "ledger": "19be59b5be6d/ledger.json",
+    "note": "Paris published Workspace; Chicago and Lisbon blocked with synthetic responses. No live provider quality claim.",
+    "targeted_tests": "3 passed"
+  }
+}

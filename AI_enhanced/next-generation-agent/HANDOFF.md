@@ -2,6 +2,13 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
+## Current handoff · PA-05H.2-Live Stage B readiness
+
+The [Stage B readiness record](tasks/pa05h2-live-stage-b-readiness.md)
+documents the isolated entry point and offline browser evidence. The frozen
+manifest requires separate Owner authorization of its exact SHA-256 before
+any live generation. The live marker has not been consumed.
+
 ## Current handoff · PA-05H.2-Live Stage A
 
 The [local preflight report](tasks/pa05h2-live-stage-a-preflight.md) records
