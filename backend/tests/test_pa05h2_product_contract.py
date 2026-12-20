@@ -64,7 +64,7 @@ def test_validation_privacy_and_membership(client, api_session):
             serialized = json.dumps(body)
             assert all(value not in serialized for value in ("87.63", "PRIVATE_CANARY", owner.id))
             assert all(not issue["affected_card_ids"] for issue in body["blocking_issues"]
-                       if issue["code"] == "group_requirement_unverified")
+                       if issue["code"] in ("required_budget_exceeded", "trip_total_unknown"))
     other.status = "removed"
     api_session.flush()
     assert client.get(url, headers=headers[2]).status_code in (401, 403, 404)

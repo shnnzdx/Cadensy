@@ -225,7 +225,7 @@ def test_enhanced_two_visit_city_scenarios(product, monkeypatch, city):
         assert validation['validation_status'] == 'blocked'
     if city == 'Chicago':
         assert all(p['evidence']['price']['state'] == 'unverified' for p in workspace['projection'])
-        assert any(i['code'] == 'group_requirement_unverified' for i in validation['blocking_issues'])
+        assert any(i.get('category') == 'group_budget_range' for i in validation['blocking_issues'])
     if city == 'Paris':
         assert all(p['evidence']['opening_hours']['state'] == 'unverified' for p in workspace['projection'])
         assert any(i['code'] == 'opening_hours_unverified' for i in validation['blocking_issues'])

@@ -608,7 +608,7 @@ def test_export_rechecks_current_membership_and_required_constraints(
     api_session.flush()
     constrained = client.get(f"/api/trips/{trip.id}/final-plan/validate", headers=organizer_headers)
     assert constrained.json()["approval_complete"] is True
-    assert any(issue["code"] == "group_requirement_unverified" for issue in constrained.json()["blocking_issues"])
+    assert any(issue["code"] == "time_window" for issue in constrained.json()["blocking_issues"])
     constraint_blocked_export = client.get(f"/api/trips/{trip.id}/final-plan/export", headers=organizer_headers)
     assert constraint_blocked_export.status_code == 409
     assert constraint_blocked_export.json()["detail"] == "final_validation_blocked"

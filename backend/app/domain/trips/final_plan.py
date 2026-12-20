@@ -87,7 +87,7 @@ def read_final_plan(db: Session, trip_id: str, membership: TripMembership) -> di
 
 
 def lock_finalization_context(
-    db: Session, trip_id: str, membership: TripMembership
+    db: Session, trip_id: str, membership: TripMembership, *, actor_validation=False
 ) -> tuple[Trip, TripMembership, Plan | None, dict]:
     """Lock the trip and electorate before an authoritative validation/export read."""
 
@@ -101,7 +101,8 @@ def lock_finalization_context(
     revision = plan.itinerary_revision if plan is not None else 0
     status = _status_body(db, trip, plan, current, revision, ready, reasons, message, None)
     if plan is not None:
-        status["validation"] = validate_current_plan(db, trip, plan)
+        status["validation"] = validate_current_plan(db, trip, plan,
+            actor_membership_id=current.id if actor_validation else None)
     return trip, current, plan, status
 
 

@@ -88,8 +88,9 @@ snapshot before approval. For example
 ```
 
 Validation status is `passed` or `blocked` for a plan. Approval progress is
-independent. Group constraints are shared as `group_requirement_unverified`
-without private values or card IDs. `self_view` contains the caller's own
+independent. Group constraints retain established group categories and
+generic explanations without private values or card IDs. Repeated probing
+can set `probing_mitigated`. `self_view` contains the caller's own
 constraint explanations. Only current participants can read these endpoints.
 Approval and export revalidate current facts. Submit `plan_id` and
 `itinerary_revision` to the existing approval endpoint. Refresh after a

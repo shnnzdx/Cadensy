@@ -2153,7 +2153,7 @@ def validate_final_plan(
     _require_scoped_trip(db, me, trip_id)
     try:
         _trip, _current, plan, status = final_plan_service.lock_finalization_context(
-            db, trip_id, me
+            db, trip_id, me, actor_validation=True
         )
     except final_plan_service.FinalPlanNotParticipant as exc:
         _raise_final_plan(exc)

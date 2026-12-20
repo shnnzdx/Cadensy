@@ -76,15 +76,19 @@ def public_validation(validation):
     issues = []
     for issue in validation["issues"]:
         if issue["code"] in private:
-            safe = {"code": "group_requirement_unverified", "severity": issue["severity"],
-                    "affected_card_ids": [], "message": "A required group planning check needs attention."}
+            # Existing group categories support safe alternatives and probing
+            # mitigation. Never attach card IDs or member-specific details.
+            safe = {k: issue[k] for k in ("code", "severity", "category", "suggested_alternative")
+                    if k in issue}
+            safe.update(affected_card_ids=[], message="A required group planning check needs attention.")
         else:
             safe = {k: issue[k] for k in ("code", "severity", "affected_card_ids", "message", "day_date")
                     if k in issue}
         if safe not in issues:
             issues.append(safe)
     missing_codes = {"workspace_not_published", "planning_facts_outdated", "missing_duration_evidence"}
-    return {**{k: validation[k] for k in ("plan_id", "itinerary_revision", "validation_status", "validated_at")},
+    return {**{k: validation[k] for k in ("plan_id", "itinerary_revision", "validation_status", "validated_at", "probing_mitigated")
+               if k in validation},
             "issues": issues, "blocking_issues": [i for i in issues if i["severity"] == "blocking"],
             "warnings": [i for i in issues if i["severity"] == "warning"],
             "missing_required_evidence": [i for i in issues if i["code"] in missing_codes]}
