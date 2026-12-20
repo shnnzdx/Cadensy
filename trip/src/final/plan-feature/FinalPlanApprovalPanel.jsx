@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { currentValidation, validationIssueLabel } from './plannerWorkspaceEvidence.js'
 import {
   hasUnsettledWorkspaceMutations,
   shouldApplyFinalPlanStatus,
@@ -42,6 +43,7 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
     app?.planId || null,
     app?.collaborationSeq || 0,
     app?.workspaceSnapshot?.workspace_revision ?? null,
+    app?.workspaceSnapshot?.itinerary_revision ?? null,
   ])
   const statusScopeKeyRef = useRef(statusScopeKey)
   tripIdRef.current = tripId
@@ -172,6 +174,7 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
   const inviteClosed = status.invite_closed
   const complete = status.approval_complete
   const ready = status.ready
+  const validation = currentValidation(status.validation, app?.workspaceSnapshot)
   const disabledReason = reasonText(status.reasons)
   const actionsBlocked = hasPendingWorkspaceChanges
   const progressLabel = complete
@@ -191,11 +194,13 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
           <p>All current participants approved this itinerary version.{inviteClosed ? ` The invite remains closed (since ${formatApprovedOn(status.final_plan_approved_at)}).` : ''}</p>
         ) : (
           <p>
-            {ready
+            {validation?.validation_status === 'blocked'
+              ? 'Resolve the validation blockers before approving.'
+              : ready && validation?.validation_status === 'passed'
               ? (reapprovalCount > 0
                 ? `${reapprovalCount} ${reapprovalCount === 1 ? 'member needs' : 'members need'} re-approval after itinerary updates.`
                 : 'Every current participant can approve this itinerary.')
-              : disabledReason}
+              : disabledReason || 'Current validation is unavailable.'}
           </p>
         )}
       </div>
@@ -212,7 +217,7 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
           <button
             type="button"
             className="finalPlanApproveBtn"
-            disabled={!ready || busy || !status.plan_id || actionsBlocked}
+            disabled={!ready || validation?.validation_status !== 'passed' || busy || !status.plan_id || actionsBlocked}
             onClick={approve}
           >
             {busy ? 'Approving…' : 'Approve'}
@@ -221,7 +226,7 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
         <button
           type="button"
           className="finalPlanExportBtn"
-          disabled={!status.approval_complete || status.validation?.validation_status !== 'passed' || busy || actionsBlocked}
+          disabled={!status.approval_complete || validation?.validation_status !== 'passed' || busy || actionsBlocked}
           onClick={exportItinerary}
         >
           {busy ? 'Preparing…' : 'Download itinerary'}
@@ -235,12 +240,12 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
       </p>
     )}
 
-    {status.validation && (
+    {validation ? (
       <div className="finalPlanValidation" aria-label="Final itinerary validation">
-        <strong>{status.validation.validation_status === 'passed' ? 'Validation passed' : 'Validation blocked'}</strong>
-        <ul>{(status.validation.issues || []).map((issue, index) => (
+        <strong>{validation.validation_status === 'passed' ? 'Validation passed' : 'Validation blocked'}</strong>
+        <ul>{validation.issues.map((issue, index) => (
           <li key={`${issue.code}-${index}`} data-severity={issue.severity}>
-            {issue.message}
+            {validationIssueLabel(issue)}
             {issue.day_date && <span> · {issue.day_date}</span>}
             {issue.affected_card_ids?.length > 0 && onFocusIssue && (
               <button type="button" onClick={() => onFocusIssue(issue)}>
@@ -250,7 +255,7 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
           </li>
         ))}</ul>
       </div>
-    )}
+    ) : <p className="finalPlanNotice">Current validation is unavailable. Refresh the workspace before approving.</p>}
 
     {expanded && (
       <ul className="finalPlanRoster" aria-label="Member approval status">

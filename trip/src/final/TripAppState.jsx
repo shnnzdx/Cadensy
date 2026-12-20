@@ -1565,7 +1565,24 @@ export function TripAppProvider({ children }) {
     const scope = JSON.stringify([requestEpoch, requestMembershipId, tripId])
     const seq = (finalPlanFetchSeqRef.current.get(scope) || 0) + 1
     finalPlanFetchSeqRef.current.set(scope, seq)
-    const next = await requestJson(`/api/trips/${encodeURIComponent(tripId)}/final-plan`)
+    const base = `/api/trips/${encodeURIComponent(tripId)}/final-plan`
+    const [status, validation] = await Promise.all([
+      requestJson(base),
+      requestJson(`${base}/validate`).catch(() => null),
+    ])
+    // The approval panel uses shared checks only. Keep personal explanations out
+    // of its state even when the validation response includes self_view.
+    const sharedValidation = validation && {
+      plan_id: validation.plan_id,
+      itinerary_revision: validation.itinerary_revision,
+      validation_status: validation.validation_status,
+      blocking_issues: Array.isArray(validation.blocking_issues) ? validation.blocking_issues.map(issue => issue.code) : null,
+      issues: Array.isArray(validation.issues) ? validation.issues.map(issue => ({
+        code: issue.code, severity: issue.severity, day_date: issue.day_date,
+        affected_card_ids: issue.affected_card_ids,
+      })) : null,
+    }
+    const next = { ...status, validation: sharedValidation }
     if (!isCurrentFinalPlanRequest({
       requestTripId: tripId,
       activeTripId: activeTripIdRef.current,

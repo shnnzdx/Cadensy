@@ -1,5 +1,7 @@
 import { initialPlanningSurface } from './generationPresentation.js'
 import GenerationExperience from './GenerationExperience.jsx'
+import { WorkspaceAttention } from './PlannerEvidence.jsx'
+import { workspaceAttentionIssues } from './plannerWorkspaceEvidence.js'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTripApp } from '../TripAppState.jsx'
@@ -951,6 +953,9 @@ function LoadedPlanFeature({ currentTrip, onCommand }) {
       {app.loading.initial && <div className="planNotice"><span>…</span><div><strong>Loading trip data</strong><p>Fetching the current plan from the backend.</p></div></div>}
       {app.error && <div className="planNotice"><span>!</span><div><strong>Backend request failed</strong><p>{app.error}</p></div><button type="button" onClick={app.refreshAll}>Retry</button></div>}
       {app.planNeedsRefresh && <div className="planNotice planRefreshNotice"><span>↻</span><div><strong>Preferences updated</strong><p>Your current plan was generated using earlier preferences and has not been changed. Future replans and change proposals will use the latest planning inputs.</p></div><Link to={tripHref(currentTrip.id, 'preferences')}>Review →</Link></div>}
+      {!app.pendingCardOperations?.length && <WorkspaceAttention planning={app.workspaceSnapshot?.planning}
+        issues={workspaceAttentionIssues(app.workspaceSnapshot)}
+        onFocus={target => actions.focusValidationIssue({ affected_card_ids: [target.activityId], day_date: target.dayId })}/>}
       <ItineraryCanvas view={view} actions={actions} canvas={view.canvas} />
     </section>
     {!view.drawerItem && <aside className="tripMapRail" aria-label="Trip route overview">
