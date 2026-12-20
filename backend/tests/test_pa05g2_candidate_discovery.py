@@ -746,6 +746,12 @@ def test_installed_partial_draft_requests_missing_required_place_once():
         estimated_known_cost_per_person=0.0, has_unknown_prices=True,
         days=(DraftDay(0, brief.start_date, "", (DraftActivity(optional.place_id, optional.name, 10, 60),)),))
     ws.last_validation = ValidationReport(is_valid=False)
+    from app.agents.planner_agent.completion import evaluate_requirements
+    from app.domain.plans.planner_integration import product_diagnostics
+    checks = evaluate_requirements(ws.completion_requirements, ws)
+    assert checks[0].code == "REQUIRED_PLACE_NOT_SCHEDULED"
+    assert "REQUIRED_PLACE_NOT_SCHEDULED" in product_diagnostics(
+        SimpleNamespace(constraint_evaluations=()), checks, brief)
     life = SimpleNamespace(model_usage=SimpleNamespace(main_model_attempts=1),
                            clock=SimpleNamespace(elapsed_ms=lambda: 0))
     progression = DraftProgression(ws, life, None, SimpleNamespace())

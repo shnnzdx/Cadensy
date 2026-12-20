@@ -622,6 +622,15 @@ def _build_progress_state(
     }
 
 
+def _protect_product_outbound(request, workspace, reader, lifecycle, geo, routing, search, extract):
+    from .outbound_authorization import OutboundAuthorization
+    guard = OutboundAuthorization(reader, workspace, lifecycle) if request.product_preferences else None
+    if guard is None:
+        return None, geo, routing, search, extract
+    return (guard, guard.protect(geo), guard.protect(routing),
+            tuple(guard.protect(p) for p in search), tuple(guard.protect(p) for p in extract))
+
+
 def create_planner_agent(
     *,
     model: BaseChatModel,
@@ -638,6 +647,7 @@ def create_planner_agent(
     enable_pruning: bool = True,
     enable_summarization: bool = True,
     candidate_discovery_enabled: bool = False,
+    outbound_guard: Any = None,
 ) -> tuple[Any, tuple[str, ...]]:
     """Assemble the travel-scoped LangChain/LangGraph Planner Agent."""
     domain_tools = build_planner_tools(
@@ -666,6 +676,7 @@ def create_planner_agent(
             max_role_calls=budget.max_model_calls,
             max_total_calls=combined_call_limit,
             observer=observer,
+            outbound_guard=outbound_guard,
         )
         effective_summary_model = BudgetedChatModel(
             inner=summary_model or model,
@@ -674,6 +685,7 @@ def create_planner_agent(
             max_role_calls=max(0, budget.max_summary_model_calls),
             max_total_calls=combined_call_limit,
             observer=observer,
+            outbound_guard=outbound_guard,
         )
 
     middleware: list[Any] = (
@@ -1236,6 +1248,9 @@ async def run_planner_agent_async(
         [request.trip_id, request.actor_membership_id, *protected_secrets]
     )
     workspace.protected_registry.register_group(brief, product_preferences=request.product_preferences)
+    outbound_guard, geo_provider, routing_provider, web_search_providers, web_extract_providers = _protect_product_outbound(
+        request, workspace, trip_reader, lifecycle, geo_provider, routing_provider,
+        web_search_providers, web_extract_providers)
     from .goal_visibility import model_visible_goal
     safe_goal = model_visible_goal(request, brief, workspace.protected_registry, protected_secrets)
     if observer is not None:
@@ -1295,6 +1310,7 @@ async def run_planner_agent_async(
             enable_pruning=enable_pruning,
             enable_summarization=enable_summarization,
             candidate_discovery_enabled=candidate_discovery_enabled,
+            outbound_guard=outbound_guard,
         )
     except Exception:
         lifecycle.close_and_record_termination(ExecutionTerminationReason.INTERNAL_ERROR)
@@ -1612,6 +1628,9 @@ def run_planner_agent(
         [request.trip_id, request.actor_membership_id, *protected_secrets]
     )
     workspace.protected_registry.register_group(brief, product_preferences=request.product_preferences)
+    outbound_guard, geo_provider, routing_provider, web_search_providers, web_extract_providers = _protect_product_outbound(
+        request, workspace, trip_reader, lifecycle, geo_provider, routing_provider,
+        web_search_providers, web_extract_providers)
     from .goal_visibility import model_visible_goal
     safe_goal = model_visible_goal(request, brief, workspace.protected_registry, protected_secrets)
     if observer is not None:
@@ -1670,6 +1689,7 @@ def run_planner_agent(
         enable_pruning=enable_pruning,
         enable_summarization=enable_summarization,
         candidate_discovery_enabled=candidate_discovery_enabled,
+        outbound_guard=outbound_guard,
     )
 
     budget_exhausted = False

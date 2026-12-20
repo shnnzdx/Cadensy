@@ -172,6 +172,14 @@ def _generate_next(session_factory, trip_id, actor_id, key, cancel_event, run_co
         result = asyncio.run(_execute(request, composition, candidates, timings, cancel_event, diagnostics))
     except Exception:
         raise PublicationError('PLANNER_EXECUTION_FAILED', 503) from None
+    if run_context:
+        # A change during an already-dispatched call must also fence blocked
+        # outcomes, not just successful publication.
+        with session_factory.begin() as db:
+            fresh = read_snapshot(db, trip_id, actor_id, key)
+            if (isinstance(fresh, dict) or fresh.fingerprint != run_context['fingerprint']
+                    or fresh.facts_revision != run_context['facts_revision'] or fresh.plan_id != run_context['plan_id']):
+                raise PublicationError('STALE_INPUT')
     if 'OPTIONAL_PLACE_UNRESOLVED' in result.input_disclosure_codes:
         diagnostics.append('OPTIONAL_PLACE_UNRESOLVED')
     executed = time.monotonic()

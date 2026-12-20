@@ -7,8 +7,9 @@
 The Owner approved [D-H31–D-H36](decisions/05f-preference-intelligence-and-reliability.md).
 The [frontend contract](tasks/pa05h3-2-preference-contract.md) is published for concurrent FE work.
 See the [implementation and evaluation](tasks/pa05h3-2-planner-input-and-reliability.md).
-PR #188 depends on the reviewed #187 HEAD; no merge, deployment, or live execution.
-Stop for Architect review. Retarget only after the dependency is integrated.
+PR #188 is based on main after integration of #187, #189 and #190.
+The backend changes are replayed without the #187 implementation. Stop for final
+Architect review. No merge, deployment, or live execution.
 
 ## Prior handoff · PA-05H.3.1 (offline, Draft PR)
 

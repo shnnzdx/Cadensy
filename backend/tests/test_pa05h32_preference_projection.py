@@ -223,7 +223,7 @@ def test_no_implicit_place_and_short_private_overlap_is_not_queryable():
 
 
 
-@pytest.mark.parametrize("mode", ["alias_required", "similar_not_identity", "preferred"])
+@pytest.mark.parametrize("mode", ["alias_required", "similar_not_identity", "preferred", "required_unscheduled"])
 def test_verified_place_identity_alias_and_optional_semantics(product, monkeypatch, mode):
     # Use a synthetic query variation for a mock-provider record. The
     # legitimate alias is explicit provider evidence, not fuzzy name matching.
@@ -250,6 +250,10 @@ def test_verified_place_identity_alias_and_optional_semantics(product, monkeypat
         assert not ctx["required_anchors"]
         assert "REQUIRED_PLACE_UNRESOLVED" in status["disclosures"]
         assert not any("/v2/place-details" in url for url in provider)
+    elif mode == "required_unscheduled":
+        assert len(ctx["required_anchors"]) == 1
+        assert status["state"] == "blocked"
+        assert "REQUIRED_PLACE_NOT_SCHEDULED" in status["disclosures"], status
     else:
         assert not ctx["required_anchors"] and not request.requirements
         assert "OPTIONAL_PLACE_UNRESOLVED" not in result.input_disclosure_codes
