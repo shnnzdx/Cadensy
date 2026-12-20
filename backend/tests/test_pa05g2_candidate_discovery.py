@@ -682,7 +682,7 @@ def test_private_and_public_avoid_constraints_never_change_provider_wire_queries
                for p in results[1].eligible_places.values())
 
 
-def test_negative_custom_interest_is_not_positive_coverage_or_fallback():
+def test_negative_custom_interest_is_not_positive_coverage_and_ranks_last():
     pool, _ = build_lisbon_pool()
     brief = TripPlanningBrief(
         trip_id="h32-negative-custom", trip_name="Lisbon synthetic", destination="Lisbon, Portugal",
@@ -694,12 +694,28 @@ def test_negative_custom_interest_is_not_positive_coverage_or_fallback():
     )
     result = discover_and_shortlist(brief=brief, retriever=FrozenDiscoveryRetriever(pool), strategy="R1")
     assert result.shortlist and all("museum" not in result.eligible_places[c.place_id].tags for c in result.shortlist)
-    # Soft negative suppression is not converted to a new hard constraint:
-    # a verified museum still exists in the eligible pool, but is not shortlisted.
+    # With alternatives available, a soft negative ranks behind them.
     assert "lis:tile_museum" in result.eligible_places
     assert result.scores["lis:tile_museum"].soft_negative_conflict
     assert result.scores["lis:tile_museum"].matched_interest_count == 0
     assert not result.required_anchor_ids and not brief.hard_constraints
+
+
+def test_soft_negative_does_not_exclude_the_only_eligible_place():
+    pool, _ = build_lisbon_pool()
+    museum = next(p for p in pool if p.place_id == "lis:tile_museum")
+    brief = TripPlanningBrief(
+        trip_id="h32-soft-only", trip_name="Lisbon synthetic", destination="Lisbon, Portugal",
+        start_date=date(2027, 5, 15), end_date=date(2027, 5, 15),
+        currency="EUR", participant_count=1,
+        member_preferences=(AnonymousMemberPreference("slot-0",
+            interest_selections=({"kind": "custom", "label": "No museums"},)),),
+    )
+    result = discover_and_shortlist(brief=brief, retriever=FrozenDiscoveryRetriever((museum,)))
+    assert result.visible_ids == (museum.place_id,)
+    assert result.shortlist[0].interest_match == "neutral_fallback"
+    assert result.shortlist[0].matched_interest_count == 0
+    assert not result.required_anchor_ids
 
 
 def test_installed_partial_draft_requests_missing_required_place_once():

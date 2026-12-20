@@ -1175,9 +1175,11 @@ def discover_and_shortlist(
     # Optional, explicitly identified preferred places rank ahead of generic
     # matches but still must pass every eligibility filter and remain optional.
     preferred_ids = {p.place_id for p in preferred_places}
-    preferred_eligible = tuple(sorted(pid for pid, place in eligible.items() if not scores[pid].soft_negative_conflict
-                                      and (pid in preferred_ids or any(
-                                          p.provenance.verified and _is_alias_duplicate(place, p) for p in preferred_places))))
+    preferred_eligible = tuple(sorted(
+        pid for pid, place in eligible.items()
+        if pid in preferred_ids or any(p.provenance.verified and _is_alias_duplicate(place, p)
+                                       for p in preferred_places)
+    ))
     ranked_ids = tuple(dict.fromkeys((*preferred_eligible, *ranked_ids)))
     # When useful matching cannot populate even a basic itinerary, keep a small
     # pool of geographically appropriate alternatives. An already-covered
@@ -1192,9 +1194,9 @@ def discover_and_shortlist(
     shortage = max(0, target - usable_matches)
     if selections and shortage:
         alternatives = sorted(
-            (pid for pid, _ in low_rel if pid not in ranked_ids and usable(pid)
-             and not scores[pid].soft_negative_conflict),
+            (pid for pid, _ in low_rel if pid not in ranked_ids and usable(pid)),
             key=lambda pid: (
+                scores[pid].soft_negative_conflict,
                 not scores[pid].potential_interest_match,
                 -scores[pid].feasibility, not bool(eligible[pid].opening_hours_text),
                 -scores[pid].geography, pid,
