@@ -1,0 +1,14 @@
+[
+  {
+    "city": "Chicago",
+    "state": "blocked"
+  },
+  {
+    "city": "Lisbon",
+    "state": "blocked"
+  },
+  {
+    "city": "Paris",
+    "state": "succeeded"
+  }
+]

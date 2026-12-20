@@ -1,6 +1,8 @@
 # PA-05H.2-Live Stage B execution readiness
 
-**Ready for Owner authorization. Live generation remains unauthorized.**
+**Historical readiness record.** The Owner subsequently authorized the frozen
+hash and the one-shot run was consumed. See the
+[Product Validation Report](pa05h2-live-stage-b-product-validation.md).
 
 The [frozen manifest](../../../backend/evals/reports/pa05h2_stage_b/manifest.frozen.json)
 binds the executable source to its execution commit. Its SHA-256 is

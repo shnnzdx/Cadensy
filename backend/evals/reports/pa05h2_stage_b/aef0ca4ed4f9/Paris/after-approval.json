@@ -1,0 +1,335 @@
+{
+  "plan_id": "367c60c764624752983d3b1366fc51e4",
+  "workspace_revision": 6,
+  "itinerary_revision": 24,
+  "status": "active",
+  "needs_refresh": false,
+  "trip_start_date": "2027-07-10",
+  "trip_end_date": "2027-07-11",
+  "estimated_total_per_person": null,
+  "budget_evidence": {
+    "verified_price_activities": 0,
+    "scheduled_activities": 5,
+    "complete_price_coverage": false
+  },
+  "planning": {
+    "planner_outcome": "incomplete",
+    "admission": "provisional",
+    "review_categories": [
+      "opening_hours_unverified",
+      "price_unverified"
+    ]
+  },
+  "time_cards": [
+    {
+      "id": "f00b23e1a13b47fa8592edb5031d4399",
+      "day_date": "2027-07-10",
+      "position_key": "Zz",
+      "time_value": 16,
+      "card_version": 2
+    },
+    {
+      "id": "df6858b925a74761a372acc01cbd0ac1",
+      "day_date": "2027-07-10",
+      "position_key": "a0",
+      "time_value": 10.25,
+      "card_version": 2
+    },
+    {
+      "id": "ec328aac72a042d39d79afa7ee160ba8",
+      "day_date": "2027-07-10",
+      "position_key": "a2",
+      "time_value": 17.25,
+      "card_version": 1
+    },
+    {
+      "id": "5d8b348d05a44613810a0fd8e5d0f006",
+      "day_date": "2027-07-11",
+      "position_key": "a0",
+      "time_value": 14,
+      "card_version": 1
+    },
+    {
+      "id": "fb8d3e58a83c489c861746e8355f789d",
+      "day_date": "2027-07-11",
+      "position_key": "a1",
+      "time_value": 16,
+      "card_version": 1
+    }
+  ],
+  "activity_cards": [
+    {
+      "id": "51d25c38252c4baa9127e5526950ddc4",
+      "day_date": "2027-07-10",
+      "position_key": "Zz",
+      "duration_min": 45,
+      "card_version": 3,
+      "title": "L'aiguillage",
+      "place": "L'aiguillage, Rue Primo Levi, 75013 Paris, France"
+    },
+    {
+      "id": "afe66297b6cb4894adb1e6dd07c9b1d1",
+      "day_date": "2027-07-10",
+      "position_key": "a0",
+      "duration_min": 60,
+      "card_version": 4,
+      "title": "Centre Paris Anim’ Musidora",
+      "place": "Centre Paris Anim’ Musidora, Rue Gabriel Lamé, 75012 Paris, France"
+    },
+    {
+      "id": "5fc383b64cf944e9b29133f121e9b0c0",
+      "day_date": "2027-07-10",
+      "position_key": "a2",
+      "duration_min": 45,
+      "card_version": 1,
+      "title": "La Fab.",
+      "place": "La Fab., 1 Place Jean-Michel Basquiat, 75013 Paris, France"
+    },
+    {
+      "id": "ddf8a393edb145dead84c2734d0fb7b4",
+      "day_date": "2027-07-11",
+      "position_key": "a0",
+      "duration_min": 60,
+      "card_version": 1,
+      "title": "Ateliers d’Artistes de Belleville",
+      "place": "Ateliers d’Artistes de Belleville, Rue Francis Picabia, 75020 Paris, France"
+    },
+    {
+      "id": "ab3f718717074ef795052dbe0c2c7e65",
+      "day_date": "2027-07-11",
+      "position_key": "a1",
+      "duration_min": 45,
+      "card_version": 2,
+      "title": "Group review",
+      "place": "Group review"
+    }
+  ],
+  "projection": [
+    {
+      "activity_card_id": "51d25c38252c4baa9127e5526950ddc4",
+      "time_card_id": "f00b23e1a13b47fa8592edb5031d4399",
+      "day_date": "2027-07-10",
+      "position": 0,
+      "time_value": 16,
+      "duration_min": 45,
+      "activity_card_version": 3,
+      "content_version": 3,
+      "settledness": "loose",
+      "title": "L'aiguillage",
+      "place": "L'aiguillage, Rue Primo Levi, 75013 Paris, France",
+      "evidence": {
+        "duration": {
+          "minutes": 45,
+          "source": "model_estimate"
+        },
+        "price": {
+          "state": "unverified",
+          "currency": "EUR",
+          "amount": null,
+          "minimum": null,
+          "maximum": null
+        },
+        "opening_hours": {
+          "state": "verified_open"
+        },
+        "incoming_route": {
+          "state": "none",
+          "mode": null,
+          "duration_minutes": null
+        }
+      },
+      "approval": {
+        "count": 0,
+        "eligible_member_count": 2,
+        "threshold": 2,
+        "approved_by_me": false
+      },
+      "protection": {
+        "protected": false,
+        "reason": null
+      }
+    },
+    {
+      "activity_card_id": "afe66297b6cb4894adb1e6dd07c9b1d1",
+      "time_card_id": "df6858b925a74761a372acc01cbd0ac1",
+      "day_date": "2027-07-10",
+      "position": 1,
+      "time_value": 10.25,
+      "duration_min": 60,
+      "activity_card_version": 4,
+      "content_version": 4,
+      "settledness": "loose",
+      "title": "Centre Paris Anim’ Musidora",
+      "place": "Centre Paris Anim’ Musidora, Rue Gabriel Lamé, 75012 Paris, France",
+      "evidence": {
+        "duration": {
+          "minutes": 60,
+          "source": "unknown"
+        },
+        "price": {
+          "state": "unverified",
+          "currency": "EUR",
+          "amount": null,
+          "minimum": null,
+          "maximum": null
+        },
+        "opening_hours": {
+          "state": "unverified"
+        },
+        "incoming_route": {
+          "state": "unverified",
+          "mode": null,
+          "duration_minutes": null
+        }
+      },
+      "approval": {
+        "count": 0,
+        "eligible_member_count": 2,
+        "threshold": 2,
+        "approved_by_me": false
+      },
+      "protection": {
+        "protected": false,
+        "reason": null
+      }
+    },
+    {
+      "activity_card_id": "5fc383b64cf944e9b29133f121e9b0c0",
+      "time_card_id": "ec328aac72a042d39d79afa7ee160ba8",
+      "day_date": "2027-07-10",
+      "position": 2,
+      "time_value": 17.25,
+      "duration_min": 45,
+      "activity_card_version": 1,
+      "content_version": 1,
+      "settledness": "loose",
+      "title": "La Fab.",
+      "place": "La Fab., 1 Place Jean-Michel Basquiat, 75013 Paris, France",
+      "evidence": {
+        "duration": {
+          "minutes": 45,
+          "source": "model_estimate"
+        },
+        "price": {
+          "state": "unverified",
+          "currency": "EUR",
+          "amount": null,
+          "minimum": null,
+          "maximum": null
+        },
+        "opening_hours": {
+          "state": "verified_open"
+        },
+        "incoming_route": {
+          "state": "invalidated",
+          "mode": null,
+          "duration_minutes": null
+        }
+      },
+      "approval": {
+        "count": 0,
+        "eligible_member_count": 2,
+        "threshold": 2,
+        "approved_by_me": false
+      },
+      "protection": {
+        "protected": false,
+        "reason": null
+      }
+    },
+    {
+      "activity_card_id": "ddf8a393edb145dead84c2734d0fb7b4",
+      "time_card_id": "5d8b348d05a44613810a0fd8e5d0f006",
+      "day_date": "2027-07-11",
+      "position": 0,
+      "time_value": 14,
+      "duration_min": 60,
+      "activity_card_version": 1,
+      "content_version": 1,
+      "settledness": "loose",
+      "title": "Ateliers d’Artistes de Belleville",
+      "place": "Ateliers d’Artistes de Belleville, Rue Francis Picabia, 75020 Paris, France",
+      "evidence": {
+        "duration": {
+          "minutes": 60,
+          "source": "model_estimate"
+        },
+        "price": {
+          "state": "unverified",
+          "currency": "EUR",
+          "amount": null,
+          "minimum": null,
+          "maximum": null
+        },
+        "opening_hours": {
+          "state": "unverified"
+        },
+        "incoming_route": {
+          "state": "none",
+          "mode": null,
+          "duration_minutes": null
+        }
+      },
+      "approval": {
+        "count": 0,
+        "eligible_member_count": 2,
+        "threshold": 2,
+        "approved_by_me": false
+      },
+      "protection": {
+        "protected": false,
+        "reason": null
+      }
+    },
+    {
+      "activity_card_id": "ab3f718717074ef795052dbe0c2c7e65",
+      "time_card_id": "fb8d3e58a83c489c861746e8355f789d",
+      "day_date": "2027-07-11",
+      "position": 1,
+      "time_value": 16,
+      "duration_min": 45,
+      "activity_card_version": 2,
+      "content_version": 2,
+      "settledness": "loose",
+      "title": "Group review",
+      "place": "Group review",
+      "evidence": {
+        "duration": {
+          "minutes": 45,
+          "source": "unknown"
+        },
+        "price": {
+          "state": "unverified",
+          "currency": "EUR",
+          "amount": null,
+          "minimum": null,
+          "maximum": null
+        },
+        "opening_hours": {
+          "state": "unverified"
+        },
+        "incoming_route": {
+          "state": "unverified",
+          "mode": null,
+          "duration_minutes": null
+        }
+      },
+      "approval": {
+        "count": 0,
+        "eligible_member_count": 2,
+        "threshold": 2,
+        "approved_by_me": false
+      },
+      "protection": {
+        "protected": false,
+        "reason": null
+      }
+    }
+  ],
+  "issues": [
+    {
+      "code": "schedule_order_mismatch",
+      "severity": "warning"
+    }
+  ]
+}

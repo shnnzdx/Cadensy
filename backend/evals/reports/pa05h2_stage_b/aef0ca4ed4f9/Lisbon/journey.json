@@ -1,0 +1,80 @@
+{
+  "city": "Lisbon",
+  "public_preferences": {
+    "organizer": {
+      "submitted": true,
+      "preference": {
+        "interests": [
+          "Local culture",
+          "Food and cafes",
+          "Scenic viewpoints and neighborhoods"
+        ],
+        "interest_selections": [
+          {
+            "kind": "custom",
+            "label": "Local culture",
+            "semantic_key": null,
+            "parent_categories": []
+          },
+          {
+            "kind": "custom",
+            "label": "Food and cafes",
+            "semantic_key": null,
+            "parent_categories": []
+          },
+          {
+            "kind": "custom",
+            "label": "Scenic viewpoints and neighborhoods",
+            "semantic_key": null,
+            "parent_categories": []
+          }
+        ],
+        "travel_style": "Relaxed",
+        "budget_visibility": "planning_only",
+        "budget": "not_public"
+      }
+    }
+  },
+  "progress": [
+    {
+      "observed_at": "2026-12-20T17:28:15.196Z",
+      "title": "Waiting to start"
+    },
+    {
+      "observed_at": "2026-12-20T17:28:15.765Z",
+      "title": "Researching places and travel facts"
+    },
+    {
+      "observed_at": "2026-12-20T17:28:33.229Z",
+      "title": "Planning the itinerary"
+    },
+    {
+      "observed_at": "2026-12-20T17:28:35.914Z",
+      "title": "Finalizing the itinerary"
+    },
+    {
+      "observed_at": "2026-12-20T17:28:37.502Z",
+      "title": "Planning needs your attention"
+    }
+  ],
+  "request_started_at": "2026-12-20T17:28:15.074Z",
+  "admission_status": 202,
+  "admission_observed_at": "2026-12-20T17:28:15.192Z",
+  "terminal_observed_at": "2026-12-20T17:28:37.525Z",
+  "state": "blocked",
+  "backend": {
+    "created_at": "2026-12-20T11:28:15.185090-06:00",
+    "updated_at": "2026-12-20T11:28:37.151000-06:00",
+    "finished_at": "2026-12-20T11:28:37.151000-06:00",
+    "reason": "PLANNING_BLOCKED",
+    "metrics": {
+      "queue_wait_ms": 7,
+      "first_progress_ms": 475
+    }
+  },
+  "failure_category": "PLANNING_BLOCKED",
+  "recording": {
+    "frames": 23,
+    "interval_seconds": 1
+  }
+}

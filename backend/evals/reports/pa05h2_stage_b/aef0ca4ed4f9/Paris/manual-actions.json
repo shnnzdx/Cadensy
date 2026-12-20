@@ -1,0 +1,88 @@
+[
+  {
+    "step": "manual-edit",
+    "result": "completed"
+  },
+  {
+    "step": "pointer-start",
+    "type": "activity",
+    "sourceId": "51d25c38252c4baa9127e5526950ddc4",
+    "bottom": false,
+    "cancel": false,
+    "invalid": false
+  },
+  {
+    "step": "pointer-preview",
+    "type": "activity",
+    "preview": [
+      "afe66297b6cb4894adb1e6dd07c9b1d1",
+      "51d25c38252c4baa9127e5526950ddc4",
+      "5fc383b64cf944e9b29133f121e9b0c0"
+    ],
+    "hit": {
+      "card": "51d25c38252c4baa9127e5526950ddc4",
+      "element": "canvasActivity",
+      "viewport": [
+        1280,
+        720
+      ]
+    },
+    "point": {
+      "x": 468.8984375,
+      "y": 280.5625
+    }
+  },
+  {
+    "step": "pointer-drop",
+    "type": "activity"
+  },
+  {
+    "step": "pointer-start",
+    "type": "time",
+    "sourceId": "f00b23e1a13b47fa8592edb5031d4399",
+    "bottom": false,
+    "cancel": false,
+    "invalid": false
+  },
+  {
+    "step": "pointer-preview",
+    "type": "time",
+    "preview": [
+      "df6858b925a74761a372acc01cbd0ac1",
+      "f00b23e1a13b47fa8592edb5031d4399",
+      "ec328aac72a042d39d79afa7ee160ba8"
+    ],
+    "hit": {
+      "card": "df6858b925a74761a372acc01cbd0ac1",
+      "element": "timeBlock",
+      "viewport": [
+        1280,
+        720
+      ]
+    },
+    "point": {
+      "x": 100.71875,
+      "y": 298.5625
+    }
+  },
+  {
+    "step": "pointer-drop",
+    "type": "time"
+  },
+  {
+    "step": "independent-movement",
+    "result": "completed"
+  },
+  {
+    "step": "collaboration",
+    "result": "completed"
+  },
+  {
+    "step": "final-approval-status",
+    "status": "not_available"
+  },
+  {
+    "step": "approval",
+    "result": "completed"
+  }
+]

@@ -1,0 +1,115 @@
+{
+  "city": "Chicago",
+  "public_preferences": {
+    "organizer": {
+      "submitted": true,
+      "preference": {
+        "interests": [
+          "Architecture",
+          "History",
+          "Museums — The Art Institute of Chicago"
+        ],
+        "interest_selections": [
+          {
+            "kind": "custom",
+            "label": "Architecture",
+            "semantic_key": null,
+            "parent_categories": []
+          },
+          {
+            "kind": "custom",
+            "label": "History",
+            "semantic_key": null,
+            "parent_categories": []
+          },
+          {
+            "kind": "custom",
+            "label": "Museums — The Art Institute of Chicago",
+            "semantic_key": null,
+            "parent_categories": []
+          }
+        ],
+        "travel_style": "Balanced",
+        "budget_visibility": "planning_only",
+        "budget": "not_public"
+      }
+    },
+    "member": {
+      "submitted": true,
+      "preference": {
+        "interests": [
+          "Architecture",
+          "Culture",
+          "Chicago Architecture Center"
+        ],
+        "interest_selections": [
+          {
+            "kind": "custom",
+            "label": "Architecture",
+            "semantic_key": null,
+            "parent_categories": []
+          },
+          {
+            "kind": "general",
+            "label": "Culture",
+            "semantic_key": "general_culture",
+            "parent_categories": [
+              "culture"
+            ]
+          },
+          {
+            "kind": "custom",
+            "label": "Chicago Architecture Center",
+            "semantic_key": null,
+            "parent_categories": []
+          }
+        ],
+        "travel_style": "Balanced",
+        "budget_visibility": "planning_only",
+        "budget": "not_public"
+      }
+    }
+  },
+  "progress": [
+    {
+      "observed_at": "2026-12-20T17:27:35.901Z",
+      "title": "Waiting to start"
+    },
+    {
+      "observed_at": "2026-12-20T17:27:36.442Z",
+      "title": "Preparing the planning run"
+    },
+    {
+      "observed_at": "2026-12-20T17:27:38.050Z",
+      "title": "Researching places and travel facts"
+    },
+    {
+      "observed_at": "2026-12-20T17:28:11.379Z",
+      "title": "Optimizing the schedule"
+    },
+    {
+      "observed_at": "2026-12-20T17:28:11.911Z",
+      "title": "Planning needs your attention"
+    }
+  ],
+  "request_started_at": "2026-12-20T17:27:35.821Z",
+  "admission_status": 202,
+  "admission_observed_at": "2026-12-20T17:27:35.896Z",
+  "terminal_observed_at": "2026-12-20T17:28:11.924Z",
+  "state": "blocked",
+  "backend": {
+    "created_at": "2026-12-20T11:27:35.890231-06:00",
+    "updated_at": "2026-12-20T11:28:11.469349-06:00",
+    "finished_at": "2026-12-20T11:28:11.469349-06:00",
+    "reason": "PLANNING_BLOCKED",
+    "metrics": {
+      "queue_wait_ms": 12,
+      "first_progress_ms": 1820
+    }
+  },
+  "failure_category": "PLANNING_BLOCKED",
+  "recording": {
+    "frames": 36,
+    "interval_seconds": 1
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "generations": [
+    "Chicago",
+    "Lisbon",
+    "Paris"
+  ],
+  "attempts": {
+    "Chicago": {
+      "geocoding": 1,
+      "places": 4,
+      "model": 2,
+      "routing": 2
+    },
+    "Lisbon": {
+      "geocoding": 1,
+      "places": 4,
+      "model": 4
+    },
+    "Paris": {
+      "geocoding": 1,
+      "places": 4,
+      "model": 2,
+      "routing": 3
+    }
+  },
+  "model_usd_reserved": "0.0600306",
+  "search_fetch_usd_reserved": "0",
+  "blocked": {}
+}
