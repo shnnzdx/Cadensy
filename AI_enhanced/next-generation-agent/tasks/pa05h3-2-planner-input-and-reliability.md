@@ -89,3 +89,5 @@ Do not merge this dependent PR or deploy without Architect review and dependency
 ## Final backend review correction
 
 Soft negative custom interests now lower fallback priority without excluding the only eligible candidate. Such candidates remain neutral or potential, never verified coverage. Explicit preferred places remain eligible subject to hard filters. The focused candidate discovery regression covers a single museum under a soft negative museum interest.
+
+The first final CI run exposed an existing schema-test ordering assumption. PostgreSQL assigns the same transaction timestamp to all three entries; the test now supplies distinct timestamps for its chronological fixture. The isolated schema tests pass. Full CI is rerun on the corrected HEAD.
