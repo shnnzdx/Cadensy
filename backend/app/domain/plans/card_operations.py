@@ -498,7 +498,8 @@ def workspace_snapshot(db: Session, *, plan_id: str, actor: TripMembership) -> d
         )
         previous_by_day[entry.day_date] = (item, entry.time_value)
     from .initial_publication import initial_planning_available
-    publication = plan.planning_publication if isinstance(plan.planning_publication, dict) else {}
+    from .published_evidence import publication_contract
+    publication, _ = publication_contract(plan.planning_publication)
     planning = None
     if publication.get('planner_outcome') in ('completed', 'incomplete') and publication.get('admission') in ('completed', 'provisional'):
         allowed = {'required_budget_unverified', 'opening_hours_unverified', 'price_unverified', 'model_call_limit'}

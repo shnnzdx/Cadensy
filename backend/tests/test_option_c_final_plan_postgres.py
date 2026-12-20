@@ -453,6 +453,7 @@ def test_final_validation_accepts_adjacent_and_blocks_known_overlap(
     if extra_obligation:
         plan.planning_publication = {"version": 2, "participant_count": 2,
             "required_budget": extra_obligation == "budget",
+            "required_hours_item_ids": [],
             "opening_hours_required": extra_obligation == "hours"}
     api_session.flush()
     revision = _revision(api_session, plan.id)

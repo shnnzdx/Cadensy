@@ -170,6 +170,117 @@ def test_enhanced_product_composition_installs_draft(product, monkeypatch):
     assert client.get(f"/api/trips/{trip['id']}/final-plan/export", headers=headers).status_code == 409
 
 
+def test_two_participants_generate_validate_approve_and_export(product, monkeypatch):
+    from app.domain import auth
+    from app.db.models import MemberConstraint, MemberConstraintPrivate, TimeCard
+    from app.jobs.planning_generation import execute_claim
+    from tests.test_pa04c_generation_lifecycle import enqueue, claim
+    factory, client, headers, trip, composition = product
+    with factory.begin() as db:
+        login = auth.register(db, name="Second traveler", email="pa05h2-second@example.test",
+                              password="test-password-123")
+        token = login.token
+    invite = client.post(f"/api/trips/{trip['id']}/invite", headers=headers)
+    assert invite.status_code == 200, invite.text
+    joined = client.post(f"/api/invites/{invite.json()['token']}/account-join",
+                         headers={"Authorization": f"Bearer {token}"}, json={})
+    assert joined.status_code == 200, joined.text
+    member_id = joined.json()["membership_id"]
+    member_headers = {"Authorization": f"Bearer {token}", "X-Trip-Id": trip["id"]}
+    for h in (headers, member_headers):
+        response = client.put(f"/api/trips/{trip['id']}/preferences/me", headers=h,
+            json={"maximum_budget": 100, "currency": "USD", "top_interests": ["culture"],
+                  "hard_constraints_confirmation": "none"})
+        assert response.status_code == 200, response.text
+
+    def enhanced(f):
+        args = composition(f)
+        _, problem, _, _, _, _, _ = setup_case("valid")
+        class LocalPlaces:
+            provider_name = "local"
+            def search_places(self, **kwargs):
+                return tuple(problem.places.values())
+        args.update(integration.product_planner_options(), geo_provider=LocalPlaces())
+        args["model"] = ScriptedChatModel(responses=[
+            AIMessage(content="", tool_calls=[{"id": "s", "name": "update_planning_skeleton",
+                "args": {"days": [{"day": 1, "activities": [{"id": "P01", "purpose": "Visit the museum"}]}]}}]),
+            AIMessage(content="", tool_calls=[{"id": "o", "name": "submit_planner_outcome",
+                "args": {"status": "incomplete", "summary": "Review the plan"}}]),
+            AIMessage(content="Done")])
+        return args
+    monkeypatch.setattr(integration, "compose_next", enhanced)
+    run = enqueue(product, "two-participant-run")
+    execute_claim(factory, claim(factory), "worker-one", Event())
+    status = client.get(f"/api/trips/{trip['id']}/generation-runs/{run['run_id']}", headers=headers).json()
+    assert status["state"] == "succeeded", status
+    with factory() as db:
+        assert db.scalar(select(func.count()).select_from(PlanItem).where(PlanItem.plan_id == trip["plan_id"])) == 1
+        assert db.scalar(select(func.count()).select_from(TimeCard).where(TimeCard.plan_id == trip["plan_id"])) == 1
+    revisions = []
+    for h in (headers, member_headers):
+        workspace = client.get(f"/api/plans/{trip['plan_id']}/workspace", headers=h)
+        assert workspace.status_code == 200 and workspace.json()["planning"]
+        validation = client.get(f"/api/trips/{trip['id']}/final-plan/validate", headers=h).json()
+        assert validation["validation_status"] == "passed" and validation["self_view"] == [], validation
+        revisions.append(validation["itinerary_revision"])
+    assert revisions[0] == revisions[1]
+    for h in (headers, member_headers):
+        approved = client.post(f"/api/trips/{trip['id']}/final-plan/approve", headers=h,
+            json={"plan_id": trip["plan_id"], "itinerary_revision": revisions[0]})
+        assert approved.status_code == 200, approved.text
+    assert approved.json()["approval_complete"]
+    for h in (headers, member_headers):
+        assert client.get(f"/api/trips/{trip['id']}/final-plan/export", headers=h).status_code == 200
+    with factory.begin() as db:
+        constraint = MemberConstraint(trip_membership_id=member_id, kind="budget_ceiling",
+            importance="required", params={"max_total_per_person": 1.23})
+        db.add(constraint)
+        db.flush()
+        db.add(MemberConstraintPrivate(constraint_id=constraint.id, original_text="PRIVATE_TEST_CANARY",
+                                       visibility="planning_only"))
+    shared = client.get(f"/api/trips/{trip['id']}/final-plan/validate", headers=headers)
+    own = client.get(f"/api/trips/{trip['id']}/final-plan/validate", headers=member_headers)
+    assert shared.json()["validation_status"] == "blocked"
+    assert all(s not in shared.text for s in ("1.23", "PRIVATE_TEST_CANARY", member_id))
+    assert own.json()["self_view"]
+    assert client.get(f"/api/trips/{trip['id']}/final-plan/export", headers=headers).status_code == 409
+
+
+def test_malformed_stored_evidence_blocks_approval_and_export(product):
+    factory, client, headers, trip, _ = product
+    generated = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
+        headers={**headers, "Idempotency-Key": "malformed-evidence-run"})
+    assert generated.json()["status"] == "active", generated.text
+    validation_url = f"/api/trips/{trip['id']}/final-plan/validate"
+    initial = client.get(validation_url, headers=headers).json()
+    assert initial["validation_status"] == "passed"
+    approval = {"plan_id": trip["plan_id"], "itinerary_revision": initial["itinerary_revision"]}
+    assert client.post(f"/api/trips/{trip['id']}/final-plan/approve", headers=headers, json=approval).status_code == 200
+    with factory() as db:
+        item = db.scalar(select(PlanItem).where(PlanItem.plan_id == trip["plan_id"]))
+        item_id, original = item.id, item.planning_evidence
+    for bad in (["invalid"], {**original, "cost": ["invalid"]},
+                {**original, "opening_hours": ["invalid"]}):
+        with factory.begin() as db:
+            item = db.get(PlanItem, item_id)
+            item.planning_evidence = bad
+            plan = db.get(Plan, trip["plan_id"])
+            plan.planning_publication = {**plan.planning_publication, "opening_hours_required": True}
+        workspace = client.get(f"/api/plans/{trip['plan_id']}/workspace", headers=headers)
+        assert workspace.status_code == 200
+        if bad != {**original, "opening_hours": ["invalid"]}:
+            assert workspace.json()["projection"][0]["evidence"]["price"]["state"] == "unverified"
+        validation = client.get(validation_url, headers=headers)
+        assert validation.status_code == 200 and validation.json()["validation_status"] == "blocked"
+        assert client.post(f"/api/trips/{trip['id']}/final-plan/approve", headers=headers, json=approval).status_code == 409
+        assert client.get(f"/api/trips/{trip['id']}/final-plan/export", headers=headers).status_code == 409
+    with factory.begin() as db:
+        db.get(Plan, trip["plan_id"]).planning_publication = ["invalid"]
+    validation = client.get(validation_url, headers=headers)
+    assert validation.status_code == 200 and validation.json()["validation_status"] == "blocked"
+    assert client.get(f"/api/trips/{trip['id']}/final-plan/export", headers=headers).status_code == 409
+
+
 @pytest.mark.parametrize("city", ["Chicago", "Lisbon", "Paris"])
 def test_enhanced_two_visit_city_scenarios(product, monkeypatch, city):
     """Synthetic provider scenarios through the generation worker."""

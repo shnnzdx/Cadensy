@@ -82,7 +82,8 @@ def read_final_plan(db: Session, trip_id: str, membership: TripMembership) -> di
     revision = plan.itinerary_revision if plan is not None else 0
     status = _status_body(db, trip, plan, membership, revision, ready, reasons, message, None)
     if status["approval_complete"] and plan is not None:
-        status["validation"] = public_validation(validate_current_plan(db, trip, plan))
+        status["validation"] = public_validation(validate_current_plan(
+            db, trip, plan, actor_membership_id=membership.id))
     return status
 
 

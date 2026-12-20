@@ -60,6 +60,10 @@ Opening-hours states are `verified_open`, `verified_closed`, and
 `{"state":"verified","mode":"walk","duration_minutes":17}`.
 No retained lookup history establishes a checked-not-found state. Display
 unverified for missing information. Manual prices do not establish verification.
+For the presentation helpers in PR #183, map `place_fact` to `factual`,
+`verified_open` to `verified_available`, and verified walking routes to
+`{state: "verified_walking", walkingMinutes: duration_minutes}`. Map
+`invalidated` routes to `stale`. Other route modes retain their API values.
 
 The projection rechecks bindings against the current card identities, dates,
 times, duration, place and currency as applicable. A changed card may yield
@@ -72,7 +76,13 @@ The response also includes `itinerary_revision` alongside
 `price_unverified`, and `model_call_limit`.
 
 A verified activity can have
-`{"duration":{"minutes":60,"source":"place_fact"},"price":{"state":"verified_exact","currency":"USD"},"opening_hours":{"state":"verified_open"},"incoming_route":{"state":"none"}}`.
+`{"duration":{"minutes":60,"source":"place_fact"},"price":{"state":"verified_exact","amount":32,"currency":"USD"},"opening_hours":{"state":"verified_open"},"incoming_route":{"state":"none"}}`.
+Verified ranges use `{"state":"verified_range","minimum":20,"maximum":35,"currency":"USD"}`.
+Estimated prices use `estimated` with `amount` or `minimum` and
+`maximum` only when retained evidence supplies valid values. Verified zero
+uses `amount: 0`. Unverified prices contain only state and currency.
+Amounts are normalized per person. Invalid units, scope, currency, bounds
+or bindings yield unverified.
 After a duration edit the source becomes `unknown`. If a deleted route
 binding is no longer retained, the route state is `unverified`.
 
@@ -90,7 +100,11 @@ snapshot before approval. For example
 Validation status is `passed` or `blocked` for a plan. Approval progress is
 independent. Group constraints retain established group categories and
 generic explanations without private values or card IDs. Repeated probing
-can set `probing_mitigated`. `self_view` contains the caller's own
+can set `probing_mitigated`. In that response private issues use
+`group_requirement` with the permitted category and safe alternative.
+Directional codes and private card IDs are suppressed across all issue
+collections. Ordinary responses retain the existing group issue codes.
+`self_view` contains the caller's own
 constraint explanations. Only current participants can read these endpoints.
 Approval and export revalidate current facts. Submit `plan_id` and
 `itinerary_revision` to the existing approval endpoint. Refresh after a
@@ -101,6 +115,20 @@ stored `expected_group_size` and `currency`. A missing or zero group size
 is null. Example `{"expected_group_size":4,"currency":"EUR","member_count":2}`.
 Member count remains the actual count. No evidence refresh or trip editing
 is introduced.
+
+Malformed evidence is unverified. Incompatible publication metadata blocks
+validation and approval. Missing required hours, budget or route evidence
+continues to block approval and export. A missing route binding can be
+reported as unverified when the original binding was removed.
+
+## Two-participant control
+
+The PostgreSQL integration test creates a trip, joins an invited account,
+submits both preferences, runs the existing generation worker with a
+scripted model and local places, and checks one materialized Workspace.
+Both participants read and validate the same revision, approve it, and
+export. A subsequent private budget constraint blocks export and is visible
+in the owner's self view alone. No external research is performed.
 
 ## Verification scope
 

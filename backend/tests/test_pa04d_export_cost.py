@@ -13,6 +13,7 @@ def test_export_only_discloses_current_reliable_cost_bounds():
     item.planning_evidence = {
         "cost_binding": cost_identity(item, 10),
         "cost": {"kind": "range", "lower": 18, "upper": 22, "currency": "USD",
+                 "unit": "per_person", "scope": "activity", "source_unit": "per_person",
                  "lower_reliable": True, "upper_reliable": True},
     }
     assert activity_cost_label(item, "USD", 10) == "USD 18.00–22.00 per person (verified range)"
