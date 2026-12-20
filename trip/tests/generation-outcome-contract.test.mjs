@@ -25,3 +25,23 @@ test('async outcomes use safe product explanations', () => {
   assert.match(generationRequestErrorText({ body: { detail: { code: 'RETRY_LIMIT_REACHED' } } }), /three attempts/)
   assert.doesNotMatch(generationOutcomeText({ state: 'blocked', safe_reason_code: 'private value' }), /private value/)
 })
+
+test('PA-05H.3.2 final named-place codes are actionable, deduplicated and privacy safe', () => {
+  const required = 'REQUIRED_PLACE_UNRESOLVED'
+  const unscheduled = 'REQUIRED_PLACE_NOT_SCHEDULED'
+  const optional = 'OPTIONAL_PLACE_UNRESOLVED'
+  const privateName = 'Private member venue canary'
+  const unresolved = generationDisclosureText([required, privateName, required, 'constructor'])
+  assert.match(unresolved, /review their own requested place names and lookup permissions/)
+  assert.equal(unresolved, generationDisclosureText([required]))
+  assert.doesNotMatch(unresolved, /Private member venue canary|REQUIRED_PLACE_UNRESOLVED/)
+  assert.match(generationDisclosureText([unscheduled]), /could not be included/)
+  assert.match(generationDisclosureText([optional]), /optional requested place.*may have been omitted/)
+  assert.doesNotMatch(generationDisclosureText([optional]), /block|published|success/)
+  assert.equal(generationOutcomeText({ state: 'blocked', disclosures: [required], safe_reason_code: 'PLANNING_BLOCKED' }), unresolved)
+  assert.equal(generationOutcomeText({ state: 'blocked', disclosures: [], safe_reason_code: required }), unresolved)
+  assert.match(generationOutcomeText({ state: 'blocked', safe_reason_code: 'REQUIRED_PLACE_UNVERIFIED' }), /cannot be verified in this planning mode/)
+  assert.match(generationOutcomeText({ state: 'blocked', disclosures: [optional], safe_reason_code: 'PLANNING_BLOCKED' }), /Planning could not produce a verified itinerary.*optional requested place/)
+  assert.match(generationOutcomeText({ state: 'blocked', safe_reason_code: optional }), /Planning could not produce a verified itinerary.*optional requested place/)
+  assert.match(generationOutcomeText({ state: 'blocked', disclosures: [], safe_reason_code: 'PLANNING_BLOCKED' }), /Review the trip requirements/)
+})

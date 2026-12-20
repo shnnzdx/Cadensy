@@ -23,8 +23,9 @@ const snapshot = {
 }
 async function session(viewport, initialRun, options = {}) {
   const tripView = {...trip, cover_image_url: options.coverImageUrl || null}
+  const role = options.role || 'organizer'
   let current = initialRun
-  let published = false
+  let published = options.published === true
   const context = await browser.newContext({ viewport })
   await context.addInitScript(() => {
     localStorage.setItem('tripsync:authToken', 'synthetic-fixture-token')
@@ -45,8 +46,8 @@ async function session(viewport, initialRun, options = {}) {
     let body = {}, status = 200
     if (req.method() !== 'GET') writes.push({path, method:req.method(), idempotencyKey:req.headers()['idempotency-key']})
     if (path === '/api/account') body = {id:'fixture-user',name:'Alex Morgan',email:'alex@example.test'}
-    else if (path === '/api/trips') body = [{...tripView,membership_id:'fixture-member',my_role:'organizer'}]
-    else if (path === '/api/me') body = {id:'fixture-user',membership_id:'fixture-member',name:'Alex Morgan',initials:'AM',role:'organizer',trip_id:trip.id}
+    else if (path === '/api/trips') body = [{...tripView,membership_id:'fixture-member',my_role:role}]
+    else if (path === '/api/me') body = {id:'fixture-user',membership_id:'fixture-member',name:'Alex Morgan',initials:'AM',role,trip_id:trip.id}
     else if (path === '/api/trips/fixture-trip') body = tripView
     else if (path.endsWith('/members')) body = {total:3,submitted:3,members:[{is_me:true,preferences_submitted:true}]}
     else if (path.endsWith('/updates')) body = []
@@ -70,7 +71,41 @@ async function session(viewport, initialRun, options = {}) {
 }
 const shot = (page,name) => page.screenshot({path:resolve(output,name+'.png'),fullPage:true})
 try {
-  if (process.argv.includes('--before')) {
+  if (process.argv.includes('--place-diagnostics-only')) {
+    const cases = [
+      ['REQUIRED_PLACE_UNRESOLVED', /review their own requested place names and lookup permissions/],
+      ['REQUIRED_PLACE_NOT_SCHEDULED', /could not be included/],
+    ]
+    for (const [code, text] of cases) {
+      const s = await session({width:390,height:844},run('blocked','checking',5,{retry_available:true,disclosures:[code,'private venue canary'],safe_reason_code:code}))
+      await s.page.getByRole('heading',{name:'Planning needs your attention'}).waitFor({timeout:20000})
+      await s.page.getByText(text).waitFor()
+      assert.equal(await s.page.getByText('private venue canary').count(),0)
+      assert.equal(await s.page.getByText(code,{exact:true}).count(),0)
+      assert.equal(await s.page.getByRole('button',{name:'Retry generation'}).count(),1)
+      assert.ok(await s.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+      assert.deepEqual(s.errors,[])
+      await s.context.close()
+    }
+    const member = await session({width:390,height:844},run('blocked','checking',5,{disclosures:[],safe_reason_code:'PLANNING_BLOCKED'}),{role:'participant'})
+    await member.page.getByText(/Planning could not produce a verified itinerary/).waitFor({timeout:20000})
+    assert.equal(await member.page.getByText(/lookup permissions/).count(),0)
+    assert.equal(await member.page.getByRole('button',{name:'Retry generation'}).count(),0)
+    assert.deepEqual(member.errors,[])
+    await member.context.close()
+    const optionalRun = run('succeeded','finalizing',5,{disclosures:['OPTIONAL_PLACE_UNRESOLVED'],published_plan_id:'fixture-plan'})
+    for (const role of ['organizer','participant']) {
+      const s = await session({width:1280,height:900},optionalRun,{role,published:true})
+      await s.page.getByText('The Art Institute of Chicago',{exact:true}).first().waitFor({timeout:20000})
+      const notice = s.page.getByText(/An optional requested place could not be verified/)
+      if (role === 'organizer') await notice.waitFor({timeout:20000})
+      assert.equal(await notice.count(),role==='organizer'?1:0)
+      assert.equal(await s.page.locator('.generationExperience').count(),0)
+      assert.deepEqual(s.errors,[])
+      await s.context.close()
+    }
+    console.log('Named-place diagnostics, privacy-safe member view and optional-success handoff passed (mock API).')
+  } else if (process.argv.includes('--before')) {
     const s=await session({width:1440,height:900},run('running','researching',1))
     await s.page.getByText('Finding places and travel information',{exact:true}).waitFor({timeout:20000})
     await shot(s.page,'01-before-1440')

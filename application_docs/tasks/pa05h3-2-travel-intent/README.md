@@ -113,3 +113,44 @@ preferences, and Paris true multi-member isolation require that real local
 integration before final product acceptance. No live provider or AI calls,
 paid experiments, deployment, merge, evidence recovery redesign or production
 activation. GitHub CI is separate from local evidence.
+
+## Final backend handoff review — 2026-12-20
+
+Original FE #189 and prerequisite #187 are now merged. Review base main
+`79fe58c59fa6dbf741c47c6e09ae61d336ac2ee4`; BE #188 remains a draft at
+`ba411458b9a67c878c95662ab3d8f1a2b9930653`, targeting the historical #187 branch.
+[Final contract](https://github.com/shnnzdx/Cadensy/blob/ba411458b9a67c878c95662ab3d8f1a2b9930653/AI_enhanced/next-generation-agent/tasks/pa05h3-2-preference-contract.md)
+and [BE evidence](https://github.com/shnnzdx/Cadensy/actions/runs/50682588962).
+The BE reports 203 targeted PostgreSQL tests and 12/12 synthetic matrix cases
+matching admission expectations, with all 10 CI jobs successful. This is
+separate backend evidence, not a combined browser run.
+
+- Actual BE preferences GET/PUT still returns the submitted self-scoped list,
+  separate permissions and no per-place resolution verdict; keep the neutral
+  submitted label. Explicit-empty, legacy, walking scope and publication
+  semantics match the shared contract by source review.
+- Added fixed generation text for `REQUIRED_PLACE_UNRESOLVED`,
+  `REQUIRED_PLACE_NOT_SCHEDULED`, `OPTIONAL_PLACE_UNRESOLVED` and the legacy
+  `REQUIRED_PLACE_UNVERIFIED` reason. Optional omissions cannot be presented as
+  the cause of a blocked itinerary. Unknown text never becomes product copy;
+  do not identify an individual member or echo a requested place name.
+  Retain the existing organizer-only success disclosure and no new runtime or
+  navigation behavior. The optional notice does not alter approval gates.
+- Targeted frontend checks: **18 passed**; full frontend build and regression:
+  **414 passed, 1 skipped**. Embedded preview regenerated. Added mock-browser
+  cases to the existing generation script (`--place-diagnostics-only`), but
+  not executed successfully: Playwright's browser is missing and the system
+  Chromium wrapper has no executable in this environment.
+- Main's squash of #187 (`094908d`) and its original `48bcce0` have identical
+  Git trees (`e1cd43bb44e3686e28af5774fd66d99a7752e0a6`). Ordinary merge-tree
+  of main and #188 reports six conflicts due to the historical common base.
+  Explicit verified merge base `48bcce0` produces a clean hypothetical merged
+  tree; backend owner should replay only #188's commits onto current main and
+  rerun CI, rather than manually merging duplicate #187 changes. No backend
+  branch was changed by the frontend review.
+- Product acceptance remains **OPEN**. Real PostgreSQL and the required
+  backend dependencies are absent in this environment. After #188 is based
+  on main, run disposable PostgreSQL + browser integration including actual
+  Chicago, Lisbon and Paris persistence, isolation, unchanged facts fences,
+  safe diagnostic projection and authoritative lifecycle. No live model or
+  provider requests, production configuration change, merge, or deployment.
