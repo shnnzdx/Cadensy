@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from app.db.models import (
@@ -51,17 +53,21 @@ def test_private_wording_lives_in_a_separate_table(db, trip_setup):
 
 def test_changes_accumulate_instead_of_overwriting(db, trip_setup):
     """三条路径都只往流水账追加,不覆盖。改了几次、每次怎么来的,永远查得到。"""
-    for origin, patch in (
+    # PostgreSQL now() is constant within a transaction. Give these entries
+    # distinct timestamps so ordering does not depend on random primary keys.
+    start = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    for index, (origin, patch) in enumerate((
         ("ai_generate", {"title": "Art Institute of Chicago"}),
         ("notice", {"start_hour": 15.5}),
         ("round", {"title": "Park + café break"}),
-    ):
+    )):
         db.add(
             PlanChange(
                 plan_id=trip_setup["plan"].id,
                 plan_item_id=trip_setup["item"].id,
                 origin=origin,
                 patch=patch,
+                applied_at=start + timedelta(seconds=index),
             )
         )
     db.flush()
