@@ -14,6 +14,10 @@ def _digest(value):
     return sha256(repr(value).encode('utf8')).hexdigest()
 
 
+def _data(item):
+    return item.planning_evidence if isinstance(item.planning_evidence, dict) else {}
+
+
 def _reference(value):
     if not value:
         return None
@@ -23,7 +27,7 @@ def _reference(value):
 
 
 def item_identity(item, hour):
-    data = item.planning_evidence or {}
+    data = _data(item)
     number = lambda x: float(x) if x is not None else None
     return (item.id, item.day_date.isoformat(), number(hour), item.duration_min, item.place,
             number(item.lat), number(item.lng), data.get('place_id'))
@@ -39,14 +43,19 @@ def hours_identity(item):
     return _digest((item.id, item.day_date.isoformat(), item.title, item.place,
                     float(item.lat) if item.lat is not None else None,
                     float(item.lng) if item.lng is not None else None,
-                    (item.planning_evidence or {}).get('place_id')))
+                    _data(item).get('place_id')))
 
 
 def activity_evidence(item, activity, place, effective, *, hours_required=False):
     cost = effective.cost
+    from ...agents.planner_agent.duration_resolution import resolve_duration
+    source = getattr(activity, 'duration_source', None)
+    resolution = resolve_duration(place)
+    if source is None and resolution and resolution.minutes == item.duration_min:
+        source = resolution.source
     data = {'place_id': place.place_id, 'place_namespace': place.provenance.source_ref.split(':', 1)[0] if ':' in place.provenance.source_ref else place.provenance.source.value,
             'local_name': place.local_name, 'duration_source': (
-                getattr(activity, 'duration_source', None) if getattr(activity, 'duration_source', None) in
+                source if source in
                 ('model_estimate', 'category_estimate', 'place_fact', 'user_provided') else None),
             'source_ref': _reference(place.provenance.source_ref), 'fact_refs': list(effective.active_evidence_ids),
             'opening_hours': {'required': bool(hours_required or effective.opening_hours_verified),
@@ -60,7 +69,8 @@ def activity_evidence(item, activity, place, effective, *, hours_required=False)
     item.planning_evidence = data
     data['cost_binding'] = cost_identity(item, item.start_hour)
     data['hours_binding'] = hours_identity(item)
-    data['duration_binding'] = _digest((hours_identity(item), item.duration_min))
+    data['duration_binding'] = _digest((hours_identity(item), item.duration_min,
+                                        float(item.start_hour) if item.start_hour is not None else None))
     data['price_state'] = ('verified' if cost.kind.value in ('exact', 'range') and cost.reliable_upper_bound
                            else 'estimated' if cost.kind.value == 'estimated' else 'unverified')
     data['hours_state'] = 'verified' if effective.opening_hours_verified else 'unverified'
@@ -99,6 +109,12 @@ def route_record(origin, destination, origin_hour, destination_hour, leg, route,
 
 def current_route(origin, destination, origin_hour, destination_hour):
     route = destination.incoming_route or {}
+    if not isinstance(route, dict):
+        return None
+    if (not isinstance(route.get('duration_sec'), (int, float)) or
+            not isfinite(route['duration_sec']) or route['duration_sec'] < 0 or
+            not isinstance(route.get('buffer_min'), (int, float)) or route['buffer_min'] < 0):
+        return None
     if (route.get('origin_id') != origin.id or route.get('destination_id') != destination.id
             or origin.day_date != destination.day_date or origin_hour is None or destination_hour is None
             or route.get('binding') != _digest((item_identity(origin, origin_hour),
@@ -118,10 +134,10 @@ def current_route(origin, destination, origin_hour, destination_hour):
 
 
 def verified_cost(item, currency, hour):
-    data = item.planning_evidence or {}
+    data = _data(item)
     if hour is None or data.get('cost_binding') != cost_identity(item, hour):
         return None
-    cost = data.get('cost') or {}
+    cost = data.get('cost') if isinstance(data.get('cost'), dict) else {}
     upper = cost.get('upper')
     if (cost.get('kind') not in ('exact', 'range') or cost.get('currency') != currency
             or not cost.get('upper_reliable') or
@@ -131,8 +147,10 @@ def verified_cost(item, currency, hour):
 
 
 def current_opening_status(item, hour):
-    data = item.planning_evidence or {}
+    data = _data(item)
     hours = data.get('opening_hours') or {}
+    if not isinstance(hours, dict):
+        return OpeningHoursStatus.UNKNOWN
     if data.get('place_id') and 'opening_hours' not in data:
         return OpeningHoursStatus.UNKNOWN
     if data.get('hours_binding') and data['hours_binding'] != hours_identity(item):
@@ -142,9 +160,51 @@ def current_opening_status(item, hour):
     if (not hours.get('verified') or hours.get('date') != item.day_date.isoformat()
             or hour is None or item.duration_min is None or item.duration_min <= 0):
         return OpeningHoursStatus.UNKNOWN
-    return evaluate_opening_hours(schedule_expr=hours.get('schedule'), day_date=item.day_date,
-        start_hour=hour, end_hour=hour + item.duration_min / 60,
-        opens_hour_fallback=hours.get('opens'), closes_hour_fallback=hours.get('closes')).status
+    try:
+        return evaluate_opening_hours(schedule_expr=hours.get('schedule'), day_date=item.day_date,
+            start_hour=hour, end_hour=hour + item.duration_min / 60,
+            opens_hour_fallback=hours.get('opens'), closes_hour_fallback=hours.get('closes')).status
+    except (TypeError, ValueError, OverflowError):
+        return OpeningHoursStatus.UNKNOWN
+
+
+def activity_projection(item, hour, currency, previous=None, previous_hour=None):
+    """Project only evidence still bound to the current independent cards."""
+    data = _data(item)
+    source = data.get('duration_source')
+    if (source not in ('user_provided', 'place_fact', 'model_estimate', 'category_estimate')
+            or hour is None or data.get('duration_binding') != _digest((hours_identity(item), item.duration_min, float(hour)))):
+        source = 'unknown'
+    cost = data.get('cost') if isinstance(data.get('cost'), dict) else {}
+    price = 'unverified'
+    if hour is not None and data.get('cost_binding') == cost_identity(item, hour) and cost.get('currency') == currency:
+        upper = verified_cost(item, currency, hour)
+        if (upper is not None and cost.get('lower_reliable') and isinstance(cost.get('lower'), (int, float))
+                and isfinite(cost['lower']) and 0 <= cost['lower'] <= upper
+                and (cost.get('kind') != 'exact' or cost['lower'] == upper)):
+            price = 'verified_exact' if cost.get('kind') == 'exact' else 'verified_range'
+        elif cost.get('kind') == 'estimated':
+            price = 'estimated'
+    hours = 'unverified'
+    if (hour is not None and isinstance(data.get('opening_hours'), dict)
+            and data.get('hours_binding') == hours_identity(item)):
+        status = current_opening_status(item, hour)
+        if status == OpeningHoursStatus.OPEN:
+            hours = 'verified_open'
+        elif status == OpeningHoursStatus.CLOSED:
+            hours = 'verified_closed'
+    incoming = {'state': 'none'}
+    if previous is not None:
+        route = current_route(previous, item, previous_hour, hour)
+        incoming = {'state': 'invalidated' if item.incoming_route else 'unverified'}
+        if (route and route.get('mode') in ('walk', 'bicycle', 'drive', 'approximated_transit')
+                and isinstance(route.get('duration_sec'), (int, float))
+                and isfinite(route['duration_sec']) and route['duration_sec'] >= 0):
+            incoming = {'state': 'verified', 'mode': route['mode'],
+                        'duration_minutes': route['duration_sec'] / 60}
+    return {'duration': {'minutes': item.duration_min, 'source': source},
+            'price': {'state': price, 'currency': currency},
+            'opening_hours': {'state': hours}, 'incoming_route': incoming}
 
 
 def published_cost_bounds(items, projection, currency):

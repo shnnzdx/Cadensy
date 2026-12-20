@@ -121,6 +121,118 @@ def candidate_for(product):
     return snapshot, captured[0]
 
 
+def test_enhanced_product_composition_installs_draft(product, monkeypatch):
+    factory, client, headers, trip, composition = product
+    def enhanced(f):
+        args = composition(f)
+        _, problem, _, _, _, _, _ = setup_case('valid')
+        class LocalPlaces:
+            provider_name = 'local'
+            def search_places(self, **kwargs):
+                return tuple(problem.places.values())
+        args['geo_provider'] = LocalPlaces()
+        args.update(integration.product_planner_options())
+        args['model'] = ScriptedChatModel(responses=[
+            AIMessage(content='', tool_calls=[{'id': 's', 'name': 'update_planning_skeleton',
+                'args': {'days': [{'day': 1, 'activities': [
+                    {'id': 'P01', 'purpose': 'Visit the museum'}]}]}}]),
+            AIMessage(content='', tool_calls=[{'id': 'o', 'name': 'submit_planner_outcome',
+                'args': {'status': 'incomplete', 'summary': 'Review the plan'}}]),
+            AIMessage(content='Done')])
+        return args
+    monkeypatch.setattr(integration, 'compose_next', enhanced)
+    from tests.test_pa04c_generation_lifecycle import enqueue, claim
+    from app.jobs.planning_generation import execute_claim
+    run = enqueue(product, 'enhanced-test-001')
+    execute_claim(factory, claim(factory), 'worker-one', Event())
+    status = client.get(f"/api/trips/{trip['id']}/generation-runs/{run['run_id']}", headers=headers).json()
+    assert status['state'] == 'succeeded', status
+    workspace = client.get(f"/api/plans/{trip['plan_id']}/workspace", headers=headers).json()
+    assert workspace['planning']['admission'] in ('completed', 'provisional')
+    assert workspace['projection'][0]['evidence']['duration']['source'] == 'place_fact'
+    validation = client.get(f"/api/trips/{trip['id']}/final-plan/validate", headers=headers).json()
+    assert validation['validation_status'] == 'passed' and not validation['approval_complete'], validation
+    approved = client.post(f"/api/trips/{trip['id']}/final-plan/approve", headers=headers,
+        json={'plan_id': validation['plan_id'], 'itinerary_revision': validation['itinerary_revision']})
+    assert approved.status_code == 200, approved.text
+    assert client.get(f"/api/trips/{trip['id']}/final-plan/export", headers=headers).status_code == 200
+    card = workspace['projection'][0]
+    edit = client.post(f"/api/plans/{trip['plan_id']}/card-operations",
+        headers={**headers, 'Idempotency-Key': 'edit-enhanced-duration'},
+        json={'operations': [{'action': 'replace_activity_card', 'card_id': card['activity_card_id'],
+            'expected_version': card['activity_card_version'], 'patch': {'duration_min': 90}}]})
+    assert edit.status_code == 200, edit.text
+    refreshed = client.get(f"/api/plans/{trip['plan_id']}/workspace", headers=headers).json()
+    assert refreshed['projection'][0]['evidence']['duration']['source'] == 'unknown'
+    current = client.get(f"/api/trips/{trip['id']}/final-plan/validate", headers=headers).json()
+    assert current['itinerary_revision'] > validation['itinerary_revision']
+    assert not current['approval_complete']
+    assert client.get(f"/api/trips/{trip['id']}/final-plan/export", headers=headers).status_code == 409
+
+
+@pytest.mark.parametrize("city", ["Chicago", "Lisbon", "Paris"])
+def test_enhanced_two_visit_city_scenarios(product, monkeypatch, city):
+    """Synthetic provider scenarios through the generation worker."""
+    from app.agents.planner_agent.contracts import RouteEvidence, TransportMode
+    from app.jobs.planning_generation import execute_claim
+    from tests.test_pa04c_generation_lifecycle import enqueue, claim
+    factory, client, headers, trip, composition = product
+    with factory.begin() as db:
+        db.get(Trip, trip['id']).destination = city
+    _, problem, _, _, _, _, _ = setup_case('overlap')
+    places = tuple(replace(p, destination=city, tags=('culture',), category='museum',
+        duration_min=None, duration_type='self_paced',
+        opens_hour=None if city == 'Paris' else 0, closes_hour=None if city == 'Paris' else 24,
+        opening_hours_text=None, price_per_person=None if city == 'Chicago' else p.price_per_person)
+        for p in problem.places.values())
+    class LocalPlaces:
+        provider_name = 'local'
+        def search_places(self, **kwargs):
+            return places
+    class LocalRoutes:
+        provider_name = 'local'
+        def get_route(self, **k):
+            a, b = k['origin_place_id'], k['destination_place_id']
+            return RouteEvidence(f'local:{a}:{b}', a, b, k['origin_lat'], k['origin_lon'],
+                k['destination_lat'], k['destination_lon'], f'{a}->{b}:walk', TransportMode.WALK,
+                500, 600, 'local', '2027-03-01T09:00:00', walking_distance_m=500)
+    def enhanced(f):
+        args = composition(f)
+        args.update(integration.product_planner_options(), geo_provider=LocalPlaces(),
+                    routing_provider=LocalRoutes())
+        activities = [{'id': ref, 'purpose': 'Visit a cultural attraction', 'duration': 60,
+                       'uncertainty': 'medium', 'window': window}
+                      for ref, window in [('P01', [9, 11]), ('P02', [15, 18])]]
+        args['model'] = ScriptedChatModel(responses=[
+            AIMessage(content='', tool_calls=[{'id': 's', 'name': 'update_planning_skeleton',
+                'args': {'days': [{'day': 1, 'activities': activities}]}}]),
+            AIMessage(content='', tool_calls=[{'id': 'o', 'name': 'submit_planner_outcome',
+                'args': {'status': 'incomplete', 'summary': 'Review the plan'}}]),
+            AIMessage(content='Done')])
+        return args
+    monkeypatch.setattr(integration, 'compose_next', enhanced)
+    run = enqueue(product, f'city-test-{city}')
+    execute_claim(factory, claim(factory), 'worker-one', Event())
+    status = client.get(f"/api/trips/{trip['id']}/generation-runs/{run['run_id']}", headers=headers).json()
+    assert status['state'] == 'succeeded', status
+    workspace = client.get(f"/api/plans/{trip['plan_id']}/workspace", headers=headers).json()
+    assert len(workspace['projection']) == 2
+    assert workspace['projection'][1]['evidence']['incoming_route']['state'] == 'verified'
+    assert workspace['projection'][1]['evidence']['incoming_route']['mode'] == 'walk'
+    assert all(p['evidence']['duration']['source'] == 'model_estimate' for p in workspace['projection'])
+    validation = client.get(f"/api/trips/{trip['id']}/final-plan/validate", headers=headers).json()
+    if city in ('Chicago', 'Paris'):
+        assert validation['validation_status'] == 'blocked'
+    if city == 'Chicago':
+        assert all(p['evidence']['price']['state'] == 'unverified' for p in workspace['projection'])
+        assert any(i['code'] == 'group_requirement_unverified' for i in validation['blocking_issues'])
+    if city == 'Paris':
+        assert all(p['evidence']['opening_hours']['state'] == 'unverified' for p in workspace['projection'])
+        assert any(i['code'] == 'opening_hours_unverified' for i in validation['blocking_issues'])
+    if city == 'Lisbon':
+        assert validation['validation_status'] == 'passed', validation
+
+
 @pytest.mark.parametrize("completed", [False, True])
 @pytest.mark.parametrize("conflict", ["fixed_duration", "day_boundary"])
 def test_invalid_schedule_never_initializes_workspace(product, completed, conflict):

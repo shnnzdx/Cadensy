@@ -68,6 +68,28 @@ ISSUE_TEXT = {
 }
 
 
+def public_validation(validation):
+    """Share schedule evidence while withholding private constraint details."""
+    private = {"budget_ceiling", "time_window", "date_range", "walk_limit", "dietary", "avoid_tag",
+               "required_budget_exceeded", "required_budget_currency_unverified", "trip_total_unknown",
+               "walking_distance_unknown", "avoid_tag_evidence_missing", "dietary_evidence_missing"}
+    issues = []
+    for issue in validation["issues"]:
+        if issue["code"] in private:
+            safe = {"code": "group_requirement_unverified", "severity": issue["severity"],
+                    "affected_card_ids": [], "message": "A required group planning check needs attention."}
+        else:
+            safe = {k: issue[k] for k in ("code", "severity", "affected_card_ids", "message", "day_date")
+                    if k in issue}
+        if safe not in issues:
+            issues.append(safe)
+    missing_codes = {"workspace_not_published", "planning_facts_outdated", "missing_duration_evidence"}
+    return {**{k: validation[k] for k in ("plan_id", "itinerary_revision", "validation_status", "validated_at")},
+            "issues": issues, "blocking_issues": [i for i in issues if i["severity"] == "blocking"],
+            "warnings": [i for i in issues if i["severity"] == "warning"],
+            "missing_required_evidence": [i for i in issues if i["code"] in missing_codes]}
+
+
 def validate_current_plan(
     db: Session,
     trip: Trip,

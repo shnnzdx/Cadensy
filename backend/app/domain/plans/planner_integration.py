@@ -45,7 +45,7 @@ class RunTimings:
 
     def record(self, event, payload=None, **kwargs):
         payload = payload or {}
-        if self.progress and event == 'tool_call_requested':
+        if self.progress and event in ('tool_call_requested', 'planner_progress'):
             self.progress(payload.get('tool_name'))
         if event in ('tool_call_finished', 'tool_call_error') and payload.get('tool_name') == 'validate_draft_itinerary':
             with self._lock:
@@ -153,7 +153,15 @@ def compose_next(session_factory):
         web_extract_providers=(DeepSeekFetchAdapter(api_key=config.api_key),),
         geo_provider=GeoapifyPlacesAdapter(api_key=geo) if geo else None,
         routing_provider=GeoapifyRoutingAdapter(api_key=geo) if geo else None,
-        protected_secrets=tuple(x for x in (config.api_key, geo) if x))
+        protected_secrets=tuple(x for x in (config.api_key, geo) if x), **product_planner_options())
+
+
+def product_planner_options():
+    """The explicitly selected Next runtime uses the supported planning capabilities."""
+    return dict(exact_lookup_enabled=True, planning_reliability_enabled=True,
+        controlled_draft_enabled=True, evidence_planning_enabled=True,
+        semantic_repair_enabled=True, candidate_discovery_enabled=True,
+        enable_summarization=False)
 
 
 def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None, run_context=None):

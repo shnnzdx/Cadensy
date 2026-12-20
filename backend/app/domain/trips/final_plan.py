@@ -32,7 +32,7 @@ from ...db.models import (
 )
 from ..plans.current_plan import current_plan_for_trip
 from ..membership_policy import is_current_participant
-from .final_validation import validate_current_plan
+from .final_validation import validate_current_plan, public_validation
 
 
 REASON_TEXT = {
@@ -82,7 +82,7 @@ def read_final_plan(db: Session, trip_id: str, membership: TripMembership) -> di
     revision = plan.itinerary_revision if plan is not None else 0
     status = _status_body(db, trip, plan, membership, revision, ready, reasons, message, None)
     if status["approval_complete"] and plan is not None:
-        status["validation"] = validate_current_plan(db, trip, plan)
+        status["validation"] = public_validation(validate_current_plan(db, trip, plan))
     return status
 
 
@@ -100,7 +100,7 @@ def lock_finalization_context(
     ready, reasons, message = readiness(db, plan)
     revision = plan.itinerary_revision if plan is not None else 0
     status = _status_body(db, trip, plan, current, revision, ready, reasons, message, None)
-    if status["approval_complete"] and plan is not None:
+    if plan is not None:
         status["validation"] = validate_current_plan(db, trip, plan)
     return trip, current, plan, status
 

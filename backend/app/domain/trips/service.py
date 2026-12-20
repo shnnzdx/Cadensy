@@ -234,6 +234,8 @@ def list_user_trips(
                 "id": trip.id,
                 "name": trip.name,
                 "destination": trip.destination,
+                "expected_group_size": trip.expected_group_size or None,
+                "currency": trip.currency,
                 "status": trip.status,
                 "preferred_start_date": trip.preferred_start_date.isoformat()
                 if trip.preferred_start_date

@@ -64,7 +64,7 @@ from ..domain.destination_knowledge import (
 from ..domain.preferences import service as pref_service
 from ..domain.analytics.activation import InviteOpenContext
 from ..domain.trips import final_plan as final_plan_service
-from ..domain.trips.final_validation import export_projection, validate_current_plan, validate_my_constraints
+from ..domain.trips.final_validation import export_projection, validate_my_constraints, public_validation
 from ..domain.trips.probing_defense import public_finding_payload
 from ..domain.trips.final_export import activity_cost_label
 from ..domain.trips import service as trip_service
@@ -1272,6 +1272,8 @@ def get_trip(
         "id": trip.id,
         "name": trip.name,
         "destination": trip.destination,
+        "expected_group_size": trip.expected_group_size or None,
+        "currency": trip.currency,
         "status": trip.status,
         "preferred_start_date": trip.preferred_start_date.isoformat()
         if trip.preferred_start_date
@@ -1993,6 +1995,8 @@ def create_trip(
         "id": created.trip.id,
         "name": created.trip.name,
         "destination": created.trip.destination,
+        "expected_group_size": created.trip.expected_group_size or None,
+        "currency": created.trip.currency,
         "status": created.trip.status,
         "preferred_start_date": (
             created.trip.preferred_start_date.isoformat()
@@ -2158,14 +2162,7 @@ def validate_final_plan(
             {"code": "plan_not_active", "severity": "blocking", "affected_card_ids": [],
              "message": "The current plan is not active."}
         ]}
-    if not status["approval_complete"]:
-        return {
-            "plan_id": plan.id,
-            "itinerary_revision": plan.itinerary_revision,
-            "validation_status": "pending_approval",
-            "issues": [],
-        }
-    validation = validate_current_plan(db, _trip, plan, actor_membership_id=me.id)
+    validation = public_validation(status["validation"])
     validation["approval_complete"] = status["approval_complete"]
     validation["self_view"] = validate_my_constraints(db, _trip, plan, me)["triggered_constraints"]
     return validation

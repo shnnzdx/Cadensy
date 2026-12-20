@@ -421,6 +421,8 @@ def workspace_snapshot(db: Session, *, plan_id: str, actor: TripMembership) -> d
     activity_by_id = {item.id: item for item in activities}
     projected_cards = []
     rank_by_day: dict[date, int] = {}
+    previous_by_day = {}
+    from .published_evidence import activity_projection
     for entry in projection.activities:
         rank = rank_by_day.get(entry.day_date, 0)
         rank_by_day[entry.day_date] = rank + 1
@@ -490,12 +492,25 @@ def workspace_snapshot(db: Session, *, plan_id: str, actor: TripMembership) -> d
                 "approval": approval.approval_out(),
                 "protection": approval.protection_out(),
                 "legacy_item": legacy_item,
+                "evidence": activity_projection(item, entry.time_value, plan.currency,
+                    *previous_by_day.get(entry.day_date, (None, None))),
             }
         )
+        previous_by_day[entry.day_date] = (item, entry.time_value)
     from .initial_publication import initial_planning_available
+    publication = plan.planning_publication if isinstance(plan.planning_publication, dict) else {}
+    planning = None
+    if publication.get('planner_outcome') in ('completed', 'incomplete') and publication.get('admission') in ('completed', 'provisional'):
+        allowed = {'required_budget_unverified', 'opening_hours_unverified', 'price_unverified', 'model_call_limit'}
+        categories = publication.get('review_categories')
+        planning = {'planner_outcome': publication['planner_outcome'], 'admission': publication['admission'],
+                    'review_categories': [x for x in (categories if isinstance(categories, list) else [])
+                                          if isinstance(x, str) and x in allowed]}
     return {
         "plan_id": plan.id,
         "workspace_revision": plan.revision,
+        "itinerary_revision": plan.itinerary_revision,
+        "planning": planning,
         "initial_planning_available": initial_planning_available(db, trip),
         "status": plan.status,
         "blocked_reason": plan.blocked_reason,
