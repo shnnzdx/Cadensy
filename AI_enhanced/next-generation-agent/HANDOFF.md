@@ -2,6 +2,14 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
+## Current handoff · PA-05H.2-Live Stage A
+
+The [local preflight report](tasks/pa05h2-live-stage-a-preflight.md) records
+GO for Owner review. The Paris failure was isolated to synthetic fixture
+relevance. The frozen manifest selects the first numbered Geoapify key for a
+process-local binding. The Owner confirmed sufficient quota. Stage B requires
+separate Owner authorization of the exact frozen hash.
+
 ## Current handoff · PA-05H.1-BE
 
 Initial Workspace admission is implemented for Architect review. The
