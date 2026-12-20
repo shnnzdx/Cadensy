@@ -5,7 +5,7 @@
 ## Current handoff · PA-05H.3.2 (offline, dependent Draft PR)
 
 The Owner approved [D-H31–D-H36](decisions/05f-preference-intelligence-and-reliability.md).
-The [frontend contract](tasks/pa05h3-2-preference-contract.md) is published for concurrent FE work.
+The [frontend contract](tasks/pa05h3-2-preference-contract.md) is integrated through #189 and #190.
 See the [implementation and evaluation](tasks/pa05h3-2-planner-input-and-reliability.md).
 PR #188 is based on main after integration of #187, #189 and #190.
 The backend changes are replayed without the #187 implementation. Stop for final
