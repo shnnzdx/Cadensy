@@ -8,6 +8,8 @@ The [Stage B readiness record](tasks/pa05h2-live-stage-b-readiness.md)
 documents the isolated entry point and offline browser evidence. The frozen
 manifest requires separate Owner authorization of its exact SHA-256 before
 any live generation. The live marker has not been consumed.
+The final browser evidence-capture adjustment supersedes the previously
+reviewed manifest hash.
 
 ## Current handoff · PA-05H.2-Live Stage A
 

@@ -168,7 +168,7 @@
   "earlier_unsplash_disclosure": "Earlier unguarded browser runs did not measure possible Unsplash cover requests or charges. Guarded runs disabled cover keys and blocked non-loopback Python egress.",
   "phase": "PA-05H.2-Live Stage B",
   "authorization": "FROZEN_PENDING_OWNER_AUTHORIZATION",
-  "execution_sha": "b5674b2bf5c04a9783e55a0e76f4d305126d001e",
+  "execution_sha": "b090fc19e8be67deb522c9c555ec3dbe73ec30cc",
   "stage_a_reviewed_head": "42231f84541b147ac7e4163977d5bd0436d9ffe8",
   "stage_a_manifest_sha256": "f38729829b1a9a969fc069646571f64939ed0fa7273d8333a53f813e80b0d64c",
   "executable_hash_basis": "Git blob bytes; Windows working files normalized from CRLF to LF",
@@ -178,7 +178,7 @@
     "backend/evals/planner/pa05h2_stage_a.py": "c091c8c8773dbea896f59424fcc69981f2c7a3a7fb276f2d059e4358c781e56e",
     "frontend/tests/pa05h2-stage-b-local.ps1": "ec835dee8ddb2dd2b8516d911d74b4c45b1e5b7c0c224a51b3ed40f711c14a69",
     "frontend/tests/pa05h2-stage-b-runtime.py": "1c409160f310a1849facf0b398e4450a65ee399cebb16f2264059015e73b080d",
-    "frontend/tests/pa05h2-stage-b-scenarios.mjs": "80b9bf9d54ccda8e03cd89670aa56930d6a53781d07c07dc486dc67d1ae46f76",
+    "frontend/tests/pa05h2-stage-b-scenarios.mjs": "1b5c959efda35c066571982f5159fa750b8af9507d7404164cdc7444de673155",
     "backend/scripts/run_pr06b4_local_e2e.ps1": "e27d169e745b0a919c17a015a6e44efb3da6e020b3d8a3264357b53d79cfc615",
     "backend/scripts/pa04d_controlled_runtime.py": "d5cb21a18a604cbfcdddbd06852ec5bfe30679b4ad498ca672378018c1019de5",
     "backend/scripts/pa04d_fixture.py": "8877972742293a67ffdbf152b5bd581afe8113df0761c6a8895df191e408fbda",
@@ -189,7 +189,9 @@
     "backend/app/agents/planner_agent/routing.py": "8677128a763a37aa26af379000f1788bc554d2cc1d6ff380de47aa2f022c2b23",
     "backend/app/agents/base.py": "e4eb23c4a7757575da1a955fc3a4f57bad6971bcf2986eec4052844905121c0f",
     "backend/app/domain/plans/generation_runs.py": "b88feca58bddd9d3303f70cc75c3db20c543cea58e7dff6c884ec4f257c726dc",
-    "backend/app/api/main.py": "72de3d7f398f21c6404b3c926feb633fd659fc8c2f7cad92fdf82c9a37fa0a8b"
+    "backend/app/api/main.py": "72de3d7f398f21c6404b3c926feb633fd659fc8c2f7cad92fdf82c9a37fa0a8b",
+    "frontend/tests/pa05h2-stage-b-capture.mjs": "53c424e450466f62c0a75a7c4baab7135d65c649b2433d91103a422ed6ceeba9",
+    "frontend/tests/pa05h2-stage-b-capture-check.mjs": "00a9e92ebeccda6be6ad4d09a6f6a4f1aa40d7d6ed6e990285ea2fb21fb1b462"
   },
   "post_execution_documentation": [
     "backend/evals/reports/pa05h2_stage_b/manifest.frozen.json",
@@ -210,7 +212,26 @@
     "browser": "Real local UI, API, Worker, Next and PostgreSQL with in-memory HTTP responses",
     "results": "19be59b5be6d/scenarios.json",
     "ledger": "19be59b5be6d/ledger.json",
-    "note": "Paris published Workspace; Chicago and Lisbon blocked with synthetic responses. No live provider quality claim.",
-    "targeted_tests": "3 passed"
+    "note": "Previous launcher run is historical. Final change verified with the targeted offline capture check only.",
+    "targeted_tests": "3 passed",
+    "previous_launcher_evidence": "19be59b5be6d/scenarios.json and 19be59b5be6d/ledger.json",
+    "capture_check": {
+      "result": "PASS",
+      "method": "Synthetic Playwright page and workspace fixture; masked screenshot and WebM encoding",
+      "frames": 3,
+      "generation_requests": 0,
+      "provider_requests": 0
+    }
+  },
+  "stage_b_reviewed_head": "1c7c147372f9cdc8a3a29331d93030f8636fd07c",
+  "stage_b_reviewed_manifest_sha256": "5384b54afe969e883a01906d7d3109cd78708b46bb63b57447569e250cf70930",
+  "evidence_capture": {
+    "public_preferences": "Persisted member self responses projected to public allowlisted fields only",
+    "workspace": "Authoritative original projection saved before manual actions; private fields and raw payloads excluded",
+    "progress": "Observed UI titles and timestamps, durable run timestamps and numeric metrics when available",
+    "media": "Masked desktop and mobile screenshots; masked Plan frames encoded as WebM",
+    "manual": "Existing pointer, editing, discussion and approval interactions after original capture; outcomes recorded",
+    "no_regeneration": true,
+    "paid_evidence_refresh": false
   }
 }

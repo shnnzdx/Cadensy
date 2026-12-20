@@ -4,7 +4,7 @@
 
 The [frozen manifest](../../../backend/evals/reports/pa05h2_stage_b/manifest.frozen.json)
 binds the executable source to its execution commit. Its SHA-256 is
-`5384b54afe969e883a01906d7d3109cd78708b46bb63b57447569e250cf70930`.
+`865877ee3735ef513f2170f66572fcf57419db90e8a4c7c714a51b6df1711cd3`.
 The accepted Stage A evidence and manifest remain unchanged.
 
 ## Execution boundary
@@ -40,3 +40,23 @@ requests and possible charges remain disclosed in the manifest.
 The existing product acceptance suite was not repeated. The launcher was
 rerun offline after changing startup and marker placement. The live branch
 has not been executed.
+
+## Final evidence-capture adjustment
+
+The Stage B browser journey now saves public submitted preferences, observed
+progress and timestamps, available durable execution metrics and failure
+categories. It captures the sanitized authoritative Workspace and its
+scheduled activities, times, durations and evidence states before manual
+actions. Masked desktop and mobile screenshots and a WebM made from masked
+Plan frames are recorded. Successful Workspaces then exercise the existing
+edit, pointer movement, discussion and approval paths. Action results and
+subsequent snapshots are saved separately.
+
+The [targeted offline capture check](../../../frontend/tests/pa05h2-stage-b-capture-check.mjs)
+passed with a synthetic browser page and Workspace fixture. It verified public
+field projection, progress, masked screenshots and WebM encoding. No city was
+generated, no paid evidence was refreshed, and no provider request was made.
+The manual product actions were not rerun during this check.
+
+The previous manifest hash is superseded. The new hash binds the final
+browser source and remains pending explicit Owner authorization.
