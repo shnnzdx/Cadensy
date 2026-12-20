@@ -121,6 +121,51 @@ def candidate_for(product):
     return snapshot, captured[0]
 
 
+@pytest.mark.parametrize("completed", [False, True])
+@pytest.mark.parametrize("conflict", ["fixed_duration", "day_boundary"])
+def test_invalid_schedule_never_initializes_workspace(product, completed, conflict):
+    from app.agents.planner_agent.completion import candidate_fingerprint, place_fingerprint
+    from app.agents.planner_agent.handoff import _binding
+    from app.agents.planner_agent.optimization import OptimizationProblem
+    from app.agents.planner_agent.validator import validate_draft_itinerary
+
+    factory, _, _, _, _ = product
+    snapshot, candidate = candidate_for(product)
+    result = candidate.result
+    day = result.draft_itinerary.days[0]
+    activity = day.activities[0]
+    places = dict(candidate.places)
+    if conflict == "fixed_duration":
+        places[activity.place_id] = replace(places[activity.place_id], duration_type="fixed", duration_min=120)
+        activity = replace(activity, duration_min=30, duration_source=None, duration_uncertainty=None)
+        code = "CONFLICTING_FIXED_DURATION"
+    else:
+        activity = replace(activity, start_hour=23.5, duration_min=120,
+                           duration_source=None, duration_uncertainty=None)
+        code = "ACTIVITY_END_OUTSIDE_DAY"
+    draft = replace(result.draft_itinerary, days=(replace(day, activities=(activity,), planned_legs=()),))
+    problem = OptimizationProblem(candidate.brief, places, candidate.routes, candidate.skeleton,
+                                  candidate.decisions, candidate.evidence)
+    report = validate_draft_itinerary(brief=candidate.brief, draft=draft, verified_places=places,
+        evidence_store=candidate.evidence, route_evidence_by_id=candidate.routes,
+        planning_skeleton=candidate.skeleton, candidate_decisions=candidate.decisions,
+        current_optimization_fingerprint=problem.fingerprint, current_brief=snapshot.brief,
+        require_current_brief=True)
+    assert code in {finding.code for finding in report.errors}
+    result = replace(result, status=PlannerOutcomeStatus.COMPLETED if completed else PlannerOutcomeStatus.INCOMPLETE,
+                     draft_itinerary=draft, validation=report, source_place_fingerprint=place_fingerprint(places))
+    result = replace(result, validated_candidate_fingerprint=candidate_fingerprint(result))
+    candidate = replace(candidate, result=result, places=places)
+    candidate = replace(candidate, handoff_fingerprint=_binding(candidate))
+    with factory.begin() as db:
+        with pytest.raises(publication.PublicationError, match="CANDIDATE_REJECTED"):
+            publication.publish(db, snapshot, candidate, "invalid-schedule-test")
+        plan = db.get(Plan, snapshot.plan_id)
+        assert not plan.workspace_cards_initialized and not plan.planning_publication
+        for model in (PlanItem, TimeCard, PlanChange):
+            assert db.scalar(select(func.count()).select_from(model).where(model.plan_id == plan.id)) == 0
+
+
 @pytest.mark.parametrize('same_key', [True, False])
 def test_concurrent_publication(product, same_key):
     factory, _, _, _, _ = product

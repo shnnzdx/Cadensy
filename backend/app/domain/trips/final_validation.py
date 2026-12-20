@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from ...schedule_time import activity_ends_after_day
 
 from ...db.models import (MemberConstraint, MemberConstraintPrivate, MutationIdempotency, Plan,
                           PlanItem, PlanningGenerationRun, TimeCard, Trip, Preference, TripMembership)
@@ -319,7 +320,7 @@ def validate_current_plan(
         if (
             start_hour is not None
             and item.duration_min is not None
-            and start_hour + item.duration_min / 60 > 24
+            and activity_ends_after_day(start_hour, item.duration_min)
         ):
             add_issue(
                 "activity_end_outside_day",

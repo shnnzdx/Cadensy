@@ -65,6 +65,13 @@ establishes the history. Existing records cannot reliably distinguish those
 two states, so use `unverified` where history is unavailable. Estimates
 remain labeled as estimates. No public API is added here.
 
+The current final-plan validation endpoint returns `pending_approval` with
+empty issues before approval completes. The strict approval gate requires
+current validation to pass first. H.2 must provide authorized users with a
+privacy-safe explanation of blocking issues for the current revision before
+approval. Reuse existing validation and projection services where possible.
+This integration is deferred to H.2.
+
 ## Remaining limits
 
 There is no trusted evidence refresh or resolution workflow in this phase.

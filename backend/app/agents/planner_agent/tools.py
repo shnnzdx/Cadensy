@@ -1960,6 +1960,12 @@ def build_planner_tools(
                     )
                 else:
                     duration_source = duration_uncertainty = None
+                    if fixed_duration(evidence):
+                        resolution = resolve_duration(evidence)
+                        if resolution is None:
+                            return {"status": "rejected", "code": "FIXED_DURATION_ESTIMATE_NOT_ALLOWED"}
+                        if act.duration_min not in (None, resolution.minutes):
+                            return {"status": "rejected", "code": "CONFLICTING_DURATION_ESTIMATE"}
                     if getattr(router, "draft_progression", None) is not None:
                         intent = next((i for d in (workspace.planning_skeleton.days
                                        if workspace.planning_skeleton else ())

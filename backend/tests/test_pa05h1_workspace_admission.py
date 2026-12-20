@@ -16,7 +16,7 @@ from app.agents.planner_agent.workspace_eligibility import workspace_eligibility
 from tests.test_planner_pa03d_repair import setup_case
 
 
-def candidate_for(case="valid", *, limit=False, scenario=None, required_subject=None):
+def candidate_for(case="valid", *, limit=False, scenario=None, required_subject=None, mutate=None):
     _, p, draft, _, _, ws, _ = setup_case(case)
     requirements = ()
     if scenario:
@@ -49,6 +49,8 @@ def candidate_for(case="valid", *, limit=False, scenario=None, required_subject=
     if required_subject:
         from app.agents.planner_agent.contracts import GoalRequirement
         requirements = (GoalRequirement("activity", required_subject),)
+    if mutate:
+        draft = mutate(draft, ws)
     ws.draft_itinerary = draft
     problem = OptimizationProblem(ws.brief, ws.evidence_by_place_id, ws.route_evidence_by_id,
                                   ws.planning_skeleton, ws.candidate_decisions, ws.evidence_store)
@@ -82,6 +84,77 @@ def test_valid_and_budget_limit_preserve_outcome():
     completed = replace(completed, handoff_fingerprint=_binding(completed))
     assert validate_candidate(completed, brief)
     assert workspace_eligibility(completed, brief).eligible
+
+
+def _completed(candidate):
+    result = replace(candidate.result, status=PlannerOutcomeStatus.COMPLETED)
+    result = replace(result, validated_candidate_fingerprint=candidate_fingerprint(result))
+    candidate = replace(candidate, result=result)
+    return replace(candidate, handoff_fingerprint=_binding(candidate))
+
+
+def _single_visit(start, duration, *, fixed=False, trusted=120):
+    def mutate(draft, ws):
+        day = draft.days[0]
+        activity = day.activities[0]
+        place = ws.evidence_by_place_id[activity.place_id]
+        ws.evidence_by_place_id[activity.place_id] = replace(
+            place, duration_type="fixed" if fixed else "self_paced",
+            duration_min=trusted if fixed else None, opens_hour=0, closes_hour=24,
+            opening_hours_text=None)
+        activity = replace(activity, start_hour=start, duration_min=duration,
+                           duration_source=None, duration_uncertainty=None)
+        return replace(draft, days=(replace(day, activities=(activity,), planned_legs=()),))
+    return mutate
+
+
+@pytest.mark.parametrize("completed", [False, True])
+@pytest.mark.parametrize("duration,expected", [(30, False), (120, True)])
+def test_fixed_duration_without_source(completed, duration, expected):
+    candidate, brief = candidate_for(mutate=_single_visit(9, duration, fixed=True))
+    if completed:
+        candidate = _completed(candidate)
+    assert workspace_eligibility(candidate, brief).eligible is expected
+
+
+@pytest.mark.parametrize("completed", [False, True])
+@pytest.mark.parametrize("start,duration,expected", [(21, 120, True), (23, 60, True), (23.5, 120, False)])
+def test_activity_day_boundary(completed, start, duration, expected):
+    candidate, brief = candidate_for(mutate=_single_visit(start, duration))
+    if completed:
+        candidate = _completed(candidate)
+    assert workspace_eligibility(candidate, brief).eligible is expected
+
+
+def test_late_activity_cannot_defer_unknown_hours():
+    def mutate(draft, ws):
+        draft = _single_visit(23.5, 120)(draft, ws)
+        activity = draft.days[0].activities[0]
+        place = ws.evidence_by_place_id[activity.place_id]
+        ws.evidence_by_place_id[activity.place_id] = replace(place, opens_hour=None, closes_hour=None)
+        return draft
+    candidate, brief = candidate_for(mutate=mutate)
+    assert not workspace_eligibility(candidate, brief).eligible
+
+
+def test_unresolved_fixed_duration_rejected():
+    candidate, brief = candidate_for(mutate=_single_visit(9, 30, fixed=True, trusted=None))
+    assert not workspace_eligibility(candidate, brief).eligible
+
+
+def test_ordinary_draft_update_preserves_fixed_duration():
+    _, _, draft, _, _, ws, tools = setup_case("valid")
+    day = draft.days[0]
+    activity = day.activities[0]
+    place = ws.evidence_by_place_id[activity.place_id]
+    ws.evidence_by_place_id[activity.place_id] = replace(place, duration_type="fixed", duration_min=120)
+    args = {"days": [{"day_index": day.day_index, "day_date": day.day_date.isoformat(),
+                      "theme": "", "activities": [{"place_id": activity.place_id,
+                      "start_hour": 9, "duration_min": 30}]}]}
+    assert tools["update_draft_itinerary"].invoke(args)["status"] == "rejected"
+    assert ws.draft_itinerary == draft
+    args["days"][0]["activities"][0]["duration_min"] = 120
+    assert tools["update_draft_itinerary"].invoke(args)["status"] == "draft_updated"
 
 
 @pytest.mark.parametrize("case", ["overlap", "budget", "opening", "impossible"])
