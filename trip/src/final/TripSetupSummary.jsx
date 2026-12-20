@@ -8,7 +8,7 @@ function displayDate(value) {
   })
 }
 
-export default function TripSetupSummary({ trip, currency, organizer, inviteHref }) {
+export default function TripSetupSummary({ trip, currency, organizer, inviteHref, onInvite }) {
   const start = displayDate(trip.preferredStartDate)
   const end = displayDate(trip.preferredEndDate)
   const dates = [start, end].filter(Boolean).join(' – ') || 'Dates not available'
@@ -16,7 +16,7 @@ export default function TripSetupSummary({ trip, currency, organizer, inviteHref
     <section className="tripSetupSummary" aria-labelledby="trip-details-title">
       <div className="tripSetupSummaryHeading">
         <div><span className="pe2StepLabel">Shared trip</span><h2 id="trip-details-title">{organizer ? 'Trip setup' : 'Trip details'}</h2></div>
-        {organizer && inviteHref && <Link className="btn btnSecondary" to={inviteHref}>Invite people</Link>}
+        {organizer && inviteHref && <Link className="btn btnSecondary" to={inviteHref} onClick={onInvite}>Invite people</Link>}
       </div>
       <dl className="tripSetupFacts">
         <div><dt>Trip name</dt><dd>{trip.name}</dd></div>

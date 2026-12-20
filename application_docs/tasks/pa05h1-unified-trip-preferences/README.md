@@ -36,3 +36,9 @@ Run the browser fixture from the repository root with the Trip Vite server on 12
 The focused setup tests, browser fixture, Harness validation, preview integration check, Trip preview build and frontend test suite passed. The frontend suite reported 395 passed and one skipped. The local PostgreSQL runtime was unavailable, so the full disposable-database browser suite was not run.
 
 Standalone frontend TypeScript checking reports existing missing Vite/Cloudflare types in login, signup, database and worker files. Full frontend lint reports existing errors in unrelated app and session test files and warnings from generated assets. The changed frontend test files passed focused lint. The build reports the existing large-chunk warning.
+
+## Architect correction
+
+The pre-correction browser fixture reproduced an unsaved budget disappearing after Invite → Preferences. The Invite link now asks for confirmation when the personal form, custom interest input or constraint editor contains unsaved work. Cancel keeps the editor intact. Explicit discard follows the link without submitting preferences. Clean navigation and successful saves retain their existing behavior.
+
+Run `node frontend/tests/pa05h1-trip-preferences-browser.mjs guard` with the local Vite preview to verify clean, cancelled, confirmed, constraint-editor, save and member cases. The same pass restored the shared date-range predicate used by the limited-availability picker.

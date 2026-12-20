@@ -14,9 +14,9 @@ const trip = {
   expected_group_size: 4, currency: 'EUR', status: 'planning', member_count: 2,
 }
 
-async function openPage(role, viewport, path) {
+async function openPage(role, viewport, path, seed = {}) {
   let created = role !== 'new'
-  let savedPreference = null
+  let savedPreference = seed.preference || null
   let failCreate = false
   const context = await browser.newContext({ viewport })
   await context.addInitScript(({ role }) => {
@@ -27,6 +27,7 @@ async function openPage(role, viewport, path) {
     }
   }, { role })
   const page = await context.newPage()
+  page.setDefaultTimeout(6000)
   const writes = []
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
@@ -54,7 +55,7 @@ async function openPage(role, viewport, path) {
     else if (path === '/api/trips/fixture-trip') body = { ...trip, currency: undefined, expected_group_size: undefined }
     else if (path.endsWith('/preferences/me')) {
       if (request.method() === 'PUT') savedPreference = request.postDataJSON()
-      body = { preference: savedPreference, constraints: [] }
+      body = { preference: savedPreference, constraints: seed.constraints || [] }
     }
     else if (path.endsWith('/destination-knowledge')) body = { trip_id: trip.id, trip_currency: 'EUR', destination: { canonical_name: 'Paris' }, status: 'missing' }
     else if (path.endsWith('/updates')) body = []
@@ -72,6 +73,88 @@ try {
     await page.getByText('Create the trip frame.').waitFor({ timeout: 20000 })
     await page.screenshot({ path: resolve(output, '01-create-before-1440.png'), fullPage: true })
     await context.close()
+  } else if (mode === 'guard') {
+    const session = await openPage('organizer', { width: 1440, height: 900 }, '/trip/fixture-trip/preferences')
+    const { page } = session
+    const budget = page.locator('#pe2-max-budget')
+    const invite = page.getByRole('link', { name: 'Invite people' })
+    const returnToPreferences = async () => {
+      await page.getByRole('link', { name: 'Preferences', exact: true }).click()
+      await page.locator('[data-hydrated="true"] #pe2-max-budget').waitFor()
+    }
+    let dialogs = 0
+    let accept = false
+    page.on('dialog', async dialog => {
+      dialogs += 1
+      if (accept) await dialog.accept()
+      else await dialog.dismiss()
+    })
+    await page.locator('[data-hydrated="true"] #pe2-max-budget').waitFor()
+    await invite.click()
+    await page.waitForURL(url => url.hash.includes('/invite'))
+    assert.equal(dialogs, 0, 'clean navigation does not prompt')
+    await returnToPreferences()
+    await budget.fill('321')
+    await page.getByRole('button', { name: 'Culture', exact: true }).click()
+    await page.getByText('Balanced', { exact: true }).click()
+    await page.getByText('No, I have limited availability').click()
+    await page.locator('.availabilityDays button').nth(0).click()
+    await page.locator('.availabilityDays button').nth(2).click()
+    await invite.click()
+    assert.equal(dialogs, 1)
+    assert.ok(page.url().includes('/preferences'))
+    assert.equal(await budget.inputValue(), '321')
+    assert.equal(await page.getByRole('button', { name: 'Culture', exact: true }).getAttribute('aria-pressed'), 'true')
+    assert.equal(await page.locator('input[name="travelPace"][value="Balanced"]').isChecked(), true)
+    assert.equal(await page.locator('input[name="availability"]').nth(1).isChecked(), true)
+    assert.equal(await page.locator('.availabilityDays .inRange').count(), 3)
+    assert.equal(session.writes.filter(x => x.path.endsWith('/preferences/me')).length, 0)
+    accept = true
+    await invite.click()
+    await page.waitForURL(url => url.hash.includes('/invite'))
+    assert.equal(dialogs, 2)
+    await returnToPreferences()
+    assert.equal(await budget.inputValue(), '', 'confirmed discard restores server state')
+    assert.equal(await page.getByRole('button', { name: 'Culture', exact: true }).getAttribute('aria-pressed'), 'false')
+    await page.getByText('I have specific requirements', { exact: true }).click()
+    await page.getByRole('button', { name: /Add something that is not negotiable/ }).click()
+    await page.getByRole('button', { name: /I can't walk far/ }).click()
+    await page.getByPlaceholder('Optional', { exact: true }).fill('Private draft fixture')
+    accept = false
+    await invite.click()
+    assert.equal(dialogs, 3, 'an unsaved constraint editor also prompts')
+    assert.equal(await page.getByPlaceholder('Optional', { exact: true }).inputValue(), 'Private draft fixture')
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await budget.fill('456')
+    await page.getByText('No additional requirements', { exact: true }).click()
+    await page.getByRole('button', { name: 'Save preferences' }).click()
+    await page.waitForURL(url => url.hash.includes('/plan'))
+    assert.equal(dialogs, 3, 'successful save navigates without a discard prompt')
+    assert.equal(session.writes.filter(x => x.path.endsWith('/preferences/me')).length, 1)
+    assert.equal(session.writes.find(x => x.path.endsWith('/preferences/me')).body.maximum_budget, 456)
+    assert.deepEqual(session.errors, [])
+    await session.context.close()
+    const editor = await openPage('organizer', { width: 1280, height: 900 }, '/trip/fixture-trip/preferences', {
+      constraints: [{ id: 'fixture-constraint', kind: 'walk_limit', params: {}, importance: 'required', visibility: 'planning_only' }],
+    })
+    await editor.page.getByRole('button', { name: /Add something that is not negotiable/ }).click()
+    await editor.page.getByRole('button', { name: /I can't walk far/ }).click()
+    await editor.page.getByPlaceholder('Optional', { exact: true }).fill('Draft only')
+    let editorPrompt = false
+    editor.page.once('dialog', async dialog => { editorPrompt = true; await dialog.dismiss() })
+    await editor.page.getByRole('link', { name: 'Invite people' }).click()
+    assert.equal(editorPrompt, true, 'an open editor prompts even when the preference form is clean')
+    assert.equal(await editor.page.getByPlaceholder('Optional', { exact: true }).inputValue(), 'Draft only')
+    assert.equal(editor.writes.length, 0)
+    assert.deepEqual(editor.errors, [])
+    await editor.context.close()
+    const member = await openPage('participant', { width: 1280, height: 900 }, '/trip/fixture-trip/preferences')
+    await member.page.getByRole('heading', { name: 'Trip details' }).waitFor()
+    assert.equal(await member.page.getByRole('link', { name: 'Invite people' }).count(), 0)
+    await member.page.locator('[data-hydrated="true"] #pe2-max-budget').fill('123')
+    assert.equal(await member.page.getByLabel('Trip name').count(), 0)
+    await member.context.close()
+    console.log('Invite guard browser regression passed')
   } else if (mode === 'after') {
     const organizer = await openPage('new', { width: 1440, height: 900 }, '/create')
     const { page } = organizer

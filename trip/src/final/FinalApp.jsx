@@ -56,6 +56,7 @@ import { membershipAdoptionForRouteTrip, selectDisplayedTrip } from './route-tri
 const dayKey = date => date ? `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}` : ''
 const sameDay = (a, b) => a && b && dayKey(a) === dayKey(b)
 const isBefore = (a, b) => a.getTime() < b.getTime()
+const isWithin = (day, range) => range.start && range.end && !isBefore(day, range.start) && !isBefore(range.end, day)
 const formatShortDate = date => date ? date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Select'
 const formatDateRange = range => {
   if (!range.start || !range.end) return 'Select dates'
@@ -1081,6 +1082,15 @@ function PreferencesPage() {
 
   const formLocked = !initialHydrated
 
+  const handleInviteNavigation = event => {
+    // Modified clicks open a separate tab and leave this editor mounted.
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const hasUnsavedChanges = dirtyPrefFormRef.current || Boolean(draft) || Boolean(customInterestInput.trim()) || Boolean(pendingCurrencySwitch)
+    if (hasUnsavedChanges && !window.confirm('You have unsaved preferences or a requirement in progress. Discard these changes and open Invite?')) {
+      event.preventDefault()
+    }
+  }
+
   const set = (key, value) => {
     if (!initialHydratedRef.current) return
     dirtyPrefFormRef.current = true
@@ -1295,6 +1305,7 @@ function PreferencesPage() {
         currency={knownTripCurrency}
         organizer={app.currentUser?.role === 'organizer'}
         inviteHref={tripHref(currentTrip.id, 'invite')}
+        onInvite={handleInviteNavigation}
       />
       {prefLoadState.status === 'error' && (
         <div className="pe2RetryBanner" role="alert">
