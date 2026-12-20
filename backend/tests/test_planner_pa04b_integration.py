@@ -246,7 +246,7 @@ def test_no_product_lock_during_runtime_and_stale_rejected(product, monkeypatch)
         assert db.scalar(select(func.count()).select_from(PlanItem).where(PlanItem.plan_id == trip['plan_id'])) == 0
 
 
-def test_unknown_required_budget_never_publishes(product, monkeypatch):
+def test_unknown_required_budget_enters_workspace_but_blocks_approval(product, monkeypatch):
     factory, client, headers, trip, composition = product
     def unknown(f):
         args = composition(f)
@@ -257,9 +257,15 @@ def test_unknown_required_budget_never_publishes(product, monkeypatch):
     response = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
         headers={**headers, 'Idempotency-Key': 'unknown-test-001'})
     assert response.status_code == 200, response.text
-    assert response.json()['status'] == 'blocked'
+    assert response.json()['status'] == 'active'
+    from app.domain.trips.final_validation import validate_current_plan
     with factory() as db:
-        assert db.scalar(select(func.count()).select_from(PlanItem).where(PlanItem.plan_id == trip['plan_id'])) == 0
+        plan = db.get(Plan, response.json()['plan_id'])
+        assert plan.planning_publication['planner_outcome'] == 'incomplete'
+        assert plan.planning_publication['admission'] == 'provisional'
+        assert db.scalar(select(func.count()).select_from(PlanItem).where(PlanItem.plan_id == plan.id)) > 0
+        report = validate_current_plan(db, db.get(Trip, trip['id']), plan)
+        assert 'trip_total_unknown' in {i['code'] for i in report['blocking_issues']}
 
 
 def test_composition_failure_never_calls_legacy(product, monkeypatch):
@@ -356,3 +362,59 @@ def test_private_budget_and_final_validation_after_edit(product):
         report = validate_current_plan(db, trip_row, plan)
         assert 'trip_total_unknown' in {i['code'] for i in report['blocking_issues']}
         assert '87.63' not in json.dumps(report) and 'PRIVATE_REASON' not in json.dumps(report)
+
+def test_required_hours_obligation_survives_evidence_removal(product):
+    from app.domain.trips.final_validation import validate_current_plan
+    factory, client, headers, trip, _ = product
+    response = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
+        headers={**headers, 'Idempotency-Key': 'hours-test-001'})
+    assert response.json()['status'] == 'active', response.text
+    with factory.begin() as db:
+        plan = db.get(Plan, response.json()['plan_id'])
+        item = db.scalar(select(PlanItem).where(PlanItem.plan_id == plan.id))
+        plan.planning_publication = {**plan.planning_publication, 'opening_hours_required': True,
+                                    'required_hours_item_ids': [item.id]}
+        item.planning_evidence = None
+        db.flush()
+        report = validate_current_plan(db, db.get(Trip, trip['id']), plan)
+        assert 'opening_hours_unverified' in {i['code'] for i in report['blocking_issues']}
+        plan_id, revision = plan.id, plan.itinerary_revision
+    approval = client.post(f"/api/trips/{trip['id']}/final-plan/approve", headers=headers,
+                           json={'plan_id': plan_id, 'itinerary_revision': revision})
+    assert approval.status_code == 409, approval.text
+def test_model_limit_materializes_only_validated_candidate(product, monkeypatch):
+    factory, client, headers, trip, composition = product
+    def limited(f):
+        args = composition(f)
+        _, _, draft, _, _, _, _ = setup_case('valid')
+        day, activity = draft.days[0], draft.days[0].activities[0]
+        calls = [('search_places', {}), ('update_draft_itinerary', {'days': [{
+            'day_index': 1, 'day_date': day.day_date.isoformat(), 'theme': '',
+            'activities': [{'place_id': activity.place_id, 'start_hour': activity.start_hour,
+                            'duration_min': activity.duration_min}]}]})]
+        calls += [('get_trip_planning_brief', {})] * 20
+        args['model'] = ScriptedChatModel(responses=[AIMessage(content='', tool_calls=[
+            {'id': str(i), 'name': name, 'args': values}]) for i, (name, values) in enumerate(calls)])
+        return args
+    monkeypatch.setattr(integration, 'compose_next', limited)
+    response = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
+        headers={**headers, 'Idempotency-Key': 'limited-test-001'})
+    assert response.json()['status'] == 'active', response.text
+    with factory() as db:
+        plan = db.get(Plan, response.json()['plan_id'])
+        assert plan.planning_publication['planner_outcome'] == 'incomplete'
+        assert 'model_call_limit' in plan.planning_publication['review_categories']
+def test_missing_publication_metadata_cannot_bypass_validation(product):
+    from app.domain.trips.final_validation import validate_current_plan
+    factory, client, headers, trip, _ = product
+    response = post_blocking_generation(client, f"/api/trips/{trip['id']}/plans/generate",
+        headers={**headers, 'Idempotency-Key': 'metadata-test-001'})
+    assert response.json()['status'] == 'active', response.text
+    with factory.begin() as db:
+        plan = db.get(Plan, response.json()['plan_id'])
+        plan.planning_publication = None
+        for item in db.scalars(select(PlanItem).where(PlanItem.plan_id == plan.id)):
+            item.planning_evidence = None
+        db.flush()
+        report = validate_current_plan(db, db.get(Trip, trip['id']), plan)
+        assert 'planning_facts_outdated' in {i['code'] for i in report['blocking_issues']}

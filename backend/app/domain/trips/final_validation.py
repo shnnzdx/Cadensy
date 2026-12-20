@@ -8,10 +8,11 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...db.models import MemberConstraint, MemberConstraintPrivate, Plan, PlanItem, TimeCard, Trip, Preference, TripMembership
+from ...db.models import (MemberConstraint, MemberConstraintPrivate, MutationIdempotency, Plan,
+                          PlanItem, PlanningGenerationRun, TimeCard, Trip, Preference, TripMembership)
 from ..destination_knowledge.fx import resolve_effective_budget_for_trip
 from ..membership_policy import current_participant_membership_clause
-from ..plans.published_evidence import published_cost_bounds, current_route, current_opening_status
+from ..plans.published_evidence import published_cost_bounds, current_route, current_opening_status, hours_identity
 from ...agents.planner_agent.contracts import OpeningHoursStatus
 from ..constraints.engine import SAFE_TEXT, violates
 from .probing_defense import (
@@ -131,6 +132,18 @@ def validate_current_plan(
         add_issue("workspace_not_published", "blocking")
     if plan.needs_refresh:
         add_issue("planning_facts_outdated", "blocking")
+    if not plan.planning_publication:
+        # A lost publication document must not turn a Next Planner workspace
+        # into a legacy plan with weaker checks. Both records are written in
+        # the original publication transaction.
+        generated_run = db.scalar(select(PlanningGenerationRun.id).where(
+            PlanningGenerationRun.published_plan_id == plan.id).limit(1))
+        publications = db.scalars(select(MutationIdempotency).where(
+            MutationIdempotency.resource_id == plan.id,
+            MutationIdempotency.operation_code == "plan.initial.generate")).all()
+        if generated_run or any((row.outcome_json or {}).get("generated_by") == "next_generation_planner"
+                                for row in publications):
+            add_issue("planning_facts_outdated", "blocking")
 
     start_date = trip.preferred_start_date
     end_date = trip.preferred_end_date
@@ -226,7 +239,7 @@ def validate_current_plan(
         for c in constraints:
             if c.kind is ConstraintKind.BUDGET_CEILING:
                 ceilings.append((c.params.get("max_total_per_person"), plan.currency, True))
-        unknown_budget = False
+        unknown_budget = bool(plan.planning_publication.get("required_budget") and not ceilings)
         for ceiling, currency, _verified in ceilings:
             if currency != plan.currency or ceiling is None:
                 unknown_budget = True
@@ -280,6 +293,11 @@ def validate_current_plan(
     elif not required_budget and total is None:
         add_issue("estimated_total_unknown", "warning")
 
+    if plan.planning_publication:
+        required_ids = set(plan.planning_publication.get("required_hours_item_ids", ()))
+        if required_ids - set(activities_by_id):
+            add_issue("opening_hours_unverified", "blocking")
+
     for entry in projection.activities:
         item = activities_by_id.get(entry.activity_card_id)
         if item is None:
@@ -288,6 +306,12 @@ def validate_current_plan(
         start_hour = float(time_card.time_value) if time_card is not None else None
         if plan.planning_publication:
             opening = current_opening_status(item, start_hour)
+            publication = plan.planning_publication
+            obligated = (publication.get("opening_hours_required") or
+                         item.id in publication.get("required_hours_item_ids", ()))
+            if obligated and (opening is None or (publication.get("version", 1) >= 2 and
+                    (item.planning_evidence or {}).get("hours_binding") != hours_identity(item))):
+                opening = OpeningHoursStatus.UNKNOWN
             if opening is OpeningHoursStatus.CLOSED:
                 add_issue("place_closed", "blocking", day_date=day_text(item.day_date), card_ids=[item.id])
             elif opening is OpeningHoursStatus.UNKNOWN:

@@ -10,7 +10,7 @@ import time
 from ...agents import base
 from ...agents.planner_agent.capabilities import SqlAlchemyTripFactsReader, CadensyPlaceCacheReader
 from ...agents.planner_agent.contracts import (PlannerRequest, PlannerBudget, LifecycleConfig,
-    PlannerOutcomeStatus, ConstraintEvaluationStatus)
+    ConstraintEvaluationStatus)
 from ...agents.planner_agent.runtime import build_deepseek_chat_model, run_planner_agent_async
 from ...agents.planner_agent.providers import DeepSeekSearchAdapter, DeepSeekFetchAdapter, GeoapifyPlacesAdapter
 from ...agents.planner_agent.routing import GeoapifyRoutingAdapter
@@ -122,7 +122,7 @@ async def _execute(request, composition, candidates, timings, cancel_event, diag
         signal.set()
     try:
         return await run_planner_agent_async(request, **composition, observer=timings,
-            cancel_event=signal, internal_candidate_sink=candidates.append,
+            cancel_event=signal, internal_candidate_sink=candidates.append, internal_provisional_sink=candidates.append,
             internal_diagnostics_sink=lambda report, checks, brief:
                 diagnostics.extend(product_diagnostics(report, checks, brief)))
     finally:
@@ -219,7 +219,7 @@ def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None, ru
         timings.optimization_repair_ms)
     if cancel_event is not None and cancel_event.is_set():
         raise PublicationError('CANCELLED')
-    if result.status is not PlannerOutcomeStatus.COMPLETED or len(candidates) != 1:
+    if len(candidates) != 1:
         code = 'PLANNING_BLOCKED'
         if result.metrics and result.metrics.termination_reason.value != 'normal_completion':
             termination = result.metrics.termination_reason.value

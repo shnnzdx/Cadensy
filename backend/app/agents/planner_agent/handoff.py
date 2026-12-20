@@ -48,21 +48,19 @@ def capture_candidate(result, workspace, requirements, validation):
     return replace(candidate, handoff_fingerprint=_binding(candidate))
 
 
-def validate_candidate(candidate, current_brief):
-    """Recompute acceptance from the captured evidence and current authorized facts."""
+def revalidate_candidate(candidate, current_brief):
+    """Return independently recomputed evidence only for an intact, current handoff."""
     from .optimization import OptimizationProblem
     r = candidate.result
     if (not r.metrics or candidate.handoff_fingerprint != _binding(candidate)
             or not current_brief or brief_fingerprint(current_brief) != brief_fingerprint(candidate.brief)
-            or r.status is not PlannerOutcomeStatus.COMPLETED or not r.draft_itinerary
-            or not r.metrics or r.metrics.termination_reason.value != 'normal_completion'
-            or r.metrics.cancellation_state.value != 'none'
+            or not r.draft_itinerary
             or r.source_place_fingerprint != place_fingerprint(candidate.places)
             or r.validated_candidate_fingerprint != candidate_fingerprint(r)
             or r.requirements_fingerprint != requirements_fingerprint(candidate.requirements)
             or r.effective_evidence_fingerprint != evidence_fingerprint(candidate.evidence,
                 candidate.routes, candidate.matches, candidate.queries)):
-        return False
+        return None
     problem = OptimizationProblem(candidate.brief, candidate.places, candidate.routes, candidate.skeleton,
                                   candidate.decisions, candidate.evidence)
     report = validate_draft_itinerary(brief=candidate.brief, draft=r.draft_itinerary,
@@ -74,5 +72,18 @@ def validate_candidate(candidate, current_brief):
         evidence_store=candidate.evidence, brief=current_brief, entity_matches=candidate.matches,
         successful_web_queries=candidate.queries)
     checks = evaluate_requirements(candidate.requirements, ws)
-    return report.is_valid and report == r.validation and checks == r.completion_checks and all(
-        c.status is ConstraintEvaluationStatus.SATISFIED for c in checks)
+    if report != r.validation or checks != r.completion_checks:
+        return None
+    return report, checks
+
+
+def validate_candidate(candidate, current_brief):
+    """Strict completion remains the contract for callers requiring completion."""
+    r = candidate.result
+    if (r.status is not PlannerOutcomeStatus.COMPLETED or not r.metrics
+            or r.metrics.termination_reason.value != 'normal_completion'
+            or r.metrics.cancellation_state.value != 'none'):
+        return False
+    checked = revalidate_candidate(candidate, current_brief)
+    return bool(checked and checked[0].is_valid and all(
+        c.status is ConstraintEvaluationStatus.SATISFIED for c in checked[1]))
