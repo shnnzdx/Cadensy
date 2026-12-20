@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync, mkdirSync, existsSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { chromium } from '@playwright/test';
 
 const accounts = JSON.parse(readFileSync(process.argv[2], 'utf8'));
@@ -57,7 +58,7 @@ async function createTrip(session, city, size) {
   await page.getByLabel('Destination').fill(city);
   await page.getByLabel('Expected group size').fill(String(size));
   await page.getByLabel('Start date').fill('2027-07-10');
-  await page.getByLabel('End date').fill('2027-07-10');
+  await page.getByLabel('End date').fill('2027-07-11');
   const created = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/trips');
   await page.getByRole('button', { name: 'Create trip and continue' }).click();
   const response = await created;
@@ -151,6 +152,62 @@ async function join(browser, account, url) {
   return session;
 }
 
+function evidenceSnapshot(name, body) {
+  const compact = { plan_id: body.plan_id, itinerary_revision: body.itinerary_revision,
+    workspace_revision: body.workspace_revision,
+    time_cards: body.time_cards.map(({ id, day_date, position_key, time_value }) => ({ id, day_date, position_key, time_value })),
+    activity_cards: body.activity_cards.map(({ id, day_date, position_key }) => ({ id, day_date, position_key })),
+    projection: body.projection.map(({ activity_card_id, evidence }) => ({ activity_card_id, evidence })) }
+  writeFileSync(path.join(artifactDir, name + '.json'), JSON.stringify(compact, null, 2))
+}
+const lane = (body, type) => body[type + '_cards'].map(({ id, day_date, position_key, time_value }) => ({ id, day_date, position_key, ...(type === 'time' ? { time_value } : {}) }))
+async function pointerMove(session, sourceId, target, type, { empty = false, bottom = false, cancel = false, invalid = false, checkGeometry = false } = {}) {
+  const { page } = session
+  record('pointer-start', { type, sourceId, bottom, cancel, invalid })
+  const handle = page.locator(`[data-cw-card-id="${sourceId}"] [data-cw-draggable]`)
+  const sourceCard = page.locator(`[data-cw-card-id="${sourceId}"]`)
+  const initialBox = checkGeometry ? await sourceCard.boundingBox() : null
+  await handle.scrollIntoViewIfNeeded()
+  await handle.hover()
+  const start = await handle.boundingBox()
+  assert.ok(start)
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(start.x + start.width / 2 + 28, start.y + start.height / 2 + 16, { steps: 6 })
+  await page.locator('.itineraryCanvas.isDragging').waitFor()
+  if (initialBox) {
+    const dragBox = await sourceCard.boundingBox()
+    assert.ok(dragBox && Math.abs(dragBox.height - initialBox.height) <= 2 && Math.abs(dragBox.width - initialBox.width) <= 2,
+      'expanded activity retains its dimensions during pickup')
+  }
+  await target.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await sleep(150)
+  const box = await target.boundingBox()
+  assert.ok(box)
+  const point = { x: box.x + box.width / 2, y: box.y + (bottom ? box.height - 8 : empty || invalid ? box.height / 2 : 5) }
+  await page.mouse.move(point.x, point.y, { steps: 15 })
+  await sleep(350)
+  const preview = await page.locator(`[data-cw-card-type="${type}"]`).evaluateAll(nodes => nodes.map(n => n.dataset.cwCardId))
+  const hit = await page.evaluate(({ x, y }) => ({ card: document.elementFromPoint(x, y)?.closest('[data-cw-card-id]')?.dataset.cwCardId,
+    element: document.elementFromPoint(x, y)?.className, viewport: [innerWidth, innerHeight] }), point)
+  record('pointer-preview', { type, preview, hit, point })
+  if (type === 'time' && !bottom) await page.screenshot({ path: path.join(artifactDir, '13-pointer-preview.png') })
+  if (cancel) await page.keyboard.press('Escape')
+  if (cancel || invalid) {
+    await page.mouse.up()
+    await sleep(300)
+    return
+  }
+  const response = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/card-operations'), { timeout: 10000 }).catch(() => null)
+  await page.mouse.up()
+  await sleep(500)
+  record('pointer-drop', { type, status: await page.locator('.canvasStatus').innerText() })
+  const result = await response
+  assert.ok(result, `${type} pointer move did not submit`)
+  assert.equal(result.status(), 200, `${type} pointer move accepted`)
+  await page.locator('.itineraryCanvas.isDragging').waitFor({ state: 'hidden' })
+}
+
 await ready(web + '/login');
 await ready('http://127.0.0.1:8000/api/health');
 const executable = chromium.executablePath();
@@ -187,7 +244,7 @@ try {
   assert.deepEqual(shared.body.projection.map(r => r.activity_card_id), initial.body.projection.map(r => r.activity_card_id));
   await screenshot(owner.page, '05-workspace-1440');
   await owner.page.getByRole('tab', { name: 'Day 1' }).click();
-  const marker = owner.page.locator('.leafletTripMarker').nth(1);
+  const marker = owner.page.locator('.leafletTripMarker').last();
   await marker.click();
   await owner.page.locator('.canvasActivity.isMapSelected').waitFor();
   await owner.page.setViewportSize({ width: 1280, height: 900 });
@@ -226,34 +283,99 @@ try {
   const validation = await api(owner, '/api/trips/' + owner.trip.id + '/final-plan/validate');
   assert.equal(validation.body.itinerary_revision, edited.itinerary_revision);
   assert.equal(validation.body.validation_status, 'blocked');
+  await owner.page.getByRole('button', { name: 'Check approval readiness' }).click();
   await owner.page.getByText('Validation blocked', { exact: true }).waitFor();
   await owner.page.getByText('Route outdated after editing', { exact: true }).waitFor();
   await screenshot(owner.page, '09-blocked-approval-1280');
   assert.equal((await api(owner, '/api/trips/' + owner.trip.id + '/final-plan/export')).status, 409);
   assert.ok(await owner.page.getByRole('button', { name: 'Approve', exact: true }).isDisabled());
-  const firstId = edited.projection[0].activity_card_id;
-  const handle = owner.page.locator('[data-cw-card-type="activity"]').first().getByRole('button', { name: /Drag activity/ });
-  await handle.focus();
-  await handle.press('ArrowDown');
-  let reordered;
-  for (let i = 0; i < 80; i++) {
-    reordered = (await api(owner, workspacePath)).body;
-    if (reordered.projection[0].activity_card_id !== firstId) break;
-    await sleep(250);
-  }
-  assert.notEqual(reordered.projection[0].activity_card_id, firstId);
-  assert.deepEqual(reordered.time_cards.map(c => c.id), edited.time_cards.map(c => c.id));
+  await owner.page.setViewportSize({ width: 1280, height: 1600 });
+  const requests = [];
+  const passiveValidations = [];
+  owner.page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/card-operations')) requests.push(r.url()) });
+  owner.page.on('request', r => { if (r.url().endsWith('/final-plan/validate')) passiveValidations.push(r.url()) });
+  const read = async () => (await api(owner, workspacePath)).body;
+  const card = id => owner.page.locator(`[data-cw-card-id="${id}"]`);
+  const activities = edited.activity_cards.map(c => c.id);
+  const times = edited.time_cards.map(c => c.id);
+  assert.ok(activities.length >= 3 && times.length >= 3);
+  evidenceSnapshot('11-before-pointer', edited);
+  // Keep the details expanded while moving a card through the real preview.
+  await card(activities[1]).getByText('Activity details', { exact: true }).click();
+  await pointerMove(owner, activities[1], card(activities[0]), 'activity', { checkGeometry: true });
+  let reordered = await read();
+  assert.deepEqual(lane(reordered, 'time'), lane(edited, 'time'));
+  assert.notDeepEqual(reordered.activity_cards.map(c => c.id), activities);
+  await pointerMove(owner, activities[2], card(activities[1]), 'activity');
+  let repeated = await read();
+  evidenceSnapshot('11a-after-activity-moves', repeated);
+  assert.deepEqual(lane(repeated, 'time'), lane(edited, 'time'));
+  assert.equal(repeated.activity_cards[0].id, activities[2]);
+  await pointerMove(owner, times[1], card(times[0]), 'time');
+  const timeMoved = await read();
+  evidenceSnapshot('11b-after-time-move', timeMoved);
+  assert.deepEqual(lane(timeMoved, 'activity'), lane(repeated, 'activity'));
+  assert.deepEqual(Object.fromEntries(timeMoved.time_cards.map(c => [c.id, c.time_value])),
+    Object.fromEntries(repeated.time_cards.map(c => [c.id, c.time_value])));
+  assert.notDeepEqual(timeMoved.time_cards.map(c => c.id), repeated.time_cards.map(c => c.id));
+  const day2 = owner.page.locator('[data-day-head]').nth(1);
+  if (await day2.getAttribute('aria-expanded') !== 'true') await day2.click();
+  const day2Date = await day2.getAttribute('data-day-date');
+  const day2Activity = edited.activity_cards.find(c => c.day_date === day2Date);
+  const day2Time = edited.time_cards.find(c => c.day_date === day2Date);
+  assert.ok(day2Activity && day2Time);
+  await pointerMove(owner, activities[2], card(day2Activity.id), 'activity', { bottom: true });
+  const crossActivity = await read();
+  evidenceSnapshot('11c-after-cross-day-activity', crossActivity);
+  assert.notEqual(crossActivity.activity_cards.find(c => c.id === activities[2]).day_date, edited.activity_cards[0].day_date);
+  assert.deepEqual(lane(crossActivity, 'time'), lane(timeMoved, 'time'));
+  await pointerMove(owner, times[1], card(day2Time.id), 'time', { bottom: true });
+  const crossTime = await read();
+  evidenceSnapshot('11d-after-cross-day-time', crossTime);
+  assert.notEqual(crossTime.time_cards.find(c => c.id === times[1]).day_date, edited.time_cards[0].day_date);
+  assert.deepEqual(lane(crossTime, 'activity'), lane(crossActivity, 'activity'));
+  const writesBefore = requests.length;
+  await pointerMove(owner, activities[0], card(activities[1]), 'activity', { cancel: true });
+  await pointerMove(owner, activities[0], card(times[0]), 'activity', { invalid: true });
+  assert.equal(requests.length, writesBefore, 'cancel and invalid target send no writes');
+  const afterCancel = await read();
+  assert.deepEqual(lane(afterCancel, 'activity'), lane(crossTime, 'activity'));
+  assert.deepEqual(lane(afterCancel, 'time'), lane(crossTime, 'time'));
+  evidenceSnapshot('12-after-pointer', afterCancel);
+  record('pointer-drag', { result: 'PASS', before: edited.itinerary_revision, after: afterCancel.itinerary_revision,
+    writes: requests.length });
   const row = owner.page.locator('[data-cw-card-type="activity"]').first();
   await row.getByRole('button', { name: /Discuss / }).click();
   await row.getByRole('button', { name: 'Add group note' }).click();
   await row.getByLabel('Group note').fill('Meet here together.');
   await row.getByRole('button', { name: 'Post note' }).click();
   await row.getByText('Meet here together.').waitFor();
+  await row.getByRole('button', { name: 'Add group note' }).click();
+  await row.getByLabel('Group note').fill('Second group note.');
+  await row.getByRole('button', { name: 'Post note' }).click();
+  await row.getByText('Second group note.').waitFor();
+  await sleep(1500);
+  assert.equal(passiveValidations.length, 0, 'collaboration must not reload validation');
   await row.getByRole('button', { name: /Mark .* as booked/ }).click();
   await row.getByRole('button', { name: /Remove booked status/ }).waitFor();
   await member.page.goto(web + '/trip-app/index.html#/trip/' + owner.trip.id + '/plan');
   await member.page.locator('[data-cw-card-type="activity"]').first().waitFor();
   assert.equal(await member.page.getByRole('button', { name: /Mark .* as booked/ }).count(), 0);
+  const beforeMemberEdit = await read();
+  const memberCard = beforeMemberEdit.activity_cards.at(-1);
+  const memberEdit = await api(member, '/api/plans/' + owner.trip.plan_id + '/card-operations', {
+    method: 'POST', headers: { 'Idempotency-Key': randomUUID() },
+    body: JSON.stringify({ operations: [{ action: 'replace_activity_card', card_id: memberCard.id,
+      expected_version: memberCard.card_version, patch: { title: 'Member updated fixture' } }] }),
+  });
+  assert.equal(memberEdit.status, 200);
+  const staleApproval = await api(owner, '/api/trips/' + owner.trip.id + '/final-plan/approve', {
+    method: 'POST', body: JSON.stringify({ plan_id: beforeMemberEdit.plan_id,
+      itinerary_revision: beforeMemberEdit.itinerary_revision }),
+  });
+  assert.equal(staleApproval.status, 409);
+  assert.ok((await read()).itinerary_revision > beforeMemberEdit.itinerary_revision);
+  record('member-edit-stale-approval', { result: 'PASS', status: staleApproval.status });
   record('acceptance', { result: 'PASS', initialRevision: initial.body.itinerary_revision,
     editedRevision: edited.itinerary_revision, validation: validation.body.validation_status,
     blockers: validation.body.blocking_issues.map(i => i.code) });
@@ -265,7 +387,45 @@ try {
   await generate(owner);
   const passed = await api(owner, '/api/trips/' + control.id + '/final-plan/validate');
   assert.equal(passed.body.validation_status, 'passed', JSON.stringify(passed.body.blocking_issues));
+  const controlStatus = (await api(owner, '/api/trips/' + control.id + '/final-plan')).body;
+  const controlWorkspace = (await api(owner, '/api/plans/' + control.plan_id + '/workspace')).body;
+  writeFileSync(path.join(artifactDir, '14-lisbon-revision.json'), JSON.stringify({
+    workspace: { plan_id: controlWorkspace.plan_id, itinerary_revision: controlWorkspace.itinerary_revision },
+    status: { plan_id: controlStatus.plan_id, itinerary_revision: controlStatus.itinerary_revision },
+    validation: { plan_id: passed.body.plan_id, itinerary_revision: passed.body.itinerary_revision,
+      validation_status: passed.body.validation_status },
+  }, null, 2));
+  // Perturb real responses only for the revision-race check. The product
+  // journey and all writes still use the real local API.
   const approve = owner.page.getByRole('button', { name: 'Approve', exact: true });
+  const exportButton = owner.page.getByRole('button', { name: 'Download itinerary' });
+  const check = owner.page.getByRole('button', { name: 'Check approval readiness' });
+  for (const endpoint of ['status', 'validation']) {
+    const pattern = endpoint === 'status' ? /\/final-plan$/ : /\/final-plan\/validate$/;
+    let intercepted = false;
+    let observed
+    const observedResponse = new Promise(resolve => { observed = resolve })
+    const handler = async route => {
+      if (intercepted) return route.continue();
+      intercepted = true;
+      const response = await route.fetch();
+      const body = await response.json();
+      body.itinerary_revision += 1;
+      await route.fulfill({ response, json: body });
+      observed();
+    };
+    await owner.page.route(pattern, handler);
+    await check.click();
+    await observedResponse;
+    await owner.page.getByText('The itinerary and approval status need to sync.', { exact: false }).first().waitFor();
+    for (let i = 0; i < 80 && !(await check.isVisible() && await check.isEnabled()); i++) await sleep(250);
+    assert.ok(intercepted);
+    assert.ok(await approve.isDisabled() && await exportButton.isDisabled());
+    await owner.page.unroute(pattern, handler);
+    await check.waitFor();
+    record('revision-mismatch', { endpoint, result: 'PASS' });
+  }
+  await owner.page.getByRole('button', { name: 'Check approval readiness' }).click();
   for (let i = 0; i < 80 && !(await approve.isEnabled()); i++) await sleep(250);
   assert.ok(await approve.isEnabled());
   const approved = owner.page.waitForResponse(r => r.request().method() === 'POST'
@@ -276,6 +436,7 @@ try {
   await owner.page.getByRole('button', { name: 'Download itinerary' }).click();
   const file = await download;
   assert.ok((await file.suggestedFilename()).endsWith('.html'));
+  await screenshot(owner.page, '15-lisbon-approved-desktop');
   record('approved-export', { result: 'PASS', revision: passed.body.itinerary_revision });
   const video = owner.page.video();
   await owner.context.close();

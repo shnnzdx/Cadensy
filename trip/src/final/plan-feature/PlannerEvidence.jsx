@@ -30,12 +30,12 @@ export function WorkspaceAttention({ issues, budget, planning, onFocus }) {
   return <section className="plannerAttention">
     <div className="plannerAttentionHeading">
       <div><h3>Your itinerary is ready to explore</h3><p>{planning?.planner_outcome === 'incomplete' || planning?.admission === 'provisional'
-        ? 'The initial plan is provisional. You can continue editing while information is checked.'
+        ? 'Some information remains unverified. You can continue editing your itinerary.'
         : 'Review available planning evidence as you edit.'}</p></div>
     </div>
     <details className="plannerEvidenceDetails">
       <summary>Planning evidence and review items</summary>
-      {budget != null && <p><EvidenceReading value={budgetEvidence(budget)}/></p>}
+        {budget != null && <p>Initial planner finding · <EvidenceReading value={budgetEvidence(budget)}/></p>}
       <IssueList issues={visible} onFocus={onFocus}/>
     </details>
   </section>

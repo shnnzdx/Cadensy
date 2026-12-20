@@ -186,10 +186,10 @@ function CanvasRow({ item, day, dayOptions, index, nextItem, view, actions, canv
     ? canvas.drag.type
     : null
   const category = categoryPresentation(item)
-  const evidence = !(app.pendingCardOperations || []).some(operation =>
+  const hideEvidence = (app.pendingCardOperations || []).some(operation =>
     ['queued', 'sending', 'acknowledged', 'unknown'].includes(operation.status))
-    && !canvas.previewSnapshot && !canvas.cardDrag
-    ? workspaceActivityEvidence(app.workspaceSnapshot, item.activityCardId || item.id) : null
+    || Boolean(canvas.previewSnapshot || canvas.cardDrag)
+  const evidence = workspaceActivityEvidence(app.workspaceSnapshot, item.activityCardId || item.id)
   const comments = view.comments[item.id] || []
   const history = view.changeHistory[item.id] || []
 
@@ -222,7 +222,7 @@ function CanvasRow({ item, day, dayOptions, index, nextItem, view, actions, canv
           </div>
           {concisePlace(item.place, item.title) && <p className="canvasPlace" title={item.place}>{concisePlace(item.place, item.title)}</p>}
           {usefulLocalName(item) && <p className="canvasLocal">{usefulLocalName(item)}</p>}
-          {evidence && evidence.route.state !== 'none' && <PlannerRouteNote route={evidence.route}/>}
+          {evidence && evidence.route.state !== 'none' && <div style={{ visibility: hideEvidence ? 'hidden' : undefined }} aria-hidden={hideEvidence || undefined}><PlannerRouteNote route={evidence.route}/></div>}
           {protectedItem && <p className="canvasLock"><Icon name="lock" />{protectionLabel || 'Protected'}</p>}
           {canEdit && protectedItem && item.protection?.reason === 'majority_consensus' && <p className="canvasHint">Editing this activity will reset its current approvals.</p>}
           {canEdit && item.protection?.reason === 'actual_booking' && <p className="canvasHint">This changes the itinerary, not the external reservation.</p>}
@@ -242,8 +242,8 @@ function CanvasRow({ item, day, dayOptions, index, nextItem, view, actions, canv
           </details>
           <details className="canvasDetails">
             <summary>Activity details</summary>
-            {evidence && <ActivityEvidenceDetails embedded duration={evidence.duration} price={evidence.price}
-              openingHours={evidence.openingHours}/>}
+            {evidence && <div style={{ visibility: hideEvidence ? 'hidden' : undefined }} aria-hidden={hideEvidence || undefined}><ActivityEvidenceDetails embedded duration={evidence.duration} price={evidence.price}
+              openingHours={evidence.openingHours}/></div>}
             {history.length > 0 && <div className="itemHistoryPanel"><strong>Change history</strong><ol>{history.map(change => <li key={change.id}><span>{originLabel(change.origin)}</span><p>{formatChangeSummary(change)}</p></li>)}</ol></div>}
             <div className="canvasActions">
               {index === 0 && <button type="button" className="canvasAction" onClick={() => actions.openAddStop(day, { position: 'before', beforeItem: item })}>Add stop before</button>}
@@ -356,11 +356,21 @@ export default function ItineraryCanvas({ view, actions, canvas }) {
     }
     const resolve = (source, x, y) => {
       const rect = root.getBoundingClientRect()
+      const sourceNode = root.querySelector(`[data-cw-card-id="${CSS.escape(source.cardId)}"]`)
+      const sourceBox = sourceNode?.getBoundingClientRect()
+      // The preview can move the source under the pointer. Keep its placement
+      // until the pointer leaves it, so the source cannot undo its own preview.
+      if (logicalTargetRef.current && sourceBox && x >= sourceBox.left && x < sourceBox.right && y >= sourceBox.top && y < sourceBox.bottom) {
+        return logicalTargetRef.current.target
+      }
       const frozen = geometryRef.current || []
       const days = [...root.querySelectorAll('[data-cw-day-section]')].flatMap(day => {
         const original = frozen.find(entry => entry.dayDate === day.dataset.cwDaySection)
         const live = original && measureDay(day, source.cardType, rect)
-        return live ? [{ ...original, regions: live.regions, layoutGridTop: live.gridTop, layoutCards: live.cards, placeholder: live.placeholder }] : []
+        // Keep the captured hit areas available while the preview changes grid
+        // rows. A short time card can otherwise move away from the pointer as
+        // its taller activity row changes height.
+        return live ? [{ ...original, regions: [...original.regions, ...live.regions], layoutGridTop: live.gridTop, layoutCards: live.cards, placeholder: live.placeholder }] : []
       })
       const next = logicalDropTarget({ days, source, x: x - rect.left, y: y - rect.top, previous: logicalTargetRef.current })
       const old = logicalTargetRef.current

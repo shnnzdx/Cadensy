@@ -24,10 +24,15 @@ class LocalPlaces:
     def search_places(self, **kwargs):
         _, problem, _, _, _, _, _ = setup_case("overlap")
         destination = kwargs.get("destination", "Chicago")
+        places = list(problem.places.values())
+        places.append(replace(places[0], place_id="c", name="Fixture 2",
+            address="3 Fixture Square", latitude=places[0].latitude + 0.001))
+        places.append(replace(places[0], place_id="d", name="Fixture 3",
+            address="4 Fixture Square", latitude=places[0].latitude + 0.002))
         return tuple(replace(p, destination=destination, tags=("culture",), category="museum",
             duration_min=None, duration_type="self_paced", opens_hour=0, closes_hour=24,
             opening_hours_text=None, price_per_person=None if destination == "Chicago" else p.price_per_person)
-            for p in problem.places.values())
+            for p in places)
 
 
 class LocalRoutes:
@@ -51,7 +56,9 @@ def composition(factory):
         ("update_planning_skeleton", {"days": [{"day": 1, "activities": [
             {"id": ref, "purpose": "Visit a cultural attraction", "duration": 60,
              "uncertainty": "medium", "window": window}
-            for ref, window in [("P01", [9, 11]), ("P02", [15, 18])]]}]}),
+            for ref, window in [("P01", [9, 11]), ("P02", [12, 14]), ("P03", [15, 18])]]},
+            {"day": 2, "activities": [{"id": "P04", "purpose": "Visit a cultural attraction",
+             "duration": 60, "uncertainty": "medium", "window": [9, 12]}]}]}),
         ("submit_planner_outcome", {"status": "incomplete", "summary": "Review the plan"}),
     ]
     model = DelayedScriptedModel(responses=[

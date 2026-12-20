@@ -1,5 +1,96 @@
 # PA-05H.2-FE-B — Frontend integration and product acceptance
 
+## Review remediation, 20 December 2026
+
+The original evidence below is retained as historical evidence. This section
+records the follow-up review on Draft PR #185.
+
+### Findings and changes
+
+| Finding | Cause and correction |
+| --- | --- |
+| FE-R01 | Status and validation can arrive at different revisions from the displayed Workspace. The panel now requires an explicit check, matches all three plan IDs and itinerary revisions, and binds approval to the reviewed snapshot. Pending edits block actions. A mismatch requests bounded Workspace recovery and requires a fresh check. Export checks the returned revision-bearing filename before downloading. |
+| FE-R02 | `collaborationSeq` previously reloaded both endpoints for comments and other events. Status refresh now follows membership and approval changes, while `/validate` runs on explicit review. Local tests reproduce mitigation after four unchanged validation reads. A completed status read also performs actor-scoped validation. |
+| FE-R03 | Removing evidence during a drag changed card height. Evidence stays mounted with hidden visibility during previews and pending writes. Captured hit areas and the current preview target are retained when the source moves under the pointer. The existing independent card operations remain in use. |
+| FE-R04 | Route minutes are rounded up for display. Provisional copy no longer implies active verification. Budget findings are labeled as initial Planner findings. |
+
+### Backend decision requested
+
+The Architect and Backend Lead should review the passive-read contract. Both
+`GET /final-plan/validate` and `GET /final-plan` after approval completion can
+call `validate_current_plan` with the actor membership ID. Repeated blocked
+reads can therefore count toward privacy mitigation. The minimal proposed
+change is to use actor-independent validation for these read paths and retain
+actor-scoped probing checks for meaningful mutation attempts. Preserve public
+privacy projection, hard constraint enforcement and edit-probe mitigation.
+No backend production code was changed. Explicit checks and completed status
+reads can still trigger mitigation until that decision is implemented.
+
+### Changed files
+
+| File | Responsibility |
+| --- | --- |
+| `trip/src/final/TripAppState.jsx` | Separate status and explicit validation reads, scope status events, check export revision. |
+| `trip/src/final/plan-feature/FinalPlanApprovalPanel.jsx` | Bind review and actions to the saved snapshot, recover mismatches. |
+| `trip/src/final/plan-feature/finalPlanPanelContract.js` | Match plan and revision across responses. |
+| `trip/src/final/plan-feature/ItineraryCanvas.jsx` | Retain evidence space and drag hit areas, stabilize source preview. |
+| `trip/src/final/plan-feature/PlannerEvidence.jsx` and `plannerEvidencePresentation.js` | Clarify provisional and budget copy, format route minutes. |
+| `trip/tests/final-plan-review.test.mjs` and `frontend/tests/final-plan-approval-panel.test.mjs` | Revision, ordering, pending operation and presentation contracts. |
+| `backend/tests/test_pa05h2_passive_validation.py` | Characterize passive-read mitigation on disposable PostgreSQL. |
+| `frontend/tests/pa05h2-controlled-runtime.py` and `pa05h2-product-acceptance.mjs` | Controlled two-day fixture, pointer and revision checks. |
+| `frontend/public/trip-app/` | Rebuilt embedded application. |
+
+### Acceptance matrix
+
+| Criterion | Result |
+| --- | --- |
+| R01 Workspace V7 / status V8 / validation V7 | PASS, unit and controlled browser response perturbation. |
+| R01 Workspace V7 / status V7 / validation V8 | PASS, unit and controlled browser response perturbation. |
+| R01 Out-of-order responses | PASS, request sequence contract tests. |
+| R01 Another member edits before approval | PASS for real member edit and server rejection of the stale revision; the UI race is simulated separately. |
+| R01 Pending local operations | PASS, pending-state contract tests. |
+| R01 Recovery, disabled actions, reviewed revision binding | PASS, browser mismatch recovery and successful Lisbon approval/export. |
+| R02 Repeated comments do not request validation | PASS, controlled browser. |
+| R02 Repeated passive validation reads do not mitigate | FAIL, reproduced after four reads. |
+| R02 Completed status reads do not mitigate | FAIL, reproduced after four reads. |
+| R02 Genuine constraint probing remains protected | PASS, existing PE-10 regression. |
+| R03 Within-day activity and time moves | PASS, pointer input and authoritative snapshots. |
+| R03 Cross-day activity and time moves | PASS, pointer input and authoritative snapshots. |
+| R03 Cancellation and invalid targets | PASS, no card writes or snapshot changes. |
+| R03 Repeated moves and expanded details | PASS, three activities on the first day, expanded details during pickup. |
+| R03 Outdated route evidence and reconciliation | PASS, invalidation after time edit and saved snapshot after moves. |
+| R04 Route rounding, provisional copy, initial budget label | PASS, presentation tests and desktop screenshots. |
+| R04 Mobile layout | PASS, 390px browser overflow check and screenshot. |
+| Chicago creation, preferences, cancellation, retry and provisional rendering | PASS, real local API and worker. |
+| Chicago editing, collaboration, permissions, blocked approval/export | PASS, controlled browser and API. |
+| Lisbon validation, approval and HTML export | PASS, real local API and worker. |
+
+### Checks and evidence
+
+Frontend build and tests passed with 406 passing and one skipped. PostgreSQL
+finalization, direct editing and workspace tests passed with 97 tests. Privacy
+characterization and PE-10 tests passed with six tests. The existing large-chunk
+build warning remains. The browser used real local API, worker and PostgreSQL
+with scripted provider fixtures. Revision perturbations altered only the
+responses in the dedicated race checks. No live provider was called.
+
+The [review evidence](integration-evidence/review-remediation/) includes desktop
+and mobile screenshots, the pointer journey recording, sanitized before/after
+Workspace projections and the runtime outcome trace. The earlier evidence
+remains in place. See [PR #185](https://github.com/shnnzdx/Cadensy/pull/185) for
+the current HEAD and CI checks. The passive-read backend decision remains open
+for the Architect and Backend Lead before merge.
+
+| Evidence | Contents |
+| --- | --- |
+| [Desktop workspace](integration-evidence/review-remediation/05-workspace-1440.png) | Initial provisional workspace. |
+| [Activity evidence](integration-evidence/review-remediation/07-evidence-1280.png) | Expanded evidence. |
+| [Pointer preview](integration-evidence/review-remediation/13-pointer-preview.png) | Time-card drag preview. |
+| [Browser recording](integration-evidence/review-remediation/product-journey.webm) | Desktop journey, including pointer pickup, preview and placement. |
+| [Before](integration-evidence/review-remediation/11-before-pointer.json), [activity moves](integration-evidence/review-remediation/11a-after-activity-moves.json), [time move](integration-evidence/review-remediation/11b-after-time-move.json) | Independent lane changes. |
+| [Cross-day activity](integration-evidence/review-remediation/11c-after-cross-day-activity.json), [cross-day time](integration-evidence/review-remediation/11d-after-cross-day-time.json), [after](integration-evidence/review-remediation/12-after-pointer.json) | Saved Workspace projections. |
+| [Lisbon revisions](integration-evidence/review-remediation/14-lisbon-revision.json), [approval](integration-evidence/review-remediation/15-lisbon-approved-desktop.png) | Matching Workspace, status and validation. |
+
 ## Result
 
 The integrated local browser journey passed on 20 December 2026. The Next

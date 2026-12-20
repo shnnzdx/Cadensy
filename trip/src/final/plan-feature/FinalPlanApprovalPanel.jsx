@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { currentValidation, validationIssueLabel } from './plannerWorkspaceEvidence.js'
 import {
   hasUnsettledWorkspaceMutations,
+  matchingApprovalRevision,
   shouldApplyFinalPlanStatus,
 } from './finalPlanPanelContract.js'
 
@@ -34,6 +35,9 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [review, setReview] = useState(null)
+  const [syncNotice, setSyncNotice] = useState(false)
+  const recoveryAttempts = useRef(new Set())
   const statusRequestSeqRef = useRef(0)
   const tripIdRef = useRef(tripId)
   const appRef = useRef(app)
@@ -41,7 +45,7 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
     tripId,
     app?.membershipId || null,
     app?.planId || null,
-    app?.collaborationSeq || 0,
+    app?.approvalStatusSeq || 0,
     app?.workspaceSnapshot?.workspace_revision ?? null,
     app?.workspaceSnapshot?.itinerary_revision ?? null,
   ])
@@ -50,14 +54,23 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
   appRef.current = app
   statusScopeKeyRef.current = statusScopeKey
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (checkValidation = false) => {
     if (!tripId || !app?.loadFinalPlan) return null
     const requestTripId = tripId
     const requestPlanId = app.planId || null
     const requestScopeKey = statusScopeKey
     const requestSequence = ++statusRequestSeqRef.current
-    const next = await app.loadFinalPlan(tripId)
+    const next = await app.loadFinalPlan(tripId, checkValidation)
     const currentApp = appRef.current
+    if (next && requestScopeKey === statusScopeKeyRef.current && requestPlanId && next.plan_id !== requestPlanId) {
+      const mismatch = JSON.stringify([requestScopeKey, next.plan_id, next.itinerary_revision])
+      setSyncNotice(true)
+      if (!recoveryAttempts.current.has(mismatch)) {
+        recoveryAttempts.current.add(mismatch)
+        void currentApp?.refreshPlanRecovery?.()
+      }
+      return null
+    }
     if (!shouldApplyFinalPlanStatus({
       requestTripId,
       currentTripId: tripIdRef.current,
@@ -80,6 +93,49 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
   const status = statusMatchesPlan ? statusCandidate : null
   const hasPendingWorkspaceChanges = Boolean(canvas?.hasUnsubmittedTimeEdits)
     || hasUnsettledWorkspaceMutations(app?.pendingCardOperations)
+  const snapshot = app?.workspaceSnapshot
+  const reviewKey = JSON.stringify([tripId, app?.membershipId, snapshot?.plan_id, snapshot?.itinerary_revision])
+  const reviewKeyRef = useRef(reviewKey)
+  reviewKeyRef.current = reviewKey
+  const statusRevision = matchingApprovalRevision(snapshot, status)
+  const validation = review?.key === reviewKey && statusRevision
+    ? currentValidation(review.validation, snapshot) : null
+  const reviewedRevision = validation && matchingApprovalRevision(snapshot, status, validation)
+
+  const recover = useCallback(() => {
+    setReview(null)
+    setSyncNotice(true)
+    return Promise.all([appRef.current?.refreshPlanRecovery?.(), reload().catch(() => null)])
+  }, [reload])
+
+  useEffect(() => {
+    if (!statusCandidate || matchingApprovalRevision(snapshot, statusCandidate)) return
+    const mismatch = JSON.stringify([reviewKey, statusCandidate.plan_id, statusCandidate.itinerary_revision])
+    if (recoveryAttempts.current.has(mismatch)) return
+    recoveryAttempts.current.add(mismatch)
+    void recover()
+  }, [statusCandidate, snapshot, reviewKey, recover])
+
+  const checkApproval = async () => {
+    if (!statusRevision || hasPendingWorkspaceChanges || busy) return
+    const key = reviewKey
+    setBusy(true)
+    try {
+      const next = await reload(true)
+      if (!next || reviewKeyRef.current !== key) return
+      if (!matchingApprovalRevision(snapshot, next, next.validation) || !next.validation) {
+        setReview(null)
+        await recover()
+        return
+      }
+      setReview({ key, validation: next.validation })
+      setSyncNotice(false)
+    } catch (error) {
+      setNotice(error.message || 'Could not check approval readiness.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -99,13 +155,13 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
   }, [tripId])
 
   const approve = async () => {
-    if (!status) return
+    if (!reviewedRevision || validation?.validation_status !== 'passed' || hasPendingWorkspaceChanges || busy) return
     const requestTripId = tripId
     const requestScopeKey = statusScopeKey
     setBusy(true)
     setNotice('')
     try {
-      const result = await app.approveFinalPlan(requestTripId, status.plan_id, status.itinerary_revision)
+      const result = await app.approveFinalPlan(requestTripId, reviewedRevision.planId, reviewedRevision.itineraryRevision)
       if (tripIdRef.current !== requestTripId || statusScopeKeyRef.current !== requestScopeKey) return
       const next = await reload()
       if (tripIdRef.current !== requestTripId || statusScopeKeyRef.current !== requestScopeKey) return
@@ -116,6 +172,8 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
     } catch (error) {
       if (tripIdRef.current !== requestTripId || statusScopeKeyRef.current !== requestScopeKey) return
       if (error.message === 'final_plan_stale') {
+        setReview(null)
+        await app.refreshPlanRecovery?.()
         await reload().catch(() => {})
         if (tripIdRef.current !== requestTripId || statusScopeKeyRef.current !== requestScopeKey) return
         setNotice('The itinerary changed since you last looked — please review and approve again.')
@@ -135,12 +193,13 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
   }
 
   const exportItinerary = async () => {
+    if (!reviewedRevision || validation?.validation_status !== 'passed' || !status?.approval_complete || hasPendingWorkspaceChanges || busy) return
     const requestTripId = tripId
     const requestScopeKey = statusScopeKey
     setBusy(true)
     setNotice('')
     try {
-      await app.exportFinalPlan(requestTripId)
+      await app.exportFinalPlan(requestTripId, reviewedRevision)
       if (tripIdRef.current !== requestTripId || statusScopeKeyRef.current !== requestScopeKey) return
       setNotice('The validated itinerary download has started.')
     } catch (error) {
@@ -161,7 +220,8 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
       <div className="finalPlanPanelTop">
         <div className="finalPlanPanelTitle">
           <h2>Final Plan Approval</h2>
-          <p>{statusEntry ? 'Workspace or membership changed. Refreshing approval status…' : 'Loading final plan approval…'}</p>
+          <p>{syncNotice ? 'The itinerary and approval status need to sync. Review the workspace before checking approval.' : statusEntry ? 'Workspace or membership changed. Refreshing approval status…' : 'Loading final plan approval…'}</p>
+          {syncNotice && <button type="button" onClick={() => void recover()}>Refresh workspace</button>}
         </div>
       </div>
     </section>
@@ -174,7 +234,6 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
   const inviteClosed = status.invite_closed
   const complete = status.approval_complete
   const ready = status.ready
-  const validation = currentValidation(status.validation, app?.workspaceSnapshot)
   const disabledReason = reasonText(status.reasons)
   const actionsBlocked = hasPendingWorkspaceChanges
   const progressLabel = complete
@@ -217,7 +276,7 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
           <button
             type="button"
             className="finalPlanApproveBtn"
-            disabled={!ready || validation?.validation_status !== 'passed' || busy || !status.plan_id || actionsBlocked}
+            disabled={!ready || !reviewedRevision || validation?.validation_status !== 'passed' || busy || actionsBlocked}
             onClick={approve}
           >
             {busy ? 'Approving…' : 'Approve'}
@@ -226,7 +285,7 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
         <button
           type="button"
           className="finalPlanExportBtn"
-          disabled={!status.approval_complete || validation?.validation_status !== 'passed' || busy || actionsBlocked}
+          disabled={!status.approval_complete || !reviewedRevision || validation?.validation_status !== 'passed' || busy || actionsBlocked}
           onClick={exportItinerary}
         >
           {busy ? 'Preparing…' : 'Download itinerary'}
@@ -239,6 +298,13 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
         Approval and export use the saved shared workspace. Save or resolve local time edits and pending card operations before approving or exporting.
       </p>
     )}
+
+    {(!statusRevision || syncNotice) && <div className="finalPlanNotice" role="status">
+      <p>The itinerary and approval status need to sync. Review the current itinerary before checking approval.</p>
+      <button type="button" className="finalPlanDetailsToggle" onClick={() => void recover()}>Refresh workspace</button>
+    </div>}
+    {!validation && statusRevision && <button type="button" className="finalPlanDetailsToggle"
+      disabled={busy || actionsBlocked} onClick={checkApproval}>Check approval readiness</button>}
 
     {validation ? (
       <div className="finalPlanValidation" aria-label="Final itinerary validation">
@@ -255,7 +321,7 @@ export default function FinalPlanApprovalPanel({ tripId, app, canvas, onFocusIss
           </li>
         ))}</ul>
       </div>
-    ) : <p className="finalPlanNotice">Current validation is unavailable. Refresh the workspace before approving.</p>}
+    ) : <p className="finalPlanNotice">Check approval readiness for the current itinerary before approving.</p>}
 
     {expanded && (
       <ul className="finalPlanRoster" aria-label="Member approval status">

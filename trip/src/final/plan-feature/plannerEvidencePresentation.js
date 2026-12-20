@@ -39,10 +39,10 @@ export function hoursEvidence(state) {
 }
 
 export function routeEvidence({ state, walkingMinutes, mode, minutes } = {}) {
-  if (state === 'verified_walking' && positive(walkingMinutes)) return reading(`${walkingMinutes} min walk · verified`, 'verified')
+  if (state === 'verified_walking' && positive(walkingMinutes)) return reading(`${Math.ceil(walkingMinutes)} min walk · verified`, 'verified')
   if (state === 'stale') return reading('Route outdated after editing', 'attention')
   const modes = { bicycle: 'bicycle', drive: 'drive', approximated_transit: 'approximate transit' }
-  if (state === 'verified' && Object.hasOwn(modes, mode) && positive(minutes)) return reading(`${minutes} min ${modes[mode]} · verified route`, 'verified')
+  if (state === 'verified' && Object.hasOwn(modes, mode) && positive(minutes)) return reading(`${Math.ceil(minutes)} min ${modes[mode]} · verified route`, 'verified')
   if (state === 'none') return reading('No incoming route')
   return reading('Route unverified')
 }
