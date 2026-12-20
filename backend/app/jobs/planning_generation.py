@@ -37,6 +37,14 @@ def execute_claim(session_factory, claim, owner, shutdown):
     wake = threading.Event()
     phase_lock = threading.Lock()
     latest_phase = [None]
+    context = {}
+
+    def available_metrics():
+        # A final worker snapshot takes precedence over a live checkpoint.
+        if 'metrics' in context:
+            return context['metrics']
+        snapshot = context.get('metric_snapshot')
+        return snapshot() if snapshot else None
 
     def progress(tool):
         phase = _phase(tool)
@@ -56,7 +64,7 @@ def execute_claim(session_factory, claim, owner, shutdown):
                 with session_factory.begin() as db:
                     with phase_lock:
                         current = latest_phase[0]
-                    runs.heartbeat(db, trip_id, run_id, owner, fence, current)
+                    runs.heartbeat(db, trip_id, run_id, owner, fence, current, metrics=available_metrics())
             except Exception:
                 cancel.set()
                 return
@@ -86,7 +94,7 @@ def execute_claim(session_factory, claim, owner, shutdown):
                 reason = result.get('blocked_code', 'PLANNING_BLOCKED')
                 state = 'timed_out' if reason == 'EXECUTION_TIMEOUT' else 'blocked'
                 runs.terminate(db, trip_id, run_id, owner, fence, state, reason,
-                               result.get('disclosure_codes', ()))
+                               result.get('disclosure_codes', ()), metrics=available_metrics())
     except BaseException as exc:
         reason = exc.code if isinstance(exc, PublicationError) else 'EXECUTION_FAILED'
         if reason not in ('STALE_INPUT', 'STALE_CANDIDATE', 'ORGANIZER_REQUIRED', 'WORKSPACE_EXISTS', 'SHUTDOWN', 'RUN_FENCE_REJECTED'):
@@ -94,7 +102,8 @@ def execute_claim(session_factory, claim, owner, shutdown):
         try:
             with session_factory.begin() as db:
                 runs.terminate(db, trip_id, run_id, owner, fence,
-                    'interrupted' if shutdown.is_set() else 'failed', 'SHUTDOWN' if shutdown.is_set() else reason)
+                    'interrupted' if shutdown.is_set() else 'failed', 'SHUTDOWN' if shutdown.is_set() else reason,
+                    metrics=available_metrics())
         except Exception:
             log.warning('planning termination could not be persisted; lease recovery applies')
         if isinstance(exc, (KeyboardInterrupt, SystemExit)):

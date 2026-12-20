@@ -218,9 +218,11 @@ def guard(db, trip_id, run_id, owner, fence):
     return row, timestamp
 
 
-def heartbeat(db, trip_id, run_id, owner, fence, phase=None):
+def heartbeat(db, trip_id, run_id, owner, fence, phase=None, metrics=None):
     row, timestamp = guard(db, trip_id, run_id, owner, fence)
     row.lease_until = min(timestamp + timedelta(seconds=LEASE_SECONDS), row.execution_deadline)
+    if metrics:
+        row.metrics = {**(row.metrics or {}), **metrics}
     if row.state == 'running' and phase in PHASES and row.phase != phase:
         if phase != 'preparing' and 'first_progress_ms' not in (row.metrics or {}):
             row.metrics = {**(row.metrics or {}), 'first_progress_ms': max(0, int((timestamp - row.created_at).total_seconds() * 1000))}
@@ -241,11 +243,15 @@ def complete(db, trip_id, run_id, owner, fence, payload, metrics=None):
     _finish(row, timestamp, 'succeeded')
 
 
-def terminate(db, trip_id, run_id, owner, fence, state, reason, disclosures=()):
+def terminate(db, trip_id, run_id, owner, fence, state, reason, disclosures=(), metrics=None):
     row = _run(db, trip_id, run_id, True)
     timestamp = now(db)
     if row.state not in ('running', 'publishing') or row.owner != owner or row.fence != fence:
         return
+    # Only the matching active worker can write a checkpoint or terminal
+    # measurements. A recovery/cancelled terminal row remains immutable.
+    if metrics:
+        row.metrics = {**(row.metrics or {}), **metrics}
     if row.cancel_requested:
         _finish(row, timestamp, 'cancelled', 'CANCELLED')
     elif row.execution_deadline and row.execution_deadline <= timestamp:

@@ -32,6 +32,7 @@ import httpx
 from .contracts import FactProvenance, FactSourceKind, PlaceEvidence
 from .security import truncate_text
 from .http_diagnostics import DiagnosticClient, DiagnosticAsyncClient, diagnostics_active
+from .execution_measurements import current_measurements
 
 DEEPSEEK_SEARCH_URL = "https://api.deepseek.com/v1/tools/search"
 DEEPSEEK_FETCH_URL = "https://api.deepseek.com/v1/tools/fetch"
@@ -909,7 +910,11 @@ class GeoapifyPlacesAdapter:
     def _cached_destination_place_id(self, destination: str, lang: str = "en") -> str | None:
         key = (" ".join(destination.strip().casefold().split()), lang)
         with self._destination_lock:
-            return self._destination_place_ids.get(key)
+            place_id = self._destination_place_ids.get(key)
+        measurements = current_measurements()
+        if place_id is not None and measurements is not None:
+            measurements.provider_cache_hit()
+        return place_id
 
     def _store_destination_place_id(self, destination: str, place_id: str, lang: str = "en") -> None:
         key = (" ".join(destination.strip().casefold().split()), lang)

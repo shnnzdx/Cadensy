@@ -5,7 +5,7 @@ import { chromium } from 'playwright'
 
 // All API data is synthetic; no provider or model requests can leave this browser.
 const base = process.env.PA05H2_PREVIEW_URL || 'http://127.0.0.1:5178/trip-app/'
-const output = resolve('application_docs/tasks/pa05h2-generation-workspace-experience/screenshots')
+const output = resolve(process.env.PA05H2_SCREENSHOT_DIR || 'application_docs/tasks/pa05h2-generation-workspace-experience/screenshots')
 await mkdir(output, { recursive: true })
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) })
 const trip = { id: 'fixture-trip', name: 'Chicago weekend', destination: 'Chicago', preferred_start_date: '2027-07-10', preferred_end_date: '2027-07-12', expected_group_size: 3, currency: 'USD', status: 'planning', member_count: 3 }
@@ -23,8 +23,9 @@ const snapshot = {
 }
 async function session(viewport, initialRun, options = {}) {
   const tripView = {...trip, cover_image_url: options.coverImageUrl || null}
+  const role = options.role || 'organizer'
   let current = initialRun
-  let published = false
+  let published = options.published === true
   const context = await browser.newContext({ viewport })
   await context.addInitScript(() => {
     localStorage.setItem('tripsync:authToken', 'synthetic-fixture-token')
@@ -45,8 +46,8 @@ async function session(viewport, initialRun, options = {}) {
     let body = {}, status = 200
     if (req.method() !== 'GET') writes.push({path, method:req.method(), idempotencyKey:req.headers()['idempotency-key']})
     if (path === '/api/account') body = {id:'fixture-user',name:'Alex Morgan',email:'alex@example.test'}
-    else if (path === '/api/trips') body = [{...tripView,membership_id:'fixture-member',my_role:'organizer'}]
-    else if (path === '/api/me') body = {id:'fixture-user',membership_id:'fixture-member',name:'Alex Morgan',initials:'AM',role:'organizer',trip_id:trip.id}
+    else if (path === '/api/trips') body = [{...tripView,membership_id:'fixture-member',my_role:role}]
+    else if (path === '/api/me') body = {id:'fixture-user',membership_id:'fixture-member',name:'Alex Morgan',initials:'AM',role,trip_id:trip.id}
     else if (path === '/api/trips/fixture-trip') body = tripView
     else if (path.endsWith('/members')) body = {total:3,submitted:3,members:[{is_me:true,preferences_submitted:true}]}
     else if (path.endsWith('/updates')) body = []
@@ -70,9 +71,43 @@ async function session(viewport, initialRun, options = {}) {
 }
 const shot = (page,name) => page.screenshot({path:resolve(output,name+'.png'),fullPage:true})
 try {
-  if (process.argv.includes('--before')) {
+  if (process.argv.includes('--place-diagnostics-only')) {
+    const cases = [
+      ['REQUIRED_PLACE_UNRESOLVED', /review their own requested place names and lookup permissions/],
+      ['REQUIRED_PLACE_NOT_SCHEDULED', /could not be included/],
+    ]
+    for (const [code, text] of cases) {
+      const s = await session({width:390,height:844},run('blocked','checking',5,{retry_available:true,disclosures:[code,'private venue canary'],safe_reason_code:code}))
+      await s.page.getByRole('heading',{name:'Planning needs your attention'}).waitFor({timeout:20000})
+      await s.page.getByText(text).waitFor()
+      assert.equal(await s.page.getByText('private venue canary').count(),0)
+      assert.equal(await s.page.getByText(code,{exact:true}).count(),0)
+      assert.equal(await s.page.getByRole('button',{name:'Retry generation'}).count(),1)
+      assert.ok(await s.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+      assert.deepEqual(s.errors,[])
+      await s.context.close()
+    }
+    const member = await session({width:390,height:844},run('blocked','checking',5,{disclosures:[],safe_reason_code:'PLANNING_BLOCKED'}),{role:'participant'})
+    await member.page.getByText(/Planning could not produce a verified itinerary/).waitFor({timeout:20000})
+    assert.equal(await member.page.getByText(/lookup permissions/).count(),0)
+    assert.equal(await member.page.getByRole('button',{name:'Retry generation'}).count(),0)
+    assert.deepEqual(member.errors,[])
+    await member.context.close()
+    const optionalRun = run('succeeded','finalizing',5,{disclosures:['OPTIONAL_PLACE_UNRESOLVED'],published_plan_id:'fixture-plan'})
+    for (const role of ['organizer','participant']) {
+      const s = await session({width:1280,height:900},optionalRun,{role,published:true})
+      await s.page.getByText('The Art Institute of Chicago',{exact:true}).first().waitFor({timeout:20000})
+      const notice = s.page.getByText(/An optional requested place could not be verified/)
+      if (role === 'organizer') await notice.waitFor({timeout:20000})
+      assert.equal(await notice.count(),role==='organizer'?1:0)
+      assert.equal(await s.page.locator('.generationExperience').count(),0)
+      assert.deepEqual(s.errors,[])
+      await s.context.close()
+    }
+    console.log('Named-place diagnostics, privacy-safe member view and optional-success handoff passed (mock API).')
+  } else if (process.argv.includes('--before')) {
     const s=await session({width:1440,height:900},run('running','researching',1))
-    await s.page.getByText('Researching places and travel facts',{exact:true}).waitFor({timeout:20000})
+    await s.page.getByText('Finding places and travel information',{exact:true}).waitFor({timeout:20000})
     await shot(s.page,'01-before-1440')
     await s.context.close()
   } else {
@@ -84,11 +119,13 @@ try {
     assert.equal(await p.locator('.generationDestinationImage').count(),0)
     await shot(p,'02-generation-1440')
     s.setRun(run('running','researching',2))
-    await p.getByRole('heading',{name:'Researching places and travel facts'}).waitFor({timeout:20000})
+    await p.getByRole('heading',{name:'Finding places and travel information'}).waitFor({timeout:20000})
     await shot(p,'03-mid-generation-1440')
+    s.setRun(run('running','finalizing',3))
+    await p.getByRole('heading',{name:'Working on your itinerary'}).waitFor({timeout:20000})
     await p.getByRole('button',{name:'Cancel generation'}).click()
     await p.getByRole('heading',{name:'Cancelling planning'}).waitFor()
-    s.setRun(run('cancelled','researching',4))
+    s.setRun(run('cancelled','researching',5))
     await p.getByRole('heading',{name:'Planning cancelled'}).waitFor({timeout:20000})
     await shot(p,'04-recovery-1440')
     await p.getByRole('button',{name:'Retry generation'}).click()
@@ -111,7 +148,7 @@ try {
     assert.deepEqual(s.errors,[])
     await s.context.close()
     const mobile=await session({width:390,height:844},run('running','planning',1),{coverImageUrl:'/broken-cover.png'})
-    await mobile.page.getByRole('heading',{name:'Planning the itinerary'}).waitFor({timeout:20000})
+    await mobile.page.getByRole('heading',{name:'Planning your days'}).waitFor({timeout:20000})
     await mobile.page.waitForFunction(()=>!document.querySelector('.generationDestinationImage'))
     assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     await shot(mobile.page,'09-generation-390')
@@ -120,6 +157,9 @@ try {
     await failed.page.getByText('All three planning attempts have been used.',{exact:true}).waitFor({timeout:20000})
     assert.equal(await failed.page.getByRole('button',{name:'Retry generation'}).count(),0)
     await failed.context.close()
+    if (process.argv.includes('--generation-only')) {
+      console.log('Generation, cancellation, retry and authoritative handoff passed.')
+    } else {
     const fixture=await browser.newPage({viewport:{width:1280,height:900}})
     await fixture.route('**/*',r=>new URL(r.request().url()).origin===new URL(base).origin?r.continue():r.abort())
     await fixture.goto(base+'tests/fixtures/planner-evidence.html?city=Chicago')
@@ -142,5 +182,6 @@ try {
     await shot(fixture,'10-evidence-390')
     await fixture.close()
     console.log('Generation, cancellation, retry, authoritative handoff and fixture UI passed.')
+    }
   }
 } finally { await browser.close() }

@@ -87,7 +87,7 @@ test("characterizes current centralized workspace route guarding and guest prese
   assert.match(finalApp, /buildWorkspaceNavigationModel/);
   assert.match(finalApp, /resolveCurrentWorkspaceRoute/);
   assert.match(finalApp, /function WorkspaceRouteGuard\(\)/);
-  assert.match(finalApp, /navigation\.entries\.map\(entry => <Link key=\{entry\.id\} className=\{entry\.active \? 'active' : ''\} to=\{entry\.href\}>/);
+  assert.match(finalApp, /navigation\.entries\.map\(entry => <Link key=\{entry\.id\} className=\{entry\.active \? 'active' : ''\} to=\{entry\.href\} onClick=\{entry\.active \? undefined : onBeforeNavigate\}>/);
   assert.match(finalApp, /members: 'Members'/);
   assert.match(finalApp, /invite: 'Invite'/);
   assert.match(finalApp, /const isGuest = currentUser\.isGuest/);

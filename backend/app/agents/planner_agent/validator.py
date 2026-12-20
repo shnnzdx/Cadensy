@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from .duration_resolution import fixed_duration, resolve_duration
 from app.schedule_time import activity_ends_after_day
 
+from .execution_measurements import measured_execution
 from .contracts import (
     ConstraintEvaluation,
     ConstraintEvaluationStatus,
@@ -60,6 +61,7 @@ if TYPE_CHECKING:
 DEFAULT_ASSUMED_DURATION_MIN = 90
 
 
+@measured_execution("validation")
 def validate_draft_itinerary(
     *,
     brief: TripPlanningBrief,

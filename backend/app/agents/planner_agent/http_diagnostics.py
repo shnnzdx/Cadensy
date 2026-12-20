@@ -7,6 +7,8 @@ from time import monotonic
 
 import httpx
 
+from .execution_measurements import current_measurements
+
 _events = ContextVar("planner_http_diagnostics", default=None)
 _STAGES = {
     ("api.geoapify.com", "/v1/geocode/search"): "geocoding",
@@ -30,7 +32,7 @@ def capture_http_diagnostics():
 
 
 def diagnostics_active():
-    return _events.get() is not None
+    return _events.get() is not None or current_measurements() is not None
 
 
 def current_http_diagnostics():
@@ -101,22 +103,40 @@ def _record(request, started, response=None, error=None):
 class DiagnosticClient(httpx.Client):
     def send(self, request, **kwargs):
         started = monotonic()
+        measurements = current_measurements()
+        if measurements is not None:
+            measurements.http_started(_STAGES.get((request.url.host, request.url.path), "other"))
+        failed = True
         try:
             response = super().send(request, **kwargs)
         except httpx.HTTPError as exc:
             _record(request, started, error=exc)
             raise
-        _record(request, started, response=response)
-        return response
+        else:
+            failed = not response.is_success
+            _record(request, started, response=response)
+            return response
+        finally:
+            if measurements is not None:
+                measurements.http_finished(failed=failed)
 
 
 class DiagnosticAsyncClient(httpx.AsyncClient):
     async def send(self, request, **kwargs):
         started = monotonic()
+        measurements = current_measurements()
+        if measurements is not None:
+            measurements.http_started(_STAGES.get((request.url.host, request.url.path), "other"))
+        failed = True
         try:
             response = await super().send(request, **kwargs)
         except (httpx.HTTPError, asyncio.CancelledError) as exc:
             _record(request, started, error=exc)
             raise
-        _record(request, started, response=response)
-        return response
+        else:
+            failed = not response.is_success
+            _record(request, started, response=response)
+            return response
+        finally:
+            if measurements is not None:
+                measurements.http_finished(failed=failed)

@@ -2,8 +2,6 @@
 import asyncio
 from dataclasses import replace
 import logging
-import inspect
-import threading
 import os
 import time
 
@@ -15,73 +13,11 @@ from ...agents.planner_agent.workspace_eligibility import workspace_eligibility
 from ...agents.planner_agent.runtime import build_deepseek_chat_model, run_planner_agent_async
 from ...agents.planner_agent.providers import DeepSeekSearchAdapter, DeepSeekFetchAdapter, GeoapifyPlacesAdapter
 from ...agents.planner_agent.routing import GeoapifyRoutingAdapter
+from .execution_attribution import RunTimings
 from .initial_publication import PublicationError, read_snapshot, publish, preferences_incomplete
 
 log = logging.getLogger(__name__)
 
-
-
-class RunTimings:
-    """Collect durations and fixed categories only. Never retain tool arguments or results."""
-    def __init__(self, progress=None):
-        self.progress = progress
-        self._lock = threading.Lock()
-        self.provider_ms = 0.0
-        self.provider_wall_ms = 0.0
-        self.provider_calls = 0
-        self._provider_active = 0
-        self._provider_start = 0.0
-        self.validation_ms = 0.0
-        self.optimization_repair_ms = 0.0
-
-    def bind_run(self, **kwargs):
-        pass
-
-    def capture_final_grounding(self, workspace):
-        pass
-
-    def record_validation_snapshot(self, report):
-        pass
-
-    def record(self, event, payload=None, **kwargs):
-        payload = payload or {}
-        if self.progress and event in ('tool_call_requested', 'planner_progress'):
-            self.progress(payload.get('tool_name'))
-        if event in ('tool_call_finished', 'tool_call_error') and payload.get('tool_name') == 'validate_draft_itinerary':
-            with self._lock:
-                self.validation_ms += payload.get('latency_ms', 0)
-        if event in ('tool_call_finished', 'tool_call_error') and payload.get('tool_name') in (
-                'optimize_itinerary', 'repair_itinerary'):
-            with self._lock:
-                self.optimization_repair_ms += payload.get('latency_ms', 0)
-
-    def timed_provider(self, provider):
-        if provider is None:
-            return None
-        timings = self
-        class TimedProvider:
-            def __getattr__(self, name):
-                method = getattr(provider, name)
-                if not inspect.iscoroutinefunction(method):
-                    return method
-                async def measured(*args, **kwargs):
-                    start = time.perf_counter()
-                    with timings._lock:
-                        timings.provider_calls += 1
-                        if timings._provider_active == 0:
-                            timings._provider_start = start
-                        timings._provider_active += 1
-                    try:
-                        return await method(*args, **kwargs)
-                    finally:
-                        with timings._lock:
-                            end = time.perf_counter()
-                            timings.provider_ms += (end - start) * 1000
-                            timings._provider_active -= 1
-                            if timings._provider_active == 0:
-                                timings.provider_wall_ms += (end - timings._provider_start) * 1000
-                return measured
-        return TimedProvider()
 
 
 def product_diagnostics(report, checks, brief):
@@ -121,11 +57,13 @@ async def _execute(request, composition, candidates, timings, cancel_event, diag
     watcher = asyncio.create_task(watch()) if signal else None
     if signal and cancel_event.is_set():
         signal.set()
+    def diagnose(report, checks, brief):
+        timings.record_report(report, checks)
+        diagnostics.extend(product_diagnostics(report, checks, brief))
     try:
         return await run_planner_agent_async(request, **composition, observer=timings,
             cancel_event=signal, internal_candidate_sink=candidates.append, internal_provisional_sink=candidates.append,
-            internal_diagnostics_sink=lambda report, checks, brief:
-                diagnostics.extend(product_diagnostics(report, checks, brief)))
+            internal_diagnostics_sink=diagnose)
     finally:
         if watcher:
             watcher.cancel()
@@ -165,6 +103,27 @@ def product_planner_options():
 
 
 def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None, run_context=None):
+    timings = RunTimings(run_context.get('progress') if run_context else None)
+    if run_context is not None:
+        run_context['metric_snapshot'] = timings.snapshot
+    try:
+        with timings.measurements.activate():
+            return _generate_next(session_factory, trip_id, actor_id, key, cancel_event, run_context, timings)
+    except PublicationError as exc:
+        # PublicationError codes are fixed server-side contract values; never
+        # store exception strings, request input or arbitrary tool results.
+        timings.record_failure(exc.code)
+        raise
+    except BaseException:
+        timings.record_failure('EXECUTION_FAILED')
+        raise
+    finally:
+        timings.finish()
+        if run_context is not None:
+            run_context['metrics'] = timings.snapshot()
+
+
+def _generate_next(session_factory, trip_id, actor_id, key, cancel_event, run_context, timings):
     start = time.monotonic()
     with session_factory() as db:
         with db.begin():
@@ -173,6 +132,7 @@ def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None, ru
                     or snapshot.facts_revision != run_context['facts_revision'] or snapshot.plan_id != run_context['plan_id']):
                 raise PublicationError('STALE_INPUT')
     read_done = time.monotonic()
+    timings.input_confirmed()
     if isinstance(snapshot, dict):
         return snapshot
     if cancel_event is not None and cancel_event.is_set():
@@ -201,36 +161,23 @@ def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None, ru
     request = PlannerRequest(trip_id=trip_id, actor_membership_id=actor_id,
         goal='Plan the confirmed trip dates using the authorized trip preferences.',
         budget=replace(PlannerBudget(), lifecycle=LifecycleConfig(overall_deadline_seconds=120)))
-    timings = RunTimings(run_context.get('progress') if run_context else None)
+    timings.mark('runtime_execution', runtime_started=True)
     try:
         result = asyncio.run(_execute(request, composition, candidates, timings, cancel_event, diagnostics))
     except Exception:
         raise PublicationError('PLANNER_EXECUTION_FAILED', 503) from None
     executed = time.monotonic()
-    if run_context:
-        m = result.metrics
-        run_context['metrics'] = {
-            'execution_ms': round((executed - read_done) * 1000, 2),
-            'provider_call_ms': round(timings.provider_ms, 2),
-            'provider_wall_ms': round(timings.provider_wall_ms, 2),
-            'provider_calls': timings.provider_calls,
-            'optimization_repair_call_ms': round(timings.optimization_repair_ms, 2),
-            'validation_call_ms': round(timings.validation_ms, 2),
-            'model_ms': m.model_latency_ms if m else 0,
-            'main_attempts': m.main_model_attempts if m else 0,
-            'summary_attempts': m.summary_model_attempts if m else 0,
-            'cache_hits': m.cache_hits if m else 0,
-            'input_tokens_reported': m.input_tokens_reported if m else None,
-            'output_tokens_reported': m.output_tokens_reported if m else None,
-        }
-    log.info('initial_planning model_ms=%d provider_ms=%.1f optimization_repair_ms=%.1f',
-        result.metrics.model_latency_ms if result.metrics else 0, timings.provider_ms,
-        timings.optimization_repair_ms)
+    timings.record_result(result, len(candidates))
     if cancel_event is not None and cancel_event.is_set():
         raise PublicationError('CANCELLED')
-    if (len(candidates) != 1 or
-            (result.status is not PlannerOutcomeStatus.COMPLETED and
-             not workspace_eligibility(candidates[0], snapshot.brief).eligible)):
+    eligible = len(candidates) == 1
+    if eligible and result.status is not PlannerOutcomeStatus.COMPLETED:
+        eligibility = workspace_eligibility(candidates[0], snapshot.brief)
+        timings.eligibility(eligibility)
+        eligible = eligibility.eligible
+    if not eligible:
+        if len(candidates) != 1:
+            timings.no_handoff()
         code = 'PLANNING_BLOCKED'
         if result.metrics and result.metrics.termination_reason.value != 'normal_completion':
             termination = result.metrics.termination_reason.value
@@ -244,6 +191,7 @@ def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None, ru
             'blocked_reason': reason,
             'generated_by': 'next_generation_planner', 'used_ai': True, 'planner_note': None,
             'disclosure_codes': diagnostics}
+    timings.mark('authoritative_persistence', publication_started=True)
     try:
         if run_context:
             from . import generation_runs as runs
@@ -255,12 +203,16 @@ def generate_next(session_factory, trip_id, actor_id, key, cancel_event=None, ru
                     from . import generation_runs as runs
                     def fence(session):
                         runs.guard(session, trip_id, run_context['id'], run_context['owner'], run_context['fence'])
-                    payload = publish(db, snapshot, candidates[0], key, cancel_event, diagnostics, run_guard=fence)
-                    metrics = {**run_context.get('metrics', {}),
+                    payload = publish(db, snapshot, candidates[0], key, cancel_event, diagnostics,
+                                      run_guard=fence, eligibility_observer=timings.eligibility)
+                    timings.mark('authoritative_persistence', publication_validated=True)
+                    timings.finish()
+                    metrics = {**timings.snapshot(),
                         'publication_precommit_ms': round((time.monotonic() - executed) * 1000, 2)}
                     runs.complete(db, trip_id, run_context['id'], run_context['owner'], run_context['fence'], payload, metrics)
                 else:
-                    payload = publish(db, snapshot, candidates[0], key, cancel_event, diagnostics)
+                    payload = publish(db, snapshot, candidates[0], key, cancel_event, diagnostics,
+                                      eligibility_observer=timings.eligibility)
                 if cancel_event is not None and cancel_event.is_set():
                     raise PublicationError('CANCELLED')
     except PublicationError:

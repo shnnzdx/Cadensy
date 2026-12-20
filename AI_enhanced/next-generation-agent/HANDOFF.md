@@ -2,28 +2,24 @@
 
 [Archive index](README.md) · [Design](PLANNER_AGENT_DESIGN.md) · [Evaluation](EVALUATION_EVIDENCE.md) · [Planner source](../../backend/app/agents/planner_agent/)
 
-## Current handoff · PA-05H.2-Live Stage B readiness
+## Current handoff · PA-05H.3.1 (offline, Draft PR)
 
-The [Stage B Product Validation Report](tasks/pa05h2-live-stage-b-product-validation.md)
-records the consumed one-shot run. Chicago and Lisbon were blocked and Paris
-published provisionally. Product acceptance remains open.
+[Failure attribution and offline reproduction](tasks/pa05h3-1-failure-attribution-and-offline-reproduction.md)
+records the implementation and deterministic three-city controls. Terminal
+metrics, actual execution measurement and privacy-safe internal attribution
+are corrected. Historical Chicago and Lisbon causes remain unknown; required
+walking semantics need an Owner decision. No constraint was weakened,
+no defaults changed and no new live authorization was consumed. Stop for
+Architect review, not an automatic H.3.2 or H.3.3 continuation.
 
-The [Stage B readiness record](tasks/pa05h2-live-stage-b-readiness.md)
-documents the isolated entry point and offline browser evidence. The frozen
-manifest requires separate Owner authorization of its exact SHA-256 before
-any live generation. The authorized marker has now been consumed.
-The final browser evidence-capture adjustment supersedes the previously
-reviewed manifest hash.
+## Historical handoff · PA-05H.2-Live Stage B
 
-## Current handoff · PA-05H.2-Live Stage A
+The [Product Validation Report](tasks/pa05h2-live-stage-b-product-validation.md)
+records the consumed one-shot authorization. Chicago and Lisbon were blocked;
+Paris published provisionally. The [readiness record](tasks/pa05h2-live-stage-b-readiness.md)
+preserves the reviewed manifest and execution boundary. No live rerun is authorized.
 
-The [local preflight report](tasks/pa05h2-live-stage-a-preflight.md) records
-GO for Owner review. The Paris failure was isolated to synthetic fixture
-relevance. The frozen manifest selects the first numbered Geoapify key for a
-process-local binding. The Owner confirmed sufficient quota. Stage B requires
-separate Owner authorization of the exact frozen hash.
-
-## Current handoff · PA-05H.1-BE
+## Prior handoff · PA-05H.1-BE
 
 Initial Workspace admission is implemented for Architect review. The
 [backend record](tasks/pa05h1-backend-workspace-admission.md) describes
