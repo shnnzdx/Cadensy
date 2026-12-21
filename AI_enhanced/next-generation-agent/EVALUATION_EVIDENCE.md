@@ -1,5 +1,22 @@
 # Planner evaluation evidence index
 
+[Current handoff](HANDOFF.md) · [Task index](tasks/README.md)
+
+## What the results establish
+
+| Evaluation | Denominator and observed result | Limit |
+| --- | --- | --- |
+| [G.3.2 → G.3.4 → G.3.6](tasks/pa05g3-real-provider-integration.md) | Live provisional drafts per three cities went from 0 to 0 to 3. G.3.4 had three valid skeletons. | Output caps in G.3.2 support a truncation hypothesis. The exact failure was never recovered. |
+| [H.2 Stage B](tasks/pa05h2-live-stage-b-product-validation.md) | Chicago blocked in 36.10 s, Lisbon blocked in 22.45 s, Paris provisional in 37.16 s. One Workspace and zero accepted journeys out of three. | Earlier product build. A generic block code cannot identify the failed check. |
+| [H.3.1](tasks/pa05h3-1-failure-attribution-and-offline-reproduction.md) | Offline controls reproduced walking-scope conflicts, soft-interest filtering and readiness failures. | Synthetic inputs cannot reconstruct the two missing execution traces. Count HTTP attempts separately from timed operations. |
+| [H.3.2](tasks/pa05h3-2-planner-input-and-reliability.md) | [Worker matrix](../../backend/tests/test_pa05h32_twelve_case_evaluation.py) matched 10 Workspace outcomes and two expected blocks (CHI-04 budget, LIS-07 empty inventory). | Scripted HTTP. PAR-11 still blocks final approval. PAR-12 imposes separated 09–11 and 18–20 windows. Its 480-minute raw gap includes travel. |
+
+### Paris before and after collaboration
+
+The [original Workspace](../../backend/evals/reports/pa05h2_stage_b/aef0ca4ed4f9/Paris/original-workspace.json) had five estimated durations, three verified walks, two verified opening states and zero verified prices. The three raw gaps were 300, 30 and 60 minutes. Subtracting verified walks once leaves approximately 285.60, 23.77 and 34.69 minutes respectively, or 344.06 minutes total. This arithmetic cannot establish traveler intent, break placement or how much time a different schedule could recover.
+
+In the [collaboration snapshot](../../backend/evals/reports/pa05h2_stage_b/aef0ca4ed4f9/Paris/after-collaboration.json), two incoming legs are unverified and one invalidated. The first stop on each day has no incoming leg. Missing place identity can prevent recovery. Track eligibility separately from successful refreshes. The [action record](../../backend/evals/reports/pa05h2_stage_b/aef0ca4ed4f9/Paris/manual-actions.json) cannot demonstrate successful final approval or export.
+
 ## PA-05G.3.6 · Three-city live evidence
 
 [Review](../../backend/evals/reports/pa05g3_6_duration_live_v1/review.md) · [Analysis](../../backend/evals/reports/pa05g3_6_duration_live_v1/evidence_analysis.md) · [Summary](../../backend/evals/reports/pa05g3_6_duration_live_v1/summary.json) · [Itineraries](../../backend/evals/reports/pa05g3_6_duration_live_v1/itineraries.md) · [One-shot marker](../../backend/evals/reports/pa05g3_6_duration_live_v1/live_started.json) · [Frozen manifest](../../backend/evals/reports/pa05g3_6_duration_live_v1/frozen_manifest.json) · [Offline preflight](../../backend/evals/reports/pa05g3_6_duration_preflight_v1/summary.json)

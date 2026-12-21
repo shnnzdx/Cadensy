@@ -17,7 +17,13 @@ Ship a useful first itinerary that travelers can review, edit and save together.
 | Scheduling | Application | Check dates, transfers, fixed activities, costs and constraints. Preserve the best reviewable draft and explain missing evidence. |
 | Review | Travelers and authorized product services | Edit and save through existing approval and freshness checks. Only independent checks can establish feasibility and completion. |
 
-The [G.1 evidence](EVALUATION_EVIDENCE.md) supports automatic draft construction. [G.2 discovery](decisions/05c-discovery.md) is the next design to test. Keep Python, LangGraph, existing trip contracts, evidence store and optimizer. Use the [controlled comparison](tasks/pa05g2-discovery-and-shortlisting.md) to decide where semantic selection earns its cost.
+### From proposal to approval
+
+1. Preserve the Planner outcome. An eligible INCOMPLETE candidate may pass [initial admission](tasks/pa05h1-backend-workspace-admission.md) into an empty Workspace. Keep protected commitments, current authorization, independent checks and atomic persistence. Never replace an existing collaborative plan automatically.
+2. Members edit one CW V2 plan directly. There is no separate Publish Draft action. Preserve independent time and activity operations. Treat evidence whose binding no longer matches as unavailable. The [product contract](tasks/pa05h2-planner-product-integration.md) defines the visible uncertainty states.
+3. Revalidate the current itinerary for final approval and export. An edit can invalidate prior approvals. Neither a recovered route nor a card vote grants final approval. Keep unresolved required checks blocking and protect private explanations.
+
+Use [D-H31–36](decisions/05f-preference-intelligence-and-reliability.md) for approved direction and the [handoff](HANDOFF.md) for implementation status. The release sequence below records gates across phases.
 
 ### Release sequence and gates
 

@@ -1,8 +1,8 @@
 # Planner engineering decisions
 
-[Planner home](../README.md) · [Design](../PLANNER_AGENT_DESIGN.md) · [Evidence](../EVALUATION_EVIDENCE.md) · [Current evaluation](../tasks/pa05g3-real-provider-integration.md)
+[Planner home](../README.md) · [Design](../PLANNER_AGENT_DESIGN.md) · [Evidence](../EVALUATION_EVIDENCE.md) · [Current handoff](../HANDOFF.md)
 
-These architecture decision records (ADRs) explain the choices that still shape the first release. Entries through G.1.1 are retrospective summaries of the linked phase records. The G.2 entry records a direction to test. Earlier experiments and superseded proposals remain in the phase archive.
+These architecture decision records (ADRs) explain the choices that still shape the first release. Entries through G.1.1 are retrospective summaries of the linked phase records. Earlier experiments and superseded proposals remain in the phase archive.
 
 | Phase | Question | Standing |
 | --- | --- | --- |
@@ -16,7 +16,8 @@ These architecture decision records (ADRs) explain the choices that still shape 
 | PA-05G.2 | [Who should choose additional experiences?](05c-discovery.md) | Implemented behind an opt-in flag |
 | PA-05G.3.3 | [How should the model identify places?](05d-compact-semantic-contract.md) | Implemented for discovery planning |
 | PA-05G.3.5 | [How should planning resolve visit duration?](05e-duration-provenance.md) | Implemented for discovery planning |
-| PA-05H.3.2 | [Preference intelligence, walking and reliable draft formation](05f-preference-intelligence-and-reliability.md) | Owner-approved; dependent offline Draft PR |
+| PA-05H.1–2 | [When may people edit a provisional itinerary?](../tasks/pa05h1-backend-workspace-admission.md) | [CW V2 integration](../tasks/pa05h2-planner-product-integration.md) supersedes review-only draft guidance |
+| PA-05H.3.2 | [Preference intelligence, walking and reliable draft formation](05f-preference-intelligence-and-reliability.md) | D-H31–33 implemented on Next. D-H34–36 remain follow-up work |
 
 ## How to explain a decision
 

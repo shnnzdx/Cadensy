@@ -2,19 +2,20 @@
 
 [Planner archive](../README.md) · [Design](../PLANNER_AGENT_DESIGN.md) · [Architect handoff](../HANDOFF.md)
 
-## Current evaluation
+## Work queue
 
-[PA-05H.3.2 — Preference intelligence, walking semantics and reliable draft formation](pa05h3-2-planner-input-and-reliability.md) · Owner-approved offline implementation; [frontend integration contract](pa05h3-2-preference-contract.md). Dependent Draft PR for Architect review.
+Check the [single current handoff](../HANDOFF.md) before starting work. [H.3.3 route recovery](pa05h3-3-route-recovery.md) is a proposed offline implementation task. Historical run instructions and manifests confer no permission for new calls.
 
-[PA-05H.3.1 — Failure attribution and offline reproduction](pa05h3-1-failure-attribution-and-offline-reproduction.md) · Draft implementation for Architect review; no new live authorization.
+## Merged work and retained results
 
-[PA-05G.3.2 — Three-city live evaluation](pa05g3-real-provider-integration.md) · One Owner-authorized attempt. Check the execution record before launch.
-
-## Completed integration and selection work
-
-[PA-05G.3.1 — Provider integration](pa05g3-real-provider-integration.md) · [Merged in #174](https://github.com/shnnzdx/Cadensy/pull/174) with an offline three-city preflight.
-
-[PA-05G.2.1–G.2.4 — Candidate discovery, semantic selection, and draft experience](pa05g2-discovery-and-shortlisting.md) · Completed through G.2.4. See the [decision record](../decisions/05c-discovery.md).
+| Phase | Record | What to reuse |
+| --- | --- | --- |
+| H.3.2 | [Planner inputs](pa05h3-2-planner-input-and-reliability.md) · [Preferences V2](pa05h3-2-preference-contract.md) | Worker matrix, consent changes, walking scope and named places |
+| H.3.1 | [Failure attribution](pa05h3-1-failure-attribution-and-offline-reproduction.md) | Terminal metrics and synthetic controls |
+| H.2 | [Stage B](pa05h2-live-stage-b-product-validation.md) · [Product integration](pa05h2-planner-product-integration.md) | Original Workspace, edits and readiness contract |
+| H.1 | [Workspace admission](pa05h1-backend-workspace-admission.md) | First itinerary and final approval boundaries |
+| G.3.1–6 | [Provider integration](pa05g3-real-provider-integration.md) | Compact references, duration provenance, live runs |
+| G.2.1–4 | [Discovery and selection](pa05g2-discovery-and-shortlisting.md) | Shortlists, semantic selection and draft pacing |
 
 ## Earlier real-model evaluation
 

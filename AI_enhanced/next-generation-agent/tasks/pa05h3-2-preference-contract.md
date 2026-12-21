@@ -1,6 +1,6 @@
 # PA-05H.3.2 — Preferences V2 frontend/backend contract
 
-**Early integration contract** for the Frontend Lead; backend implementation and offline verification follow in the same dependent Draft PR. The reviewed PA-05H.3.1 baseline is `48bcce075ebd8f63c8ae3b79ef6d60aa8692f594` (#187). Preserve all existing authenticated member-scoped endpoints, confirmation, budget, dates, trip revision and concurrency behavior. No new storage table, booking system, or public progress enum.
+**Integrated contract** · Frontend #189 and #190, backend [#188](https://github.com/shnnzdx/Cadensy/pull/188). See the [worker evidence](pa05h3-2-planner-input-and-reliability.md) for tested scope. Preserve all existing authenticated member-scoped endpoints, confirmation, budget, dates, trip revision and concurrency behavior. No new storage table, booking system, or public progress enum.
 
 ## Walking distance (D-H31)
 

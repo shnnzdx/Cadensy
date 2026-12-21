@@ -1,6 +1,6 @@
 # PA-05H.3.2-BE — Preference intelligence, walking and reliable draft formation
 
-**Review target:** dependent [Draft PR #188](https://github.com/shnnzdx/Cadensy/pull/188), base reviewed [#187](https://github.com/shnnzdx/Cadensy/pull/187) `48bcce075ebd8f63c8ae3b79ef6d60aa8692f594` (not merged when work started). [Owner decisions D-H31–36](../decisions/05f-preference-intelligence-and-reliability.md); [early FE integration contract](pa05h3-2-preference-contract.md).
+[PR #188](https://github.com/shnnzdx/Cadensy/pull/188) merged after #187, #189 and #190. The final snapshot correction below supersedes earlier review checkpoints. See [Owner decisions](../decisions/05f-preference-intelligence-and-reliability.md) and the [Preferences V2 contract](pa05h3-2-preference-contract.md).
 
 Single developer, pre-launch, zero existing users. No new runtime, agent, database, solver, execution profiles, automatic recovery, or production defaults. All controls below are synthetic and offline; external boundaries are mocked. Historical H.3.1 documents and consumed Stage B evidence remain unchanged. Historical root cause remains unknown.
 
@@ -84,7 +84,7 @@ Run `backend/tests/test_pa05h32_twelve_case_evaluation.py` on disposable Postgre
 
 Next is the intended feature runtime, not activated by this change. Legacy runtime optional places are not resolved; its pre-existing model context still carries some structured constraint parameters (time/diet/avoid/budget). Next rechecks the authorized brief before model calls and each provider HTTP request. A request already dispatched cannot be withdrawn, and a change can occur between the check and dispatch. Planning-facts drift also fences authoritative publication. Conservative model+provider authorization for exact named retrieval and existing privacy redaction may leave a private requested place unresolved. No semantic PII classifier is introduced.
 
-Do not merge this dependent PR or deploy without Architect review and dependency integration. No live model generation or actual travel HTTP request authorized or executed; paid external usage $0. Future work: consider quality-driven evaluation of selected experiences, durations, gaps and route recovery after committed edits before a separately authorized controlled live run; maintain approval protections and do not activate execution profiles or production defaults.
+This record covers offline integration only. No live model generation or actual travel HTTP request authorized or executed; paid external usage $0. Future work: consider quality-driven evaluation of selected experiences, durations, gaps and route recovery after committed edits before a separately authorized controlled live run; maintain approval protections and do not activate execution profiles or production defaults.
 
 ## Final backend review correction
 
