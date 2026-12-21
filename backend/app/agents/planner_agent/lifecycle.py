@@ -559,6 +559,7 @@ class BudgetedChatModel(BaseChatModel):
     max_role_calls: int | None = None
     max_total_calls: int | None = None
     observer: Any | None = None  # Optional EvaluationObserver (PA-02D D07)
+    outbound_guard: Any | None = None
 
     @property
     def _llm_type(self) -> str:
@@ -576,10 +577,13 @@ class BudgetedChatModel(BaseChatModel):
             max_role_calls=self.max_role_calls,
             max_total_calls=self.max_total_calls,
             observer=self.observer,
+            outbound_guard=self.outbound_guard,
         )
 
-    def _reserve_before_call(self) -> None:
+    def _reserve_before_call(self, *, check_authorization: bool = True) -> None:
         self.lifecycle.check_active()
+        if check_authorization and self.outbound_guard is not None:
+            self.outbound_guard.check()
         self.lifecycle.model_usage.reserve_attempt(
             role=self.role,
             max_role_calls=self.max_role_calls,
@@ -758,7 +762,9 @@ class BudgetedChatModel(BaseChatModel):
         run_manager: Any = None,
         **kwargs: Any,
     ) -> ChatResult:
-        self._reserve_before_call()
+        if self.outbound_guard is not None:
+            await self.outbound_guard.acheck()
+        self._reserve_before_call(check_authorization=False)
         started = time.perf_counter()
         if self.observer is not None:
             self.observer.record(

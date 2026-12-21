@@ -791,6 +791,31 @@ class ProgressiveContextMiddleware(AgentMiddleware):
                                  "additional_kwargs": redact_value(m.additional_kwargs)})
             if isinstance(m, AIMessage) else m for m in clean_messages
         ]
+        # Explicit private custom/venue/commitment text is never sent merely
+        # because it happened to appear in provider data or an earlier tool result.
+        def private_model_value(value):
+            if isinstance(value, str):
+                return registry.redact_model_private(value)
+            if isinstance(value, list):
+                return [private_model_value(v) for v in value]
+            if isinstance(value, dict):
+                return {k: private_model_value(v) for k, v in value.items()}
+            return value
+
+        def scrub_message(message):
+            content = message.content
+            if isinstance(message, ToolMessage) and isinstance(content, str):
+                try:
+                    content = json.dumps(private_model_value(json.loads(content)), ensure_ascii=False)
+                except (ValueError, TypeError):
+                    content = registry.redact_model_private(content)
+            elif isinstance(content, str):
+                content = registry.redact_model_private(content)
+            return message.model_copy(update={"content": content})
+
+        if registry.model_private_literals:
+            clean_messages = [scrub_message(m) for m in clean_messages]
+            anchor_text = registry.redact_model_private(anchor_text)
         anchor_msg = HumanMessage(content=anchor_text, name=ANCHOR_MESSAGE_NAME)
         candidate_messages: list[AnyMessage] = [anchor_msg, *clean_messages]
 

@@ -53,6 +53,7 @@ class DraftProgression:
         self.readiness_checks = self.attempts = 0
         self.duration_gaps, self.placement_gaps = set(), set()
         self._readiness_repair_sent = False
+        self._readiness_lock = threading.Lock()
         self._readiness_response_pending = False
         self._processing_response = threading.local()
         self.observer = None
@@ -66,7 +67,9 @@ class DraftProgression:
         def public_refs(ids):
             return sorted(ref for ref, pid in by_ref.items() if pid in ids
                           and w.evidence_store.is_place_eligible(pid))
-        if w.draft_itinerary is not None:
+        if w.draft_itinerary is not None and (
+                any(day.activities for day in w.draft_itinerary.days)
+                or getattr(getattr(w, "brief", None), "protected_commitments", ())):
             status = {"installed": installed, "preserved_existing": not installed,
                     "scheduled_activities": sum(len(d.activities) for d in w.draft_itinerary.days),
                     "validation_valid": bool(w.last_validation and w.last_validation.is_valid),
@@ -104,13 +107,7 @@ class DraftProgression:
             reason = "hard_constraint_conflict"
         elif any(e.get("reason") == "no_supported_schedule" for e in events):
             reason = "no_supported_schedule"
-        can_repair = (action != "report_unresolved" and not self._readiness_repair_sent
-                      and self.open())
-        if can_repair:
-            self._readiness_repair_sent = True
-            self._readiness_response_pending = True
-            self.event("readiness_repair_requested", reason=reason)
-        elif action != "report_unresolved":
+        if action != "report_unresolved" and not self._request_readiness_repair(reason):
             action = "report_unresolved"
         return {"installed": False, "reason": reason,
                 "affected_refs": public_refs(gaps),
@@ -118,6 +115,86 @@ class DraftProgression:
                 **({"guidance": "Provide editable minutes and uncertainty for these self-paced visits. "
                     "Use interests, pace, purpose and available time."}
                    if action == "provide_duration_estimates" else {})}
+
+    def _request_readiness_repair(self, reason):
+        # One controller-owned opportunity shared by skeleton feedback and
+        # premature outcome submission; repeated unchanged submissions never
+        # consume another repair turn.
+        with self._readiness_lock:
+            if self._readiness_repair_sent or not self.open():
+                return False
+            self._readiness_repair_sent = True
+            self._readiness_response_pending = True
+            self.event("readiness_repair_requested", reason=reason)
+            return True
+
+    def premature_outcome_status(self):
+        """Return current, bounded readiness feedback for a proposed completion.
+
+        Called only for completed/incomplete submissions on the semantic
+        shortlist path. No additional research or fabricated activities.
+        """
+        w = self.ws
+        if w.discovery_shortlist_ids is None:
+            return None
+        draft = w.draft_itinerary
+        # Use the same independent identity binding as completion. Missing
+        # required entities must not be disguised by a partial draft.
+        from .completion import requirement_place_ids
+        scheduled = {a.place_id for d in draft.days for a in d.activities} if draft else set()
+        unscheduled_required = set()
+        for req in w.completion_requirements or ():
+            if req.kind != "activity":
+                continue
+            ids = requirement_place_ids(w, req.subject,
+                                        verified_identity_required=req.verified_identity_required)
+            if not ids or (req.verified_identity_required and len(ids) != 1):
+                return {"installed": bool(draft), "reason": "required_place_unresolved",
+                        "next_action": "report_unresolved"}
+            if not (ids & scheduled):
+                unscheduled_required.update(ids)
+        if draft is not None and (scheduled or getattr(w.brief, "protected_commitments", ())):
+            report = w.last_validation
+            if unscheduled_required:
+                ref_map = getattr(w, "semantic_place_refs", None)
+                affected = sorted(ref for ref, pid in (ref_map.by_ref.items() if ref_map else ())
+                                  if pid in unscheduled_required and w.evidence_store.is_place_eligible(pid))
+                can_repair = (affected and not (report and report.has_known_safety_conflict)
+                              and self.open() and self.authorized()
+                              and self._request_readiness_repair("missing_mandatory_anchor"))
+                return {"installed": True, "reason": "missing_mandatory_anchor",
+                        "affected_refs": affected, "next_action": "place_activities" if can_repair else "report_unresolved"}
+            # External route evidence may remain missing even with an installed
+            # draft. Existing evidence-research and admission gates own this;
+            # don't request an identical route retry or prevent honest exit.
+            if report is not None and any(f.code in {"ROUTE_EVIDENCE_MISSING", "PROTECTED_ROUTE_UNVERIFIED"}
+                                          for f in report.errors):
+                return {"installed": True, "reason": "missing_route_evidence",
+                        "next_action": "report_unresolved"}
+            return None
+        if not self.open() or not self.authorized():
+            return {"installed": False, "reason": "recovery_unavailable", "next_action": "report_unresolved"}
+        status = self.draft_status(self.events)
+        if status["next_action"] != "report_unresolved":
+            return status
+        if status["reason"] not in {"no_schedulable_activity", "draft_deferred"}:
+            return status
+        refs = getattr(w, "semantic_place_refs", None)
+        available_refs = sorted(
+            ref for ref, pid in (refs.by_ref.items() if refs else ())
+            if w.candidate_decisions.get(pid) != "discarded"
+            and w.evidence_store.is_place_eligible(pid)
+            and (place := w.evidence_by_place_id.get(pid)) is not None
+            and place.provenance.verified
+            and (editable_visit(place) or (type(place.duration_min) is int and place.duration_min > 0))
+        )
+        if available_refs:
+            missing_skeleton = w.planning_skeleton is None
+            reason = "missing_skeleton" if missing_skeleton else "insufficient_selected_activities"
+            can_repair = self._request_readiness_repair(reason)
+            return {"installed": False, "reason": reason, "affected_refs": available_refs,
+                    "next_action": "submit_skeleton" if can_repair else "report_unresolved"}
+        return status
 
     def event(self, kind, **fields):
         # Only codes, counters and run-local fingerprints leave the controller.

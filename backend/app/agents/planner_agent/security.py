@@ -193,6 +193,8 @@ class ProtectedDataRegistry:
     protected_literals: set[str] = field(default_factory=set)
     non_interest_literals: set[str] = field(default_factory=set)
     protected_numbers: set[str] = field(default_factory=set)
+    # Strict product-only values also scrubbed from incidental public tool text.
+    model_private_literals: set[str] = field(default_factory=set)
     public_place_names: set[str] = field(default_factory=set)
     public_place_guards: dict[str, "ProtectedDataRegistry"] = field(default_factory=dict, repr=False)
     public_fact_guards: dict[str, "ProtectedDataRegistry"] = field(default_factory=dict, repr=False)
@@ -220,7 +222,7 @@ class ProtectedDataRegistry:
             return True
         return False
 
-    def register_group(self, brief) -> None:
+    def register_group(self, brief, *, product_preferences: bool = False) -> None:
         """Guard private structured values at outbound and trace boundaries."""
         interests: list[str] = []
         for p in brief.member_preferences:
@@ -235,7 +237,29 @@ class ProtectedDataRegistry:
                     if lbl:
                         member_terms.add(lbl)
             interests.extend(member_terms)
-        self.register((i for i in interests if interests.count(i) == 1), is_interest=True)
+        # A topic being present in several profiles is not external-query consent.
+        self.register(interests, is_interest=True)
+        if product_preferences:
+            from .preference_projection import authorized_interest_topics, specific_place_requests
+            authorized = {v.casefold() for v in authorized_interest_topics(brief)}
+            private_custom = {
+                str(sel.get("label") or "").strip().casefold()
+                for profile in brief.member_preferences if profile.submitted
+                for sel in profile.interest_selections
+                if sel.get("kind") == "custom" and sel.get("model_disclosure") is not True
+            } - authorized
+            private_legacy = {
+                str(label).strip().casefold() for profile in brief.member_preferences if profile.submitted
+                for label in profile.interests
+                if str(label).strip().casefold() not in {
+                    str(sel.get("label") or "").strip().casefold() for sel in profile.interest_selections}
+            } - authorized
+            private_places = {row.name for row in specific_place_requests(brief)
+                              if not (row.model_disclosure and row.provider_lookup)}
+            commitments = {v for c in brief.protected_commitments for v in (c.title, c.place) if v}
+            values = private_custom | private_legacy | private_places | commitments
+            self.register(values)
+            self.model_private_literals.update(v.strip().casefold() for v in values if v.strip())
         for profile in brief.member_preferences:
             self.register((profile.member_slot,))
             if profile.ideal_budget_per_person is not None:
@@ -272,9 +296,20 @@ class ProtectedDataRegistry:
             text = re.sub(r"(?<![\w.])" + re.escape(number) + r"(?:\.0+)?(?![\w.])", "[private]", text)
         return text
 
+    def redact_model_private(self, text: str) -> str:
+        """Remove product-private free text even from incidental historical/tool output."""
+        for literal in sorted(self.model_private_literals, key=len, reverse=True):
+            # Short/common names are matched on word boundaries to avoid
+            # corrupting opaque place/route IDs or unrelated text.
+            pattern = re.escape(literal)
+            if len(literal) < 4:
+                pattern = r"(?<!\w)" + pattern + r"(?!\w)"
+            text = re.sub(pattern, "[private]", text, flags=re.IGNORECASE)
+        return text
+
     def redact_public_entity_name(self, text: str) -> str:
         """Redact secrets, PII, identifiers, and non-interest private values from a verified public place name."""
-        text = re.sub(r"[\x00-\x1f\x7f]+", " ", text).strip()
+        text = self.redact_model_private(re.sub(r"[\x00-\x1f\x7f]+", " ", text).strip())
         for literal in sorted(self.non_interest_literals, key=len, reverse=True):
             text = re.sub(re.escape(literal), "[private]", text, flags=re.IGNORECASE)
         for number in sorted(self.protected_numbers, key=len, reverse=True):
@@ -302,7 +337,7 @@ class ProtectedDataRegistry:
                         "travel criteria instead."
                     ),
                 )
-        if self.redact(text) != text:
+        if self.redact(text) != text or self.redact_model_private(text) != text:
             raise SecurityBoundaryError("SENSITIVE_DATA_BLOCKED", "Outbound research contains protected data.")
         if _EMAIL_RE.search(text):
             raise SecurityBoundaryError(

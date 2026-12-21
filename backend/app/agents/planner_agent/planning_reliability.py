@@ -35,7 +35,11 @@ class PlanningReliability:
     def __init__(self, request, workspace, router, lifecycle, observer=None):
         self.workspace, self.router, self.lifecycle = workspace, router, lifecycle
         self.budget, self.observer = request.budget, observer
-        self.names = public_activities(request, workspace.protected_registry)
+        self.required_names = public_activities(request, workspace.protected_registry)
+        self.preferred_names = tuple(name for name in request.public_preferred_places
+            if name.casefold() in workspace.protected_registry.public_place_names
+            and name not in self.required_names)
+        self.names = (*self.required_names, *self.preferred_names)
         self.events = []
         self.resolutions = {}
         self._key = os.urandom(32)
@@ -43,6 +47,7 @@ class PlanningReliability:
         self._blocked = {}
         self._pending = set()
         self.reserve_enabled = True
+        self.product_preferences = request.product_preferences
 
     def fingerprint(self, tool, value):
         message = f"{tool}\\0{_normalize(value)}".encode()
@@ -56,25 +61,44 @@ class PlanningReliability:
 
     def model_context(self):
         import json
-        rows = []
-        for name in self.names:
-            match = self.workspace.entity_matches.get(name.strip().casefold())
-            if match is None:
-                if name in self.resolutions:
-                    rows.append({"name": name, "status": self.resolutions[name], "place_id": None})
-                continue
-            eligible = (match.navigable and
-                        self.workspace.evidence_store.is_place_eligible(match.matched_place_id))
-            status = "invalidated" if match.navigable and not eligible else self.resolutions.get(name, match.status.value)
-            rows.append({"name": name, "status": status,
-                         "place_id": match.matched_place_id if eligible else None})
+        def rows_for(names):
+            rows = []
+            for name in names:
+                match = self.workspace.entity_matches.get(name.strip().casefold())
+                if match is None:
+                    if name in self.resolutions:
+                        rows.append({"name": name, "status": self.resolutions[name], "place_id": None})
+                    continue
+                eligible = (match.navigable and
+                            self.workspace.evidence_store.is_place_eligible(match.matched_place_id))
+                status = ("invalidated" if match.navigable and not eligible else
+                          self.resolutions.get(name, match.status.value))
+                rows.append({"name": name, "status": status,
+                             "place_id": match.matched_place_id if eligible else None})
+            return rows
+
+        rows = rows_for(self.required_names)
+        preferred = rows_for(self.preferred_names)
         guidance = (" Reserve the last three decisions for drafting, validation and reporting."
                     if self.reserve_enabled else "")
         self.workspace.commit_if_active(self.lifecycle, lambda: self.workspace.required_public_entities.update(
             {row["name"]: row["status"] for row in rows}))
-        return ("\nRequired public entity resolution: " + json.dumps(rows[:8], ensure_ascii=False)
-                + (f" ({len(rows)-8} more in caller requirements)" if len(rows) > 8 else "")
-                + "\nReuse verified IDs. Report missing evidence honestly." + guidance)
+        result = ("\nRequired public entity resolution: " + json.dumps(rows[:8], ensure_ascii=False)
+                  + (f" ({len(rows)-8} more in caller requirements)" if len(rows) > 8 else ""))
+        if preferred:
+            result += ("\nOptional preferred entity resolution: " + json.dumps(preferred[:8], ensure_ascii=False)
+                       + "\nPreferred places are optional, not completion requirements.")
+        return result + "\nReuse verified IDs. Report missing evidence honestly." + guidance
+
+    def preferred_places(self):
+        result = {}
+        for name in self.preferred_names:
+            match = self.workspace.entity_matches.get(name.strip().casefold())
+            if match and match.navigable and self.workspace.evidence_store.is_place_eligible(match.matched_place_id):
+                place = self.workspace.evidence_by_place_id.get(match.matched_place_id)
+                if place is not None:
+                    result[place.place_id] = place
+        return tuple(result.values())
 
     def emit(self, kind, **data):
         event = {"kind": kind, **data}
@@ -102,7 +126,7 @@ class PlanningReliability:
         elif identity_status == "web_only_unlocated":
             identity_status = "provider_failure" if codes else "missing_identity_evidence"
         self.resolutions[name] = identity_status
-        self.emit("required_resolution", fingerprint=self.fingerprint("get_place_details", name),
+        self.emit("preferred_resolution" if name in self.preferred_names else "required_resolution", fingerprint=self.fingerprint("get_place_details", name),
                   status=identity_status, reason_codes=codes, lookup_mode="exact",
                   place_id_registered=bool(projected.get("navigable")))
         if not projected.get("navigable"):
@@ -121,10 +145,62 @@ class PlanningReliability:
             self.commit(name, (tuple(p for p in places if p.place_id == match.matched_place_id), [], "ok"))
             return True
         self.resolutions[name] = "budget_exceeded"
-        self.emit("required_resolution", fingerprint=self.fingerprint("get_place_details", name),
+        self.emit("preferred_resolution" if name in self.preferred_names else "required_resolution", fingerprint=self.fingerprint("get_place_details", name),
                   status="budget_exceeded", reason_codes=["budget_exceeded"],
                   lookup_mode="exact", place_id_registered=False)
         return True
+
+    def needs_details(self, result):
+        """Identity-only geocoding is not enough to establish visit type."""
+        places, _, status = result
+        if (not self.product_preferences or status != "ok" or len(places) != 1
+                or places[0].category or places[0].duration_min is not None
+                or self.remaining()["places"] <= 0):
+            return None
+        provider = getattr(self.router, "_geo_provider", None)
+        if provider is not None and not any(callable(getattr(provider, name, None))
+                for name in ("get_place_details", "aget_place_details")):
+            return None
+        return places[0]
+
+    def enrich_details(self, exact_result, fetched):
+        from .entity_resolution import _identity_text, _haversine_km
+        from .contracts import FactSourceKind
+        from math import isfinite
+        anchor = exact_result[0][0]
+        detail, errors = fetched
+        if detail is None or detail.provenance.source not in {
+                FactSourceKind.GEOAPIFY_PLACE_DETAILS, FactSourceKind.GEOAPIFY_PLACES}:
+            return exact_result
+        names = lambda p: {_identity_text(v).removeprefix("the ")
+                           for v in (p.name, p.local_name, *p.aliases) if _identity_text(v)}
+        same = (detail.place_id == anchor.place_id and detail.provenance.verified
+                and detail.provenance.source_ref == anchor.place_id
+                and detail.provenance.source in {FactSourceKind.GEOAPIFY_PLACE_DETAILS,
+                                                 FactSourceKind.GEOAPIFY_PLACES}
+                and _identity_text(detail.destination) == _identity_text(anchor.destination)
+                and bool(names(detail) & names(anchor))
+                and all(v is not None and isfinite(v) for v in (
+                    detail.latitude, detail.longitude, anchor.latitude, anchor.longitude))
+                and _haversine_km(detail.latitude, detail.longitude,
+                                  anchor.latitude, anchor.longitude) <= 0.35)
+        if same and any(_identity_text(getattr(detail, field)) != _identity_text(getattr(anchor, field))
+                        for field in ("city", "country") if getattr(detail, field) and getattr(anchor, field)):
+            same = False
+        if not same:
+            # Conflicting evidence must not upgrade the exact match.
+            self.router.reject_exact_identity((anchor.place_id,))
+            return exact_result[0], [*exact_result[1], {"code": "IDENTITY_CONFLICT"}], "ambiguous"
+        # Keep the verified geocoding name/alias and coordinates, but enrich
+        # operational visit attributes with the proven same-entity detail.
+        enriched = replace(anchor, category=detail.category, tags=detail.tags,
+            dietary_tags=detail.dietary_tags, is_meal_venue=detail.is_meal_venue,
+            duration_type=detail.duration_type, duration_min=detail.duration_min,
+            opening_hours_text=detail.opening_hours_text, opens_hour=detail.opens_hour,
+            closes_hour=detail.closes_hour, price_per_person=detail.price_per_person,
+            aliases=tuple(dict.fromkeys((*anchor.aliases, *detail.aliases, detail.name))),
+            provenance=detail.provenance)
+        return (enriched,), exact_result[1], exact_result[2]
 
     def resolve(self):
         for name in self.names:
@@ -135,6 +211,10 @@ class PlanningReliability:
             hits = self.router.usage.cache_hits
             result = self.router.search_places(destination=self.workspace.brief.destination,
                 query=name, exact_name=True, known_places=tuple(self.workspace.evidence_by_place_id.values()))
+            anchor = self.needs_details(result)
+            if anchor is not None:
+                result = self.enrich_details(result, self.router.get_place_details(
+                    destination=self.workspace.brief.destination, place_id=anchor.place_id))
             self.commit(name, result)
             self.emit("research_operation", lookup_mode="exact", before=before, after=self.remaining(),
                       cache_hits=self.router.usage.cache_hits-hits, fallback=False)
@@ -148,6 +228,10 @@ class PlanningReliability:
             hits = self.router.usage.cache_hits
             result = await self.router.asearch_places(destination=self.workspace.brief.destination,
                 query=name, exact_name=True, known_places=tuple(self.workspace.evidence_by_place_id.values()))
+            anchor = self.needs_details(result)
+            if anchor is not None:
+                result = self.enrich_details(result, await self.router.aget_place_details(
+                    destination=self.workspace.brief.destination, place_id=anchor.place_id))
             self.commit(name, result)
             self.emit("research_operation", lookup_mode="exact", before=before, after=self.remaining(),
                       cache_hits=self.router.usage.cache_hits-hits, fallback=False)

@@ -136,6 +136,8 @@ def frozen_clock(tmp_path):
     archived = json.loads(runner.MANIFEST.read_text(encoding="utf8"))
     with (patch.object(runner, "datetime", FrozenClock),
           patch.object(runner, "OUTPUT", tmp_path / "unused"),
+          patch.object(runner, "configuration", return_value=archived["configuration"]),
+          patch.object(runner, "fingerprint", return_value=archived["configuration_fingerprint"]),
           patch.object(runner, "_runtime_source_sha256", return_value=archived["runtime_sha256"])):
         yield
 

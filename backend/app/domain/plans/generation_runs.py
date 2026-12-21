@@ -18,7 +18,8 @@ RETENTION_DAYS = 30
 GLOBAL_LIMIT = 2
 QUEUE_LIMIT = 32
 MAX_ATTEMPTS = 3
-SAFE_DISCLOSURES = ('PREFERENCES_INCOMPLETE', 'REQUIRED_BUDGET_EXCEEDED', 'REQUIRED_BUDGET_UNVERIFIED', 'REQUIRED_GOAL_INCOMPLETE')
+SAFE_DISCLOSURES = ('PREFERENCES_INCOMPLETE', 'REQUIRED_BUDGET_EXCEEDED', 'REQUIRED_BUDGET_UNVERIFIED', 'REQUIRED_GOAL_INCOMPLETE',
+                    'REQUIRED_PLACE_UNRESOLVED', 'REQUIRED_PLACE_NOT_SCHEDULED', 'OPTIONAL_PLACE_UNRESOLVED')
 
 
 def now(db):
@@ -71,13 +72,16 @@ def project(db, row, actor):
                     db, trip_id=row.trip_id, actor_membership_id=actor.id)
                 if trip.planning_facts_revision == row.facts_revision and brief_fingerprint(brief) == row.fingerprint:
                     codes = [c for c in row.disclosures if c in SAFE_DISCLOSURES]
-                elif (row.state == 'succeeded' and 'PREFERENCES_INCOMPLETE' in row.disclosures
-                      and preferences_incomplete(brief)):
-                    # Publication changes the authoritative plan. Re-derive only
-                    # this currently visible submission status for the organizer.
-                    # Historical budget and goal diagnostics still require the
-                    # original full authorization fingerprint.
-                    codes = ['PREFERENCES_INCOMPLETE']
+                elif row.state == 'succeeded':
+                    # Publication changes the plan fingerprint. Re-derive current
+                    # submission status; an optional lookup disclosure is a
+                    # code-only result of this generation and remains visible
+                    # only while the originating planning facts are unchanged.
+                    codes = ['PREFERENCES_INCOMPLETE'] if ('PREFERENCES_INCOMPLETE' in row.disclosures
+                                                         and preferences_incomplete(brief)) else []
+                    if (trip.planning_facts_revision == row.facts_revision
+                            and 'OPTIONAL_PLACE_UNRESOLVED' in row.disclosures):
+                        codes.append('OPTIONAL_PLACE_UNRESOLVED')
             except Exception:
                 pass
     return descriptor(row, actor.role == 'organizer', codes)

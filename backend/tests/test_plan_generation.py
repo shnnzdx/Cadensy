@@ -968,6 +968,63 @@ def test_mocked_planner_path_still_uses_rules_generation_by_default(
     assert origins == {"rule_generate"}
 
 
+def test_h32_legacy_generation_fails_closed_for_member_must_visit(client, api_session, monkeypatch):
+    monkeypatch.setenv("CADENSY_PLANNER_RUNTIME", "legacy")
+    setup = _make_trip(api_session, days=1)
+    trip = setup["trip"]
+    private_place = "PrivateVenueCanary"
+    response = client.put(
+        f"/api/trips/{trip.id}/preferences/me",
+        headers=_account_headers(client, api_session, setup["participant"]),
+        json={"hard_constraints_confirmation": "none", "place_requests": [
+            {"name": private_place, "intent": "must_visit"},
+        ]},
+    )
+    assert response.status_code == 200, response.text
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Unsupported mandatory place must block before model/provider lookup")
+    monkeypatch.setattr(generator.place_service, "places_for_planner", forbidden)
+    monkeypatch.setattr(planner, "plan_day", forbidden)
+    response = client.post(f"/api/trips/{trip.id}/plans/generate",
+        headers=_account_headers(client, api_session, setup["organizer"]))
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "blocked"
+    assert response.json()["blocked_code"] == "REQUIRED_PLACE_UNVERIFIED"
+    assert private_place not in response.text
+    assert _generated_items(api_session, response.json()["plan_id"]) == []
+
+
+def test_h32_legacy_model_receives_no_raw_interest_text_but_local_ranking_retains_it(
+    db: Session, monkeypatch,
+):
+    setup = _make_trip(db, days=1)
+    private_label, public_label = "PrivateInterestCanary", "AuthorizedInterestCanary"
+    pref.save_mine(db, setup["organizer"], pref.PreferenceData(
+        hard_constraints_confirmation="none", interest_selections=(
+            {"kind": "custom", "label": private_label, "model_disclosure": False},
+            {"kind": "custom", "label": public_label, "model_disclosure": True},
+        ), place_requests=({"name": "OptionalPlaceCanary", "intent": "prefer_to_visit"},),
+    ))
+    local_inputs, model_inputs = [], []
+    original = generator._day_candidates
+
+    def observe_local(**kwargs):
+        local_inputs.append(kwargs["interests"])
+        return original(**kwargs)
+
+    def fake_planner(payload):
+        model_inputs.append(payload)
+        return _planner_result(payload, used_ai=True, note="controlled offline selection")
+
+    monkeypatch.setattr(generator, "_day_candidates", observe_local)
+    monkeypatch.setattr(planner, "plan_day", fake_planner)
+    result = generator.generate_plan(db, setup["trip"].id, setup["organizer"])
+    assert result.status == "active"
+    assert local_inputs and all(private_label in topics and public_label in topics for topics in local_inputs)
+    assert model_inputs and all(payload.interests == () for payload in model_inputs)
+    assert all(value not in repr(model_inputs) for value in (private_label, public_label, "OptionalPlaceCanary"))
+
+
 def test_invalid_second_ai_day_output_hands_control_back_to_rules_fallback(
     db: Session, monkeypatch
 ):

@@ -223,6 +223,9 @@ def _make_client(
     }
     if transport is not None:
         kwargs["transport"] = transport
+    from .outbound_authorization import current_provider_authorization, provider_request_hook
+    if current_provider_authorization.get() is not None:
+        kwargs["event_hooks"] = {"request": [provider_request_hook]}
     return (DiagnosticClient if diagnostics_active() else httpx.Client)(**kwargs)
 
 
@@ -235,6 +238,9 @@ def _make_async_client(
     }
     if transport is not None:
         kwargs["transport"] = transport
+    from .outbound_authorization import current_provider_authorization, async_provider_request_hook
+    if current_provider_authorization.get() is not None:
+        kwargs["event_hooks"] = {"request": [async_provider_request_hook]}
     return (DiagnosticAsyncClient if diagnostics_active() else httpx.AsyncClient)(**kwargs)
 
 

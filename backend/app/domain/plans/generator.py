@@ -39,6 +39,7 @@ from ..membership_policy import (
 )
 from ..places import service as place_service
 from ..places.service import normalize_destination
+from ..preferences.service import required_place_names_for_trip
 from .workspace_cards import initialize_workspace_cards
 
 MIN_DAY_ACTIVITIES = planner.MIN_DAY_ACTIVITIES
@@ -192,6 +193,17 @@ def generate_plan(db: Session, trip_id: str, organizer: TripMembership) -> Gener
     trip.destination = normalize_destination(trip.destination)
 
     plan = _plan_for_trip(db, trip)
+    # The legacy runtime has no identity-verified mandatory-place mechanism.
+    # Refuse rather than publish a seemingly valid plan that dropped a request.
+    if required_place_names_for_trip(db, trip_id):
+        plan.status = "blocked"
+        plan.blocked_reason = "A required requested place cannot be verified in this planning mode. Review the requested places."
+        plan.estimated_total_per_person = None
+        db.flush()
+        return GenerationResult(
+            plan=plan, status="blocked", days=_days_out(_trip_dates(trip), ()),
+            blocked_reason=plan.blocked_reason, blocked_code="REQUIRED_PLACE_UNVERIFIED", generated_by="rules",
+        )
     constraints = _load_required_constraints(
         db,
         trip_id,
@@ -589,7 +601,10 @@ def _build_day(
             organizer_id=organizer_id,
             already_selected=already_selected,
             already_used=effective_already_used,
-            interests=interests,
+            # The legacy model has no protected authorization projection.
+            # Keep member interests in the local candidate/rule ranking only;
+            # the Next runtime projects explicitly authorized interests.
+            interests=(),
             preferred_activity_count=preferred_activity_count,
             planner_call=planner_call,
         )
@@ -1445,9 +1460,7 @@ def _planner_constraint_summaries(
             constraint.kind is ConstraintKind.WALK_LIMIT
             and params.get("max_km_per_day") is not None
         ):
-            summaries.append(
-                f"Required walking limit: {float(params['max_km_per_day']):g} km for the day"
-            )
+            summaries.append("A required walking limit must be checked against current route evidence.")
         elif constraint.kind is ConstraintKind.DIETARY:
             tags = tuple(params.get("required_tags", ()))
             if tags:

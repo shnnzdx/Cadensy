@@ -575,3 +575,193 @@ def test_g21_a_through_f_end_to_end_under_network_fence():
     assert cases["G21-F"]["existing_draft_preserved"] is True
     assert cases["G21-F"]["preserved_signature_before"] == cases["G21-F"]["preserved_signature_after"]
     assert [a["duration_min"] for a in cases["G21-F"]["preserved_signature_after"]["activities"]] == [150, 120]
+
+
+def test_soft_compound_fallback_keeps_potential_and_neutral_coverage_separate():
+    from app.agents.planner_agent.candidate_discovery import format_compact_discovery_context
+    pool, _ = build_lisbon_pool()
+    compound = ("Local culture", "Food and cafes", "Scenic viewpoints and neighborhoods")
+    brief = TripPlanningBrief(
+        trip_id="h32-fallback", trip_name="Lisbon synthetic", destination="Lisbon, Portugal",
+        start_date=date(2027, 5, 15), end_date=date(2027, 5, 16),
+        currency="EUR", participant_count=1,
+        member_preferences=(
+            AnonymousMemberPreference("slot-0", interests=compound,
+                interest_selections=tuple({"kind": "custom", "label": x} for x in compound)),
+        ),
+        hard_constraints=(
+            HardConstraintSpec("avoid", "avoid_tag", {"tags": ["museums"]}, "Avoid museums."),
+            HardConstraintSpec("budget", "budget_ceiling", {"max_total_per_person": 8}, "Budget ceiling."),
+        ),
+    )
+    result = discover_and_shortlist(
+        brief=brief, retriever=FrozenDiscoveryRetriever(pool), strategy="R1",
+        discarded_ids=("lis:miradouro_santa_luzia",),
+    )
+    assert result.strict_shortlist_count == 0 and len(result.shortlist) == 4
+    assert any(c.interest_match == "potential_match" for c in result.shortlist)
+    assert all(c.matched_interest_count == 0 and not c.adds_unmet_interest
+               for c in result.shortlist)
+    assert not set(result.visible_ids) & {"lis:tile_museum", "lis:gulbenkian_museum",
+        "lis:distant_beach_club", "lis:principe_real_food", "lis:mouraria_tasca",
+        "lis:guided_tile_workshop", "lis:miradouro_santa_luzia"}
+    assert not result.required_anchor_ids
+    context = format_compact_discovery_context(brief=brief, discovery=result)
+    assert all(c["matched_interest_count"] == 0 for c in context["optional_shortlist"])
+
+    # Irrelevant free text cannot make the same local candidates vanish; it
+    # also cannot turn a fallback into a verified preference match.
+    from dataclasses import replace
+    private = replace(brief.member_preferences[0], interests=("PRIVATE_CANARY_ZZZ",),
+                      interest_selections=({"kind": "custom", "label": "PRIVATE_CANARY_ZZZ"},))
+    neutral = discover_and_shortlist(
+        brief=replace(brief, member_preferences=(private,)),
+        retriever=FrozenDiscoveryRetriever(pool), strategy="R1")
+    assert neutral.strict_shortlist_count == 0 and len(neutral.shortlist) == 4
+    assert all(c.interest_match == "neutral_fallback" and not c.matched_interest_count
+               for c in neutral.shortlist)
+    safe = format_compact_discovery_context(brief=brief, discovery=neutral)
+    assert "PRIVATE_CANARY_ZZZ" not in json.dumps(safe)
+    assert all(c["interest_match"] == "neutral_fallback" for c in safe["optional_shortlist"])
+
+
+def test_preferred_candidate_is_optional_and_still_subject_to_hard_filters():
+    pool, _ = build_lisbon_pool()
+    chosen = next(p for p in pool if p.place_id == "lis:miradouro_graca")
+    excluded = next(p for p in pool if p.place_id == "lis:tile_museum")
+    brief = TripPlanningBrief(
+        trip_id="h32-preferred", trip_name="Lisbon synthetic", destination="Lisbon, Portugal",
+        start_date=date(2027, 5, 15), end_date=date(2027, 5, 15),
+        currency="EUR", participant_count=1,
+        hard_constraints=(HardConstraintSpec("avoid", "avoid_tag", {"tags": ["museum"]}, "Avoid museum."),),
+    )
+    # Exact preferred entity supplied independently of general provider retrieval.
+    result = discover_and_shortlist(
+        brief=brief, retriever=FrozenDiscoveryRetriever(tuple()), preferred_places=(chosen, excluded),
+    )
+    assert result.required_anchor_ids == ()
+    assert result.visible_ids == (chosen.place_id,)
+    assert result.shortlist[0].explicit_preferred is True
+    assert result.shortlist[0].matched_interest_count == 0
+
+
+def test_private_and_public_avoid_constraints_never_change_provider_wire_queries():
+    import httpx
+    from dataclasses import replace
+    from app.agents.planner_agent.providers import GeoapifyPlacesAdapter
+    from evals.planner.pa05g3_eval import build_g31_scenarios, make_geoapify_mock_transport
+    scenario = build_g31_scenarios()["G31-B"]
+    queries = []
+    results = []
+    for constraints in (
+        (),
+        (HardConstraintSpec("private", "avoid_tag", {"tags": ["museum", "PRIVATE_CANARY"]}, "Private exclusion."),),
+        (HardConstraintSpec("public", "avoid_tag", {"tags": ["museum"]}, "Public exclusion.", visibility="everyone"),),
+    ):
+        mock = make_geoapify_mock_transport(scenario)
+        calls = []
+        def handler(request):
+            calls.append((request.method, request.url.path, request.url.query, request.content))
+            return mock.handle_request(request)
+        transport = httpx.MockTransport(handler)
+        with network_fence() as blocked:
+            result = discover_and_shortlist(
+                brief=replace(scenario.brief, hard_constraints=constraints),
+                retriever=GeoapifyPlacesAdapter(api_key="offline-geoapify-key",
+                    transport=transport, async_transport=transport),
+            )
+        assert not blocked
+        queries.append(calls)
+        results.append(result)
+    assert len(queries[0]) == 5  # one geocode plus four allowlisted category batches
+    assert queries[0] == queries[1] == queries[2]
+    assert b"PRIVATE_CANARY" not in b"".join(q[2] + q[3] for q in queries[1])
+    assert results[0].eligible_places.keys() != results[1].eligible_places.keys()
+    assert results[1].eligible_places.keys() == results[2].eligible_places.keys()
+    assert all("museum" not in (p.category or "") and "museum" not in p.tags
+               for p in results[1].eligible_places.values())
+
+
+def test_negative_custom_interest_is_not_positive_coverage_and_ranks_last():
+    pool, _ = build_lisbon_pool()
+    brief = TripPlanningBrief(
+        trip_id="h32-negative-custom", trip_name="Lisbon synthetic", destination="Lisbon, Portugal",
+        start_date=date(2027, 5, 15), end_date=date(2027, 5, 16),
+        currency="EUR", participant_count=1,
+        member_preferences=(AnonymousMemberPreference("slot-0",
+            interest_selections=({"kind": "custom", "label": "No museums"},
+                                 {"kind": "custom", "label": "Historic streets and architecture"})),),
+    )
+    result = discover_and_shortlist(brief=brief, retriever=FrozenDiscoveryRetriever(pool), strategy="R1")
+    assert result.shortlist and all("museum" not in result.eligible_places[c.place_id].tags for c in result.shortlist)
+    # With alternatives available, a soft negative ranks behind them.
+    assert "lis:tile_museum" in result.eligible_places
+    assert result.scores["lis:tile_museum"].soft_negative_conflict
+    assert result.scores["lis:tile_museum"].matched_interest_count == 0
+    assert not result.required_anchor_ids and not brief.hard_constraints
+
+
+def test_soft_negative_does_not_exclude_the_only_eligible_place():
+    pool, _ = build_lisbon_pool()
+    museum = next(p for p in pool if p.place_id == "lis:tile_museum")
+    brief = TripPlanningBrief(
+        trip_id="h32-soft-only", trip_name="Lisbon synthetic", destination="Lisbon, Portugal",
+        start_date=date(2027, 5, 15), end_date=date(2027, 5, 15),
+        currency="EUR", participant_count=1,
+        member_preferences=(AnonymousMemberPreference("slot-0",
+            interest_selections=({"kind": "custom", "label": "No museums"},)),),
+    )
+    result = discover_and_shortlist(brief=brief, retriever=FrozenDiscoveryRetriever((museum,)))
+    assert result.visible_ids == (museum.place_id,)
+    assert result.shortlist[0].interest_match == "neutral_fallback"
+    assert result.shortlist[0].matched_interest_count == 0
+    assert not result.required_anchor_ids
+
+
+def test_installed_partial_draft_requests_missing_required_place_once():
+    from app.agents.planner_agent.contracts import DraftActivity, DraftDay, DraftItinerary, ValidationReport
+    from app.agents.planner_agent.semantic_refs import SemanticPlaceRefs
+    pool, _ = build_lisbon_pool()
+    required = next(p for p in pool if p.place_id == "lis:miradouro_graca")
+    optional = next(p for p in pool if p.place_id == "lis:miradouro_santa_luzia")
+    brief = TripPlanningBrief(
+        trip_id="h32-partial", trip_name="Lisbon synthetic", destination="Lisbon, Portugal",
+        start_date=date(2027, 5, 15), end_date=date(2027, 5, 15),
+        currency="EUR", participant_count=1,
+    )
+    ws = PlanningWorkspace(run_id="h32-partial-run", trip_id="h32-partial", actor_membership_id="member", brief=brief,
+                           completion_requirements=(GoalRequirement("activity", required.name,
+                                                                    verified_identity_required=True),))
+    for place in (required, optional):
+        ws.evidence_by_place_id[place.place_id] = place
+        ws.evidence_store.register_place_source(place)
+    ws.entity_matches[required.name.casefold()] = PlaceEntityMatch(
+        candidate_name=required.name, status=EntityResolutionStatus.RESOLVED,
+        matched_place_id=required.place_id, candidate_place_ids=(required.place_id,),
+        navigable=True, coordinates_verified=True,
+    )
+    ws.discovery_shortlist_ids = frozenset({optional.place_id})
+    ws.semantic_place_refs = SemanticPlaceRefs.create([required.place_id, optional.place_id])
+    ws.draft_itinerary = DraftItinerary(destination=brief.destination, currency=brief.currency,
+        estimated_known_cost_per_person=0.0, has_unknown_prices=True,
+        days=(DraftDay(0, brief.start_date, "", (DraftActivity(optional.place_id, optional.name, 10, 60),)),))
+    ws.last_validation = ValidationReport(is_valid=False)
+    from app.agents.planner_agent.completion import evaluate_requirements
+    from app.domain.plans.planner_integration import product_diagnostics
+    checks = evaluate_requirements(ws.completion_requirements, ws)
+    assert checks[0].code == "REQUIRED_PLACE_NOT_SCHEDULED"
+    assert "REQUIRED_PLACE_NOT_SCHEDULED" in product_diagnostics(
+        SimpleNamespace(constraint_evaluations=()), checks, brief)
+    life = SimpleNamespace(model_usage=SimpleNamespace(main_model_attempts=1),
+                           clock=SimpleNamespace(elapsed_ms=lambda: 0))
+    progression = DraftProgression(ws, life, None, SimpleNamespace())
+    progression.open = lambda: True
+    progression.authorized = lambda: True
+    first = progression.premature_outcome_status()
+    assert first["reason"] == "missing_mandatory_anchor" and first["next_action"] == "place_activities"
+    assert first["affected_refs"] == ["P01"]
+    assert progression.premature_outcome_status()["next_action"] == "report_unresolved"
+    assert sum(e["kind"] == "readiness_repair_requested" for e in progression.events) == 1
+    ws.entity_matches.clear()
+    assert progression.premature_outcome_status() == {
+        "installed": True, "reason": "required_place_unresolved", "next_action": "report_unresolved"}

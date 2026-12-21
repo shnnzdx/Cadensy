@@ -426,8 +426,9 @@ class Preference(Base):
     budget_visibility: Mapped[str] = mapped_column(String(20), default="planning_only")
     travel_style: Mapped[str | None] = mapped_column(String(40))
     top_interests: Mapped[list] = mapped_column(JSON, default=list)  # 最多 3 个
-    # Authoritative structured interest selections (PE V2 Slice 2). Historical
-    # rows stay NULL and are projected from top_interests on read.
+    # Authoritative structured interest selections (PE V2 Slice 2) and tagged
+    # PA-05H.3.2 place requests. API projections keep the two intents separate;
+    # historical rows stay NULL and project only interests from top_interests.
     interest_selections: Mapped[list | None] = mapped_column(JSON, nullable=True)
     # Auditable server-side FX conversion snapshot for cross-currency budgets.
     budget_conversion_snapshot: Mapped[dict | None] = mapped_column(

@@ -574,6 +574,16 @@ class InterestSelectionRequest(BaseModel):
     label: str = ""
     parent_categories: list[str] = Field(default_factory=list)
     destination_key: str | None = None
+    model_disclosure: bool = Field(default=False, strict=True)
+
+
+class PlaceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    intent: str
+    model_disclosure: bool = Field(default=False, strict=True)
+    provider_lookup: bool = Field(default=False, strict=True)
 
 
 class PreferenceRequest(BaseModel):
@@ -591,6 +601,7 @@ class PreferenceRequest(BaseModel):
     top_interests: list[str] = Field(default_factory=list)
     interest_selections: list[InterestSelectionRequest] | None = None
     hard_constraints_confirmation: str | None = None
+    place_requests: list[PlaceRequest] | None = None
 
 
 class ConstraintRequest(BaseModel):
@@ -2887,6 +2898,8 @@ def save_my_preferences(
     payload = body.model_dump()
     if payload.get("interest_selections") is not None:
         payload["interest_selections"] = tuple(payload["interest_selections"])
+    if payload.get("place_requests") is not None:
+        payload["place_requests"] = tuple(payload["place_requests"])
     payload["top_interests"] = tuple(payload.get("top_interests") or ())
     try:
         result = pref_service.save_mine(
@@ -2901,6 +2914,7 @@ def save_my_preferences(
         pref_service.PreferenceConfirmationInvalid,
         pref_service.PreferenceCurrencyInvalid,
         pref_service.InvalidInterestSelection,
+        pref_service.InvalidPlaceRequest,
         pref_service.InvalidVisibility,
     ) as exc:
         raise HTTPException(

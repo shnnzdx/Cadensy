@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from datetime import date
+from dataclasses import replace
+from types import SimpleNamespace
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...db.models import MemberConstraint, PlanItem, Preference, Trip, TripMembership
+from ...db.models import MemberConstraint, PlanItem, Preference, Trip, TripMembership, TimeCard
 from ..constraints.engine import classify
 from ..constraints.types import (
     Classification,
@@ -230,6 +232,46 @@ def _with_reason_code(verdict: Classification, *, booked: bool) -> Classificatio
     )
 
 
+def _projected_walking_after(db: Session, item: PlanItem, patch: dict):
+    """Recheck verified transfer facts, retaining unaffected lower bounds.
+
+    A route-changing edit may invalidate evidence without synchronously
+    fetching routes. Such unknowns remain editable (Final Plan validation
+    will block approval) but a known above-limit transfer is still a conflict.
+    """
+    from .published_evidence import walking_facts_by_day
+    from .workspace_cards import project_workspace
+    from ..constraints.walking import DayWalking
+
+    items = list(db.scalars(select(PlanItem).where(
+        PlanItem.plan_id == item.plan_id, PlanItem.settledness != "removed")))
+    times = list(db.scalars(select(TimeCard).where(TimeCard.plan_id == item.plan_id)))
+    projection = project_workspace(times, items, plan_id=item.plan_id)
+    day = patch.get("day_date", item.day_date)
+    # Model a tiny prospective view, never mutate the ORM rows.
+    fields = ("id", "day_date", "duration_min", "place", "lat", "lng",
+              "planning_evidence", "incoming_route", "position_key", "title", "price_per_person")
+    changed = {f: patch[f] for f in fields if f in patch}
+    edited = SimpleNamespace(**{f: changed.get(f, getattr(item, f)) for f in fields})
+    if any(f in changed and changed[f] != getattr(item, f)
+           for f in ("place", "lat", "lng", "title", "price_per_person")):
+        # Mirror the established evidence invalidation event.
+        edited.planning_evidence = None
+        edited.incoming_route = None
+    remove = _is_remove_patch(patch)
+    items = [edited if row.id == item.id else row for row in items if not (remove and row.id == item.id)]
+    rows = [replace(row, day_date=day, time_value=patch.get("start_hour", row.time_value))
+            if row.activity_card_id == item.id else row
+            for row in projection.activities if not (remove and row.activity_card_id == item.id)]
+    # Before a reschedule commits the activity may move in the time
+    # sequence. Unbound routes across the new adjacency become unknown.
+    if "start_hour" in patch or "day_date" in patch:
+        rows.sort(key=lambda row: (row.day_date, row.time_value if row.time_value is not None else 99,
+                                   row.activity_position_key, row.activity_card_id))
+    facts = walking_facts_by_day(items, replace(projection, activities=tuple(rows)))
+    return facts.get(day, DayWalking.from_transfers(()))
+
+
 def classify_change(
     db: Session,
     item: PlanItem,
@@ -243,6 +285,11 @@ def classify_change(
     """Read-only deterministic classification of a proposed item patch."""
     plan = item.plan
     trip = db.get(Trip, plan.trip_id)
+    constraints = load_trip_constraints(db, trip.id, include_preferences=True,
+        trip_currency=plan.currency or (trip.currency if trip else "USD"))
+    walking = (_projected_walking_after(db, item, patch)
+               if any(c.kind is ConstraintKind.WALK_LIMIT and c.importance is Importance.REQUIRED
+                      for c in constraints) else None)
     change = ProposedChange(
         before=_view(item),
         after=_view(item, **{k: v for k, v in patch.items() if k in _VIEW_FIELDS}),
@@ -253,16 +300,12 @@ def classify_change(
             else plan.estimated_total_per_person
         ),
         requested_by_membership_id=actor_membership_id,
+        day_walking_after=walking,
     )
     verdict = _with_reason_code(
         classify(
             change,
-            load_trip_constraints(
-                db,
-                trip.id,
-                include_preferences=True,
-                trip_currency=plan.currency or (trip.currency if trip else "USD"),
-            ),
+            constraints,
         ),
         booked=(item.settledness == "booked"),
     )

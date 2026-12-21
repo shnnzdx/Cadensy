@@ -30,7 +30,7 @@ from .contracts import (
     TripPlanningBrief,
 )
 from .entity_resolution import _IDENTITY_HINT_TOLERANCE_KM, _identity_text
-from .duration_resolution import duration_guidance
+from .duration_resolution import duration_guidance, editable_visit
 from .experience_semantics import (
     GENERAL_FAMILIES,
     evaluate_selection_match,
@@ -38,6 +38,7 @@ from .experience_semantics import (
     selection_identity_key,
 )
 from .optimization import _distance_km
+from .place_query import normalize_text, tokenize_normalized
 from .providers import ProviderAuthError, ProviderError
 from .security import ProtectedDataRegistry
 
@@ -193,6 +194,8 @@ class CandidateScoreBreakdown:
     anchor_distance_km: float | None
     distance_basis: str
     missing_inputs: tuple[str, ...] = ()
+    potential_interest_match: bool = False
+    soft_negative_conflict: bool = False
 
 
 @dataclass(frozen=True)
@@ -225,6 +228,8 @@ class ProjectedCandidate:
     duration_type: str
     uncertainties: tuple[str, ...]
     score_total: float
+    interest_match: str = "open_ended"
+    explicit_preferred: bool = False
 
 
 @dataclass(frozen=True)
@@ -246,6 +251,8 @@ class DiscoveryResult:
     provider_errors: tuple[dict[str, str], ...] = ()
     weights: Mapping[str, float] = field(default_factory=lambda: dict(DEFAULT_WEIGHTS))
     mmr_lambda: float | None = None
+    # Counterfactual count from strict relevance filtering of the identical eligible pool.
+    strict_shortlist_count: int = 0
 
     @property
     def visible_ids(self) -> tuple[str, ...]:
@@ -393,8 +400,10 @@ def retrieve_candidates(
       technical errors; stops immediately on ProviderAuthError).
     - Never sends private member interests, member slots, or free-form user notes.
     """
-    avoided = _avoided_terms(brief)
-    batches = build_discovery_category_batches(categories, avoided)
+    # Provider traffic is independent of member constraints. Even a missing
+    # category in a query batch can reveal a private negative preference;
+    # explicit exclusions are always enforced by the local eligibility filter.
+    batches = build_discovery_category_batches(categories, set())
     combined_anchor_cats = tuple(dict.fromkeys(c for batch in batches for c in batch))
     by_id: dict[str, PlaceEvidence] = {}
     calls = 0
@@ -458,16 +467,22 @@ def filter_and_deduplicate_candidates(
     required_anchors: Sequence[PlaceEvidence] = (),
     evidence_store: Any = None,
     max_radius_km: float = 8.0,
+    discarded_ids: Sequence[str] = (),
 ) -> tuple[dict[str, PlaceEvidence], list[CandidateTrace]]:
     """Verify identity, remove duplicates/aliases, enforce exclusions & radius."""
     avoided = _avoided_terms(brief)
     budget_limit = _known_budget_ceiling(brief)
     required_ids = {p.place_id for p in required_anchors}
+    discarded = set(discarded_ids)
+    discarded_places = [p for p in raw_candidates if p.place_id in discarded]
     anchor_coords = [p for p in required_anchors if _valid_coordinates(p)]
     traces: list[CandidateTrace] = []
     preliminary: list[PlaceEvidence] = []
 
     for place in sorted(raw_candidates, key=lambda p: p.place_id):
+        if place.place_id in discarded or any(_is_alias_duplicate(place, p) for p in discarded_places):
+            traces.append(CandidateTrace(place.place_id, place.name, "rejected", "discarded_candidate"))
+            continue
         if place.place_id in required_ids:
             traces.append(CandidateTrace(place.place_id, place.name, "rejected", "already_required_anchor"))
             continue
@@ -609,6 +624,60 @@ def _covered_interest_keys(
     return covered
 
 
+def _simple_terms(text: str) -> set[str]:
+    """Local recall only: normalize phrase and simple plural variants."""
+    normalized = normalize_text(text)
+    terms = {normalized, *tokenize_normalized(normalized)}
+    terms |= {term[:-1] for term in terms if term.endswith("s") and len(term) > 3}
+    return terms - {""}
+
+
+_NEGATIVE_MARKERS = frozenset({"no", "not", "avoid", "without", "dislike", "exclude", "except"})
+
+
+def _negative_custom_terms(selection: Mapping[str, Any]) -> set[str]:
+    """Recognize direct negative category terms as ranking hints, not hard constraints.
+
+    Preserve arbitrary/ambiguous custom text as soft text. Never turn negation
+    into verified positive coverage or manufacture a hard exclusion from it.
+    """
+    if selection.get("kind") != "custom":
+        return set()
+    tokens = tokenize_normalized(normalize_text(str(selection.get("label", ""))))
+    negative = next((i for i, token in enumerate(tokens) if token in _NEGATIVE_MARKERS), None)
+    if negative is None:
+        return set()
+    following = tokens[negative+1:]
+    boundary = next((i for i, token in enumerate(following) if token in {"but", "however"}), len(following))
+    terms = _simple_terms(" ".join(following[:boundary]))
+    categories = set(PUBLIC_DISCOVERY_CATEGORIES) | {term for family in GENERAL_FAMILIES for term in family}
+    categories |= {"club", "nightclub", "bar", "shopping"}
+    hits = terms & categories
+    if hits & {"club", "nightclub"}:
+        hits |= {"club", "nightclub", "nightclubs"}
+    return hits
+
+
+def _potential_custom_match(selection: Mapping[str, Any], place: PlaceEvidence) -> bool:
+    """Recognize compound/variant category hints without certifying the phrase.
+
+    The existing strict matcher remains the only source of certified coverage.
+    Never turn apparent negation in custom text into a positive recall hint.
+    """
+    if selection.get("kind") != "custom":
+        return False
+    wanted = _simple_terms(str(selection.get("label", "")))
+    if wanted & _NEGATIVE_MARKERS:
+        return False
+    descriptors: set[str] = set()
+    for term in (*place.tags, place.category or ""):
+        descriptors.update(_simple_terms(term))
+    return any(
+        wanted.intersection(family) and descriptors.intersection(family)
+        for family in GENERAL_FAMILIES
+    )
+
+
 def score_candidates(
     *,
     brief: TripPlanningBrief,
@@ -654,9 +723,18 @@ def score_candidates(
         matched_count = 0
         unmet_count = 0
         broad_only = False
+        potential_match = False
+        soft_negative_conflict = False
         if selections:
             raw_sum = 0.0
             for sel in selections:
+                # Explicit negative custom text is never a verified positive
+                # match. Direct category terms can suppress optional ranking.
+                if sel.get("kind") == "custom" and _simple_terms(sel["label"]) & _NEGATIVE_MARKERS:
+                    negative_terms = _negative_custom_terms(sel)
+                    descriptors = set().union(*(_simple_terms(t) for t in (*place.tags, place.category or "")))
+                    soft_negative_conflict |= bool(negative_terms & descriptors)
+                    continue
                 res = evaluate_selection_match(sel, place)
                 if res.certified:
                     matched_count += 1
@@ -665,6 +743,8 @@ def score_candidates(
                         unmet_count += 1
                 elif res.classification is InterestMatchClassification.BROAD_RECALL_ONLY:
                     broad_only = True
+                elif _potential_custom_match(sel, place):
+                    potential_match = True
             p_score = min(1.0, raw_sum / max(1, min(len(selections), 2)))
         else:
             p_score = 0.5  # Neutral when no preferences specified
@@ -727,6 +807,8 @@ def score_candidates(
             anchor_distance_km=round(dist_km, 2) if dist_km is not None else None,
             distance_basis=basis,
             missing_inputs=tuple(dict.fromkeys(missing)),
+            potential_interest_match=(broad_only or potential_match) and matched_count == 0,
+            soft_negative_conflict=soft_negative_conflict,
         )
 
     return scores
@@ -764,6 +846,9 @@ def rank_candidates(
     pool_ids: list[str] = []
     for pid in sorted(eligible_places):
         sc = scores[pid]
+        if sc.soft_negative_conflict:
+            filtered_out.append((pid, "soft_negative_preference"))
+            continue
         if has_user_interests and sc.preference < min_preference_score:
             reason = "broad_recall_only_no_verified_match" if sc.broad_recall_only else "below_relevance_threshold"
             filtered_out.append((pid, reason))
@@ -809,6 +894,8 @@ def project_compact_shortlist(
     geo_groups: Mapping[str, str],
     protected_registry: ProtectedDataRegistry | None = None,
     max_visible: int = 12,
+    has_user_interests: bool = True,
+    preferred_place_ids: Sequence[str] = (),
 ) -> tuple[ProjectedCandidate, ...]:
     """Build compact, privacy-safe shortlist suitable for semantic selection (8-14 or fewer)."""
     out: list[ProjectedCandidate] = []
@@ -840,6 +927,12 @@ def project_compact_shortlist(
                 duration_type=getattr(place, "duration_type", "unknown"),
                 uncertainties=tuple(dict.fromkeys(uncertainties)),
                 score_total=sc.total,
+                interest_match=(
+                    "open_ended" if not has_user_interests else
+                    "verified_match" if sc.matched_interest_count else
+                    "potential_match" if sc.potential_interest_match else "neutral_fallback"
+                ),
+                explicit_preferred=pid in preferred_place_ids,
             )
         )
     return tuple(out)
@@ -936,6 +1029,9 @@ def format_compact_discovery_context(
         if not neutral_exposure:
             row["adds_unmet_interest"] = c.adds_unmet_interest
             row["matched_interest_count"] = c.matched_interest_count
+            row["interest_match"] = c.interest_match
+            if c.explicit_preferred:
+                row["explicit_preferred"] = True
         shortlist_out.append(row)
 
     # Privacy-safe preference summary: ONLY explicitly authorized public topics,
@@ -1025,6 +1121,8 @@ def discover_and_shortlist(
     max_radius_km: float = 8.0,
     max_visible: int = 12,
     weights: Mapping[str, float] | None = None,
+    preferred_places: Sequence[PlaceEvidence] = (),
+    discarded_ids: Sequence[str] = (),
 ) -> DiscoveryResult:
     """End-to-end deterministic candidate discovery and preference-aware shortlisting."""
     provider_errors: list[dict[str, str]] = []
@@ -1037,12 +1135,24 @@ def discover_and_shortlist(
         errors_out=provider_errors,
         stats_out=retrieval_stats,
     )
+    # Explicit preferred places enter the same verification and hard-filter path.
+    by_id = {p.place_id: p for p in raw_candidates}
+    for p in preferred_places:
+        existing = by_id.get(p.place_id)
+        # Prefer richer compatible facts over a sparse exact-geocode record.
+        # Never merge across incompatible identities/coordinates.
+        if (existing is None or not existing.provenance.verified
+                or not _is_alias_duplicate(existing, p)
+                or _metadata_richness(p) < _metadata_richness(existing)):
+            by_id[p.place_id] = p
+    raw_candidates = tuple(by_id.values())
     eligible, traces = filter_and_deduplicate_candidates(
         brief=brief,
         raw_candidates=raw_candidates,
         required_anchors=required_anchors,
         evidence_store=evidence_store,
         max_radius_km=max_radius_km,
+        discarded_ids=discarded_ids,
     )
     geo_groups = assign_geographic_groups(eligible, required_anchors)
     scores = score_candidates(
@@ -1061,7 +1171,49 @@ def discover_and_shortlist(
         mmr_lambda=mmr_lambda,
         has_user_interests=bool(selections),
     )
-    low_rel_map = dict(low_rel)
+    strict_shortlist_count = min(len(ranked_ids), max(0, max_visible))
+    # Optional, explicitly identified preferred places rank ahead of generic
+    # matches but still must pass every eligibility filter and remain optional.
+    preferred_ids = {p.place_id for p in preferred_places}
+    preferred_eligible = tuple(sorted(
+        pid for pid, place in eligible.items()
+        if pid in preferred_ids or any(p.provenance.verified and _is_alias_duplicate(place, p)
+                                       for p in preferred_places)
+    ))
+    ranked_ids = tuple(dict.fromkeys((*preferred_eligible, *ranked_ids)))
+    # When useful matching cannot populate even a basic itinerary, keep a small
+    # pool of geographically appropriate alternatives. An already-covered
+    # anchored trip does not acquire unrelated optional activities solely to
+    # fill an arbitrary quota. Unknown fixed duration is not schedulable.
+    def usable(pid: str) -> bool:
+        p = eligible[pid]
+        return editable_visit(p) or (type(p.duration_min) is int and p.duration_min > 0)
+    uncovered = max(0, len(brief.planned_dates) - len(required_anchors) - len(brief.protected_commitments))
+    target = min(max(0, max_visible), 2 * uncovered, 6)
+    usable_matches = sum(usable(pid) for pid in ranked_ids[:max_visible])
+    shortage = max(0, target - usable_matches)
+    if selections and shortage:
+        alternatives = sorted(
+            (pid for pid, _ in low_rel if pid not in ranked_ids and usable(pid)),
+            key=lambda pid: (
+                scores[pid].soft_negative_conflict,
+                not scores[pid].potential_interest_match,
+                -scores[pid].feasibility, not bool(eligible[pid].opening_hours_text),
+                -scores[pid].geography, pid,
+            ),
+        )
+        # Reserve space for the fallback if an unusable verified candidate
+        # already occupies the visible cap, but never discard usable matches.
+        keep = list(ranked_ids[:max_visible])
+        for pid in alternatives[:shortage]:
+            if len(keep) >= max_visible:
+                index = next((i for i in range(len(keep)-1, -1, -1) if not usable(keep[i])), None)
+                if index is None:
+                    break
+                keep.pop(index)
+            keep.append(pid)
+        ranked_ids = tuple(dict.fromkeys((*keep, *ranked_ids)))
+    low_rel_map = {pid: reason for pid, reason in low_rel if pid not in ranked_ids}
     shortlist = project_compact_shortlist(
         ranked_ids=ranked_ids,
         eligible_places=eligible,
@@ -1069,6 +1221,8 @@ def discover_and_shortlist(
         geo_groups=geo_groups,
         protected_registry=protected_registry,
         max_visible=max_visible,
+        has_user_interests=bool(selections),
+        preferred_place_ids=preferred_eligible,
     )
     visible_set = {c.place_id for c in shortlist}
 
@@ -1108,6 +1262,7 @@ def discover_and_shortlist(
         provider_errors=tuple(provider_errors),
         weights=dict(DEFAULT_WEIGHTS if weights is None else weights),
         mmr_lambda=mmr_lambda if strategy.upper() == "R1" else None,
+        strict_shortlist_count=strict_shortlist_count,
     )
 
 

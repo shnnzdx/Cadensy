@@ -4,6 +4,8 @@
 
 ## Current evaluation
 
+[PA-05H.3.2 — Preference intelligence, walking semantics and reliable draft formation](pa05h3-2-planner-input-and-reliability.md) · Owner-approved offline implementation; [frontend integration contract](pa05h3-2-preference-contract.md). Dependent Draft PR for Architect review.
+
 [PA-05H.3.1 — Failure attribution and offline reproduction](pa05h3-1-failure-attribution-and-offline-reproduction.md) · Draft implementation for Architect review; no new live authorization.
 
 [PA-05G.3.2 — Three-city live evaluation](pa05g3-real-provider-integration.md) · One Owner-authorized attempt. Check the execution record before launch.

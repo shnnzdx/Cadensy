@@ -120,6 +120,8 @@ def test_frozen_manifest_and_clean_worktree_gate(tmp_path):
     archived = json.loads(runner.MANIFEST.read_text(encoding="utf8"))
     with (patch.object(runner, "datetime", Clock),
           patch.object(runner, "OUTPUT", tmp_path / "unused"),
+          patch.object(runner, "configuration", return_value=archived["configuration"]),
+          patch.object(runner, "fingerprint", return_value=archived["configuration_fingerprint"]),
           patch.object(runner, "_runtime_source_sha256", return_value=archived["runtime_sha256"])):
         assert verify_frozen()["authorization"] == "NOT_AUTHORIZED"
         with patch.object(runner, "_git_info", return_value=("sha", True)):
