@@ -8,11 +8,14 @@
 
 Give travelers an editable starting point, including a useful suggestion they might have missed. Protect their commitments and make unresolved facts visible.
 
-**Current baseline.** The Planner can discover candidates, select experiences and schedule an editable draft. [PR #174](https://github.com/shnnzdx/Cadensy/pull/174) integrated Geoapify discovery and routing. The three-city preflight used mocked HTTP responses. The experimental path stays off by default.
+Start with the [Architect handoff](HANDOFF.md) for the merged baseline, open product gaps and next task. Use the [evidence index](EVALUATION_EVIDENCE.md) to distinguish offline controls, live Planner runs and browser journeys.
 
-**Next decision.** Review one authorized DeepSeek and Geoapify run for itinerary quality, route coverage, time and cost before deciding on frontend integration.
-
-[Engineering decisions 00–05](decisions/README.md) · [Beta delivery criteria](PLANNER_AGENT_DESIGN.md#planner-beta) · [G.3.2 evaluation](tasks/pa05g3-real-provider-integration.md) · [Evidence](EVALUATION_EVIDENCE.md)
+| Question | Read |
+| --- | --- |
+| What can the model, application and travelers change? | [Planner Beta](PLANNER_AGENT_DESIGN.md#planner-beta) |
+| Why did we choose this behavior? | [Engineering decisions](decisions/README.md) |
+| What was implemented and tested? | [Task records](tasks/README.md) |
+| What happened in the actual product? | [Stage B journeys](tasks/pa05h2-live-stage-b-product-validation.md) |
 
 ## Phase records
 
@@ -39,13 +42,14 @@ Give travelers an editable starting point, including a useful suggestion they mi
 | PA-05F — Controlled drafting | [Draft decision](decisions/05a-editable-drafts.md) | [#139](https://github.com/shnnzdx/Cadensy/pull/139), merged |
 | PA-05G.1 and G.1.1 — Real-model evaluation and hardening | [Engineering record](../../application_docs/tasks/pa05g1-real-model-draft-first/README.md) | [#167](https://github.com/shnnzdx/Cadensy/pull/167), merged |
 | PA-05G.2 — Discovery and experience design | [Scope](tasks/pa05g2-discovery-and-shortlisting.md) | [#170](https://github.com/shnnzdx/Cadensy/pull/170) through [#173](https://github.com/shnnzdx/Cadensy/pull/173), merged |
-| PA-05G.3 — Provider integration and live validation | [Task and limits](tasks/pa05g3-real-provider-integration.md) | [#174](https://github.com/shnnzdx/Cadensy/pull/174) merged · offline preflight complete |
-
-[Planner task records and acceptance evidence](tasks/README.md) · [Evaluation evidence index](EVALUATION_EVIDENCE.md) · [Architect continuation](HANDOFF.md)
+| PA-05G.3 — Provider integration through duration recovery | [Experiments](tasks/pa05g3-real-provider-integration.md) | [#174](https://github.com/shnnzdx/Cadensy/pull/174) through [#180](https://github.com/shnnzdx/Cadensy/pull/180) · three provisional drafts |
+| PA-05H.1–2 — Collaborative planning | [Admission](tasks/pa05h1-backend-workspace-admission.md) · [Integration](tasks/pa05h2-planner-product-integration.md) | [Stage B](tasks/pa05h2-live-stage-b-product-validation.md) · one provisional Workspace in three journeys |
+| PA-05H.3.1 — Failure attribution | [Offline controls](tasks/pa05h3-1-failure-attribution-and-offline-reproduction.md) | [#187](https://github.com/shnnzdx/Cadensy/pull/187) · terminal diagnostics |
+| PA-05H.3.2 — Travel intent and reliability | [Contract](tasks/pa05h3-2-preference-contract.md) · [Worker tests](tasks/pa05h3-2-planner-input-and-reliability.md) | [#189](https://github.com/shnnzdx/Cadensy/pull/189), [#190](https://github.com/shnnzdx/Cadensy/pull/190), [#188](https://github.com/shnnzdx/Cadensy/pull/188) · offline integration |
 
 ## Current boundary
 
-The Planner retains LangChain/LangGraph and its travel-scoped harness. Under the hybrid planning contract the model designs experiences, code controls progression and checks feasibility, and travelers approve consequential choices. A provisional draft remains review-only. Independent validation and authorized services protect the authoritative Plan. Chat remains on PydanticAI. Enhancement stays separate. Offline results cannot establish live quality.
+The model proposes experiences. Application code schedules and independently checks them. An eligible provisional itinerary can enter the existing CW V2 Workspace for collaborative editing. Final approval and export apply separate checks against the current revision. Legacy remains the default and Next is opt-in.
 
 ## Archive policy
 
