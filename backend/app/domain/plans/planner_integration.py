@@ -11,6 +11,7 @@ from ...agents.planner_agent.contracts import (PlannerRequest, PlannerBudget, Li
     PlannerOutcomeStatus, ConstraintEvaluationStatus)
 from ...agents.planner_agent.workspace_eligibility import workspace_eligibility
 from ...agents.planner_agent.preference_projection import project_product_preferences
+from ...agents.planner_agent.outbound_authorization import PlannerInputChangedError
 from ...agents.planner_agent.runtime import build_deepseek_chat_model, run_planner_agent_async
 from ...agents.planner_agent.providers import DeepSeekSearchAdapter, DeepSeekFetchAdapter, GeoapifyPlacesAdapter
 from ...agents.planner_agent.routing import GeoapifyRoutingAdapter
@@ -46,7 +47,7 @@ def product_diagnostics(report, checks, brief):
     return tuple(codes)
 
 
-async def _execute(request, composition, candidates, timings, cancel_event, diagnostics):
+async def _execute(request, composition, candidates, timings, cancel_event, diagnostics, authorized_brief):
     composition = dict(composition)
     for key in ('geo_provider', 'routing_provider'):
         if key in composition:
@@ -67,6 +68,7 @@ async def _execute(request, composition, candidates, timings, cancel_event, diag
         diagnostics.extend(product_diagnostics(report, checks, brief))
     try:
         return await run_planner_agent_async(request, **composition, observer=timings,
+            internal_authorized_brief=authorized_brief,
             cancel_event=signal, internal_candidate_sink=candidates.append, internal_provisional_sink=candidates.append,
             internal_diagnostics_sink=diagnose)
     finally:
@@ -169,7 +171,9 @@ def _generate_next(session_factory, trip_id, actor_id, key, cancel_event, run_co
     request = project_product_preferences(request, snapshot.brief)
     timings.mark('runtime_execution', runtime_started=True)
     try:
-        result = asyncio.run(_execute(request, composition, candidates, timings, cancel_event, diagnostics))
+        result = asyncio.run(_execute(request, composition, candidates, timings, cancel_event, diagnostics, snapshot.brief))
+    except PlannerInputChangedError:
+        raise PublicationError('STALE_INPUT') from None
     except Exception:
         raise PublicationError('PLANNER_EXECUTION_FAILED', 503) from None
     if run_context:

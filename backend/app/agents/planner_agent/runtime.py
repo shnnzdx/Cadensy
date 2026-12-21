@@ -1157,6 +1157,7 @@ async def run_planner_agent_async(
     internal_candidate_sink: Any = None,
     internal_provisional_sink: Any = None,
     internal_diagnostics_sink: Any = None,
+    internal_authorized_brief: TripPlanningBrief | None = None,
 ) -> PlannerRunResult:
     """Execute one isolated, native-async, deadline-propagated Planner Agent run."""
     _validate_experimental_options(
@@ -1233,6 +1234,17 @@ async def run_planner_agent_async(
         lifecycle.close_and_record_termination(ExecutionTerminationReason.INTERNAL_ERROR)
         lifecycle.cleanup()
         raise
+
+    # Product projection was built from the server-owned integration snapshot.
+    # Bind it to this initial read before creating any model context or guard.
+    from .group_alternatives import _brief_state
+    from .outbound_authorization import PlannerInputChangedError
+    if ((request.product_preferences and internal_authorized_brief is None)
+            or (internal_authorized_brief is not None
+                and _brief_state(brief) != _brief_state(internal_authorized_brief))):
+        lifecycle.close_and_record_termination(ExecutionTerminationReason.INTERNAL_ERROR)
+        lifecycle.cleanup()
+        raise PlannerInputChangedError("Planning authorization changed.")
 
     workspace = PlanningWorkspace(
         run_id=run_id,
